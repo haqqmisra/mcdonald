@@ -9,8 +9,8 @@ or $MCDONALD_DATA, or by its catalog name), every object in it is measured again
 skipped stages, into a fresh folder -- and the new report is held against the one in the file: every stage's fields,
 results, what had no power and what is needed, number for number (a string that is a file's path is compared by its file
 name, since a run made again is in another folder; every other string, each sentence of the report among them, has to
-be the same to the letter (`is_path`); a float may differ by one part in a billion, the floating-point noise of another
-machine, no more). The file
+be the same to the letter (`is_path`, `PATH_KEYS`); a float may differ by one part in a billion, the floating-point noise
+of another machine, no more). The file
 reruns to its numbers when nothing differs. One thing is left out of that: the review state, whether a person said
 they looked at the track sheet (`stages.confirm_sheet`, `--i-looked`). A run made again cannot say that, so the two
 reports always differ there when the file's was confirmed; it is reported beside the comparison, and decides nothing
@@ -55,6 +55,11 @@ def held_to(old, new):
 
 _ENDING = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,7}$")      # a file's ending: ".csv", ".mp4"; not the ".32" of "0.35/0.32", nor "1.5x"
 _DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+# The lists a case and each of its stages keep their files' paths in (`report.Case`'s "files" and "figures"): what they
+# hold is a path whatever it looks like. `is_path` reads a string by its shape, and a relative path with a space in it --
+# a run with a relative --out into a folder named "my cases", a video named "PR 113.mp4" -- has none of a path's shape
+# but its ending, so until 2026-11-18 it was held to the letter and a rerun in another folder "differed" (IDEAS.md G6).
+PATH_KEYS = frozenset({"files", "figures"})
 
 
 def is_path(s):
@@ -75,10 +80,16 @@ def _name(s):
     return re.split(r"[\\/]", s.rstrip("\\/"))[-1]
 
 
+def _key(path):
+    """The name a value sits under, from its place in a case (`_same`'s `path`): "stages.track.files[2]" is under
+    "files"."""
+    return re.sub(r"(\[\d+\])+$", "", path).rsplit(".", 1)[-1]
+
+
 def _same(a, b, path, diffs, rel=REL, floor=0.0):
     """Compare two JSON-ish values; record each difference as (path, old, new). A float may differ by `rel`, relative,
-    or by `floor`. Two strings that are both paths (`is_path`) are the same where their file names are; any other two
-    strings where they are the same string."""
+    or by `floor`. Two strings that are both paths (`is_path`), or that sit in a list of files (`PATH_KEYS`), are the
+    same where their file names are; any other two strings where they are the same string."""
     if isinstance(a, dict) and isinstance(b, dict):
         for k in sorted(set(a) | set(b)):
             if k not in a or k not in b:
@@ -95,7 +106,7 @@ def _same(a, b, path, diffs, rel=REL, floor=0.0):
         if not (a == b or (isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b))
                 or abs(a - b) <= max(rel * max(abs(a), abs(b)), floor if isinstance(a, float) or isinstance(b, float) else 0.0)):
             diffs.append((path, a, b))
-    elif is_path(a) and is_path(b):
+    elif isinstance(a, str) and isinstance(b, str) and (_key(path) in PATH_KEYS or (is_path(a) and is_path(b))):
         if _name(a) != _name(b):
             diffs.append((path, a, b))
     elif a != b:

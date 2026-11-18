@@ -207,6 +207,16 @@ def main():
                     ["/tmp/rerun/object-1/x_track.csv", "x_sheet.jpg", "/b/c/x_layers.csv", "/a/y.png"], "files", d)
         check([w for w, _, _ in d] == ["files[3]"],
               "the same file in another folder, on another system or named with no folder, is the same file; another file is not", str(d)[:160])
+        # a list of files holds paths whatever their shape: a relative path with a space in it (a run with a relative --out
+        # into "my cases", a video named "PR 113.mp4") was held to the letter until 2026-11-18, and a rerun "differed" (G6)
+        d = []
+        rerun._same({"files": ["my cases/object-1/pr 113_track.csv", "my cases/pr 113_layers.png"], "figures": ["my cases/pr 113_speed.png"],
+                     "rate": "median 103 px/s, my cases/object-1/pr 113_track.csv"},
+                    {"files": ["/tmp/rerun/object-1/pr 113_track.csv", "/tmp/rerun/pr 113_camera.png"], "figures": ["/tmp/rerun/pr 113_speed.png"],
+                     "rate": "median 250 px/s, my cases/object-1/pr 113_track.csv"}, "stages.track", d)
+        check([w for w, _, _ in d] == ["stages.track.files[1]", "stages.track.rate"],
+              "in a list of files a relative path with a space in it is the same file in another folder; another file is not, "
+              "and a sentence that ends in a file's path is still a sentence", str(d)[:200])
         # the review state: a person said they looked at the track sheet (stages.confirm_sheet). A run made again cannot
         # say that (2026-11-09: the Technical Note's two files gave back every number and "did not rerun" on it)
         from mcdonald.stages import SHEET_NEEDED, SHEET_PROVISIONAL

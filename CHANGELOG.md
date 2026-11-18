@@ -63,6 +63,14 @@ took 298. PR113's short stretch of a long video went from 48 s to 25 on the card
 before and after, on the CPU and on the card. The list of frames and the codec's rhythm read the new way were the
 same, byte for byte, on all 193 videos of the reference data. The fourteen reference case files, measured again
 before and after, gave the same files to the last bit on the CPU and on the card. Every test suite passes on the CPU.
+**`share rerun` holds a path in a list of files as a path, whatever its shape** (IDEAS.md G6, 2026-11-18). Since 0.5.8
+a string is compared by its file name only where it is a path: an absolute one, or one with no space in it and a
+file's ending. A relative path with a space in it -- a run with a relative `--out` into a folder named "my cases", or
+a video named "PR 113.mp4" -- had none of that shape, so it was held to the letter, and a rerun in another folder
+"differed" in each of its files. A string in a stage's list of files or the case's list of figures is now a path
+whatever it looks like (`rerun.PATH_KEYS`); every other string, each sentence among them, is still held to the letter.
+On the fourteen reference cases nothing changes: their paths are all absolute (the comparison by the old and the new
+rule, 31 objects, the same differences).
 
 ## 0.5.8 (2026-11-17)
 
