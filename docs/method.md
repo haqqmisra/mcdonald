@@ -10087,7 +10087,7 @@ drawn on four frames of the clip (`crops/` of the find-rank strand's scratch fol
 - **Why the object loses.** The score is a product (`propose.score`): evidence, how far it stands out, motion against
   the background (`moved`, saturating at 1), the path on the screen (`path_px / 60`, saturating at 1), smoothness,
   company, and how much of the way round the background is seen. Taken factor by factor (the rows' own terms, the 29
-  clips): the object's row loses on motion in 12 and on the path in 15, and wins on `all_round` in most. Svanström's
+  clips): the object's row loses on motion in 12 and on the path in 15, and wins on `all_round` in 17. Svanström's
   camera follows its target, so the target is held near still on the image; where the sky is featureless the
   registration sees no motion either, and the target moves a tenth of a pixel a frame against what Find can measure.
   Its row is long (evidence 12, the most), compact (all round 0.5-0.95) and nearly still, and its motion and path
