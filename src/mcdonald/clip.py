@@ -304,8 +304,35 @@ def gop(video, fps, frames=600):
     The frames are decoded to be typed, without the loop filter or the inverse transform (a
     quarter faster, and the types are the same): 600 frames of PR135 are 2.7 s. Each frame's
     type is the first thing on its own line; what else ffprobe prints about a frame (side
-    data, "H.26[45] User Data Unregistered SEI message") is not a type."""
-    r = subprocess.run(["ffprobe", "-v", "error", "-skip_loop_filter", "all", "-skip_idct", "all",
+    data, "H.26[45] User Data Unregistered SEI message") is not a type.
+
+    Since 2026-11-18 on the CPUs this process may use (`decoder_threads`), and once a process for a file: `flicker`
+    asks it for every object of a video, and 600 frames of PR113 or PR144 at 1080p were 2.3-2.5 s of a case on one
+    thread. The types are the same, byte for byte, on every PURSUE video and the data folder's other footage."""
+    got = _gop(str(video), _stamp(video), fps, int(frames))
+    return None if got is None else dict(got, lines_hz=list(got["lines_hz"]))          # a copy: the caller may keep it
+
+
+def _stamp(video):
+    """A file's size and time of change, which a reading kept for the rest of a process (`gop`) is kept under: another
+    file at the same path is read again."""
+    try:
+        s = os.stat(video)
+        return s.st_size, s.st_mtime_ns
+    except OSError:
+        return None
+
+
+def decoder_threads():
+    """How many threads ffprobe decodes with where only the order of the frames matters, not their pixels: the CPUs
+    this process may use (`progress.cpus`). Frame threading gives the frames in the same order."""
+    from .progress import cpus
+    return str(max(1, int(cpus())))
+
+
+@lru_cache(maxsize=16)
+def _gop(video, stamp, fps, frames):
+    r = subprocess.run(["ffprobe", "-v", "error", "-threads", decoder_threads(), "-skip_loop_filter", "all", "-skip_idct", "all",
                         "-select_streams", "v:0", "-read_intervals", f"%+#{frames}",
                         "-show_frames", "-show_entries", "frame=pict_type", "-of", "csv=p=0", str(video)],
                        capture_output=True, encoding="utf-8", errors="replace")
@@ -328,7 +355,7 @@ def picture_types(video, n0, n1):
     extracted), as one string ("IBBBPBBBP..."; "?" where the decoder gives none): for `flicker.places`, whether a held
     word keeps to its GOP. Read as `gop` reads them, from the first frame, so a stretch late in a long clip costs a
     pass over all before it (PR135, about 220 frames a second). None where ffprobe gives fewer than n1 frames."""
-    r = subprocess.run(["ffprobe", "-v", "error", "-skip_loop_filter", "all", "-skip_idct", "all",
+    r = subprocess.run(["ffprobe", "-v", "error", "-threads", decoder_threads(), "-skip_loop_filter", "all", "-skip_idct", "all",
                         "-select_streams", "v:0", "-read_intervals", f"%+#{int(n1)}",
                         "-show_frames", "-show_entries", "frame=pict_type", "-of", "csv=p=0", str(video)],
                        capture_output=True, encoding="utf-8", errors="replace")
@@ -498,8 +525,11 @@ class Clip:
         if self.extracted():
             return True
         sel = f"select='between(n,{self.n0 - 1},{self.n1 - 1})'"
+        # `-frames:v`: ffmpeg stops once the window's last frame is written. `select` alone lets it decode the rest of
+        # the video to its end, frames it then drops (2026-11-18: PR113's frames 380-440 were 3.7 s of a 41-s case on
+        # the card, most of it the 4,851 frames after 440). The files written are the same, byte for byte.
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(self.video), "-vf", sel, *every_frame(),
-               "-start_number", str(self.n0), str(self.dir / self.pat)]
+               "-frames:v", str(self.n1 - self.n0 + 1), "-start_number", str(self.n0), str(self.dir / self.pat)]
         if stop is None:
             subprocess.run(cmd, check=True)
             self._ended_early()
@@ -564,7 +594,7 @@ class Clip:
         try:
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(self.video), "-vf",
                             f"select='between(n,{a - 1},{b - 1})',extractplanes=y", *every_frame(), "-pix_fmt", "gray",
-                            "-start_number", str(a), str(part / self.pat)], check=True)
+                            "-frames:v", str(b - a + 1), "-start_number", str(a), str(part / self.pat)], check=True)
             for p in part.iterdir():
                 os.replace(p, have / p.name)
         finally:

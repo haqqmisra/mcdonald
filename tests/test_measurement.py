@@ -6484,6 +6484,159 @@ def test_zzz_flicker_says_the_band_it_listened_in():
           "a band that is not cut short has no why; the report's words for one that is speak of a rhythm, times a second")
 
 
+
+def _gs_drawn_video(path, frames=90, size="320x240", seed=1, bframes=2):
+    """A drawn H.264 video with B frames (reordered: the order shown is not the order decoded), noise in every frame so
+    that no two frames are alike: for the checks that decoding fewer frames, or on threads, gives the same bytes."""
+    import subprocess
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    f"testsrc2=size={size}:rate=30,noise=alls=20:allf=t+u:all_seed={seed}", "-frames:v", str(frames),
+                    "-c:v", "libx264", "-g", "12", "-bf", str(bframes), "-pix_fmt", "yuv420p", str(path)], check=True)
+
+
+def test_decoding_stops_at_the_windows_last_frame():
+    """2026-11-18 (gpu-speed): a window's frames, and its luma planes, are extracted with ffmpeg told how many to write
+    (`-frames:v`), so that it stops at the window's last frame instead of decoding the rest of the video and dropping
+    it (PR113's frames 380-440: 4,851 frames after the window, 3.7 s of a 41-s case on the graphics card). The files
+    are the same, byte for byte, as the extraction without it writes; a window that runs past the clip's end still ends
+    where the clip does."""
+    print("\ndecoding: the extraction stops at the window's last frame")
+    import subprocess
+    import tempfile
+    from mcdonald.clip import Clip, every_frame
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = td / "drawn.mp4"
+        _gs_drawn_video(v)
+        c = Clip(v, td / "frames", 20, 41)
+        old = td / "old"
+        old.mkdir()
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-vf", "select='between(n,19,40)'", *every_frame(),
+                        "-start_number", "20", str(old / c.pat)], check=True)
+        made = sorted(p.name for p in (td / "frames").glob("f*.png"))
+        same = made == sorted(p.name for p in old.glob("f*.png")) and all(
+            (td / "frames" / m).read_bytes() == (old / m).read_bytes() for m in made)
+        check(same and len(made) == 22, "the window's frames are the ones the whole decode wrote, byte for byte",
+              f"{len(made)} frames, {made[0]} to {made[-1]}")
+        c.extract_luma()
+        lold = td / "lold"
+        lold.mkdir()
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(v), "-vf", "select='between(n,19,40)',extractplanes=y",
+                        *every_frame(), "-pix_fmt", "gray", "-start_number", "20", str(lold / c.pat)], check=True)
+        lmade = sorted(p.name for p in (td / "frames" / c.LUMA).glob("f*.png"))
+        check(lmade == made and all((td / "frames" / c.LUMA / m).read_bytes() == (lold / m).read_bytes() for m in lmade),
+              "and so are its luma planes")
+        asked = []
+        real = subprocess.run
+        try:
+            subprocess.run = lambda cmd, *a, **k: (asked.append(list(cmd)), real(cmd, *a, **k))[1]
+            Clip(v, td / "again", 30, 35)
+        finally:
+            subprocess.run = real
+        ext = [a for a in asked if a[:1] == ["ffmpeg"]]
+        check(ext and "-frames:v" in ext[-1] and ext[-1][ext[-1].index("-frames:v") + 1] == "6",
+              "ffmpeg is told to stop after the window's 6 frames", " ".join(ext[-1][-6:]) if ext else "no ffmpeg run")
+        tail = Clip(v, td / "tail", 80, 120)
+        check(tail.n1 == 90 and tail.extracted() and len(list((td / "tail").glob("f*.png"))) == 11,
+              "a window past the clip's end still ends at its last frame", f"n1 {tail.n1}")
+
+
+def test_the_frame_list_is_read_once_beside_the_case_and_is_the_plain_list():
+    """2026-11-18 (gpu-speed): `integrity.frame_list`, every frame's key flag, picture type and packet size (what the
+    container report reads), decodes the whole video. It is now begun as a case starts, read on the CPUs this process may
+    use without the inverse transform and loop filter, and kept for the process: the same list, byte for byte, as one
+    thread decoding everything gives (every PURSUE video and the data folder's other footage, H.264, HEVC, FFV1 and
+    MPEG-1, were checked; here a drawn one with B frames). A file changed at the same path is read again."""
+    print("\nintegrity: the frame list read once, beside the case")
+    import subprocess
+    import tempfile
+    from mcdonald import integrity
+    from mcdonald.clip import Clip
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = td / "drawn.mp4"
+        _gs_drawn_video(v, frames=150, bframes=3)
+        plain = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0", str(v)],
+                               capture_output=True, encoding="utf-8").stdout
+        f1 = integrity.frame_list(v)
+        f2 = integrity.frame_list(str(v))
+        got = f1.result()
+        check(got == plain and plain.count("\n") == 150 and "B" in plain,
+              "the list read on threads, the decoder's inverse transform and loop filter skipped, is the plain list byte for byte",
+              f"{got.count(chr(10))} frames")
+        check(f2 is f1, "asked again, it is the one reading: a batch's objects of one video share it")
+        ct = integrity.container_report(Clip(v, td / "frames", 1, 10))
+        types = [ln.split(",") for ln in plain.split()]
+        check(ct["keyframes"] == [i + 1 for i, t in enumerate(types) if t[0] == "1"][:40] and set(ct["mean_bytes"]) == {"I", "P", "B"},
+              "the container report reads its key frames and sizes from it", f"key frames {ct['keyframes'][:5]}")
+        _gs_drawn_video(v, frames=60, seed=2, bframes=0)
+        again = integrity.frame_list(v)
+        check(again is not f1 and again.result().count("\n") == 60, "another file at the same path is read again")
+
+
+def test_gop_is_read_once_a_process_on_threads():
+    """2026-11-18 (gpu-speed): `clip.gop`, the first frames' picture types, is decoded on the CPUs this process may use
+    and kept for the process (`flicker` asks it for every object of a video): the same answer as one thread gives, and
+    each caller has its own copy to keep."""
+    print("\nclip: the GOP read once a process")
+    import subprocess
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        v = Path(td) / "drawn.mp4"
+        _gs_drawn_video(v, frames=120, bframes=2)
+        one = subprocess.run(["ffprobe", "-v", "error", "-skip_loop_filter", "all", "-skip_idct", "all", "-select_streams", "v:0",
+                              "-read_intervals", "%+#600", "-show_frames", "-show_entries", "frame=pict_type", "-of", "csv=p=0", str(v)],
+                             capture_output=True, encoding="utf-8").stdout
+        types = "".join(ln[0] for ln in one.splitlines() if ln[:1] in ("I", "P", "B") and ln[1:2] in ("", ","))
+        calls = []
+        real = subprocess.run
+        try:
+            subprocess.run = lambda cmd, *a, **k: (calls.append(cmd[0]), real(cmd, *a, **k))[1]
+            g1 = cm.gop(v, 30.0)
+            g1["lines_hz"].append(-1.0)
+            g2 = cm.gop(v, 30.0)
+        finally:
+            subprocess.run = real
+        check(g2["types"] == types[:60] and g2["frames_read"] == len(types) == 120 and calls.count("ffprobe") == 1,
+              "the types are one thread's, and the video is read once", f"{calls.count('ffprobe')} readings, {g2['types'][:16]}")
+        check(-1.0 not in g2["lines_hz"], "a caller's changes to its answer are its own")
+
+
+def test_the_high_pass_in_a_box_is_the_whole_frames():
+    """2026-11-18 (gpu-speed): `integrity.t_pattern` high-passes each frame only in a box about the object
+    (`_high_passed`), not the whole frame: SciPy's filter sums each pixel's own taps in their order whatever the array
+    is, and a box that meets the picture's edge is cut there, so every pixel of the box is the whole frame's to the
+    last bit -- in the middle, at every edge and in the corners."""
+    print("\nintegrity: the high pass in a box")
+    from scipy import ndimage
+    from mcdonald import integrity
+    rng = np.random.default_rng(20261118)
+
+    class Frames:
+        H, W = 300, 420
+
+        def __init__(self):
+            self.g = {n: (rng.normal(128, 40, (self.H, self.W))).astype(np.float32) for n in range(3)}
+
+        def grey(self, n):
+            return self.g[n]
+    c = Frames()
+    whole = {n: g - ndimage.gaussian_filter(g, integrity.HIGH_PASS_SIGMA) for n, g in c.g.items()}
+    places = [(210, 150, 80), (5, 5, 30), (414, 295, 30), (100, 3, 90), (3, 200, 120), (419, 0, 40), (200, 150, 400), (60, 250, 64)]
+    apart, n_px = [], 0
+    for k, (x, y, reach) in enumerate(places):
+        n = k % 3
+        g, hp, top, left = integrity._high_passed(c, n, x, y, reach)
+        sl = (slice(top, top + hp.shape[0]), slice(left, left + hp.shape[1]))
+        n_px += hp.size
+        want = (slice(max(0, y - reach), min(c.H, y + reach + 1)), slice(max(0, x - reach), min(c.W, x + reach + 1)))
+        if not (np.array_equal(hp, whole[n][sl]) and np.array_equal(g, c.g[n][sl]) and sl == want):
+            apart.append((x, y, reach))
+    check(not apart, f"every pixel of every box is the whole frame's to the last bit ({len(places)} boxes, {n_px} pixels)", str(apart))
+
+
 def main(argv=None):
     """Every check, or with `--part K/N` every Nth test function from the Kth (round-robin over their sorted names), so
     that N jobs side by side run each one once and their PASS counts add up to one whole run's. Added 2026-11-10 for
