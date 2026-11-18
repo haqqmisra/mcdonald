@@ -289,17 +289,6 @@ class Obj:
         lv = getattr(self.clip, "headroom_levels", vf.EXTRACTED)
         return vf.Levels(255.0 - lv.ceiling, 255.0 - lv.floor, lv.step) if self.dark else lv
 
-    def cuts(self, frames, r, headroom=False):
-        """`cut(n, r, headroom=headroom)` for each of `frames`, read ahead by threads in their order (`progress.Ahead`):
-        `.get(n)` gives each, and the object's tests loop over them as before. The same function on the same file, so
-        the same arrays; only the decoding is beside the loop, not in it (2026-11-18: the tests' frames decoded one by one
-        in this thread were 7-16 s of a case on the graphics card, PR135 and PR144). A context, closed after the loop. Each
-        cut is a copy, not a view of its whole frame, so the frames read ahead are not all kept."""
-        def read(n):
-            c = self.cut(n, r, headroom=headroom)
-            return c if c is None else (c[0].copy(),) + tuple(c[1:])
-        return Ahead(read, list(frames))
-
     def cut(self, n, r, centre=None, headroom=False):
         cx, cy = centre or self.trk[n]
         xi, yi = int(round(cx)), int(round(cy))
@@ -308,6 +297,19 @@ class Obj:
         yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
         return (self.img(n, headroom)[yi - r:yi + r + 1, xi - r:xi + r + 1], np.hypot(xx - (cx - xi), yy - (cy - yi)),
                 xx - (cx - xi), yy - (cy - yi))
+
+
+def _cuts(o, frames, r, headroom=False):
+    """`o.cut(n, r, headroom=headroom)` for each of `frames`, read ahead by threads in their order (`progress.Ahead`):
+    `.get(n)` gives each, and the object's tests loop over them as before. The same function on the same file, so the
+    same arrays; only the decoding is beside the loop, not in it (2026-11-18: the tests' frames decoded one by one in
+    this thread were 7-16 s of a case on the graphics card, PR135 and PR144). A context, closed after the loop. Each cut
+    is a copy, not a view of its whole frame, so the frames read ahead are not all kept. Anything with `cut` will do
+    (a test's stand-in for `Obj`)."""
+    def read(n):
+        c = o.cut(n, r, headroom=headroom)
+        return c if c is None else (c[0].copy(),) + tuple(c[1:])
+    return Ahead(read, list(frames))
 
 
 def t_cadence(o, reps, dbl, bg):
@@ -745,7 +747,7 @@ def t_smear(o, runs):
         if sp < 1 or abs(np.hypot(*s1) - np.hypot(*s2)) > 0.35 * max(sp, 2.0):
             continue
         steady.append((n, v, sp))
-    with o.cuts([n for n, _, _ in steady], int(2 * o.size)) as cuts:
+    with _cuts(o, [n for n, _, _ in steady], int(2 * o.size)) as cuts:
         rows = _smears(o, steady, cuts)
     return _smear_read(rows, runs)
 
@@ -852,7 +854,7 @@ def t_halo(o):
     rows = []
     s = o.size
     lv = o.levels
-    with o.cuts(sorted(o.trk), int(2.5 * s), headroom=True) as cuts:
+    with _cuts(o, sorted(o.trk), int(2.5 * s), headroom=True) as cuts:
         for n in sorted(o.trk):
             c = cuts.get(n)
             if c is None:
