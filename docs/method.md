@@ -10055,6 +10055,119 @@ reading costs nothing to make.
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
 
+## 70. The order of Find's list: what outranks the object (`propose.score`, `things`, `distinct`; ROADMAP 0.6; IDEAS.md FK1-FK4; added 2026-11-18)
+
+**What it answers.** On the Find benchmark's development part (section 78) the first row of Find's list is on the
+object for 190 of 294 infrared objects and 163 of 286 visible ones in 0.5.8, and a row of the shortlist is for 238 and
+248. Most of that difference is not an error of the order. Each clip has one first row, and 31 infrared and 45 visible
+clips hold several objects (flocks, mostly), so a second member of a flock is "below the first row" by construction.
+The order's own errors are the clips whose first row is on no labelled object while a lower row is on one. There are
+38 such clips. In 9 of them the first row is on a labelled object too short to be scored (under 60 frames: a bird that
+crosses in a second), so it is not on nothing. That leaves **29: 20 infrared, 9 visible**. Each was looked at, the rows
+drawn on four frames of the clip (`crops/` of the find-rank strand's scratch folder).
+
+**What outranks the object, in 0.5.8:**
+
+| kind | infrared | visible | clips |
+|---|---|---|---|
+| (a) a broad bright region taken at the top rung of `thing_at`'s ladder (a "thing" 104 px wide) | 3 | 1 | IR_HELICOPTER_050, IR_BIRD_003, IR_BIRD_023; V_AIRPLANE_011 |
+| (b) one row made of separate pieces of standing scenery: branch tips, a pole and an antenna, fence posts, a roofline, a horizon edge | 5 | 1 | IR_BIRD_005, IR_HELICOPTER_007, IR_HELICOPTER_009, IR_AIRPLANE_068, IR_AIRPLANE_070; V_HELICOPTER_008 |
+| (c) a 3- or 4-frame chain at 13-207 px a frame, above an object the camera holds still (every row weak) | 3 | 1 | IR_AIRPLANE_032, IR_DRONE_031, IR_HELICOPTER_013; V_HELICOPTER_005 |
+| (d) a real mover that has no label: a second aircraft, drone or bird | 4 | 1 | IR_AIRPLANE_024, IR_DRONE_009, IR_DRONE_101, IR_DRONE_104; V_DRONE_092 |
+| (e) scenery moving with a pan that the registration did not see (house lights, a mast's tip) | 1 | 1 | IR_AIRPLANE_063; V_HELICOPTER_003 |
+| (f) others: another flock member's neighbour, a row with company, near ties | 4 | 4 | IR_AIRPLANE_064, IR_BIRD_006, IR_BIRD_035, IR_BIRD_044; V_AIRPLANE_010, V_AIRPLANE_050, V_BIRD_027, V_HELICOPTER_055 |
+
+- **(a) is fixed by section 72** (`thing_at`'s rung rule, find-reach's FR1): all four go first. With it, the order's
+  own errors are 23 (16 infrared, 7 visible); it also fixes IR_AIRPLANE_068, IR_HELICOPTER_013, V_AIRPLANE_010 and
+  V_HELICOPTER_055, and IR_BIRD_015 and V_BIRD_047 become such clips. From here on the baseline is 0.5.8 with FR1.
+- **(d) is a gap in the labels, not in Find** (IDEAS.md FK4). Five first rows "on nothing" follow a real moving object (IR_DRONE_009's
+  moves on a smooth arc across the sky; IR_AIRPLANE_024's is a second aircraft climbing through the frame). The
+  benchmark counts them as output on nothing. A first row on a car on the road, or on a slow walker in a field, would
+  be counted the same way (below).
+- **Why the object loses.** The score is a product (`propose.score`): evidence, how far it stands out, motion against
+  the background (`moved`, saturating at 1), the path on the screen (`path_px / 60`, saturating at 1), smoothness,
+  company, and how much of the way round the background is seen. Taken factor by factor (the rows' own terms, the 29
+  clips): the object's row loses on motion in 12 and on the path in 15, and wins on `all_round` in most. Svanström's
+  camera follows its target, so the target is held near still on the image; where the sky is featureless the
+  registration sees no motion either, and the target moves a tenth of a pixel a frame against what Find can measure.
+  Its row is long (evidence 12, the most), compact (all round 0.5-0.95) and nearly still, and its motion and path
+  terms are a tenth or less each. The rows that beat it saturate both. In a scene held still the two terms measure one
+  thing (the screen is the background), so a slow object is marked down for it twice.
+- **How a row of scenery pieces is made (b).** Two joins accept a still piece as "much the same velocity" as a moving
+  one, by an absolute floor: `things` (within max(2.5, 0.3 v) px a frame) and the fold one after another (`_fold`,
+  max(4, 0.4 v)). On IR_HELICOPTER_009 `things` joined a 3-point chain heading 2.2 px a frame (a chance direction off
+  an antenna) to a still piece on a pole 27 frames later, 59 px away, where it would have been at that speed; on
+  IR_BIRD_005 the fold lent a row heading 1.8 px a frame along a swaying branch a still piece 100 px away, 47 frames
+  later. The row's extent, and so its path term, is then the hops between the pieces.
+
+**The replay.** Every candidate here changes only the order of a list Find has already made, so it was measured
+without running Find again. Find was run once on each development clip (and the flyers) as `look --propose --more
+--json` runs it, keeping what the order starts from: the chains, every frame's peaks and the background's motion
+(`search`'s state when it makes its last list). The list is then made again from them by any version of `things`,
+`describe`, `score` and `distinct`, in two minutes for all 441 clips, and scored by `tools/find_bench.py`. Made again
+by the code that captured it, it is the captured list on all 441 clips (every row's track, score and the score's
+terms, the same to the bit), and with FR1 it scores as find-reach's own benchmark run of FR1 does, on every object and
+every count of output on nothing. (The scripts are the
+find-rank strand's, `/scratch/mcdonald/dev-2026-11-18/find-rank/scripts`: `capture.py`, `replay.py`, `rows.py`,
+`draw.py`, `trace_things.py`, `trace_fold.py`.) The order costs 114 CPU seconds over the development part; Find as a
+whole, every process counted, 13,400.
+
+## 71. Changes to the order that were measured and set aside (IDEAS.md FK1-FK3; added 2026-11-18)
+
+A change was to be kept if, on the development part, the first row is on more objects, the first row's output on
+nothing does not rise, the five flyers keep the bird first, and `tools/find_rank.py --link` is no worse on any case.
+None of those below meets all of it, so Find's order is as it was (with FR1). On FR1's baseline (infrared first row
+196 of 294, clips 194 of 246, output on nothing 0.0207 positions a frame; visible 167 of 286, 165 of 190, 0.0245):
+
+| change | infrared first row (gained / lost) | its clips | its output on nothing | visible first row (gained / lost) | its clips | its output on nothing |
+|---|---|---|---|---|---|---|
+| FK1: in a still scene, motion and path counted once | 201 (6 / 1) | 199 | 0.0189 (-135 positions) | 164 (1 / 4) | 162 | 0.0257 (+68) |
+| FK2: the path counted by the steps one thing makes, in both scorings | 198 (3 / 1) | 196 | 0.0203 (-29) | 166 (1 / 2) | 164 | 0.0265 (+118) |
+| FK2 after the fold only | 196 (1 / 1) | 194 | 0.0209 (+14) | 167 (1 / 1) | 165 | 0.0257 (+68) |
+| FK1 and FK2 | 200 (6 / 2) | 198 | 0.0188 (-142) | 163 (1 / 5) | 161 | 0.0287 (+249) |
+
+The flyers keep the bird first under every one.
+
+- **FK1, a still scene's motion counted once** (`candidate_stillmax.patch` in the strand's scratch folder). Where the
+  background's median speed over a row's frames is no more than a registration's fit to noise (`STILL_SHIFT / K`,
+  0.125 px a frame: no new threshold), the screen is the background, so after the fold the row's motion and path terms
+  are taken as one, the larger of the two, as `moved` already takes the larger of speed and distance. It puts first
+  the target held still in a featureless infrared sky behind a fluke or a row of scenery (IR_AIRPLANE_032,
+  IR_AIRPLANE_070, IR_DRONE_104, IR_HELICOPTER_007, IR_HELICOPTER_009; IR_BIRD_012's o0 for its o2). In visible clips,
+  it lifts slow things that are not the labelled target as well. Four visible objects lose the first row: on
+  V_AIRPLANE_017 to a car on the road, on V_AIRPLANE_039 to the airliner itself in frames its label does not cover
+  (the benchmark counts that as nothing), on V_BIRD_006 to the tip of a swaying mast, and on V_BIRD_028 to the corner of
+  a road sign. V_HELICOPTER_005 gains. (On 0.5.8, V_BIRD_047's first row went to a slow mover on the ground.) On 0.5.8 without FR1 the same change was
+  infrared +8 (clips 188 to 196) and visible -2. Taken in every scene (the larger of the two terms everywhere)
+  it was infrared +10, visible -1; their geometric mean, +8 and -3. It is a change to what Find is for: Find proposes
+  what moves against the background, and this lets a long, compact thing that barely moves stand above things that
+  move more. **It is the maintainer's decision** (below).
+- **FK2, the path by the steps one thing makes** (`steady_path` in `experiments_switches.diff`). A row's extent is
+  walked step by step, each step the chains' own gate would not take (`off_path` at `chains`' 6 px, about the motion
+  of the short steps either side) counted as that motion instead, so the hops between pieces of scenery (kind b) do
+  not count as path. It gains IR_AIRPLANE_070, IR_HELICOPTER_007 and IR_HELICOPTER_009, and loses objects whose rows
+  owe their extent to a stray point (IR_AIRPLANE_069's row, which had three points 40 px off the airplane) or a hop of
+  their own (V_BIRD_028, V_HELICOPTER_059). The visible output on nothing rises.
+- **FK3, the fold held to the chains' gate** (on 0.5.8 only). One after the other, a later piece folded only within
+  6 px plus 8 px times the gap over the row's span, not 30 px. Infrared -1, visible -2: real objects' rows split.
+- **The ladder's top rung counted as no spot** (on 0.5.8 only). Infrared +2 (IR_BIRD_023, IR_HELICOPTER_050), visible
+  unchanged, output on nothing down; superseded by FR1, which fixes those and more where the rows are made.
+- A row's crowding (other residual peaks within 20 or 40 px of it on its own frames) separates objects from scenery in
+  the infrared clips (median 0.04 other peaks within 40 px against 3.1) but not in the visible ones, whose larger
+  objects have peaks of their own parts round them (0.93 against 1.9); as a mark-down it cost the visible set 2 to 7
+  clips. A chance-alignment null for short chains (the evidence a chain of n points carries beyond what the frame's
+  peak density lines up by chance at its speed) was worked through and not tried: counted over the whole frame it takes
+  the evidence of PR113's four-frame transit, at 142 px a frame, to nothing.
+
+**For the maintainer.** FK1 is the one change that moves the infrared numbers (+5 objects and clips on FR1's
+baseline, output on nothing down 9 %). It costs the visible set 3 objects, with its output on nothing up 5 %, and
+of the four objects it loses there, two lose to a real thing the labels leave out (a car; the airliner in frames
+its label does not cover) and two to scenery (a mast's tip, a sign's corner). Whether Find should
+rank a long, compact, nearly still spot above a moving one is a question about what Find is for, not about a
+threshold. The recommendation: not as Find's default, since the visible losses are real, and Find's premise is
+motion; offered instead, if at all, as an option a person can ask for when the camera follows the target (the
+Svanström case, and PR144's), measured again then.
+
 ## 72. Find's objects on no row: why, and the thing a peak belongs to (`propose.thing_at`; ROADMAP 0.6; IDEAS.md FR1; added 2026-11-18)
 
 **What it answers.** In 0.5.8 an object of the Find benchmark's development part is on no row of Find's list in one

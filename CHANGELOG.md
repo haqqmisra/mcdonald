@@ -13,6 +13,15 @@ Every version that went out, newest first. The version is written in one place,
   same to the last digit on all 441 development videos of the benchmark. The window's Find, which shows its list as it
   goes, works as before. The profile that found this (section 73) also shows where the rest goes. Starting Find's
   helper processes costs under a second, and the search itself takes the rest.
+- **Why Find's first row is sometimes not on the object, measured** (method sections 70 and 71; IDEAS.md FK1 to
+  FK4). On the benchmark's development videos, 29 videos had the first row on nothing while a lower row was on the
+  object. Each was looked at. Most often the object was held still by a camera that follows it, in a sky with nothing
+  to show the camera's motion, so Find saw it barely move; above it came pieces of still scenery joined into one row,
+  or a chance line of three spots. In five videos the first row was on a real moving object that has no label. Four
+  changes to the order were measured on every development video and set aside, each with its numbers. The one that
+  helps most, counting a slow object's motion once where the scene holds still, puts 5 more infrared objects first
+  and 3 fewer visible ones; whether Find should rank a still spot that high is left to the maintainer. No number of
+  the package changes.
 - **Find keeps a small object's row on the object, not on a large bright region beside it** (`propose.thing_at`;
   method section 72; IDEAS.md FR1). Find takes each spot that changed and asks which object in the picture it belongs
   to. It answered with the strongest object within reach, up to 45 pixels away. Beside a faint airplane over a bright
