@@ -3,6 +3,17 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (dev-0.6)
+
+**`share rerun` holds a path in a list of files as a path, whatever its shape** (IDEAS.md G6, 2026-11-18). Since 0.5.8
+a string is compared by its file name only where it is a path: an absolute one, or one with no space in it and a
+file's ending. A relative path with a space in it -- a run with a relative `--out` into a folder named "my cases", or
+a video named "PR 113.mp4" -- had none of that shape, so it was held to the letter, and a rerun in another folder
+"differed" in each of its files. A string in a stage's list of files or the case's list of figures is now a path
+whatever it looks like (`rerun.PATH_KEYS`); every other string, each sentence among them, is still held to the letter.
+On the fourteen reference cases nothing changes: their paths are all absolute (the comparison by the old and the new
+rule, 31 objects, the same differences).
+
 ## 0.5.8 (2026-11-17)
 
 **The wind-drift tests, made ready for the drift paper** (2026-11-17; ROADMAP 0.5.8; method sections 34 and 66 to
