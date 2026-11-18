@@ -4695,6 +4695,15 @@ def test_the_object_is_proposed_with_no_marks_to_go_on():
     check(all(np.hypot(t[0] - 150, t[1] - 150) <= 4.0 and 0.7 * d <= t[2] <= 1.4 * d for d, t in sized.items()),
           "asked at the rim of a disc 8 to 72 px across, it answers with the centre and the width",
           ", ".join(f"{d}: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for d, t in sized.items()))
+    # A small faint spot 25-35 px above a large bright field (an airplane over an airfield, IR_AIRPLANE_044 of the Find
+    # benchmark): within reach of the largest rungs, whose response is the field's. Until 2026-11-18 the thing it
+    # "belonged to" was the field, 104 px across and 44 px off, and Find's row went there (method section 72).
+    beside = {(amp, gap): propose.thing_at(60.0 + 100.0 * (yy >= 150 + gap)
+                                           + amp * np.exp(-((xx - 150) ** 2 + (yy - 150) ** 2) / (2 * 1.2 ** 2)), 150.0, 150.0, 1)
+              for amp in (10.0, 20.0) for gap in (25, 35)}
+    check(all(np.hypot(t[0] - 150, t[1] - 150) <= 2.0 and t[2] <= 12.0 for t in beside.values()),
+          "asked at a faint spot beside a large bright field, it answers with the spot, not the field",
+          ", ".join(f"{a:g} grey {g} px: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for (a, g), t in beside.items()))
 
     # ... and where it ends. PR055's disc drifts into a dark gap between clouds and cannot be seen in it. The chain
     # ran on into the gap, and a later "piece" -- the gap itself, 104 px and still -- was joined on where the disc

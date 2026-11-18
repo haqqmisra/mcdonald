@@ -376,6 +376,19 @@ def thing_at(g, x, y, pol):
     its centre 10 px away, no spot size came within the link's 6 px of the marks, and
     nothing was linked. From here the centres are 0.9 px from the recorded track.
 
+    A rung counts only if the peak lies on its thing: the difference of Gaussians at the peak
+    itself is of the peak's polarity (method section 72). Within reach is not enough. At
+    sigma 28 the reach is 45 px, and a small thing beside a large bright one -- an airplane
+    5 px across over an airfield, a bird over a lit horizon -- is within reach of the large
+    one's response, which is the stronger: until 2026-11-18 the thing "it belongs to" was the
+    airfield, 104 px across and 45 px off, `_own_centres` took those centres (one size, a
+    smooth path: the coarse grid moves with the peak), and the row went beside the object
+    (21 objects of the Find benchmark's development part, in 0.5.8, on no row of the list
+    while their own peaks were on them). The peak sits outside the airfield's positive lobe,
+    so that rung is passed over and the airplane's own is taken. A disc's rim, where PR055's
+    peaks were, is inside its own lobe, and is still answered with the disc's centre. A peak
+    on no rung's thing is on no thing (size 0, as at the frame's edge).
+
     A coarse scale is looked for in a coarse picture, which keeps this near 10 ms a peak."""
     H, W = g.shape
     xi, yi = int(round(x)), int(round(y))
@@ -383,10 +396,14 @@ def thing_at(g, x, y, pol):
     for s, f, half, yy, xx, inside in _LADDER_GRIDS:
         win = g[np.ix_(np.clip(np.arange(yi - half, yi + half + 1, f), 0, H - 1), np.clip(np.arange(xi - half, xi + half + 1, f), 0, W - 1))]
         dog = pol * (ndimage.gaussian_filter(win, s / f) - ndimage.gaussian_filter(win, 1.6 * s / f))
+        if dog[half // f, half // f] <= 0:                # the peak, the window's middle, is not on this rung's thing
+            continue
         dog = np.where(inside, dog, -np.inf)
         j = np.unravel_index(np.argmax(dog), dog.shape)
         if best is None or dog[j] > best[0]:
             best = (float(dog[j]), s, xi + float(xx[j]), yi + float(yy[j]))
+    if best is None:
+        return float(x), float(y), 0.0, 0.0
     v, s, cx, cy = best
     return cx, cy, 3.7 * s, v                             # drawn discs 6 to 72 px across win at a sigma of their width / 3.4 to 4.0
 

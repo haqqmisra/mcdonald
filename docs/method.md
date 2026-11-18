@@ -10055,6 +10055,94 @@ reading costs nothing to make.
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
 
+## 72. Find's objects on no row: why, and the thing a peak belongs to (`propose.thing_at`; ROADMAP 0.6; IDEAS.md FR1; added 2026-11-18)
+
+**What it answers.** In 0.5.8 an object of the Find benchmark's development part is on no row of Find's list in one
+case in six on the infrared clips (51 of 294) and one in fifteen on the visible ones (19 of 286) (section 78). Where is
+each lost? Find's per-frame search was run again in one process on each of the 61 development clips that hold such an
+object, block by block as `propose.search` runs it, with `peaks` and `onto` wrapped so that every call says, for each
+labelled box: the smoothed residual's level in the box (grown by 4 px), the call's threshold, the share of the box under
+the mask, and whether a peak it returned is on the box. Then: which chains, which of the still pass's chains before
+`lasting`, which things, which described rows and which listed rows are on the object, by the benchmark's rule. The
+list it makes is the saved run's, row for row, on all 61 clips. (The scripts are the find-reach strand's, in
+`/scratch/mcdonald/dev-2026-11-18/find-reach/scripts`: `diag.py`, `causes.py`, `diag_desc.py`, `longpass.py`.)
+
+**The first stage that loses each object:**
+
+| | infrared (51) | visible (19) |
+|---|---|---|
+| no signal: the residual in the box at most a quarter of the threshold on most frames, at k and at half a second | 18 | 2 |
+| weak: between a quarter of the threshold and the threshold | 4 | 3 |
+| crowded: above the threshold, but ten stronger peaks in the frame | 0 | 1 |
+| peaks on it, no chain | 2 | 0 |
+| the still pass's chains on it, all shorter than `lasting`'s half second | 7 | 5 |
+| chains on it, but no described row on it (`describe`) | 14 | 7 |
+| a row on it, below the 30 kept | 6 | 1 |
+
+- *No signal* covers 15 of the 17 infrared clips that have no row at all. The object does not change between the frames
+  compared: a distant airplane on approach, a helicopter that hovers, held still on the image by a still camera or
+  moving with a slow pan. Against the background (`still_again`'s drift) they move 0.004 to 0.1 px a frame, 1.3 to 30
+  px in the whole 10-s clip. IR_AIRPLANE_010's airplane is 121 grey levels above the sky at its brightest pixel, and
+  leaves 0 to 0.4 grey levels at k = 2 and 0.1 to 1.5 at half a second, against a threshold of 4. Find looks for what
+  moves against the background, and over the times it compares these do not.
+- *Describe* is a defect, and the fix is below. In the chains of 21 objects the residual's peaks were on the object,
+  0.5 to 2 px from the box's centre, but the row that `describe` made of them was 15 to 45 px away.
+- *Lasting:* the still pass sees these objects in runs of frames with gaps between them (IR_AIRPLANE_030: runs of 15
+  frames, gaps of 3 to 6). Its chains end after 2 frames without a point, so they are shorter than the half second
+  `lasting` asks for.
+- The k pass's 30-px border hides one of them (IR_BIRD_011_o1). Only 21 development objects spend more than 30 % of
+  their frames within 30 px of the edge, and 14 of those are already first. Not pursued.
+
+**The thing a peak belongs to.** `thing_at` answers a residual peak with the compact thing in the frame that the peak
+belongs to: a difference of Gaussians at each rung of LADDER (sigma 2 to 28 px), and the strongest response within
+reach of the peak (1.5 sigma + 3 px: a rim is about 1.4 sigma from the centre). Within reach was the whole test. At
+sigma 28 the reach is 45 px. An unnormalised difference of Gaussians is the scale-normalised Laplacian, so a large
+bright region's response is large, and a small faint thing 25 to 45 px from one was answered with the region. An
+example is IR_AIRPLANE_044: an airplane 5 px across above an airfield, its still-pass peaks 0.8 px from the box's centre
+on all 303 frames. `thing_at` answered with a thing 104 px across, 45 px below, on the airfield. `_own_centres` took
+those centres, since they were one size along the chain and moved smoothly with it (the coarse grid of the largest
+rungs moves with the peak), and the row went onto the ground.
+
+The rule added: a rung counts only if the peak lies on its thing, that is, if the difference of Gaussians at the peak
+itself has the peak's polarity. The airplane is outside the airfield's positive lobe (at sigma 28 the larger Gaussian
+holds more of the bright field than the smaller one does), so that rung is passed over and the airplane's own is taken.
+A peak on a disc's rim, where PR055's were, is inside the disc's lobe at the disc's own rung, and is still answered with
+the disc's centre: drawn discs 8 to 72 px across, asked at the rim, at 0.8 and 0.5 of the radius and at the centre, give
+the same answers with and without the rule. A faint spot (10 or 20 grey levels) 25 or 35 px above a field 100 grey
+levels brighter was answered with the field, 44 px off and 104 px across, and is now answered with itself
+(tests/test_measurement.py). A peak on no rung's thing is on no thing: size 0, as a thing at the frame's edge already
+was, and `_own_centres` leaves it out. The rule has no number to set, only the sign of the response at the peak.
+
+**What it did.** On the development part and the flyers (the strand's `runs/m1` against find-bench's `runs/dev06-cg`;
+the same checkout but for the rule; Find's first row / a shortlist row / any row on the object):
+
+| | first row | shortlist | any row | on no row | first row's positions on nothing, a frame | clips whose first row is on nothing |
+|---|---|---|---|---|---|---|
+| infrared, 0.5.8 | 190 | 238 | 243 | 51 | 0.0277 | 41 of 246 |
+| infrared, with the rule | 196 | 244 | 249 | 45 | 0.0207 | 35 |
+| visible, 0.5.8 | 163 | 248 | 267 | 19 | 0.0228 | 27 of 190 |
+| visible, with the rule | 167 | 246 | 267 | 19 | 0.0245 | 23 |
+| the flyers | 5 of 5 | 5 | 5 | 0 | | |
+
+- *Gained at the top, infrared (7):* IR_AIRPLANE_044 and _052 (from no row), _068; IR_BIRD_003, _013_o2 (from no row)
+  and _023_o2; IR_HELICOPTER_050. *Lost (1):* IR_BIRD_013_o1, whose flock-mate o2 took the first row. By class and
+  distance the first row gained among distant and medium airplanes (13 to 14, 10 to 12), distant birds (20 to 22) and
+  medium helicopters (6 to 7); any row lost one distant helicopter (4 to 3).
+- *Visible:* gained V_AIRPLANE_010 and _011, V_BIRD_024_o1, V_HELICOPTER_033_o0 and _055_o1, all from second place;
+  lost V_HELICOPTER_033_o1 to its clip-mate o0. The shortlist lost 2 (close birds 35 to 33, close helicopters 20 to 19).
+- *Output on nothing.* On the infrared clips it fell by a quarter. On the visible clips it rose by 103 positions (7 %),
+  although four fewer clips have a first row on nothing. The rise is in clips whose first row was on nothing before as
+  well, where that row (or the one that now leads) is longer: V_BIRD_047 +107, V_HELICOPTER_057 +72, V_HELICOPTER_008
+  +28, V_DRONE_112 +14. By section 78's rule a rise in the first row's output on nothing is a cost; it is listed here
+  for that decision.
+- *The recorded cases* (`tools/find_rank.py --link`, both runs on merlin, 2026-11-18): every case at the same rank (all
+  first) and every score of the recorded object the same except PR055 90-350 (fair 7.98 to 5.00; on 31 to 39 of the 91
+  recorded frames, 12.0 to 13.4 px from the centre of the 74-px disc). Its link, which linked nothing (the table of
+  2026-09-23: no spot size within 6 px of the marks), now links 153 frames, 183-335, 15.1 px from the recorded centre,
+  50 of the 69 shared frames more than 12 px off: on the disc, off its centre. PR148's link is 175 frames where it was
+  176 (145 shared where 146, 1 off as before). The flyers: flyer 1 as before; flyer 5's row on 109 of the 123 recorded
+  frames where 110. PR149's list is 154 rows where 155, PR055 1007-1418's 357 where 364.
+
 ## 78. The Find benchmark: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
 
 **What it answers.** How often is Find's first row on the object, how often is the object in the rows a person is

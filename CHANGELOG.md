@@ -5,6 +5,16 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Find keeps a small object's row on the object, not on a large bright region beside it** (`propose.thing_at`;
+  method section 72; IDEAS.md FR1). Find takes each spot that changed and asks which object in the picture it belongs
+  to. It answered with the strongest object within reach, up to 45 pixels away. Beside a faint airplane over a bright
+  airfield, that was the airfield, so the row was drawn on the ground. Now the spot must lie on the object it is given.
+  On the benchmark's development videos (section 78), the first row is on 6 more infrared objects (196 of 294, from
+  190) and 4 more visible ones (167 of 286, from 163). In infrared, the first row's points on nothing fell by a
+  quarter. In visible light they rose by 7 %, in videos whose first row was already on nothing. The bird stays first
+  on all five Galileo flyers. The 11 recorded cases keep their places on the list. One of them, PR055's enlarged disc,
+  now links where it linked nothing, 15 pixels from the disc's centre. Find's lists change; no case report or golden
+  does. `tests/test_measurement.py` holds it on a drawn spot beside a bright field.
 - **A benchmark for Find on labelled clips** (`tools/find_bench.py`, `tools/find_bench.sbatch`; method section 78;
   IDEAS.md FB1). It runs Find as a user does, `mcdonald look VIDEO --propose --more --json`, on the labelled clips of
   Svanström et al. (2021) and on the five Galileo flyers. It scores the list by the rule of the RASTI paper's
