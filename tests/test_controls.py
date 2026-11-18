@@ -23,6 +23,8 @@ is, and what it must give, is `tests/golden/controls.csv`:
   jitter's share taken out 27 % of the beat is left, and with the brightness read again on the track smoothed over a third
   of a second, 27 %, the stage finding no beat there). It is held here as a non-bird too;
 - **NO POWER stays NO POWER** where the stage could not decide.
+- **the Find benchmark's rule** (`tools/find_bench.py`, method section 78), on a drawn object: a row on it, a row off it,
+  the shortlist, the output on nothing, and the held-out third refused without its second flag.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -502,6 +504,71 @@ def test_holdout_ledger():
           f"{100 * A['held']['share']:.1f} % against {100 * A['tuning']['share']:.1f} %, {100 * d['lo']:+.1f} to {100 * d['hi']:+.1f} points")
 
 
+def test_find_bench():
+    """The Find benchmark's rule (tools/find_bench.py, method section 78), on a drawn object and rows drawn on it and off
+    it: on is 3 frames shared or more and more than 70 % of them in the box grown by 4 px; a point track is held within
+    10 px; the place on the list, the shortlist the package's own; output on nothing counted per position, the frames
+    of a short untracked object left out; and the held-out third refused without its second flag."""
+    print("\nthe Find benchmark's rule (tools/find_bench.py), on a drawn object")
+    from types import SimpleNamespace as Row
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    # a box 10 x 6 px (half 5 x 3) moving 1 px a frame right, frames 1-20; a short untracked object on frames 30-35
+    obj = dict(id="drawn_o0", distance="CLOSE", track={f: (100.0 + f, 50.0, 5.0, 3.0) for f in range(1, 21)}, w=10.0, h=6.0,
+               bright_share="1.00", dark="0")
+    clip = dict(set="infrared", clip="drawn", cls="BIRD", part="dev", frames=40, fps=30.0, objects=[obj], unscored=set(range(30, 36)))
+    along = lambda dx, dy, frames: {f: (100.0 + f + dx, 50.0 + dy) for f in frames}
+    timing = dict(wall=1.0, cpu=0.9, rss_mb=100.0, exit=0)
+    edge = Row(rank=1, score=9.0, strength="fair", track=along(9.0, 7.0, range(1, 11)))          # 5 + 4 px and 3 + 4 px out
+    check(fb.on(obj, edge) is not None, "a row on the grown box's edge (4 px beyond the label, each way) is on the object")
+    out = Row(rank=1, score=9.0, strength="fair", track=along(9.01, 0.0, range(1, 11)))
+    check(fb.on(obj, out) is None, "a row a hundredth of a pixel beyond it is not")
+    seven = Row(rank=1, score=9.0, strength="fair", track={**along(0, 0, range(1, 8)), **along(0, 40, range(8, 11))})
+    eight = Row(rank=1, score=9.0, strength="fair", track={**along(0, 0, range(1, 9)), **along(0, 40, range(9, 11))})
+    check(fb.on(obj, seven) is None and fb.on(obj, eight) == list(range(1, 9)),
+          "7 of 10 shared frames on the object is not more than 70 %; 8 of 10 is, and those 8 are its frames on it")
+    two = Row(rank=1, score=9.0, strength="fair", track=along(0, 0, range(19, 31)))
+    check(fb.on(obj, two) is None, "a row sharing only 2 frames with the track is not on it, whatever else it does")
+    point = dict(obj, track={f: (100.0 + f, 50.0, None, None) for f in range(1, 21)})
+    check(fb.on(point, Row(rank=1, score=1.0, strength="weak", track=along(6.0, 8.0, range(1, 6)))) is not None
+          and fb.on(point, Row(rank=1, score=1.0, strength="weak", track=along(6.0, 8.01, range(1, 6)))) is None,
+          "a point track (a Galileo flyer) is held within 10 px")
+
+    # four rows: the first on nothing, the second weaker than a quarter of the best, the third and fourth on the object
+    nothing = Row(rank=1, score=8.0, strength="fair", track={f: (10.0, 10.0) for f in range(1, 41)})
+    dim = Row(rank=2, score=1.0, strength="weak", track={f: (200.0, 200.0) for f in range(1, 4)})
+    onit = Row(rank=3, score=1.5, strength="weak", track=along(0.5, -0.5, range(1, 21)))
+    late = Row(rank=4, score=1.2, strength="weak", track=along(0, 0, range(1, 21)))
+    objs, c = fb.score_clip(clip, [nothing, dim, onit, late], timing)
+    o = objs[0]
+    check(o["place"] == "shortlist" and o["first_rank"] == 3 and o["top"] == 0 and o["in_shortlist"] == 1 and o["shortlist"] == 3,
+          "an object on the third row of a list whose first three are shown is in the shortlist, not first",
+          f"{o['place']}, rank {o['first_rank']}, shortlist {o['shortlist']}")
+    check(o["top_is"] == "nothing" and o["first_score"] == 1.5 and o["top_score"] == 8.0 and o["cover"] == 1.0,
+          "and the first row is said to be on nothing, both scores kept, the object's 20 frames covered")
+    check(c["top_off_marks"] == 34 and c["top_off_per_frame"] == 1.0,
+          "the first row's positions on nothing are counted, the 6 frames of the short untracked object left out",
+          f"{c['top_off_marks']} positions, {c['top_off_per_frame']} a frame")
+    check(c["short_off_marks"] == 34 + 3 and c["rows_off"] == 2 and c["short_rows_off"] == 2,
+          "the shortlist's positions on nothing add the second row's 3; two rows of the shortlist are on nothing")
+    far = lambda rank, score: Row(rank=rank, score=score, strength="fair", track={f: (10.0, 10.0) for f in range(1, 41)})
+    objs, c = fb.score_clip(clip, [far(1, 8.0), far(2, 7.0), far(3, 6.0), late], timing)
+    check(objs[0]["place"] == "below" and objs[0]["shortlist"] == 3, "on the fourth row, under a quarter of the best: below the shortlist")
+    objs, c = fb.score_clip(clip, [Row(rank=1, score=2.0, strength="weak", track=along(0, 0, range(1, 21)))], timing)
+    check(objs[0]["place"] == "top" and objs[0]["top_err_px"] == 0.0 and c["top_off_marks"] == 0 and c["top_is"] == "drawn_o0",
+          "a first row on the object: first, no position on nothing")
+    objs, c = fb.score_clip(clip, [Row(rank=1, score=2.0, strength="weak", track=along(30, 0, range(5, 15)))], timing)
+    check(objs[0]["place"] == "none" and objs[0]["near_rank"] == 1 and objs[0]["near_px"] == 30.0 and objs[0]["rows_in_time"] == 1,
+          "on no row: how near the nearest row came is said", f"{objs[0]['near_px']} px")
+    try:
+        fb.guard("holdout", False)
+        refused = False
+    except SystemExit:
+        refused = True
+    check(refused and fb.guard("dev", False) is None and fb.guard("holdout", True) is None,
+          "the held-out third is refused without --holdout-once-at-release; the dev part needs nothing")
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -514,6 +581,7 @@ def main():
     test_golden_classified()
     test_exotica()
     test_holdout_ledger()
+    test_find_bench()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")

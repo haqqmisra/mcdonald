@@ -3,6 +3,20 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (dev-0.6)
+
+- **A benchmark for Find on labelled clips** (`tools/find_bench.py`, `tools/find_bench.sbatch`; method section 78;
+  IDEAS.md FB1). It runs Find as a user does, `mcdonald look VIDEO --propose --more --json`, on the labelled clips of
+  Svanström et al. (2021) and on the five Galileo flyers. It scores the list by the rule of the RASTI paper's
+  comparison with C-TAP: is the first row on the object, is a row of the shortlist, is any row. It also counts the
+  first row's positions on no labelled object, per frame, and Find's time. `--compare` sets two runs side by side,
+  object by object. It scores only the development two thirds of the clips unless told otherwise
+  (`tools/find_bench_split.tsv`). On 0.5.8's saved output it gives the paper's numbers object by object: 432 of
+  432 infrared objects, 405 of 405 visible ones and the 5 flyers agree on every column. Find's CPU time is counted
+  over all of its processes. The study counted only the main one, which misses the helper processes that do most
+  of the work: it gave a quarter to an eighth of the true time. No number of the package changes.
+  `tests/test_controls.py` holds the rule on a drawn object.
+
 ## 0.5.8 (2026-11-17)
 
 **The wind-drift tests, made ready for the drift paper** (2026-11-17; ROADMAP 0.5.8; method sections 34 and 66 to

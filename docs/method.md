@@ -10054,3 +10054,118 @@ reading costs nothing to make.
 - *After 0.5.8, each measured first:* the reading made window by window, before the windows are counted (IDEAS.md
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
+
+## 78. The Find benchmark: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
+
+**What it answers.** How often is Find's first row on the object, how often is the object in the rows a person is
+shown, and how much does the first row put on nothing? `tools/find_rank.py` holds the list on the 11 recorded cases,
+which is what each change to `propose` must not make worse. This holds it on several hundred labelled objects, so that a
+change can be judged object by object and class by class. It is the benchmark of the RASTI methods paper's
+intercomparison of Find with C-TAP and OpenCV's MOG2 (2026-11-17/18; the study is in the private uap repository), moved
+into the package so that a Find change is scored by the same rule, from the checkout, through Slurm, in minutes.
+
+**The sets.**
+- *infrared*: Svanström et al. (2021), 365 clips of 320 x 256 at 30 frames a second from a Boson 320 on a pan-tilt
+  mount that follows its target, so the object stays near the middle and the scene moves behind it. The labels
+  (`tools/controls/svanstrom_labels.py`) give a box per frame; a track is kept for each object of 60 frames or more,
+  432 of them (82 airplanes, 125 birds, 168 drones, 57 helicopters) in the set's three distance bins.
+- *visible*: the same set's 285 visible clips, 640 x 512, the same way: 405 objects.
+- *galileo*: the five Galileo flyers of the PR135 paper, 640 x 512 at 60 frames a second from a camera
+  that does not move; the bird's track is a point per frame (`tests/golden/flyerN_paper_track.csv`, clip frame = the
+  paper's frame - `src_frame0`).
+
+**The rule** (the paper's, unchanged). A row of the list is *on* an object when it shares 3 frames or more with the
+object's track and more than 70 % of the frames they share put the row's position inside the labelled box grown by 4 px
+on every side (the flyers: within 10 px of the point). Three frames because Find's chains need three points; 70 % as
+`find_rank.py`'s rule, with the box for its 12 px. The paper loosened the margin to 8 px and no total moved by more than
+a point. Per object:
+- *first row*: the row of rank 1 is on it;
+- *shortlist*: a row of `propose.shortlist` is on it (the first three, and any other within a quarter of the best score,
+  at most 8: what the window and `look --propose` show without "more"); the package's function is called, not copied;
+- *any row*: a row of `look --more` (at most 30) is on it;
+- *cover*: the object's frames with a position on it from any row that is on it; *error*: the median distance of those
+  positions from the box's centre;
+- *place*: `top`, `shortlist` (on a shortlist row, not the first), `below`, `none`; for the last, how near the nearest
+  row came (`near_*`), and for the middle two, what the first row was on instead (another labelled object, or nothing).
+
+Per clip of a set whose labels are complete (infrared, visible): the *output on nothing*, the first row's positions (one
+for each frame it was seen on) that fall on no labelled object, per frame of the clip, and the same for the shortlist's
+rows together; the rows on no labelled object, as the study counted them. Frames of an object labelled for fewer than 60
+frames, which has no track, are left out of all of it, as nothing can be said of a row there.
+
+**A gain is a gain when** the first row is on more objects on the dev part *and* the first row's output on nothing does
+not rise *and* the flyers keep the bird first *and* `find_rank.py --link` is no worse on any of its 11 cases. Find's CPU
+time is reported beside every result.
+
+**The ceiling.** A clip has one first row, so of the objects of a clip with several, at most one (two where they
+overlap) can be first. On the dev part 31 infrared clips hold 79 of the 294 objects, and 45 visible clips hold 141 of the
+286 (26 of the 36 visible bird clips are flocks, 96 birds). The clip count -- the first row on a labelled object, of the
+clips -- is printed beside the object count, and is the better single number for a change to the order.
+
+**The split.** `tools/find_bench_split.tsv` (`tools/find_bench_split.py`, seed 20261118) holds out a third of each
+Svanström set, by class, in blocks of four neighbouring clips so that one flight is not split between the parts:
+infrared 246 clips (305 objects, 294 of them tracked) to develop on and 119 held out; visible 190 and 95. The tool
+scores `--part dev` unless told otherwise; `--part holdout` and `--part all` refuse without `--holdout-once-at-release`.
+The held-out part is scored once, at a release, and its per-clip results are not read before. The infrared and visible
+clips were filmed side by side, so the two sets' parts are not independent of each other. The flyers have no split;
+like the 11 recorded cases, they were always development data. The 22 out-of-sample UAP clips of the paper are not in
+the tool at all.
+
+**Running Find.** As a person does: `python3 -m mcdonald look VIDEO --propose --more --json`, from the checkout
+(`src/` on PYTHONPATH), frames and case folder on the node's own disk and removed after. A Slurm array (`find_bench.sbatch`)
+deals the clips to its tasks longest first so that they end together; one CPU a task, as Find's own pools then have one
+worker and a CPU does the most work. `look` exits 5 where nothing moves: a list of none, scored as such.
+
+**CPU time is counted by the job step's cgroup.** Python 3.14 starts a pool's workers from a fork server, and `look`
+never waits for the fork server, so `/usr/bin/time` on `look` counts the main process and ffmpeg only. The workers do
+most of Find's work: on the dev part (2026-11-18, one CPU a task) the cgroup's count was a median 4 times `look`'s own on
+the infrared clips and 8 times on the visible ones. On a quieter machine IR_BIRD_005 (10 s of 320 x 256) took 29 CPU-s
+by the cgroup and 2.9 by `/usr/bin/time` (4.1 in the study's table), V_AIRPLANE_031 (10 s of 640 x 512) 20 against
+2.4 (3.6). The study's table, and with it the paper's cost of Find (about 21 CPU-s a minute of 320 x 256 video, 37 of
+640 x 512), counts the main process only. Under load the whole dev part took 4,900 CPU-s on the infrared clips (115 a
+minute of video), 15,100 on the visible ones (456 a minute) and 750 on the flyers: about 5.8 CPU-hours. The same clip's
+CPU time moved by up to 2.5 times with the machine's load (IR_BIRD_005 29 to 78 CPU-s; two tasks share a core, and
+under all-core load each does less a second), so CPU times compare only between runs made side by side on one machine.
+The tool records both counts, `cpu_s` (the cgroup's, `cpu_how` = cgroup) and `cpu_look_s` (`/usr/bin/time`'s). Beside
+them it records the clip's peak memory: `peak_mb` is its processes' anonymous memory together, read five times a
+second (under 450 MB on every dev clip), and `rss_mb` is the largest single process's.
+
+**Checked against the paper.** 0.5.8's saved Find output (the PyPI release, run by the study) rescored on the whole sets
+agrees with the study's per-object tables on every Find column -- first row, shortlist, any row, rank, shortlist size,
+rows, cover, error -- for 432 of 432 infrared objects, 405 of 405 visible ones and 5 of 5 flyers, and with its per-clip
+rows on nothing and in the shortlist for 365 of 365 and 285 of 285 clips: infrared 284 of 432 first (66 %), 351 in the
+shortlist (81 %); visible 251 of 405 (62 %), 360 (89 %); the flyers 5 of 5.
+
+**The same Find, run again.** dev-0.6's code (identical to 0.5.8's) run through the tool on the dev part and the flyers
+gives the saved JSON on 436 of 441 clips, with the run's own folders put aside. The other five (IR_DRONE_030,
+IR_HELICOPTER_005, V_BIRD_046, V_DRONE_012, V_DRONE_113) differ only in the last digit of one row's velocity (and the
+rounded speed in its words); their tracks, scores and order are the same, so every score is. The difference is the
+libraries: the release ran with NumPy 2.5.5 and SciPy 1.18.1, the package's environment has 2.4.1 and 1.17.1, and the
+same code run with 0.5.8's libraries gives the saved JSON on all five. Two runs of the tool, with two CPUs a task and with one, gave the same JSON on all 441 clips.
+
+**The baseline: 0.5.8 on the dev part.**
+
+| set | objects | first row | shortlist | any row | top / shortlist / below / none | clips: first row on a labelled object | first row's output on nothing (positions a frame) |
+|---|---|---|---|---|---|---|---|
+| infrared | 294 | 190 (65 %) | 238 (81 %) | 243 (83 %) | 190 / 48 / 5 / 51 | 188 of 246 (on nothing 41, no rows 17) | 0.0277 (shortlist 0.1134) |
+| visible | 286 | 163 (57 %) | 248 (87 %) | 267 (93 %) | 163 / 85 / 19 / 19 | 161 of 190 (on nothing 27, no rows 2) | 0.0228 (shortlist 0.1538) |
+| galileo | 5 | 5 | 5 | 5 | 5 / 0 / 0 / 0 | 5 of 5 | -- |
+
+By class (first row; dev): infrared airplanes 28 of 56, birds 44 of 88, drones 101 of 114, helicopters 17 of 36;
+visible 30 of 52, 28 of 106, 69 of 80, 36 of 48. Where the misses are, object by object, was written up for the two Find
+strands of 2026-11-18 (`DIAGNOSIS.md` in that session's scratch): in single-object clips the first row is on the object
+for 162 of 215 infrared and 124 of 145 visible objects; the infrared objects on no row are mostly distant airplanes and
+helicopters, faint (median contrast against a 4-px ring about its own spread) and held still on the image by the
+following camera (a median step of 0.03 px a frame for the 17 in clips where Find lists no row at all).
+
+**What it does not do, and its traps.**
+- The labels' boxes on birds and airplanes follow straight lines between key frames (the set's labelling, noted in
+  `svanstrom_labels.py`), so on a turning bird a row on the bird can fall outside the box: the 4-px margin and the 70 %
+  allow for it, and a tighter rule would count it as a miss.
+- Output on nothing counts what the labels leave out as Find's error. The set's labels are complete for its four classes,
+  but a cloud edge, a distant second bird or a fence post that moves against the background is "nothing" here.
+- The first-row rate is a per-object rate with a ceiling of about one object a clip (above); a change that moves the
+  first row from one bird of a flock to another changes nothing real and two objects' rows.
+- Find's CPU time depends on the machine's load (a task sharing a core with another runs slower per CPU-second); compare
+  CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
+- It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
