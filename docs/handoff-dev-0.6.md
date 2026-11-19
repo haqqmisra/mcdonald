@@ -24,6 +24,7 @@ test available in the RASTI paper). Use agents and any cluster resources via /sl
 | `rerun` holds a path in a case's file lists as a path whatever its shape (G6; the core of G6 was already fixed in 0.5.8) | `rerun.PATH_KEYS` | the reference files: same 1,110 differences, no verdict changes |
 | **Find's order made again in seconds** (FT1): capture a clip's chains, peaks and background once, then make the list again with any change to `describe`/`score`/`distinct`; the whole dev part in 14 s on 8 processes | `tools/find_replay.py`, `propose.order`; method §83 | the captured list to the bit on 441 of 441 dev clips and the flyers; equal to `look`'s JSON |
 | **Real movers the labels leave out** (FT2): every first-row or shortlist row on no labelled object in dev-0.6's run, drawn and judged by eye (agents, two blind passes, 58 of 59 movers agreed): 60 movers (14 second fliers and 2 vehicles in infrared; cars, birds, walkers in visible), 359 scenery, 53 can't tell; the benchmark reports output on nothing both ways | `tools/find_movers.py`, `tools/find_bench_movers.tsv` (dev clips only) | first row's output on nothing less movers: infrared 0.0207 -> 0.0147, visible 0.0245 -> 0.0131 a frame |
+| **A bird object sooner, the same to the bit** (G15-G17): flicker's encoding control (libx264 on one thread) begun ahead where the stage will ask for it; glyph templates cut from gradients made once; the frame list's ffprobe stopped with the run. PNG levels measured, not changed (G18: faster to write, slower to read) | `planted`, `flicker`, `symbology`, `integrity`; method §79-80 | every file, figure and line said the same to the bit, CPU and card, 15 reference files and a batch; bird objects by the paper's rule 7-19 s sooner (PR135 object 2 on a quiet card 50.3 -> 43.0 s) |
 | PR089, the 15th reference case file (added by the PR135 paper session on Jacob's word; its test change is also on main as 8e8d789) | `tests/test_golden.py` | golden 266 |
 
 Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the card, RTX 5070 Ti): 29 suites, gui 797
@@ -46,8 +47,6 @@ Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the 
 
 ## Running now (second round, from dev-0.6 121e304)
 
-- `gpu-speed2`: a case sooner with every file the same to the bit (flicker's encoding control beside the stage, the
-  frames' PNG compression, main-thread Python, stopping the frame list's ffprobe with the run).
 - `find-card`: Find's per-frame search on the card (G2), measured first, held to give the CPU's list; it stops before
   building if that cannot be done or the gain is small.
 

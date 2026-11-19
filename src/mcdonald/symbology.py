@@ -398,10 +398,12 @@ def _grad(a, sigma=0.8):
     return np.hypot(ndimage.sobel(a, 0), ndimage.sobel(a, 1))
 
 
-def make_glyph_template(grey, box):
-    """Gradient-magnitude template of the glyph in (x0, y0, x1, y1)."""
+def make_glyph_template(grey, box, grad=None):
+    """Gradient-magnitude template of the glyph in (x0, y0, x1, y1). `grad`, where given, is `_grad(grey)` made already
+    (`glyphs_to_try` has every frame's): the template is cut from it, the same numbers, rather than the whole frame's
+    gradients made again for each glyph tried (2026-11-18: 24 times on PR113, a second of its 41-s case on the card)."""
     x0, y0, x1, y1 = box
-    t = _grad(grey)[y0:y1, x0:x1]
+    t = (_grad(grey) if grad is None else grad)[y0:y1, x0:x1]
     return t - t.mean()
 
 
@@ -849,7 +851,7 @@ def glyphs_to_try(clip, frames, bore, most=6, procs=None):
             continue
         if x0 < reach or y0 < reach or x1 + reach > clip.W or y1 + reach > clip.H:
             continue
-        tpl = make_glyph_template(first, b)
+        tpl = make_glyph_template(first, b, grad=grads[frames[0]])       # `first`'s own gradients, made above
         got, ox, oy = [], 0, 0
         for n in frames:                                  # north_from_template's match, at once over the search, which
             X0, Y0 = x0 + ox - reach, y0 + oy - reach     # follows the glyph from one of these frames to the next

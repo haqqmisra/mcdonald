@@ -10570,6 +10570,165 @@ following camera (a median step of 0.03 px a frame for the 17 in clips where Fin
   CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
 - It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
 
+## 79. A case sooner, the same to the bit: the encoding control's dots begun ahead, and two loops taken off the main thread (gpu-speed2; added 2026-11-18)
+
+**What it answers.** What can be taken out of a case's time, after section 76, without moving a number on the CPU or on
+the graphics card. The rule is section 76's: every change gives the same bytes, or the same arrays, as what it replaced,
+and is held by equality, not by a tolerance.
+
+**Measured first** (dev-0.6 121e304; four reference objects by the commands their reports record, fresh frames each;
+8 CPUs with the card and without it; py-spy 20 times a second on every thread; jobs 11851 and 11852):
+
+| s | PR113 card | PR135 object 2 card | PR144 card | PR44 card | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR44 CPUs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the whole case | 21.0 | 50.1 | 65.1 | 80.3 | 37.8 | 85.6 | 127.5 | 169.6 |
+
+On the card the largest shares left were `flicker` under the paper's rule (14.4 s of PR135 object 2, 22.7 of PR44),
+`integrity` (25.8 of PR144), `tether` (17.6 of PR44, 7.3 of PR144), `layers` (9-16), the frames' extraction (5-9) and
+the overlay's glyphs (3.6 of PR113). Inside `flicker`, the encoding control's dots (`planted.dots`, section 10) were 8.2
+of PR135's 14.4 s and about 10 of PR44's: libx264 on one thread, which the control needs for bytes that repeat (section
+10), and the main thread feeding it and waiting on it.
+
+**The encoding control's dots, begun ahead** (`planted.begin`, `planted.taken`, `planted.drop`, `flicker.ahead`). The
+flicker stage asks for the control near its end, of a beat it keeps under the paper's rule (or at the codec's own
+rhythm, or with `nulls`). Its arguments are known long before: the clip, the object's track over its longest stretch in
+view (`flicker.in_view`), its polarity and, where it is given, the fixed aperture. So:
+- a case that will ask -- one track, the paper's rule, a fixed aperture, the groups stage not asked -- begins the dots
+  in a thread of their own as it starts (`run_case` calls `flicker.ahead` once the track is read), where they run beside
+  the stages before `flicker`;
+- `flicker.measure`, under the paper's rule or with `nulls`, begins them as soon as the aperture is known, beside its
+  own curves, unless the same were begun already;
+- the stage takes them (`planted.taken`) only where it asks with exactly the arguments they were begun with: the same
+  Clip object, every position of the track and its type, the polarity, the aperture and ring, the plant's counts and
+  seed. Anything else -- another aperture, a position moved by a hair, another opening of the clip -- and it makes its
+  own in line, as before. The same function on the same arguments gives the same numbers; what it said is said when it
+  is taken, where the stage said it;
+- dots nobody takes are cancelled (`planted.drop`, at the stage's end and after the place of the stage in `run_case`):
+  the encoder is ended between frames and the result never read.
+
+The stage's rule and its controls are untouched: the case under the stage's own rule, and a batch, which uses it, begin
+nothing. Under the paper's rule an object whose beat the stage does not keep wastes one thread's dots (about 8 CPU-s),
+ended at the stage's end.
+
+**Two loops off the main thread.** `tether.examine` looked at every candidate at its own offset on every frame, a DoG
+of a 49-px window against the frame's noise, in the main thread (1.9 s of PR44's pass). It is one frame's work alone,
+so it is done now in the thread that read the frame (`tether._seen_at`, beside the frame's noise), and the pass sums
+the counts, hits and places in the frames' order as it did. `symbology.glyphs_to_try` made the whole first frame's
+gradients again for each glyph it tried (up to 24; about a second of PR113's 3.4-s overlay stage), though it had made
+them already for every frame: each template is now cut from them (`make_glyph_template(..., grad=)`). The kinematics
+speed band (1.5-1.8 s) already fits its two coordinates side by side (2026-11-13); its fits are many small NumPy steps
+that hold Python's lock, and it was left.
+
+**How it is held.**
+- tests/test_measurement: the dots begun and taken are the dots made in line to the last digit and say the same line;
+  asked with another ring, a position moved by 1e-9 px, another opening of the clip or the other polarity, nothing begun
+  is given; dropped, they end before they are done; `flicker.measure` under the paper's rule on a drawn beating point
+  finds and says the same, field for field and line for line, with its dots made in line, begun beside its curves and
+  begun before it. `_seen_at` against the loop it replaced, copied into the test as it was, on 60 drawn frames with
+  spots of both signs, windows cut by edges and masks and a frame with no noise: the same counts, hits and places, and
+  the shared frame untouched. `glyphs_to_try` against the old template code on a drawn overlay whose glyphs turn: the
+  same glyphs, radii, angles and frames solved. `flicker.ahead` begins nothing, and raises nothing, for an aperture
+  that cannot be read, which stays the stage's to report. A mutant of each change fails its test (jobs 12042 and 12191:
+  the key without the aperture, the said line not said, a window not copied, the templates cut from the last frame's
+  gradients, an unreadable aperture let through).
+- the four objects measured by the code before and after in one job, on the card and on the CPUs, every case file, every
+  figure's pixels and every line said compared (`same.py`, `pngsame.py`, `logsame.py`): the same (jobs 11939, 11940;
+  with all of this section and section 80, jobs 12146, 12150).
+- the fifteen reference case files measured again by the code before and after, on the CPUs and on the card. On the
+  CPUs all 30 runs rerun to their files' numbers (`rerun --strict`), and the 32 objects are the same
+  to the bit before and after (jobs 12149 and the comparison in `cases_same.sh`). On the card (`share rerun` with
+  the card's arithmetic) the 32 objects are the same to the bit before and after, and each file's own verdict against
+  its CPU-made numbers is the same before and after (PR113, PR144, PR149, PR43 and PR44 rerun to them; the other ten
+  not, as since section 52) (jobs 12148 and `cases_same.sh card`).
+- every suite on the CPUs, 0 FAIL (test_measurement 736, test_gui 797 and its one skip, test_golden 266, test_reduction
+  734, ...; jobs 12155-12165, and test_reduction again on this section's commit, job 12417), and with the card:
+  test_measurement 736, test_gpu 168 on the real card, unknowns, plant, noise and rank, test_golden 266 (jobs
+  12170-12177). A short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the
+  audit's own time of making, every figure the same, on the CPUs and on the card (jobs 12178, 12179; it uses the stage's
+  own rule, so it begins no dots, and takes 116 s on the card either way).
+
+**What it gained** (one job for the card and one for the CPUs, the four objects each measured by the code before
+(121e304), with the dots begun ahead and the frame list stopped (snap1), and with everything here (the branch), in
+rotating order, fresh frames each time; the workstation was shared with other jobs, so a stage that was not changed
+moves by up to 10 % between runs; jobs 12146 and 12150). Each cell is before / the dots begun ahead and the frame list
+stopped / everything here:
+
+| s, card | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `flicker` | 0.7 / 0.7 / 0.6 | 15.9 / 6.6 / 6.8 | 4.4 / 4.5 / 4.4 | 25.8 / 16.3 / 14.7 |
+| `symbology` | 4.4 / 4.9 / 3.2 | 2.1 / 2.3 / 1.6 | 0.9 / 1.2 / 0.9 | 1.1 / 1.3 / 1.5 |
+| `tether` | -- | 4.1 / 4.8 / 4.7 | 8.7 / 9.1 / 8.9 | 22.7 / 23.2 / 20.7 |
+| the whole case | 25.1 / 26.7 / 24.9 | 55.6 / 49.8 / 47.1 | 76.3 / 78.0 / 72.3 | 93.0 / 86.9 / 84.1 |
+
+| s, 8 CPUs | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `flicker` | 0.6 / 0.6 / 0.6 | 27.4 / 14.6 / 15.6 | 3.8 / 3.7 / 3.8 | 51.6 / 37.9 / 39.6 |
+| `symbology` | 4.0 / 4.1 / 3.1 | 2.1 / 2.2 / 1.4 | 0.7 / 0.7 / 0.7 | 1.2 / 1.2 / 1.1 |
+| `tether` | -- | 6.2 / 5.3 / 5.6 | 8.6 / 8.6 / 8.6 | 31.6 / 29.7 / 32.0 |
+| the whole case | 42.4 / 42.0 / 41.4 | 109.7 / 91.0 / 90.8 | 131.0 / 128.0 / 128.7 | 199.2 / 182.0 / 190.0 |
+
+The four together: 250.0 to 228.4 s on the card (9 % less), 482.3 to 450.5 s on the CPUs (7 % less; the CPU job ran
+while other jobs filled the workstation, so its stages move by more than 10 % between runs: PR44's `layers`, which
+nothing here touches, 88-92 s). The bird objects under the paper's rule gain most: `flicker` 9-12 s on the card and
+12-14 s on the CPUs, the dots' thread costing the stages it runs beside about a second. The glyphs' templates save
+about a second where the overlay is searched (PR113, PR135). The tether candidates' reading moved off the main thread
+gains nothing that stands out of the noise (PR44's `tether` 22.7 to 20.7 s on the card, 31.6 to 32.0 on the CPUs): its
+pass waits mostly on its frame readers and its followers.
+Every file of every case, every figure's pixels and every line said are the same before and after.
+
+**What is left, measured** (the branch on the card, py-spy, job 12147; PR135 object 2 45.0 s, PR44 77.4, PR144 63.9,
+PR113 20.0): `tether` on a long 1080p window is now the largest share (PR44 20.5 s, its main thread waiting 17.7 s on its
+threads: each frame read and masked three times, since PR44's 421 frames at 1080p do not fit the 600-MB cache between
+passes, and its followers' looks, which hold Python's lock); `integrity` on PR144 (25.4 s: the static pattern on a pool
+6.0, the background's motion 4.4, the made-up disc's tests 3.4); `layers` on the card (9-16 s, two thirds of it waiting
+on the card); and the window's extraction where it lies far into its video (PR44's window starts at frame 7,980, and
+ffmpeg decodes every frame before it: 7.5 s of its 9). A larger cache would change `tether`'s numbers for a colour
+video (the cache keeps grey rounded to 8 bits); a seek to the window's key frame would need its frames held to the
+bytes on every video before it could be used.
+
+## 80. The frame list stopped with the run, and the frames' PNG level measured and left (gpu-speed2; added 2026-11-18)
+
+**The frame list stopped with the run** (`integrity.frame_list(video, stop=)`). Section 76 begins the container
+report's list of every frame (ffprobe decoding the whole video, 6-23 s) as a case starts, in a thread of its own, so
+that the integrity stage takes it at its end. A run stopped before then (the window's Stop) left ffprobe decoding to
+the video's end, on every CPU the process may use, for a list nobody would read. The thread now asks the run's own
+`stop` (the one its stages ask; `run_case` and `integrity.examine` pass it) every 0.25 s while ffprobe reads. Once
+it says yes, ffprobe is killed, the reading holds `progress.Stopped`, and it is forgotten, so that the next run to ask
+reads the list again from the start. An ffprobe still reading as the process exits is killed then (`atexit`), and what
+it had read is never taken for the list. A list read to its end is what it was: ffprobe's output read by
+`Popen.communicate`, as `subprocess.run` read it, so the same text. Held by tests/test_measurement: stopped, the
+reading ends within a poll and leaves no ffprobe; asked again, it is the whole plain list; ended at the process's exit,
+it gives nothing rather than the part it had read. A mutant that never asks `stop` fails (job 12042).
+
+**The frames' PNG level, measured and not changed.** Writing a window's frames as PNG is most of an extraction:
+ffmpeg's default zlib level is 6, with no PNG filter. A lower level keeps every pixel and changes only the files.
+Measured on four windows on 8 CPUs (`pnglevel.py`, job 11853; every frame read back by the package's reader and held
+to the default level's arrays, all the same):
+
+| window | default (6) | level 3 | level 1 | level 0 |
+|---|---|---|---|---|
+| PR144 585-834, 1080p, 250 frames | 4.10 s, 323 MB, read 13.3 ms a frame | 2.65 s, 355 MB, 14.9 ms | 2.26 s, 389 MB, 16.9 ms | 1.36 s, 1,488 MB, 8.2 ms |
+| PR135 1180-1449, 720p, 270 frames | 2.18 s, 125 MB, 4.6 ms | 1.48 s, 144 MB, 5.4 ms | 1.24 s, 158 MB, 6.2 ms | 0.91 s, 714 MB, 2.8 ms |
+| PR113 380-440, 1080p, 61 frames | 0.84 s, 30 MB, 8.8 ms | 0.69 s, 38 MB, 10.1 ms | 0.67 s, 43 MB, 10.4 ms | 0.60 s, 363 MB, 6.5 ms |
+| PR44 7980-8400, 1080p, 421 frames | 7.75 s, 325 MB, 9.8 ms | 6.32 s, 380 MB, 9.6 ms | 6.51 s, 418 MB, 12.2 ms | 5.72 s, 2,506 MB, 8.2 ms |
+
+(PR44's window starts 7,980 frames into its video, and the extraction decodes from the first: most of its time is not
+the PNG at any level.) A faster level saves 0.2-1.8 s of an extraction, but a less compressed file is slower to read
+back (zlib's inflate has more to do per byte), and a case reads each frame about ten times over its stages. Measured
+whole (job 12040, 8 CPUs, each object by the three levels in rotating order, every file and figure the same to the bit
+at every level; the workstation was shared, so a stage moves by 10 % between runs):
+
+| s (the frame folder, MB) | default (6) | level 1 | level 3 |
+|---|---:|---:|---:|
+| PR135 object 2 | 99.9 (230) | 103.6 (263) | 101.5 (248) |
+| PR144 | 126.7 (553) | 132.8 (618) | 146.3 (585) |
+| PR44 | 198.8 (327) | 205.1 (420) | 193.4 (381) |
+| the three | 425.4 | 441.5 | 441.2 |
+
+The extraction itself is about a second sooner at level 1 or 3; the stages that read the frames lose it again, and the
+frame folder grows by 6-28 % (a PURSUE batch keeps every window's frames). No level gains a case, so the default is
+kept. A cache made at any level reads the same arrays, since PNG is lossless.
+
 ## 81. Find's search on a graphics card: each frame's arithmetic the CPU's own, to the bit (`propose._OnCard`; ROADMAP 0.6, objective 3; IDEAS.md G2; added 2026-11-18)
 
 **What it answers.** Find is the step a person waits on before anything is measured. Can a graphics card make its list
