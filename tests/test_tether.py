@@ -630,8 +630,10 @@ def test_every_pass_sees_the_same_pixels_kept_or_not():
     on a colour video (the grey a mean of three channels, thirds of a level) a later pass saw the rounded grey where the
     window fitted and the grey as read where it did not, so its numbers hung on the window's length. Now every frame is
     kept to the bit (`kept`), in a budget that may be any size: kept whole, kept in part or not kept, every pass sees
-    what was read, and the stage's record is the same to the last bit. One rule of 0.5.8 stays until the maintainer
-    decides (ROUNDED): a window that fits CACHE_BYTES at 1.125 bytes a pixel is kept rounded, as before."""
+    what was read, and the stage's record is the same to the last bit. 0.5.8's one rule more (ROUNDED: a window that fits
+    CACHE_BYTES at 1.125 bytes a pixel kept rounded) was dropped on the maintainer's word on 2026-11-19 (method section 84),
+    and with it the check that a later pass saw the rounded grey there: every pass now sees the grey as read, the window
+    short or long."""
     import json
     print("every pass sees the same pixels, whether the frames were kept or not")
     rng = np.random.default_rng(84)                     # the grey kept in the fewest bytes that give it back to the bit
@@ -667,14 +669,14 @@ def test_every_pass_sees_the_same_pixels_kept_or_not():
                 check(ok and got == ns[:want], f"three passes over a colour clip, {name}, on {procs or 'no'} threads: each "
                       "sees the grey as read; the frames kept are the first in the pass's order, whichever thread read them",
                       f"{100 * frac:.0f}% of its pixels not whole; {len(got)} frames kept")
-        tether.CACHE_BYTES = saved[0]                     # 0.5.8's rule, kept: a window that fits is kept rounded
+        tether.CACHE_BYTES = saved[0]                     # a window that fits 0.5.8's 600 MB: since 2026-11-19 kept to the bit too
         fr = tether.Frames(clip, masks, track, 60, procs=3)
         first = {n: g for n, g, _ in fr.each(ns)}
         later = {n: g for n, g, _ in fr.each(ns)}
-        check(fr.rounded and all(_same_bits(first[n], read[n][0].astype(np.float64)) for n in ns)
-              and all(_same_bits(later[n], np.clip(np.rint(first[n]), 0, 255)) for n in ns),
-              "where the window fits CACHE_BYTES at 1.125 bytes a pixel, a later pass sees the grey rounded, as in 0.5.8",
-              "ROUNDED: the maintainer's to drop (method section 84)")
+        check(not fr.rounded and all(_same_bits(first[n], read[n][0].astype(np.float64)) for n in ns)
+              and all(_same_bits(later[n], read[n][0].astype(np.float64)) for n in ns),
+              "where the window fits CACHE_BYTES at 1.125 bytes a pixel, a later pass sees the grey as read too (0.5.8 "
+              "rounded it there; dropped on the maintainer's word, 2026-11-19)", f"ROUNDED {tether.ROUNDED}")
 
         clip, track = drawn(n=90, swing_deg=8.0)          # the stage: its record the same, kept whole, in part or not
         clip = DrawnColour(clip.frames)

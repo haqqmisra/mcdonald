@@ -850,6 +850,20 @@ def _smear_read(rows, runs):
     return INC, txt + ": no smear. A very short exposure does this too, and so does a pasted sprite", {"slope": float(p[0]), "r": r}, best
 
 
+def three_figures(x):
+    """`x` in words to three significant figures, never with an exponent: -646.25 -> "-646", 804.93 -> "805",
+    1234.5 -> "1230", 0.71234 -> "0.712", -3.5 -> "-3.50", 1.2345 -> "1.23" (from 1 to 10 the same as two decimals);
+    inf -> "inf". The shake test's inverse slope is printed so (the maintainer's decision 7 of 2026-11-19): one over a
+    fit near a zero correlation, given to five or six figures it differed in its last between the card and the CPU
+    (method section 74). Its field keeps it whole."""
+    x = float(x)
+    if not np.isfinite(x) or x == 0:
+        return f"{x:.2f}"
+    r = float(f"{x:.3g}")                               # the value to three figures, rounded once
+    places = 2 - int(np.floor(np.log10(abs(r))))
+    return f"{r:.{places}f}" if places > 0 else f"{r:.0f}"
+
+
 def t_shake(o, bg, reps, dbl):
     """Does the object's screen acceleration follow the background's, at unit slope? Each axis apart; the verdict is
     the stronger axis's (`best`, with its `r` and `sigma`, as before 2026-11-13). Every number the sentence prints is
@@ -857,7 +871,8 @@ def t_shake(o, bg, reps, dbl):
     background's), `slope_inverse_x` (one over the background's fitted on the object's; None where the sentence says
     inf: r within 0.05 of zero), the same four for y, and `frames`, the N. Until then the weaker axis's numbers and
     both axes' slopes were in the sentence alone, where a rerun on another computer could differ in a last digit
-    ("-646.24" against "-646.25", an inverse slope at r near zero) with no field to hold it to."""
+    ("-646.24" against "-646.25", an inverse slope at r near zero) with no field to hold it to. Since 2026-11-19 the
+    sentence gives the inverse slope to three significant figures (`three_figures`: "-646"), its field to the last bit."""
     rows = []
     for n in sorted(o.trk):
         if not all(k in o.trk for k in (n - 1, n + 1)) or not all(k in bg for k in (n - 1, n)):
@@ -880,7 +895,7 @@ def t_shake(o, bg, reps, dbl):
         out.append((comp, r, sig, s1, s2))
         if best is None or sig > best[2]:
             best = (comp, r, sig, s1, s2)
-    txt = "; ".join(f"{c}: r = {r:+.2f} ({sig:.1f} sigma), slopes {s1:.2f} and {s2:.2f}" for c, r, sig, s1, s2 in out)
+    txt = "; ".join(f"{c}: r = {r:+.2f} ({sig:.1f} sigma), slopes {s1:.2f} and {three_figures(s2)}" for c, r, sig, s1, s2 in out)
     txt += f" (N = {len(a)}). Unit slope with noise in both gives slopes of r and 1/r."
     if a[:, 5].mean() > 0.5:
         txt += " Over striated texture the component along the striations is poorly measured."

@@ -1331,15 +1331,19 @@ class Case:
 
     def computed_on_said(self):
         """The line under the report's heading where a graphics card took part in the measuring. Its arithmetic agrees
-        with the CPU's to a part in a million, but a number read from many pairs' threshold decisions can differ: on the
-        fourteen reference cases 11 of 31 objects printed a different number and none a different word (2026-11-14,
-        method section 52, IDEAS.md G9; Jacob chose to say so)."""
+        with the CPU's to a part in a million; where that could tip a decision of the frames' matching (which place
+        is a template's best match, whether it is good enough, its texture, whether it has a row), the template is
+        matched again by the CPU's arithmetic (`forensics.AGREE`), and a box with no picture is matched by neither
+        (`forensics.FLAT`; method section 74, IDEAS.md G9). The census is the maintainer's words (decision 8,
+        2026-11-19): on the fifteen reference case files and PR49's stretch, 33 objects measured on the card and on the
+        CPU from the same code, no printed word, verdict or number differed, with the shake test's inverse slope given
+        to three figures (decision 7); fields kept in the case file differ in later digits (method section 74 has the
+        jobs). Before G9 (2026-11-14, fourteen files): 11 of 31 objects printed a different number, none a word."""
         return (f"The steps that compare one frame with another were computed on a graphics card, {self.computed_on}. "
                 "Its arithmetic agrees with the CPU's to about one part in a million. "
-                "A number built from many yes-or-no decisions, such as the share of frame pairs in which the scene held "
-                "still, can still differ. A decision close to its threshold can fall one way on the card and the other "
-                "way on the CPU. Such a number usually differs in its last digit. In tests on 31 objects, 11 showed a "
-                "difference like this, and none differed in a word or a verdict. "
+                "Where that difference could tip a decision about how two frames match, the CPU makes that decision itself. "
+                "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's; "
+                "numbers kept in the case file can differ in their later digits. "
                 "`mcdonald --gpu none run ...` measures on the CPU.")
 
     def older_said(self):

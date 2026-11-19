@@ -5918,8 +5918,11 @@ def test_zz_integrity_near_the_picture_edge_reads_no_window_off_it():
 
 def numbers_no_field_holds(finding, fields, fixed=("Unit slope with noise in both gives slopes of r and 1/r.",)):
     """The numbers a test's sentence prints that none of its fields is, at the digits printed: [] where every one is
-    held. `fixed` are the sentence's own words with a digit in them."""
+    held. `fixed` are the sentence's own words with a digit in them. A number given to three significant figures
+    (`integrity.three_figures`, the shake test's inverse slope since 2026-11-19) is held by a field so rounded: "1230"
+    by 1234.5."""
     import re
+    from mcdonald.integrity import three_figures
     text = finding
     for words in fixed:
         text = text.replace(words, "")
@@ -5927,7 +5930,7 @@ def numbers_no_field_holds(finding, fields, fixed=("Unit slope with noise in bot
     missing = []
     for tok in re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?", text):
         places = len(tok.split(".")[1]) if "." in tok else 0
-        if not any(f"{v:.{places}f}" == tok.lstrip("+") for v in values):
+        if not any(f"{v:.{places}f}" == tok.lstrip("+") or three_figures(v) == tok.lstrip("+") for v in values):
             missing.append(tok)
     return missing
 
@@ -5996,6 +5999,22 @@ def test_with_both_axes_the_shake_test_keeps_every_number_it_prints():
     v, txt, d, _ = integrity.t_shake(o, bg, set(), set())
     check(v == integrity.NOP and d == {"frames": 28} and numbers_no_field_holds(txt, d) == [],
           "under 40 usable frames: no power, and the count it prints is a field", txt)
+    # 4. the inverse slope in words to three significant figures (the maintainer's decision 7, 2026-11-19): one over a fit
+    # near a zero correlation, it differed between the card and the CPU in its fifth or sixth figure (method section 74);
+    # the pairs below are the card's and the CPU's on PR135 objects 1 and 5 and PR49 (2026-11-18), each now one word
+    o, bg = drawn(n, acc, seen)
+    v, txt, d, _ = integrity.t_shake(o, bg, set(), set())
+    s2 = d["slope_inverse_y"]
+    words = integrity.three_figures
+    check(f"slopes {d['slope_y']:.2f} and {words(s2)} (N = " in txt and len(words(s2).lstrip("-").replace(".", "").lstrip("0")) == 3
+          and f"{s2:.2f}" not in txt,
+          "the shake test's sentence gives the inverse slope to three significant figures, its field to the last bit",
+          f"{s2!r} -> {words(s2)}")
+    pairs = ((-646.25, -646.23, "-646"), (-780.73, -780.71, "-781"), (804.93, 804.94, "805"), (448.65, 448.63, "449"))
+    rest = ((1234.5, "1230"), (0.71234, "0.712"), (-3.5, "-3.50"), (1.2345, "1.23"), (99.96, "100"), (math.inf, "inf"))
+    check(all(words(a) == words(b) == w for a, b, w in pairs) and all(words(x) == w for x, w in rest),
+          "three figures: the card's and the CPU's numbers of 2026-11-18 print the same word; no exponent, trailing zeros kept",
+          ", ".join(words(a) for a, _, _ in pairs) + "; " + ", ".join(words(x) for x, _ in rest))
 
 
 # IR_DRONE_059 of the labelled infrared set (Svanström et al. 2021), its 316 pairs of frames as `flicker.pictures` read
