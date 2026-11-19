@@ -10055,6 +10055,104 @@ reading costs nothing to make.
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
 
+## 76. Where a case's time goes on a graphics card, and the decoding nobody used (gpu-speed; added 2026-11-18)
+
+**What it answers.** Where a whole case spends its time now that a graphics card does `layers`' and `integrity`'s
+frame pairs (section 52), and what can be taken out of that time without moving a number. The rule here is stricter
+than section 52's: the CPU's numbers do not move at all, and the card's do not move either. Every change in this
+section gives the same bytes, or the same arrays, as what it replaced.
+
+**Measured first** (the development workstation; three reference objects by the commands their reports record, each
+from fresh frames; 8 CPUs, with the card and without it; py-spy sampling every thread 20 times a second; jobs
+10537 and 10538):
+
+| stage, s | PR113 card | PR113 CPUs | PR135 object 2 card | PR135 object 2 CPUs | PR144 card | PR144 CPUs |
+|---|---:|---:|---:|---:|---:|---:|
+| the frames extracted, before the first stage | 5.0 | 4.9 | 3.1 | 3.6 | 6.1 | 6.1 |
+| `layers` | 2.8 | 11.9 | 10.5 | 47.5 | 11.0 | 72.1 |
+| `flicker` | 2.0 | 1.9 | 19.1 | 29.1 | 7.5 | 6.5 |
+| `tether` | 0.0 | 0.0 | 5.8 | 6.5 | 10.9 | 10.5 |
+| `integrity` | 21.3 | 28.0 | 21.2 | 29.5 | 53.6 | 61.0 |
+| the other stages | 10.4 | 10.5 | 9.9 | 11.6 | 18.0 | 16.6 |
+| the whole case | 41.5 | 57.2 | 69.6 | 127.8 | 107.1 | 172.8 |
+
+On the card the three cases' 218 s went: 50 s (23 %) waiting on ffmpeg and ffprobe, 54 s (25 %) the stages' own
+Python and NumPy in the main thread, 34 s (15 %) waiting on pools of CPUs, **28 s (13 %) waiting on the card**,
+26 s (12 %) decoding pictures one at a time in the main thread (`integrity`'s tests of the object), 15 s on side
+threads and 11 s drawing figures. A pair on the card (frames in memory, the card synchronised before and after each
+routine) is 10-28 ms, of which the fused matching of section 52 (G3) is 2-6 ms and the peaks read on the CPU under
+1 ms: what G3 left could save about a second a case, and was not built.
+
+**The decoding nobody used.** Of the 50 s of waiting on ffmpeg:
+- *A window's frames, and its luma planes* (section 50), were extracted by selecting frames n0..n1 of the decoded
+  video; with nothing to tell it otherwise ffmpeg went on decoding to the video's end and dropped every frame after
+  the window (PR113's 380-440 are 61 of 5,291 frames: 3.7 s of the extraction, and as much again for the luma).
+  ffmpeg is now told how many frames to write (`-frames:v`), and stops. The files are the same, byte for byte.
+- *The container report's list of frames* (`integrity.container_report`: each frame's key flag, picture type and
+  packet size) is the whole video decoded, on one thread: 12.8 s of PR113's case, 23 s of the three. It is now begun
+  as the case starts and taken at the end of `integrity` (`integrity.frame_list`), decoded on the CPUs the process
+  may use and without the decoder's inverse transform and loop filter, which the list does not depend on (`clip.gop`
+  reads its types that way already), and kept for the process, so that a batch's objects of one video share one
+  reading. The list is the same byte for byte on the data folder's 193 videos, 1,082,436 frames (the 144 of the PURSUE
+  folder and 49 others: 186 H.264, 5 HEVC, one FFV1, one MPEG-1), and took 979 s on four threads against 2,786 s on
+  one (job 10641).
+- *The codec's GOP* (`clip.gop`, 600 frames' types, which `flicker` asks for each object) is read on the same CPUs
+  and once a process: the same types, its 600 frames and the report's 150, on the same 193 videos.
+
+A card's own decoder (NVDEC, `ffmpeg -hwaccel cuda`) was tried on PR144's window and is not the CPU's to the bit
+(the 250 frames as RGB: md5 601256ed... against adbc82cd...; job 10639), and it would save 0.7 s (3.3 s against
+4.0): not used.
+
+**The object's pictures read beside the tests.** `integrity`'s tests of the object (layer order, smear, halo,
+static pattern; each run twice, on the object and on the made-up disc) took each frame from its picture file one at a
+time in the main thread. Each test now has its frames' crops read ahead by threads in the order it takes them
+(`progress.Ahead`, as the card's loops read their frames): the same function on the same file, so the same arrays.
+`t_pattern` high-passed each whole frame (a Gaussian of 2 px taken off) to read seven windows about the object; it now
+filters the box about them and the filter's own reach (8 px) beyond it (`integrity._high_passed`). SciPy sums each
+pixel's taps in their order whatever the array is, and a box cut by the picture's edge is filtered against the same
+edge, so every pixel read is the whole frame's to the last bit.
+
+**How it is held.** Each change gives the same bytes or arrays, so the check is equality, not a tolerance:
+- tests/test_measurement: the window's frames and luma planes the same files as the full decode wrote, ffmpeg told
+  to stop; the frame list the plain one-thread list byte for byte, kept for the process and read again for a changed
+  file; the GOP read once and its types one thread's; the high pass in a box the whole frame's on every pixel, at
+  edges and corners;
+- the three cases above measured by the code before and after in one job, on the card and on the CPUs: every field
+  of every case and integrity report, every line of every report and table, the same to the bit (jobs 10654, 10816);
+- the fourteen reference case files measured again by the code before and after: on the CPUs every one of the 28
+  runs reruns to its file's numbers (`rerun --strict`), and the 31 objects are the same to the bit before and after
+  (jobs 10817, 11366); on the card the 31 objects are the same to the bit before and after, so no verdict, sentence
+  or number moves there either, and the card still differs from the CPU where it did (25 objects with a field past
+  one part in 10,000, 11 with a line of the report; section 52's count of 2026-11-14), object for object (jobs 10818,
+  11812, 11814);
+- every suite on the CPUs, 0 FAIL (test_measurement 722, test_gui 797 and the skip it always has, test_golden 266, ...;
+  jobs 10819-10825, 11188-11190, 11462), and with the card: test_measurement 722, test_gpu 168 on the real card,
+  test_golden's checks 1-14 and 29-42 (164 of its 266; jobs 10827-10829, 10832, 11191, 11193).
+
+**What it gained** (one job each for the CPUs and for the card, the code before and after in it, object by object in
+alternating order, fresh frames each time; the workstation was shared with other jobs throughout, so a stage that
+was not changed moves by up to 10 % between runs):
+
+| s | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR113 card | PR135 object 2 card | PR144 card |
+|---|---:|---:|---:|---:|---:|---:|
+| the frames extracted, before the first stage | 4.9 to 2.2 | 3.3 to 3.3 | 5.2 to 5.2 | 5.5 to 2.5 | 3.3 to 3.6 | 5.5 to 5.6 |
+| `flicker` | 2.0 to 0.6 | 23.3 to 21.6 | 5.7 to 3.9 | 2.4 to 0.6 | 16.1 to 15.5 | 6.5 to 4.4 |
+| `integrity` | 28.6 to 12.0 | 22.4 to 15.6 | 60.9 to 50.7 | 24.7 to 4.7 | 16.9 to 10.1 | 48.6 to 32.3 |
+| the other stages (not changed) | 22.5 to 24.8 | 42.4 to 45.7 | 77.0 to 75.2 | 15.2 to 17.0 | 25.3 to 26.0 | 35.4 to 33.8 |
+| the whole case | 58.0 to 39.6 | 91.4 to 86.2 | 148.8 to 135.0 | 47.8 to 24.8 | 61.6 to 55.2 | 96.0 to 76.1 |
+
+The three cases together: 298 to 261 s on 8 CPUs (13 % less), 205 to 156 s with the card (24 % less).
+Every file of each case before and after is the same to the bit (jobs 10654 and 10816). The gain is largest on a short
+window of a long video (PR113: 61 of 5,291 frames) and in a batch, where every object of a video read the whole video
+for its container report and its GOP, and now one reading serves them all.
+
+**What is left, measured** (for whoever goes on): `flicker`'s encoding control (section 10) writes its planted dots
+through libx264 on one thread, for reproducible bytes: 7 of PR135's 8 s there are the encoder; started beside the
+stage's other work it would cost nothing. `integrity`'s static pattern (`forensics.static_pattern`, 9 s of PR144 on a
+pool) is no faster on threads (8.9-11.9 s against 9.3-13.5, the same bits; job 10723); on the card it would
+need SciPy's filter to the last bit and its float32 sums kept in order, for about 5 s of PR144. Writing each window's frames as PNG is most of an extraction (PR144:
+decoding 4.0 s, writing 8.4 s on four CPUs).
+
 ## 78. The Find benchmark: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
 
 **What it answers.** How often is Find's first row on the object, how often is the object in the rows a person is

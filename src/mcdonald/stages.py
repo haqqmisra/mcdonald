@@ -1326,6 +1326,9 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
     want = Want()
     video_arg = str(video)
     video, tag, rec = vf.resolve(video_arg)
+    if "integrity" in chosen:       # its list of every frame of the video, the whole video decoded: begun now, beside the
+        from . import integrity as integ                  # case, and taken at the stage's end (`integrity.frame_list`)
+        integ.frame_list(video)
     clip = clip or vf.Clip(video, workdir, n0, n1)
     prefix = vf.out_prefix(out, tag, vf.named(n0, n1, clip))      # a segment named, with no --out: its own folder
     files = []
