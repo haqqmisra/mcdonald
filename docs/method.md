@@ -10638,6 +10638,11 @@ that hold Python's lock, and it was left.
   the card's arithmetic) the 32 objects are the same to the bit before and after, and each file's own verdict against
   its CPU-made numbers is the same before and after (PR113, PR144, PR149, PR43 and PR44 rerun to them; the other ten
   not, as since section 52) (jobs 12148 and `cases_same.sh card`).
+- every suite on the CPUs, 0 FAIL (test_measurement 736, test_gui 797 and its one skip, test_golden 266, test_reduction
+  734, ...; jobs 12155-12165, and test_reduction again on this section's commit, job 12417), and with the card:
+  test_measurement 736, test_gpu 168 on the real card, unknowns, plant, noise and rank, test_golden 266 (jobs
+  12170-12177). A short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the
+  audit's own time of making, every figure the same (job 12178).
 
 **What it gained** (one job for the card and one for the CPUs, the four objects each measured by the code before
 (121e304), with the dots begun ahead and the frame list stopped (snap1), and with everything here (the branch), in
