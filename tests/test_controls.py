@@ -29,7 +29,11 @@ is, and what it must give, is `tests/golden/controls.csv`:
   holds development clips only;
 - **Find's list made again** (`tools/find_replay.py`, method section 83): Find run on a drawn clip and kept, its list
   made again from what was kept is the list Find gave, every field of every row to the bit, and a change to the order
-  gives another.
+  gives another;
+- **the standing test of known answers** (`tools/known_answers.py`, method sections 97-98), on a drawn kit: two cameras
+  on the ground, a drifter and a flier run through `drift --rays` by the runner's own command line, made-up outputs of
+  `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part. The real
+  sample is private (the Galileo Project's data) and is never read here.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
