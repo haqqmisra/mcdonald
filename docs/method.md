@@ -11127,7 +11127,36 @@ the CPU cores the measuring uses on that computer.
 frames on the graphics card, NVIDIA GeForce RTX 5070 Ti, which on frames this size is faster than 8 CPU cores."), and a
 batch unit's log says it once; Find's JSON is unchanged, so a list made either way is the same file. A case does not say
 that a card took part where only Find used one: Find's numbers are the CPU's to the bit (`gpu.exactly`, section 82), so
-`computed_on` stays null and the report has no line about a card.
+`computed_on` stays null and the report has no line about a card. Shown on PR113 348-471 (jobs 15132 and 15135):
+`look --propose` at 8 CPUs, by default, searched on the card and said so; its JSON's notes have no line about a card;
+its first row (the transit, 141 pixels a frame) taken with the row's own command and `run` on the marks gave a case
+with `computed_on` null and a report with no word of a card. On IR_BIRD_005 at 8 CPUs it said "Find searched the frames
+on 8 CPU cores, which on frames this size are faster than a graphics card." A case measured with the card in its own
+steps (`layers`, `integrity`) says so as before, for those steps.
+
+**How it is held.**
+
+- *The rule against the grid* (`tests/test_gpu.py`, which keeps the 72 cells): it chooses the faster on every cell
+  clear of even by more than 5 %, but the one cell named as known (1280 x 720 at 32 workers), and no line of its form
+  has a smaller worst loss (14.9 %); it only ever takes the card for a larger frame and leaves it for more workers. Each
+  mutant of the rule fails a check (the strand's `mutants_rule.py`): the line twice as high, half, a third higher, a
+  quarter lower; workers counted only to 8, 16 or 32; the workers left out; the frame's size left out; always the
+  CPUs; the comparison turned round.
+- *A search goes where the rule says*: a drawn 320 x 240 clip searches on the card with one worker and on the pool
+  with four (on a computer with fewer CPUs, where the rule says), and on the card with four when it is asked for, with
+  the same list each way. A person's choice both ways, `--gpu none`, no card, `ON_CARD` off and `--find-card` on the
+  command line are held there too, with the stand-in and on the card. test_gui holds Preferences' row.
+- *Find's JSON on the card is the CPU's*: the development part and the flyers through `look --propose --more --json`
+  with Find asked onto the card, eight at a time, 4 CPUs each (job 15132, 441 clips in 391 s): the same JSON as on the
+  CPUs (job 13799) on 441 of 441 (`find_bench.py --same`); every one searched on the card, none says a card computed
+  it. That CPU run is itself dev-0.6's (follow-cam's run of c244387) on 441 of 441, and scores as section 78 has it:
+  infrared first row 196 of 294, visible 167 of 286, the flyers 5 of 5.
+- *`find_rank.py`'s 11 cases*: Find asked onto the card (job 15133) gives the CPU's list (job 13801) on every case,
+  2,424 rows row for row, and the same marks; the link from the card's marks (`--link --seeds`, job 15134) is the
+  link from the CPU's (`--link`, job 13802), line for line, on all 11.
+- *The suites* on the CPUs (job 15136) and with the card (job 15137), at the commit that set the line: all pass,
+  with test_golden: test_measurement 762, test_gpu 191 and a skip with NumPy standing in and 255 on the card, test_gui
+  803 and its skip, test_golden 266; with the card, every Find of the suites that the rule sent there ran on it.
 
 ## 83. Find's list made again from what it was made of, and the real movers the labels leave out (`tools/find_replay.py`, `tools/find_movers.py`; ROADMAP 0.6; IDEAS.md FT1, FT2; added 2026-11-18)
 
