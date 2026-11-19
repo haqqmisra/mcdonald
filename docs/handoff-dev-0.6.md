@@ -22,6 +22,8 @@ test available in the RASTI paper). Use agents and any cluster resources via /sl
 | **Find takes less computer time, with the same list** (FR2): what the frame says about a peak is asked only of the peaks a listed thing is made of | `propose.search`; method §73 | the same list to the bit on all 441 dev clips and find_rank; busy infrared clips 40-60 % less CPU, 1080p about a tenth |
 | Why Find's first row is not on the object (FK1-FK4): measured, four order changes set aside | method §70-71 | notes only; no number changes |
 | `rerun` holds a path in a case's file lists as a path whatever its shape (G6; the core of G6 was already fixed in 0.5.8) | `rerun.PATH_KEYS` | the reference files: same 1,110 differences, no verdict changes |
+| **Find's order made again in seconds** (FT1): capture a clip's chains, peaks and background once, then make the list again with any change to `describe`/`score`/`distinct`; the whole dev part in 14 s on 8 processes | `tools/find_replay.py`, `propose.order`; method §83 | the captured list to the bit on 441 of 441 dev clips and the flyers; equal to `look`'s JSON |
+| **Real movers the labels leave out** (FT2): every first-row or shortlist row on no labelled object in dev-0.6's run, drawn and judged by eye (agents, two blind passes, 58 of 59 movers agreed): 60 movers (14 second fliers and 2 vehicles in infrared; cars, birds, walkers in visible), 359 scenery, 53 can't tell; the benchmark reports output on nothing both ways | `tools/find_movers.py`, `tools/find_bench_movers.tsv` (dev clips only) | first row's output on nothing less movers: infrared 0.0207 -> 0.0147, visible 0.0245 -> 0.0131 a frame |
 | PR089, the 15th reference case file (added by the PR135 paper session on Jacob's word; its test change is also on main as 8e8d789) | `tests/test_golden.py` | golden 266 |
 
 Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the card, RTX 5070 Ti): 29 suites, gui 797
@@ -48,8 +50,6 @@ Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the 
   frames' PNG compression, main-thread Python, stopping the frame list's ffprobe with the run).
 - `find-card`: Find's per-frame search on the card (G2), measured first, held to give the CPU's list; it stops before
   building if that cannot be done or the gain is small.
-- `find-tools`: find-rank's exact replay of Find's order into `tools/`; the benchmark told apart real movers that have
-  no label (FK4) from output on nothing.
 
 ## Decisions for Jacob, each with a recommendation
 
@@ -86,3 +86,4 @@ Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the 
    would make the two the same to the bit without matching again (about 0.9 ms a template on the CPU), but they move
    every CPU number by about 1e-7, so every case file would be remade. *Recommendation:* not before a release that
    remakes the case files anyway.
+10. **Should the benchmark's gate on output on nothing leave out rows on real movers with no label?** *Recommendation:* no; keep the gate on all output and report the second figure beside it (whether Find should put a car on a road first is a question of what Find is for). The 60 movers are agents' looks at still crops, not labels: drawings in `/scratch/mcdonald/dev-2026-11-18/find-tools/judge/`, verdicts in `tools/find_bench_movers.tsv` (column `by`).
