@@ -150,3 +150,33 @@ Nothing: every strand has reported (2026-11-19).
 | next work | 0.6 item 1, the triangulated objects as a standing test; Find's next round; the window's Find and the next speed shares |
 | the merged worktrees | remove the twelve, keep `apply` (its worktree holds the case-file test commit 780d005) |
 
+## Fifth round (2026-11-19 evening)
+
+- **main released 0.5.9** (the drift paper's session: the misfit gate in `drift`, method §92, tag v0.5.9, Zenodo
+  10.5281/zenodo.24381952). Merged into dev-0.6 (f7ee70f); dev-0.6's version string is now 0.5.9. The staged case files
+  in `/hugespace/local/mcdonald-cases-dev06/` were made when it read 0.5.8: remake them at the release that swaps them in.
+- **The triangulated objects as a standing test** (ROADMAP 0.6 item 1; merged d03dbb1; `tools/known_answers.py`, method
+  §97-98, IDEAS KA1-KA5). The tool reads a private kit by path; nothing of the Galileo Project's is in the repository.
+  A new sample, drawn by rules on the triangulation's own catalog before any outcome was seen, disjoint from the drift
+  paper's 239, split by observing night (15 nights a part): set part 173 objects, score part 162 (aircraft at three
+  heights, clouds from two and three sites, made mismatches, low near-still objects shown not scored). Checked first: at
+  v0.5.8 its drift step gives the paper's verdicts on 239 of 239. Set part, dev-0.6 = 0.5.8 object by object: aircraft
+  0/0/70 (drifting / cannot say / not), clouds 14/44/0, one camera alone never anything but "cannot say" (128 of 128),
+  beats called on 1 of 180 aircraft clips and 2 of 121 cloud clips, speed / truth median 0.98 aircraft and 0.99 clouds,
+  size / aircraft's 1.34 (0.90-1.76). With 0.5.9's gate, 21 of 30 made mismatches are refused and 0 of 143 real objects.
+  Private kit and runs: `/scratch/mcdonald/dev-2026-11-18/tri-test/private/` (6.7 GB) and Cannon
+  `GalileoProject/jacob/nevada/standing/`. A full run is about 85 CPU-hours on Cannon for both parts.
+
+Decisions from it (with the strand's recommendations):
+
+15. **Which measures gate a release**: hard gates -- no aircraft called drifting, one camera never anything but "cannot
+    say", every step runs; everything else tracked before/after; the score part read once at each release.
+16. **Where the private kit lives for good**: `/models/data/galileo_project/nevada/standing/` on arthur (unpublished,
+    beside the paper's clips and winds) plus Cannon's folder; and whether the Galileo team agrees to aggregate numbers
+    in the public method notes.
+17. **KA3, a fix in `drift.py`** (the paper session's file): refuse one camera before the bootstrap -- 17 of 128
+    one-camera runs took over 5 minutes to say "cannot say".
+18. **Ask the Galileo team to open 2026-02-28 to 03-26** (still owner-only on Cannon): a month of new nights for the
+    score part and more three-site clouds.
+19. **`rank` on the sample (KA2)** is not built: about 40 CPU-hours a part through `batch`.
+
