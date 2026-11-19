@@ -1742,6 +1742,10 @@ def test_finds_card_arithmetic_is_scipys_to_the_bit():
     rng = np.random.default_rng(1118)
     frames = [rng.normal(100, 30, (H, W)).astype(np.float32) for H, W in ((37, 53), (240, 320), (1080, 1920), (12, 200))]
     frames.append(np.clip(frames[2] - 100, 0, None))                 # a residual: most of it zero
+    # The same code in double precision, which SciPy keeps a double frame in: its sums are SciPy's before any rounding,
+    # which single precision's one rounding at the end can hide (a sum taken in another order changes a last bit of a
+    # double often, of a single seldom).
+    frames += [rng.normal(100, 30, (240, 320)), np.clip(rng.normal(0, 30, (480, 640)), 0, None)]
     shifts = ((0.0, 0.0), (0.3, -0.7), (-12.25, 5.5), (100.6, -3.1), (-0.0001, 2e-9), (1.0, -1.0))
     for c in real:
         worst = {}
@@ -1749,18 +1753,19 @@ def test_finds_card_arithmetic_is_scipys_to_the_bit():
             for sigma in (0.8, 2.0, 6.0):
                 got = c.run(lambda: c.down(propose._gaussian_on(c, c.up(g), sigma)))
                 ref = ndimage.gaussian_filter(g, sigma)
-                worst["gauss"] = worst.get("gauss", 0) + int(np.count_nonzero(got.view(np.uint32) != ref.view(np.uint32)))
+                worst["gauss"] = worst.get("gauss", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
             for dx, dy in shifts:
                 got = c.run(lambda: c.down(propose._shift_on(c, c.up(g), dx, dy)))
                 ref = ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")
-                worst["shift"] = worst.get("shift", 0) + int(np.count_nonzero(got.view(np.uint32) != ref.view(np.uint32)))
+                worst["shift"] = worst.get("shift", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
         rgb = rng.integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
         got = c.run(lambda: c.down(propose._grey_on(c, c.up(rgb))))
         worst["grey"] = int(np.count_nonzero(got.view(np.uint32) != grey_of(rgb.astype(np.float32)).view(np.uint32)))
         pixels = sum(g.size for g in frames)
-        check(worst["gauss"] == 0, f"{c.name}: the Gaussian filter is SciPy's on every pixel",
-              f"{worst['gauss']} of {3 * pixels} differ (sigma 0.8, 2, 6; a frame shorter than the radius by SciPy)")
-        check(worst["shift"] == 0, f"{c.name}: the shift is SciPy's on every pixel", f"{worst['shift']} of {len(shifts) * pixels} differ")
+        check(worst["gauss"] == 0, f"{c.name}: the Gaussian filter is SciPy's on every pixel, in single precision and in double",
+              f"{worst['gauss']} bytes of {3 * pixels} pixels differ (sigma 0.8, 2, 6; a frame shorter than the radius by SciPy)")
+        check(worst["shift"] == 0, f"{c.name}: the shift is SciPy's on every pixel, in single precision and in double",
+              f"{worst['shift']} bytes of {len(shifts) * pixels} pixels differ")
         check(worst["grey"] == 0, f"{c.name}: the grey of a frame's bytes is `grey_of`'s", f"{worst['grey']} of {rgb.shape[0] * rgb.shape[1]}")
 
 

@@ -648,8 +648,8 @@ __device__ __forceinline__ long long mcd_reflect(long long i, long long L)
     return m < L ? m : p - 1 - m;
 }
 
-extern "C" __global__
-void mcd_correlate_sym(const float* in, float* out, const double* w, int size1, int H, int W, int axis)
+template <typename T>
+__device__ __forceinline__ void mcd_correlate_sym_t(const T* in, T* out, const double* w, int size1, int H, int W, int axis)
 {
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= (long long)H * W) return;
@@ -661,16 +661,16 @@ void mcd_correlate_sym(const float* in, float* out, const double* w, int size1, 
         for (int jj = -size1; jj < 0; jj++)
             acc += ((double)in[mcd_reflect(y + jj, H) * W + x] + (double)in[mcd_reflect(y - jj, H) * W + x]) * fw[jj];
     } else {
-        const float* row = in + y * W;
+        const T* row = in + y * W;
         acc = (double)row[x] * fw[0];
         for (int jj = -size1; jj < 0; jj++)
             acc += ((double)row[mcd_reflect(x + jj, W)] + (double)row[mcd_reflect(x - jj, W)]) * fw[jj];
     }
-    out[t] = (float)acc;
+    out[t] = (T)acc;
 }
 
-extern "C" __global__
-void mcd_shift_linear(const float* in, float* out, double sy, double sx, int H, int W)
+template <typename T>
+__device__ __forceinline__ void mcd_shift_linear_t(const T* in, T* out, double sy, double sx, int H, int W)
 {
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= (long long)H * W) return;
@@ -693,8 +693,19 @@ void mcd_shift_linear(const float* in, float* out, double sy, double sx, int H, 
     c = (double)in[y0 * W + x1]; c *= wy0; c *= wx1; acc += c;
     c = (double)in[y1 * W + x0]; c *= wy1; c *= wx0; acc += c;
     c = (double)in[y1 * W + x1]; c *= wy1; c *= wx1; acc += c;
-    out[t] = (float)acc;
+    out[t] = (T)acc;
 }
+
+// Single precision is what Find computes in; double, the same arithmetic with no rounding at the end, is how the suite
+// holds the sums themselves to SciPy's, to the bit (a frame in double is filtered and shifted by SciPy in double).
+extern "C" __global__ void mcd_correlate_sym(const float* in, float* out, const double* w, int size1, int H, int W, int axis)
+{ mcd_correlate_sym_t<float>(in, out, w, size1, H, W, axis); }
+extern "C" __global__ void mcd_correlate_sym64(const double* in, double* out, const double* w, int size1, int H, int W, int axis)
+{ mcd_correlate_sym_t<double>(in, out, w, size1, H, W, axis); }
+extern "C" __global__ void mcd_shift_linear(const float* in, float* out, double sy, double sx, int H, int W)
+{ mcd_shift_linear_t<float>(in, out, sy, sx, H, W); }
+extern "C" __global__ void mcd_shift_linear64(const double* in, double* out, double sy, double sx, int H, int W)
+{ mcd_shift_linear_t<double>(in, out, sy, sx, H, W); }
 
 extern "C" __global__
 void mcd_grey(const unsigned char* rgb, float* out, long long n)
@@ -718,7 +729,8 @@ def _card_kernels(c):
     if got is None:
         try:
             mod = c.xp.RawModule(code=_CARD_SOURCE, options=("--fmad=false",))
-            got = {name: mod.get_function(name) for name in ("mcd_correlate_sym", "mcd_shift_linear", "mcd_grey")}
+            got = {name: mod.get_function(name) for name in ("mcd_correlate_sym", "mcd_correlate_sym64", "mcd_shift_linear",
+                                                             "mcd_shift_linear64", "mcd_grey")}
             for fn in got.values():
                 fn.compile() if hasattr(fn, "compile") else None
         except Exception as e:                                  # noqa: BLE001 -- a compiler's refusal comes in many kinds
@@ -747,9 +759,9 @@ def _grey_on(c, rgb):
 
 
 def _gaussian_on(c, x, sigma):
-    """`ndimage.gaussian_filter(x, sigma)` of a single-precision frame on the card, to the bit (SciPy's arithmetic, above;
-    its weights are SciPy's own, read off a unit impulse it filters: each weight once times one). A frame shorter than
-    the kernel's radius, which SciPy reflects more than once, is filtered by SciPy."""
+    """`ndimage.gaussian_filter(x, sigma)` of a single- (or double-) precision frame on the card, to the bit (SciPy's
+    arithmetic, above; its weights are SciPy's own, read off a unit impulse it filters: each weight once times one). A
+    frame shorter than the kernel's radius, which SciPy reflects more than once, is filtered by SciPy."""
     if not c.real:
         return c.ndimage.gaussian_filter(x, sigma)
     key = (id(c), float(sigma))
@@ -760,10 +772,10 @@ def _gaussian_on(c, x, sigma):
         _card_weights[key] = (c.up(ndimage.gaussian_filter1d(e, sigma, mode="constant")), r)
     w, r = _card_weights[key]
     H, W = x.shape
-    if r > min(H, W):
+    if r > min(H, W) or x.dtype not in (np.float32, np.float64):
         return c.up(ndimage.gaussian_filter(c.down(x), sigma))
-    k = _card_kernels(c)["mcd_correlate_sym"]
-    x = c.xp.ascontiguousarray(x, dtype=c.xp.float32)
+    k = _card_kernels(c)["mcd_correlate_sym" if x.dtype == np.float32 else "mcd_correlate_sym64"]
+    x = c.xp.ascontiguousarray(x)
     for axis in (0, 1):
         out = c.xp.empty_like(x)
         _launch(k, H * W, (x, out, w, np.int32(r), np.int32(H), np.int32(W), np.int32(axis)))
@@ -772,12 +784,16 @@ def _gaussian_on(c, x, sigma):
 
 
 def _shift_on(c, g, dx, dy):
-    """`ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")` of a single-precision frame on the card, to the bit."""
-    if not c.real:
-        return c.ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")
+    """`ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")` of a single- (or double-) precision frame on the card, to
+    the bit."""
+    if not c.real or g.dtype not in (np.float32, np.float64):
+        return c.ndimage.shift(g, (-dy, -dx), order=1, mode="nearest") if not c.real else \
+            c.up(ndimage.shift(c.down(g), (-dy, -dx), order=1, mode="nearest"))
     H, W = g.shape
+    g = c.xp.ascontiguousarray(g)
     out = c.xp.empty_like(g)
-    _launch(_card_kernels(c)["mcd_shift_linear"], H * W, (g, out, np.float64(-(-dy)), np.float64(-(-dx)), np.int32(H), np.int32(W)))
+    _launch(_card_kernels(c)["mcd_shift_linear" if g.dtype == np.float32 else "mcd_shift_linear64"], H * W,
+            (g, out, np.float64(-(-dy)), np.float64(-(-dx)), np.int32(H), np.int32(W)))
     return out
 
 
