@@ -4126,16 +4126,21 @@ def in_view(clip, t):
 def ahead(clip, track, dark=False, aperture=None, rule=None):
     """Begin the encoding control's dots before the stage, where the stage will ask for them with arguments known now:
     one track, measured under the paper's rule in a fixed aperture (`run_case` calls this as a case starts). The stage
-    takes them if it asks with these same arguments (`planted.taken`); otherwise they are dropped. True where begun."""
-    rule = rule if rule is not None and str(rule).strip() != "" else RULE
-    if rule != "paper" or aperture is None or str(aperture).strip() == "" or not getattr(clip, "video", None) or not track:
+    takes them if it asks with these same arguments (`planted.taken`); otherwise they are dropped. True where begun.
+    Never raises: an aperture that cannot be read, say, is the stage's to report, where it always was."""
+    try:
+        rule = rule if rule is not None and str(rule).strip() != "" else RULE
+        if rule != "paper" or aperture is None or str(aperture).strip() == "" or not getattr(clip, "video", None) or not track:
+            return False
+        got = in_view(clip, track)
+        if got is None or got[1][1] - got[1][0] + 1 < MIN_FRAMES:
+            return False
+        ap = fixed(aperture)
+        from . import planted
+        planted.begin(clip, got[2], dark=dark, ap=ap)
+        return True
+    except Exception:
         return False
-    got = in_view(clip, track)
-    if got is None or got[1][1] - got[1][0] + 1 < MIN_FRAMES:
-        return False
-    from . import planted
-    planted.begin(clip, got[2], dark=dark, ap=fixed(aperture))
-    return True
 
 
 def _measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=None, procs=None, nulls=False, aperture=None,

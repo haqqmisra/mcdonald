@@ -6765,6 +6765,13 @@ def test_the_encoding_dots_begun_ahead_are_the_dots_made_in_line():
             check(line[0] == beside[0] == ahead[0] and line[1] == beside[1] == ahead[1],
                   "and the stage finds and says the same, field for field and line for line, all three ways",
                   f"{len(line[1])} lines said")
+            try:
+                bad = flicker.ahead(clip, pos, aperture="four", rule="paper")
+            except Exception as e:                          # an aperture the stage cannot read is the stage's to report
+                bad = e
+            check(bad is False and not planted._begun and flicker.ahead(clip, pos, aperture="4,7,10", rule="stage") is False,
+                  "nothing is begun for an aperture that cannot be read (the stage says so, as ever) or under the stage's "
+                  "own rule, and the case is not stopped by it", repr(bad))
         finally:
             planted.dots = real_dots
             planted.drop()
