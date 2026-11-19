@@ -298,9 +298,15 @@ def meta(args, run):
     except json.JSONDecodeError:
         code = dict(error=p.stderr[-500:])
     commit = ""
-    if args.src != "none":
-        q = subprocess.run(["git", "-C", str(Path(args.src).resolve()), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
-        commit = q.stdout.strip()
+    if args.src != "none":                            # a checkout's src/: its commit (a snapshot has none; say so in its folder)
+        src = Path(args.src).resolve()
+        top = subprocess.run(["git", "-C", str(src), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        if top and Path(top).resolve() == src.parent:
+            q = subprocess.run(["git", "-C", top, "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+            dirty = subprocess.run(["git", "-C", top, "status", "--porcelain", "--", "src"], capture_output=True, text=True).stdout.strip()
+            commit = q.stdout.strip() + (" with changes to src/" if dirty else "")
+        elif (src.parent / "SNAPSHOT_COMMIT").exists():
+            commit = (src.parent / "SNAPSHOT_COMMIT").read_text().strip()
     d = Path(run) / "meta"
     d.mkdir(parents=True, exist_ok=True)
     name = f"{platform.node()}-{os.environ.get('SLURM_ARRAY_JOB_ID', os.environ.get('SLURM_JOB_ID', os.getpid()))}"
@@ -640,14 +646,15 @@ def score(K, run, ids):
 
     # F. size against the aircraft's
     md.append("## F. The size the report prints, against the aircraft's (the larger of span and length across the line of sight)\n")
-    cl = [c for i in ids if objs[i]["kind"] == "flier" for c in got[i]["clips"] if num(c["row"].get("size_true_m"))]
+    cl = [c for i in ids if objs[i]["kind"] == "flier" for c in got[i]["clips"]
+          if num(c["row"].get("size_true_m")) and num(c["row"].get("fov_deg")) is not None]
     sized = [c for c in cl if c["size"] is not None]
     ratio = [c["size"] / num(c["row"]["size_true_m"]) for c in sized]
     inside = sum(1 / SIZE_FACTOR <= x <= SIZE_FACTOR for x in ratio)
     hows = {}
     for c in cl:
         hows[c["how"] or "no case"] = hows.get(c["how"] or "no case", 0) + 1
-    md.append(f"- clips of aircraft of known type: {len(cl)}; the report gives a size on {len(sized)}")
+    md.append(f"- clips of aircraft of known type (the zenith cameras' fisheye left out): {len(cl)}; the report gives a size on {len(sized)}")
     md.append(f"- size / the aircraft's: {spread(ratio)}")
     md.append(f"- within a factor of {SIZE_FACTOR:g}: {rate_said(inside, len(ratio))}")
     md.append("- where the image extent came from: " + "; ".join(f"{h}: {n}" for h, n in sorted(hows.items(), key=lambda x: -x[1])) + "\n")
