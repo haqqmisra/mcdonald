@@ -1588,7 +1588,33 @@ class _StillClip(_PanClip):
         rng = np.random.default_rng(10)
         self._big = self._big * 0.3 + rng.normal(0, 3.0, self._big.shape) + np.tile(rng.normal(0, 2.0, self._big.shape[1]), (self._big.shape[0], 1))
 
-    SPOTS = ((120.0, 110.0, 0.3, 0.1, 30.0), (250.0, 60.0, -0.25, 0.0, 25.0))
+    SPOTS = ((120.0, 110.0, 0.3, 0.1, 30.0), (250.0, 20.0, -0.25, 0.0, 25.0))   # the second 20 px from the top: only
+    # where the scene holds still is a residual believed so near the edge (EDGE_STILL; flyer 1's second bird)
+
+
+class _DriftClip:
+    """A scene drifting a third of a pixel a frame behind a pattern that stays on the sensor (PR135's trap, drawn as in
+    test_measurement): held still over k frames, its speed found again over a second (`still_again`), and a spot crossing
+    it."""
+    H, W, n0, n1, fps = 480, 720, 1, 40, 30.0
+    V = (-0.30, -0.14)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(1119)
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 4.0)
+        self._scene = (scene * 400 + 128) * 0.15
+        self._pattern = rng.normal(0, 1, (self.H, self.W)) * 6 + np.tile(rng.normal(0, 1, self.W) * 4, (self.H, 1))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._scene, (self.V[1] * n, self.V[0] * n), order=3)[40:40 + self.H, 40:40 + self.W] + self._pattern
+        yy, xx = self._yx
+        return (g + 60 * np.exp(-0.5 * ((xx - 100 - 3.0 * n) ** 2 + (yy - 300 + 1.0 * n) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
 
 
 def _find_video(td, drawn, name):
@@ -1608,7 +1634,8 @@ def _find_video(td, drawn, name):
 def _find_cases(td):
     """(what, clip) for Find's search on the card: two drawn clips, and where ffmpeg is here the first as a video, read
     from its frames' bytes (`Clip.rgb8`, which the card makes grey itself)."""
-    out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip())]
+    out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip()),
+           ("a scene drifting behind a fixed pattern", _DriftClip())]
     if shutil.which("ffmpeg") is not None:
         out.append(("its frames on disk, their bytes sent to the card", _find_video(td, _PanClip(), "find")))
     return out
@@ -1631,13 +1658,17 @@ def test_finds_frames_on_the_card_are_the_cpus():
                 ref = [propose._frame(n) for n in frames]
                 rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
             still = sum(r[3] for r in ref)
+            again = sum(1 for n, r in zip(frames, ref) if abs(r[2][0] - (-0.30)) < 0.05)
+            if isinstance(clip, _DriftClip):
+                check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
             for c in the_cards():
                 with on(c):
                     got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
                     card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
                 same = sum(a == b for a, b in zip(ref, got))
                 check(len(got) == len(ref) and same == len(ref), f"{c.name}, {what}: every frame's peaks and speed are the CPU's",
-                      f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}")
+                      f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}; "
+                      f"the background's speed from `still_again` on {again}")
                 check(card_rows == rows and len(rows) > 0, f"{c.name}, {what}: the list is the CPU pool's, row for row",
                       f"{len(card_rows)} rows against {len(rows)}")
 
@@ -1674,6 +1705,12 @@ def test_finds_peaks_on_the_card_are_the_cpus():
     agree = all((v >= propose._at_least(t)) == (float(v) >= t) for t, v in near)
     check(agree, "a value in single precision is at or above the least single at or above a threshold exactly when it is at "
           "or above the threshold itself", f"{len(near)} values next to {len(thr)} thresholds")
+    for c in the_cards():
+        rows = rng.normal(0, 1, (3, 1001)).astype(np.float32)
+        got = c.run(lambda: propose._medians_on(c, c.up(rows)) + propose._medians_on(c, c.up(rows[:, 1:])))
+        ref = [np.median(r) for r in rows] + [np.median(r[1:]) for r in rows]
+        check(all(a.dtype == b.dtype and a == b for a, b in zip(got, ref)), f"{c.name}: the medians are NumPy's, of an odd "
+              "and an even count", str([float(x) for x in got[3:]]))
     tie = propose.peaks(img, bad)
     check(sum(1 for p in tie if p[1] == 40.0 or abs(p[1] - 40.0) < 1.0) == 2 and len({p[2] for p in tie if abs(p[1] - 40.0) < 1.0}) == 1,
           "the drawn residual has two maxima of one value among the ten", str([(round(p[0]), round(p[1]), p[2]) for p in tie][:4]))
