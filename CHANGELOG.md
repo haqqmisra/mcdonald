@@ -5,6 +5,22 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
+  `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
+  keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was
+  encoded, on one processor so that the result repeats exactly. That took 8 to 10 seconds, and the stage waited for it
+  at its end. Now the dots start in the background as the case starts, and the stage takes them when it asks. It takes
+  them only if every input is the one it asks with; otherwise it makes its own, as before. With the graphics card a
+  bird case is 7 to 9 seconds sooner (PR135's object 2 took 43 seconds instead of 50), and on processors alone 9 to 19.
+  Every number, sentence, table and figure is the same, to the last digit and pixel, on all 15 reference case files.
+- **The overlay's glyph search is about a second sooner** (`symbology.make_glyph_template`; method section 79; IDEAS.md
+  G16). It now cuts each glyph's pattern from gradients it has already made, instead of making them again for every
+  glyph it tries. The tether stage also checks each candidate in the thread that read the frame, not in the main
+  thread; that gains no time that stands out of the noise. The results are the same to the last digit.
+- **A stopped run stops reading the video's frame list** (`integrity.frame_list`; method section 80; IDEAS.md G17).
+  The integrity stage's list of every frame is read from the whole video as a case starts. When the run was stopped,
+  that reading went on to the video's end. It now stops with the run, and the next run reads the list again. A list
+  read to its end is the same as before.
 - **Find takes less computer time, with the same list** (`propose.search`; method section 73; IDEAS.md FR2). For
   every spot that changed between frames, Find asked which object it belongs to and whether sky surrounds it. That
   was most of its time, yet most spots never line up into a path. Now, when the list is made once at the end, as in
