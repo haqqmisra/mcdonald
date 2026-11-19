@@ -1112,6 +1112,14 @@ def _fold(props, near):
     return out
 
 
+def order(joined, found, vbg, still):
+    """The list, best first, from the things (`things`, each of its peaks asked what its frame says of it): described,
+    scored, folded, and scored again -- the fold needs the order, and a folded row's path is all it was lent. `search`
+    makes every list it gives with this, and tools/find_replay.py makes a captured clip's list again with it, so the two
+    cannot part."""
+    return score(distinct(score(describe(joined, found, vbg, still))), company=False)
+
+
 # ---- the whole search ------------------------------------------------------------------------
 SHOW_SHARE = 4.0    # with `show` a number of seconds: a list waits at least this many times as long as the last took
 LISTING = "Making the list of what was found so far"     # the step said while a list is made: the bar stands still meanwhile
@@ -1201,7 +1209,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         many seconds (PR051's at 3,000 frames, about 20 s): `progress` says so."""
         if progress:
             progress(LISTING, got, len(frames))
-        props = score(distinct(score(describe(asked(things(raw)), found, vbg, still))), company=False)[:keep]
+        props = order(asked(things(raw)), found, vbg, still)[:keep]
         for p in props:
             p.frame_size = (clip.W, clip.H)
             p.points = points_in(clip, p, bad)
