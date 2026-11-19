@@ -6843,6 +6843,14 @@ a part in a million; a report built on it agrees in every word and in most numbe
 number read from threshold decisions moves by about its own last digit, once by a third of itself. Files and
 comparison: `/scratch/mcdonald/s24-gpu-2026-11-14/coord/cases/` (`cardcpu.txt`).
 
+**Corrected 2026-11-18 (section 74).** That reading was half of it. What moved PR49's rate was mostly boxes with no
+picture in them, where the CPU and the card both matched templates to the transforms' rounding, at different places;
+the rest were numbers within their rounding of a decision. Since then such boxes are left out of the search on both
+(`forensics.FLAT`, which moves the CPU's numbers where a clip has them), and where a number the card read lies within
+its rounding of a decision, the CPU's arithmetic decides (`forensics.AGREE`). On the fourteen reference cases and PR49's stretch,
+32 objects, no verdict, word or count differs between the card and the CPU since, and every bottom line is the same;
+three objects differ in the last printed digit of one number, the shake test's inverse slope (section 74).
+
 **A case says what computed it** (`report.Case.computed_on`, `gpu.computed_on`). `mcdonald share rerun` holds a case
 file to one part in a billion, which the card's agreement is not. So a case keeps the card that took part in it (None
 where the CPU measured alone), and its report says so in a line under the heading. `rerun` measures a case again by
@@ -10054,3 +10062,132 @@ reading costs nothing to make.
 - *After 0.5.8, each measured first:* the reading made window by window, before the windows are counted (IDEAS.md
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
+
+## 74. The card decides as the CPU does: a box with no picture in it, and numbers within their rounding of a decision (IDEAS.md G9; added 2026-11-18)
+
+**What it answers.** Why a case measured on a graphics card can say another number than the same case measured on
+the CPU -- PR49 frames 2680-2930, object 1: "the object moves about 15 pixels a second" against the background's
+largest moving part on the card, 22 on the CPU; `layers`' scene held still in 70 % of the pairs against 69 % -- and
+how the card's decisions are made the CPU's. Section 52 said the card's arithmetic agrees with the CPU's to about a
+part in a million, and that a decision taken on a number within that of its threshold can fall either way. That was
+half of it.
+
+**What parted them, measured.** Every `shift_field` call of a run was recorded on the card and on the CPU, the same
+command each way (PR49's stretch and the fourteen reference cases; scripts and records in
+`/scratch/mcdonald/dev-2026-11-18/gpu-agree/`), and the two paired template by template.
+
+- *Boxes with no picture in them.* On PR49, 5.7 % of `layers`' first-pass templates (12,240 of 215,288) found
+  their best match at another place on the card than on the CPU, their peaks up to 0.26 apart, some over 1.0. Half
+  of the placements of a pair there are flat: a constant patch, its band-passed spread 7.8e-6 grey levels, which is
+  the floor `placed` keeps under the variance. The ZNCC divides the correlation, made by single-precision
+  transforms, by the box's spread; the transforms' rounding is the size of the whole region they were made over, so
+  on a flat box what is left is that rounding over next to nothing, and the "match" there is anything from 0.1 to
+  1.0. Measured against double precision on PR49, PR097, PR41 and PR113, a placement's correlation is off by at most
+  1.52e-7 x the region's norm over the box's: by up to 0.4 on boxes under 1e-5 grey levels, 0.17 under 1e-4, 0.02
+  under 1e-3, 2.4e-3 under 3e-3, and by 2.6e-6 or less on any textured box. The CPU's best match on such a template
+  is rounding as much as the card's is, and the exact map's best is elsewhere, on texture. Of the reference clips
+  only PR097 (3.3 % of the placements flat, 11.6 % of the templates with a flat box in their search) and PR41 (0.1 %,
+  2.1 %) have them; PR49 has 14 % and 43 %. They are the cases with the most differences on 2026-11-14.
+- *Numbers within their rounding of a decision.* Elsewhere the two agree as section 52 says: a template's peak to
+  1.2e-6 at most, its shift to 1e-6 px, more along a streak where the peak is flat (2e-3 px; 0.2 px on PR085's
+  streaks, where the template's information along them is none). A few templates a clip read their peak at a
+  neighbouring pixel (on PR077 one shift 0.48 px apart, the two pixels' values equal to seven digits), or another
+  runner-up. And now and then a peak sits within its rounding of PK_MIN, its lead within theirs of PK_GAP, or its
+  anisotropy within theirs of the texture classes' 0.25 and 0.4.
+
+**A box with no picture is no place to look** (`forensics.FLAT`, 1e-3 grey levels; on the CPU and the card alike).
+A placement whose band-passed spread is under FLAT is left out of the search as a masked one is (its value -1, and a
+peak beside it dropped), and a template whose spread is under it is not placed. The band-pass of a picture that does
+not change is nothing (`placed` floors a box's spread at 7.8e-6); one grey level more in one pixel of a 128-px box
+gives it a spread of 1.7e-3 at its corner to 2.2e-3 in its middle, the same pixel just outside the box 1.0e-3, 10 px
+outside 6.5e-5. So a box under FLAT has no change of grey level in it, only the band-pass's reach from outside it,
+and every box with one is kept. This changes the CPU's numbers where a clip has flat boxes -- of the reference cases PR097's
+eight objects and PR41's one -- and is a report-changer (the measured changes are in IDEAS.md G9.1).
+
+**The rounding of a value.** Each map's value is off from the exact one by at most 1.52e-7 x R / n, where R is the
+norm of the region the transform was made over and n the box's norm (measured above, on 4 clips and some hundred
+million placements); the card's and the CPU's by twice that, at most. `forensics.ROUNDING` is 1e-6: three times that,
+rounded up. A value's rounding is ROUNDING x R / n, with R the card's region's norm (which holds the CPU's region) and
+n the box's.
+
+**What the card leaves to the CPU** (`forensics.AGREE`, `_near_decisions`). After the card has found each template's
+peak, its 3 x 3, its runner-up and its own norm, a template is matched again by the CPU's arithmetic where any of
+these lies within its rounding of a decision:
+
+- a peak that can be a sure or a ridged template's (PK_MIN less its rounding, or more): a neighbour on the map or the
+  runner-up within the two values' rounding of it -- which place is the peak, and so the shift;
+- the peak within its rounding of PK_MIN, its lead over the runner-up within theirs of PK_GAP (`good`, `ridged`, and
+  whether `peak_information` keeps the information across a ridge only);
+- its anisotropy within what the curvatures' rounding can move it (Weyl's bound, six roundings) of ANI_STRIATED or
+  ANI_ISOTROPIC (`layers_of`'s texture classes);
+- any other peak: only whether it has a row -- a neighbour as high, within the rounding, that would be dropped where
+  the peak is not or kept where it is not (on the map's rim, beside a masked, flat, zoned-out or out-of-reach
+  placement), or a runner-up as high anywhere. Such a template's shift decides nothing (it is not sure); that it has
+  a row is counted (`moved`'s placed, `layers_of`'s n_tpl);
+- a template whose own norm is within a part in 100,000 of FLAT's: placed or not.
+
+**The CPU's numbers for those templates** (`_settled`). The template is matched as `shift_field` matches every
+template on the CPU -- `_template_rows`, the CPU loop's own body -- on the frames as the card band-passed them (the
+CPU's band-pass to the last bit in all but a few pixels of a million, `_gaussian_on`), with the normalisation of its
+region from summed-area tables made to the corner the regions reach (a cumulative sum's first entries are the same
+sums whatever follows them), on this process's CPUs, a template a thread. Its rows replace the card's, in
+`shift_field`'s order. A template's search is its own on the CPU, so its rows are the ones the CPU makes for it in the
+whole field, to the bit (tests/test_gpu.py, `test_templates_matched_again_are_the_cpus_to_the_bit`).
+
+**What it does on the cases.** Measured 2026-11-18 on arthur, the same code (snap4: FLAT and AGREE)
+on its CPUs and on its card, every reference case file and PR49's stretch (32 objects; jobs 11169-11183 and
+11218-11232; the comparison `cardcpu.py`, `released.py` in the strand's scratch).
+
+- *The CPU against the released files.* Twelve of the fourteen files rerun to their numbers, every one of them, to a
+  part in a billion. FLAT moves two: PR079's one field (the share of `layers`' templates sure only across a streak,
+  0.873729 to 0.873518), no line of its report; and PR41's 27 fields of `layers` and three lines, each the same number,
+  "96%" to "97%" (the pattern on the sensor held the match at no motion in 97 % of the pairs, where it said 96 %). No
+  word, count or verdict. PR097 has flat boxes and is unchanged: none of them was a template's peak, its runner-up or beside a peak. PR49's
+  stretch, all flat sky and black: the object against the background's largest moving part 22 px/s before, 16 after;
+  the scene held still in 69 % of the pairs before, 73 % after; the conclusion's rate 7 px/s before, 8 after.
+- *The card against the CPU.* Of the 32 objects none differs in a verdict, a word or a count, and every bottom line
+  and conclusion is the same (before: PR49's 15 against 22 px/s, and on 2026-11-14 eleven objects of 31 with a number
+  in a sentence or a table). Three objects differ in one line, all the same one: `integrity`'s shake test prints the
+  slope of the inverse fit, which for a correlation near zero is a large number given to five or six figures, and it
+  differs in its last (PR135 object 1: -646.25 against -646.23; object 5: -780.73 against -780.71; PR49: 804.93
+  against 804.94 and 448.65 against 448.63). No decision is taken there: it is a fit over the per-frame background
+  shifts, each the card's to a millionth of a pixel, divided by a correlation of 0.02. 23 objects have a field more
+  than a part in 10,000 apart (103 fields): `flicker`'s position-beat fits (44), `layers`' speed of one layer against
+  the other (21: a difference of two speeds near zero, 0.0146284 against 0.0146257 px/s), the object's rate over that
+  difference (12), the shake test's numbers (19), the shift errors' 84th percentile (3), one window's least speed (1).
+- *Template by template* (the recorder, PR49, PR097, PR099, PR113, PR085, PR135): the per-pair decisions -- held still
+  or not, each class's consensus found or not -- are the same in every pair; a consensus has a member more or less in
+  two pairs of PR49's 246 and one of PR097's 1,154. A shift more than 0.05 px apart remains in 30 of PR49's 202,630
+  first-pass templates, 6 of PR097's 78,718 and 3 of PR099's 93,424, and none of the others'.
+
+**What it costs.** A template matched again costs what the CPU spends on one (its region's transforms, 5 to 10 ms at 1080p),
+on the job's CPUs, a template a thread. How often (the share of templates whose rows came back the CPU's to the bit,
+2026-11-18): PR135 0.2-2 %, PR113 2-6 %, PR49 6-13 %, PR085 12 %, PR099 13-15 %, PR097 26-29 % -- the last two have many
+templates on streaks, whose peak is nearly flat along them and ties with a neighbour there (PR099's along its left
+edge: a peak of 0.99997 with a runner-up of 0.99996). The card's time inside `shift_field` over the fifteen runs went from 238 s to 619 s, 2.6 times:
+the same on PR135, PR149 and PR43, 5.7 times on PR097 and 4.2 on PR099. The matching is a small part of a case on the
+card, so the cases' own times summed are the same (2,708 s before, 2,686 after; each case between 45 % sooner and 27 %
+later, which is the machine's other load more than this).
+
+**What is left.** The card's numbers that no decision above covers still differ from the CPU's by their rounding,
+and a decision taken further on, on many of them at once, can still fall the other way where it sits that near its
+threshold: a template's membership of a consensus (its shift against the group's within 6 or 2.5 px; along a streak,
+where a peak is flat, the card's and the CPU's shifts can lie 0.2 px apart, PR085), `layers`' shifts against 5 px and
+AT_ZERO, `integrity`'s steps. After the change these were three pairs of the six clips recorded (above). And a
+number computed from many of the card's numbers at once can carry their rounding further than they do: `integrity`'s
+shake test above, `layers`' speed of one layer against the other where the two nearly agree. `flicker`'s camera-shake pass registers a frame to 1e-8 to 2e-7 px of the CPU's, and the
+position beat's wander, a fit by restricted maximum likelihood, turns that into a part in 10,000 (the optimiser's
+own tolerance; PR077, PR088, PR097 on 2026-11-14): no decision there was seen to fall the other way. The band-pass
+is the CPU's to the last bit in all but a few pixels of a million; where one of those lies in a template matched again,
+its rows are the CPU's to about 1e-9, not to the bit.
+
+**How it is held.** tests/test_gpu.py, with NumPy standing in for the card and on the card where the job has one:
+`test_a_box_with_no_picture_is_no_place_to_look` (a pair half of whose second frame is a constant, whose templates
+have no true match: without the floor the CPU finds most best matches on the constant; with it none, the template on
+the constant is not placed, and the card keeps the CPU's templates); `test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold`
+(a pair whose verdict -- held still or moved, `moved` -- turns on one template's peak, the peak placed by bisection
+so that the CPU's lies on one side of PK_MIN and the card's on the other: without AGREE the verdicts differ, with it
+they are the CPU's and so is the template's row, to the bit); `test_which_numbers_are_near_a_decision` (drawn peaks
+at each decision and away from them); `test_templates_matched_again_are_the_cpus_to_the_bit` (every template matched
+again: the card's field is the CPU's to the bit). `AGREE = False` is the way back; `layers`' templates measured on a
+card are kept apart by it in their cache's name, and FLAT is in every cache's name.

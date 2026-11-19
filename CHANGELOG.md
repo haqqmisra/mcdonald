@@ -5,14 +5,35 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
-**`share rerun` holds a path in a list of files as a path, whatever its shape** (IDEAS.md G6, 2026-11-18). Since 0.5.8
-a string is compared by its file name only where it is a path: an absolute one, or one with no space in it and a
-file's ending. A relative path with a space in it -- a run with a relative `--out` into a folder named "my cases", or
-a video named "PR 113.mp4" -- had none of that shape, so it was held to the letter, and a rerun in another folder
-"differed" in each of its files. A string in a stage's list of files or the case's list of figures is now a path
-whatever it looks like (`rerun.PATH_KEYS`); every other string, each sentence among them, is still held to the letter.
-On the fourteen reference cases nothing changes: their paths are all absolute (the comparison by the old and the new
-rule, 31 objects, the same differences).
+**The graphics card decides as the CPU does** (IDEAS.md G9, G9.1; method section 74; 2026-11-18). A case measured on
+the card could say another number than the same case measured on the CPU. On PR49 frames 2680-2930 the report said
+the object moved about 15 pixels a second against the background on the card. On the CPU it said 22. Two things
+changed.
+- **A box with no picture in it is no place to look.** This holds on the CPU too, so it changes reports. Part of a
+  frame can be a constant: a patch of sky with no texture, a black border, a picture clipped at 255. Matching a
+  template there compared it with nothing but the arithmetic's own rounding. The "matches" it gave were anywhere from
+  0.1 to 1.0. On PR49 half of a pair's places were such places. There 6 % of the templates found their best match,
+  on the card and on the CPU at different places. A place or a template with less than a thousandth of a grey level
+  of detail is now left out, as a masked one is (`forensics.FLAT`). Of the reference cases only PR097 and PR41 have
+  such places. On PR41 three sentences change: each says 97 % of the frame pairs
+  where it said 96 %. On PR079 one number in the case's data changes and nothing in its report. The other twelve
+  reference cases are unchanged.
+- **A number near a decision is the CPU's.** The card reads numbers from each match, and some lie within their own
+  rounding of a decision. The decision can be which place is the best match, whether a match is good enough to count,
+  or which kind of texture it is. There the card's path matches that template again by the CPU's arithmetic, and it
+  keeps the CPU's numbers (`forensics.AGREE`). The CPU's own numbers do not change. On the fourteen reference cases and PR49's stretch,
+  the card and the CPU now say the same in every verdict and every word, and the same bottom line. Three reports still
+  differ in the last printed digit of one number, the shake test's second slope. The card's matching takes about 2.6
+  times as long, and a whole case about as long as before.
+
+**`share rerun` holds a path in a list of files as a path, whatever its shape** (IDEAS.md G6, 2026-11-18). Since
+0.5.8 a string is compared by its file name only where it looks like a path. That is an absolute path, or a string
+with no space in it and a file's ending. A relative path with a space in it had none of that shape. It comes from a
+run with a relative `--out` into a folder named "my cases", or from a video named "PR 113.mp4". So it was held to the
+letter, and a rerun in another folder "differed" in each of its files. A string in a stage's list of files, or in the
+case's list of figures, is now a path whatever it looks like (`rerun.PATH_KEYS`). Every other string is still held to
+the letter, each sentence among them. On the fourteen reference cases nothing changes, since all their paths are
+absolute. The old rule and the new find the same differences on their 31 objects.
 
 ## 0.5.8 (2026-11-17)
 

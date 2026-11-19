@@ -855,13 +855,14 @@ def measure(clip, masks, rows=None, track=None, k=5, step=1, max_shift=45.0, nam
                       "the vote along the streaks", vf.VOTE_LEAD, vf.VOTE_FLOOR_PX, "zero left out read first",
                       "a tint is not symbology", vf.TINT_FIFTH, vf.TINT_SHARE,
                       "each held pair's own field kept", AT_ZERO, vf.PK_MIN)
-                     + (() if size == TEMPLATES else ("templates", size)))
+                     + (() if size == TEMPLATES else ("templates", size)) + ("a flat box is no place to look", vf.FLAT))
     # ... and what computes them, where it is a graphics card: its templates agree with the CPU's to a hundredth of
     # their own errors and not to the last bit (method section 52), so they are kept apart. A run on the CPU never
     # reads a card's, and its own cache is named as it always was.
     card = gpu.card()
     if card is not None:
-        made_from = repr((made_from, "matched on a graphics card"))
+        made_from = repr((made_from, "matched on a graphics card")
+                         + (("near a decision, the CPU's arithmetic", vf.ROUNDING) if vf.AGREE else ()))
     cache = clip.dir / (f"bg_layers_k{k}_s{step}_{clip.n0}_{clip.n1}_"
                         f"{hashlib.sha1(made_from.encode()).hexdigest()[:10]}.npz")
     if cache.exists() and not fresh:
