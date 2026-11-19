@@ -10642,7 +10642,8 @@ that hold Python's lock, and it was left.
   734, ...; jobs 12155-12165, and test_reduction again on this section's commit, job 12417), and with the card:
   test_measurement 736, test_gpu 168 on the real card, unknowns, plant, noise and rank, test_golden 266 (jobs
   12170-12177). A short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the
-  audit's own time of making, every figure the same (job 12178).
+  audit's own time of making, every figure the same, on the CPUs and on the card (jobs 12178, 12179; it uses the stage's
+  own rule, so it begins no dots, and takes 116 s on the card either way).
 
 **What it gained** (one job for the card and one for the CPUs, the four objects each measured by the code before
 (121e304), with the dots begun ahead and the frame list stopped (snap1), and with everything here (the branch), in
