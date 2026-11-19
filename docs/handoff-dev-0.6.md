@@ -29,8 +29,10 @@ test available in the RASTI paper). Use agents and any cluster resources via /sl
 | **tether's long windows a third sooner, no number moved** (TC2): kept frames held to the bit in the fewest bytes (uint8 whole, uint16 a colour video's thirds, else float), in a budget of max(600 MB, min(2 GiB, a quarter of the job's free memory)), handed back on the reading threads; 0.5.8's rounding kept by name (`tether.ROUNDED = True`) | `tether.kept`, `cache_budget`; method §84-85 | the 15 reference files to their numbers and the card's case files to the bit; PR44 tether 26.7 -> 17.0 s, PR41 67 -> 45, PR089 66 -> 45 on 8 CPUs; the largest process 1-2 GB bigger |
 | PR089, the 15th reference case file (added by the PR135 paper session on Jacob's word; its test change is also on main as 8e8d789) | `tests/test_golden.py` | golden 266 |
 
-Every suite passed on the merged code (2b8b182; jobs 12421 CPU and 12422 on the card, RTX 5070 Ti; earlier abdea63, 11835/11836): 29 suites, gui 797
-+ 1 skip, golden 266, 0 FAIL on both. Later commits add notes and G6 only.
+Every suite passed on the merged code, f94e86c (everything above): jobs 12777 on CPUs and 12778 on the card (RTX
+5070 Ti), 29 suites each, gui 797 + 1 skip, golden 266, 0 FAIL; and all 15 reference case files rerun to their
+numbers with `--strict` on it (array 12776). Earlier merges were held the same way (2b8b182: 12421/12422; abdea63:
+11835/11836).
 
 ## Not on `dev-0.6`: waiting for a decision
 
@@ -49,7 +51,9 @@ Every suite passed on the merged code (2b8b182; jobs 12421 CPU and 12422 on the 
 
 - **G2, Find's per-frame search on the card** (branch `find-card`, a640968; method §81-82). The card's list is the CPU's to the bit: its kernels repeat SciPy's and NumPy's arithmetic step for step (CUDA compiled without fused multiply-add), the transforms stay on the CPU, and everything after the frames is the CPU's. Find's JSON is the same on all 441 dev clips and the flyers; find_rank's 2,424 rows and its links word for word. Time on 1080p: 1.1-1.3x a 32-CPU run for the whole of Find (the search 1.3-1.5x), 2.4-2.8x a 4-CPU run; 3-6 times fewer CPU-seconds; slower than 32 CPUs at 640x512 and below. Under the 2x asked for, so it waits (decision 12). Two changes in it apply with or without a card: `points_in` on the pool once it is idle, and `gpu.exactly()` (a case made after an exact card step no longer says a card computed it).
 
-## Running now (second round, from dev-0.6 121e304)
+## Running now
+
+Nothing: every strand has reported (2026-11-19).
 
 
 ## Decisions for Jacob, each with a recommendation
