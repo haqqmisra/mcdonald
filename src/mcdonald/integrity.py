@@ -36,6 +36,7 @@ First worked on DOW-UAP-PR144 (U.S. DoW PURSUE release 06); docs/method.md gives
 the method, the traps and the validation record.
 """
 import argparse
+import atexit
 import json
 import re
 import subprocess
@@ -112,9 +113,11 @@ def record_report(rec):
 _frame_lists = {}               # (path, bytes, modified): the Future of its frame list, for this process
 FRAME_LISTS = 4                 # ... for this many videos at most, the latest
 _frame_lists_lock = threading.Lock()
+_listing = {}                   # {ffprobe process reading a frame list now: ended by `_end_listing`?} (as the process exits)
+LISTING_POLL = 0.25             # s: how often a frame list's thread asks the run's `stop` while ffprobe reads
 
 
-def frame_list(video):
+def frame_list(video, stop=None):
     """ffprobe's list of every frame of the video: its key flag, picture type and packet size, one line a frame (what
     `container_report` reads). A Future: begun the first time it is asked for, in a thread of its own, and kept for the
     rest of the process, so that `run_case` can begin it as a case starts and its integrity stage take it at the end,
@@ -125,7 +128,12 @@ def frame_list(video):
     CPUs this process may use (`progress.cpus`), and without the decoder's inverse transform and loop filter, which
     the list does not depend on (as `clip.gop` reads its types): 6 s on four threads. The list is the same byte for
     byte -- every PURSUE video and the data folder's other footage, H.264, HEVC, FFV1 and MPEG-1 (tests/test_measurement
-    on drawn ones)."""
+    on drawn ones).
+
+    `stop`, where given (the run's own, which its stages ask), is asked every LISTING_POLL s while ffprobe reads: once
+    it says yes, ffprobe is ended, the Future holds `progress.Stopped`, and the list is forgotten, so that the next run
+    to ask begins it again. Until 2026-11-18 a stopped run left ffprobe decoding to the video's end. One still reading
+    as the process exits is ended then (`_end_listing`). A list read to its end is the same as ever."""
     p = Path(video)
     try:
         s = p.stat()
@@ -143,14 +151,59 @@ def frame_list(video):
 
             def read(fut=got, threads=max(1, int(cpus()))):
                 try:
-                    fut.set_result(subprocess.run(
-                        ["ffprobe", "-v", "error", "-threads", str(threads), "-skip_loop_filter", "all", "-skip_idct", "all",
-                         "-select_streams", "v:0", "-show_entries", "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0",
-                         str(video)], capture_output=True, encoding="utf-8", errors="replace").stdout)
+                    out = _listed(["ffprobe", "-v", "error", "-threads", str(threads), "-skip_loop_filter", "all", "-skip_idct",
+                                   "all", "-select_streams", "v:0", "-show_entries", "frame=key_frame,pict_type,pkt_size",
+                                   "-of", "csv=p=0", str(video)], stop)
+                    if out is None:
+                        from .progress import Stopped
+                        with _frame_lists_lock:
+                            if _frame_lists.get(key) is fut:
+                                del _frame_lists[key]
+                        fut.set_exception(Stopped("the frame list"))
+                    else:
+                        fut.set_result(out)
                 except BaseException as e:             # kept for `.result()`, as a thread's would be
                     fut.set_exception(e)
             threading.Thread(target=read, name="mcdonald-frame-list", daemon=True).start()
     return got
+
+
+def _listed(cmd, stop=None):
+    """`cmd`'s standard output, as `subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")` gives
+    it -- or None where `stop` said yes while it ran, and it was ended."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+    with _frame_lists_lock:
+        _listing[p] = False
+    try:
+        while True:
+            try:
+                out = p.communicate(timeout=None if stop is None else LISTING_POLL)[0]
+                return None if _listing.get(p) else out   # ended by `_end_listing`: what it had read is not the list
+            except subprocess.TimeoutExpired:          # asked again: communicate keeps what it has read so far
+                if stop():
+                    p.kill()
+                    p.communicate()
+                    return None
+    finally:
+        if p.poll() is None:                           # left by an error (in `stop`, say): not left to run on
+            p.kill()
+            p.wait()
+        with _frame_lists_lock:
+            _listing.pop(p, None)
+
+
+def _end_listing():
+    """As the process exits: end every ffprobe still reading a frame list, which nobody will read now."""
+    with _frame_lists_lock:
+        for p in list(_listing):
+            _listing[p] = True
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+
+atexit.register(_end_listing)
 
 
 def container_report(clip):
@@ -1142,7 +1195,7 @@ def examine(clip, rec=None, track=None, size=9.0, dark=False, rows=None, max_shi
         R_obj = dict(size_px=float(size), dark=bool(dark))
     video = clip.video
     R = {"video": str(video), "frames": [clip.n0, clip.n1], "size": [clip.W, clip.H], "fps": clip.fps}
-    frame_list(clip.video)                                 # begun now, if a case has not begun it already; read at the end
+    frame_list(clip.video, stop=stop)                      # begun now, if a case has not begun it already; read at the end
     R["record"], R["container"] = record_report(rec), None
     if track:
         R["object_described_as"] = R_obj

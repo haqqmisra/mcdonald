@@ -4099,7 +4099,53 @@ def measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=N
     every track is measured in, never re-centred, in place of the one that follows each object's size. `rule` ("stage" or
     "paper", RULES) is how this measurement judges a beat; RULE where it is not given. `avoid`, {name: {frame: (x, y)}},
     are other tracked things in the video, not measured, that the background apertures keep clear of (`clear_offsets`).
-    `black_hot`: the clip is a black-hot thermal display, where a light (hot) is dark, for item 13 (`lights`)."""
+    `black_hot`: the clip is a black-hot thermal display, where a light (hot) is dark, for item 13 (`lights`).
+
+    The encoding control's dots, where this measurement may ask for them, are begun in a thread of their own as soon as
+    their arguments are known (`planted.begin`; or before the stage, by `ahead`), and whatever was begun for this clip
+    and not taken is ended as the stage ends (method section 79)."""
+    from . import planted
+    try:
+        return _measure(clip, tracks, dark=dark, out=out, say=say, progress=progress, stop=stop, procs=procs, nulls=nulls,
+                        aperture=aperture, rule=rule, avoid=avoid, scene=scene, black_hot=black_hot)
+    finally:
+        planted.drop(clip)
+
+
+def in_view(clip, t):
+    """A track over the clip's frames: the stretches it is in view (`stretches`), the longest of them, and the track as
+    the stage measures it, cut to that stretch where there are several. None where it has no position on those frames."""
+    fs = [n for n in t if clip.n0 <= n <= clip.n1]
+    if not fs:
+        return None
+    got = stretches(fs, clip.fps)
+    span = max(got, key=lambda s: s[1] - s[0])
+    return got, span, ({n: p for n, p in t.items() if span[0] <= n <= span[1]} if len(got) > 1 else t)
+
+
+def ahead(clip, track, dark=False, aperture=None, rule=None):
+    """Begin the encoding control's dots before the stage, where the stage will ask for them with arguments known now:
+    one track, measured under the paper's rule in a fixed aperture (`run_case` calls this as a case starts). The stage
+    takes them if it asks with these same arguments (`planted.taken`); otherwise they are dropped. True where begun.
+    Never raises: an aperture that cannot be read, say, is the stage's to report, where it always was."""
+    try:
+        rule = rule if rule is not None and str(rule).strip() != "" else RULE
+        if rule != "paper" or aperture is None or str(aperture).strip() == "" or not getattr(clip, "video", None) or not track:
+            return False
+        got = in_view(clip, track)
+        if got is None or got[1][1] - got[1][0] + 1 < MIN_FRAMES:
+            return False
+        ap = fixed(aperture)
+        from . import planted
+        planted.begin(clip, got[2], dark=dark, ap=ap)
+        return True
+    except Exception:
+        return False
+
+
+def _measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=None, procs=None, nulls=False, aperture=None,
+             rule=None, avoid=None, scene=False, black_hot=False):
+    """`measure`'s work."""
     if rule is not None and str(rule).strip() != "":
         if rule not in RULES:
             raise ValueError(f"the beat rule {rule!r} is not one of {', '.join(RULES)}")
@@ -4121,15 +4167,13 @@ def measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=N
     spans, parts = {}, {}
     tracks = dict(tracks)                                # trimmed to a stretch below: the caller's are left as they were
     for name, t in list(tracks.items()):
-        fs = [n for n in t if clip.n0 <= n <= clip.n1]
-        if fs:
+        seen = in_view(clip, t)
+        if seen:
             # out of view for over GAP_S: the longest stretch it is in view is its span, and its positions outside it
             # are not used -- held across a gap, they would put the aperture on whatever is behind where it was
-            got = stretches(fs, clip.fps)
-            spans[name] = max(got, key=lambda s: s[1] - s[0])
+            got, spans[name], tracks[name] = seen
             if len(got) > 1:
                 parts[name] = got
-                tracks[name] = {n: p for n, p in t.items() if spans[name][0] <= n <= spans[name][1]}
     fields = dict(frames=0, first=None, last=None, codec=g, aperture_px=APERTURE, tracks=names, spans=spans)
     if parts:
         fields["stretches"] = {n: [list(map(int, s)) for s in got] for n, got in parts.items()}
@@ -4172,6 +4216,9 @@ def measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=N
     read = {}
     sz = sizes(clip, tracks, ns, dark, how=read)
     ap = {name: (fix or s) for name, (_, s) in sz.items()}
+    if getattr(clip, "video", None) and (nulls or active_rule() == "paper"):     # the encoding control will be asked of a
+        from . import planted                                                     # beat it keeps: its dots begun now,
+        planted.begin(clip, tracks[first], dark=dark, ap=ap[first])               # beside the curves (or kept, by `ahead`)
     fields["extent_read"] = read
     for name, rec in read.items():
         if rec["used"] == "stack":
@@ -4237,10 +4284,13 @@ def measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=N
     planted_once = {}
 
     def encoding(hz, amp, top):
-        """The planted-dot encoding control at a beat: the dots planted and encoded once, read at any frequency."""
+        """The planted-dot encoding control at a beat: the dots planted and encoded once, read at any frequency -- taken
+        from the ones begun with these same arguments (`planted.begin`), where they were, else made now."""
         from . import planted
         if "dots" not in planted_once:
-            planted_once["dots"] = planted.dots(clip, tracks[first], dark=dark, ap=ap[first], say=say)
+            begun = planted.taken(clip, tracks[first], dark=dark, ap=ap[first])
+            planted_once["dots"] = (begun.take(say) if begun is not None else
+                                    planted.dots(clip, tracks[first], dark=dark, ap=ap[first], say=say))
         return planted.at_beat(planted_once["dots"], hz, amp, clip.fps, top=top)
     fields["rule"] = active_rule()
     found = judge(raw, ns, clip.fps, lines, fields, first, out=out, say=say, positions=pos, stamps=stamps, thumbs=thumbs, nulls=nulls,

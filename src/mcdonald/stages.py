@@ -1328,7 +1328,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
     video, tag, rec = vf.resolve(video_arg)
     if "integrity" in chosen:       # its list of every frame of the video, the whole video decoded: begun now, beside the
         from . import integrity as integ                  # case, and taken at the stage's end (`integrity.frame_list`)
-        integ.frame_list(video)
+        integ.frame_list(video, stop=stop)                 # (and ended with the run, where it is stopped)
     clip = clip or vf.Clip(video, workdir, n0, n1)
     prefix = vf.out_prefix(out, tag, vf.named(n0, n1, clip))      # a segment named, with no --out: its own folder
     files = []
@@ -1464,6 +1464,9 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         trk = vf.read_track(track)
     size_from = "default" if size is None else ("given" if given["size"] is not None else "the marks")
     size, dark = (9.0 if size is None else float(size)), bool(dark)
+    if trk and "flicker" in chosen and "groups" not in chosen and not flicker_of:
+        from . import flicker                              # the encoding control's dots, where the flicker stage will ask
+        flicker.ahead(clip, trk, dark=dark, aperture=aperture, rule=beat_rule)   # for them: begun now, beside the stages
 
     # ---- 1 survey -------------------------------------------------------------------
     series = None                                          # the frame series, for integrity to take rather than make again
@@ -1706,6 +1709,8 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             files += f.files
         except Exception as e:
             failed("flicker", e)
+    from . import planted                                  # dots begun for a flicker stage that was not reached: ended
+    planted.drop(clip)
 
     # ---- tether ---------------------------------------------------------------------
     # Is something tied to the object -- a line, a payload -- and does it swing? A stage since 2026-10-07; the
