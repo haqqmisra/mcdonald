@@ -122,6 +122,7 @@ About 0.2 s a 1080p frame on ten processes, twice that where the scene holds sti
 """
 import contextlib
 import itertools
+import os
 import shlex
 import time
 from dataclasses import dataclass, field
@@ -1709,6 +1710,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
     them all: with lists made seconds apart, the one showing when Stop is pressed can be some
     blocks old. `stop` ends it with nothing more (the person has taken a row, or closed the panel)."""
     n_lo, n_hi = max(n_lo or clip.n0, clip.n0) + k, min(n_hi or clip.n1, clip.n1) - k
+    _searched(None, "")
     if n_hi - n_lo < 2:
         return
     if masks is None:
@@ -1781,11 +1783,13 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
     # Where a graphics card is in use the frames are searched on it, in this process (`_card_frames`), and what the frame
     # says of a peak is asked afterwards as for a list made once, on the pool, which waits until then. The same peaks,
     # the same answers, the same list (docs/method.md, section 81).
-    card = _search_card()
-    if card is not None and clip.grey(clip.n0).dtype != np.float32:      # the card's code is for frames in single precision
-        card = None
-    later, told, looked, stopped = show is False or card is not None, {}, {}, False
+    # Which of the two searches, the card or the CPUs' pool: the one measured to be faster for frames this size and the
+    # CPUs this run may use, unless a person said which (`search_on`).
     n_workers = workers(procs, clip.W * clip.H)
+    card = search_on(clip.W * clip.H, n_workers)
+    if card is not None and clip.grey(clip.n0).dtype != np.float32:      # the card's code is for frames in single precision
+        card = _searched(None, f"on {_cores(n_workers)}: the graphics card searches frames in single precision only")
+    later, told, looked, stopped = show is False or card is not None, {}, {}, False
     pool = pool_of(n_workers, _init, (clip, bad, k, bad_still, later), pixels=clip.W * clip.H) if n_workers else None
     if pool is None or card is not None:                       # procs=0, or on the card: in this process
         _init(clip, bad, k, bad_still, later)
@@ -1829,19 +1833,106 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             pool.join()
 
 
-def _search_card():
-    """The card Find searches on: this process's (`gpu.card`), where ON_CARD and the card takes Find's code; else
-    None, and the CPUs' pool searches."""
-    c = gpu.card() if ON_CARD else None
-    if c is None or not c.real:
-        return c
-    try:
-        with gpu.exactly():
-            got = c.run(_card_kernels, c)
-    except c.errors as e:
-        gpu.gave_up(e, "starting Find's search")
-        return None
-    return None if isinstance(got, str) else c
+# ---- where Find searches: the card or the CPUs' pool ---------------------------------------------------------------
+# The list is the same either way, to the bit (sections 81 and 82), so the choice is one of speed alone, and it is made
+# where it is measured to be faster (the maintainer's decision 12, 2026-11-19): on the card for large frames, and for
+# smaller ones where the run may use few CPUs, a person's own computer or one job of a batch that shares the CPUs.
+# The rule asks only what a run knows before it starts: the frame's size, how many worker processes its pool would
+# have (`progress.workers`: the CPUs it may use, to MOST_WORKERS unless a person allowed more, as memory allows), and
+# whether a card is in use (`gpu.card`). A person's choice comes first, both ways (`find_card_asked`).
+FIND_CARD_VAR = "MCDONALD_FIND_CARD"       # a person's choice: `mcdonald --find-card auto|yes|no`, or Preferences
+FIND_CARD_AUTO, FIND_CARD_YES, FIND_CARD_NO = "auto", "yes", "no"
+_FIND_CARD_WORDS = {FIND_CARD_AUTO: ("", "auto", "faster"), FIND_CARD_YES: ("yes", "on", "always", "card"),
+                    FIND_CARD_NO: ("no", "off", "never", "cpu", "cpus")}
+# The line, from the crossover grid (docs/method.md, section 82.1; jobs 12893-12895): `propose.find` as `look` calls it,
+# on the CPUs' pool and on the card, CPU, card, card, CPU in one job step of 2, 4, 8, 16, 32 and 64 CPUs, on nine clips
+# of four frame sizes (320 x 256, 640 x 512, 1280 x 720, 1920 x 1080), 54 cells, the list the same in all. The card was
+# faster where a frame had about 22,000 pixels or more for each worker (320 x 256: the two even at 3.7 workers; 640 x 512
+# at 14), 35,000 at 1280 x 720 (even at 26) and 25,000-31,000 at 1080p (1.00-1.08 times as fast at 64). The card where
+# a frame has at least CARD_PIXELS_PER_CORE pixels for each of the pool's workers: any line from 29,000 to 30,500
+# chooses the faster on all 54 cells; between the measured counts the slower can be chosen, by up to about a seventh
+# (640 x 512 at 11 to 14 workers, where the card is a little faster and the line says the pool).
+CARD_PIXELS_PER_CORE = 30_000
+_said_where = ""                   # what the last search said of where it searched (`searched_on`)
+
+
+def find_card_asked():
+    """A person's choice of where Find searches, from MCDONALD_FIND_CARD: FIND_CARD_AUTO (unset: where it is faster,
+    `card_faster`), FIND_CARD_YES (on the card wherever one is in use) or FIND_CARD_NO (on the CPUs). A word it does
+    not know is the default."""
+    v = os.environ.get(FIND_CARD_VAR, "").strip().lower()
+    return next((k for k, words in _FIND_CARD_WORDS.items() if v in words), FIND_CARD_AUTO)
+
+
+def choose_find_card(value):
+    """Find on the card `value` ("auto", "yes" or "no", or a word `find_card_asked` reads as one of them; None or "" is
+    "auto") from now on, in this process and every one it starts: what `mcdonald --find-card` and Preferences do. A word
+    it does not know is a ValueError that says which it knows."""
+    v = str(value or "").strip().lower()
+    if not any(v in words for words in _FIND_CARD_WORDS.values()):
+        raise ValueError(f"--find-card takes auto, yes or no, not {value!r}")
+    if v in _FIND_CARD_WORDS[FIND_CARD_AUTO]:
+        os.environ.pop(FIND_CARD_VAR, None)
+    else:
+        os.environ[FIND_CARD_VAR] = v
+
+
+def card_faster(pixels, n_workers):
+    """Whether Find's search is faster on the card than on a pool of `n_workers` processes (0: none, this process
+    alone), for frames of `pixels` pixels: the measured line, CARD_PIXELS_PER_CORE pixels for each worker. With the
+    default pool (at most MOST_WORKERS, 32) that is frames of 960,000 pixels or more -- larger than 1280 x 720 -- and for
+    fewer CPUs smaller ones: 640 x 512 on 10 or fewer, 320 x 256 on 2 or fewer."""
+    return int(pixels) >= CARD_PIXELS_PER_CORE * max(int(n_workers), 1)
+
+
+def _cores(n):
+    n = max(int(n), 1)
+    return f"{n} CPU core{'s' if n != 1 else ''}"
+
+
+def _searched(card, words):
+    """Keep what this search says of where it searched (`searched_on`), and give back `card`."""
+    global _said_where
+    _said_where = words
+    return card
+
+
+def searched_on():
+    """Where the last of this process's searches searched, in words, for a log ("on the graphics card, ...: ..."); ""
+    before any."""
+    return _said_where
+
+
+def search_on(pixels, n_workers):
+    """The card Find searches frames of `pixels` pixels on, or None for the CPUs' pool of `n_workers`: a person's choice
+    first (`find_card_asked`; `--gpu none` leaves no card at all), else the card where it is faster (`card_faster`).
+    Only a card that is in use (`gpu.card`) and takes Find's code is used. Where the rule says the pool, the card is not
+    even asked for, so a run with no other step on the card does not wait to start it. What it decided, and why, is
+    kept for a log (`searched_on`)."""
+    asked, cores = find_card_asked(), _cores(n_workers)
+    if not ON_CARD:
+        return _searched(None, f"on {cores} (propose.ON_CARD is off)")
+    if asked == FIND_CARD_NO:
+        return _searched(None, f"on {cores}, as asked (--find-card no)")
+    if gpu.asked() == gpu.NONE:
+        return _searched(None, f"on {cores}: the CPU only was chosen (--gpu none)")
+    faster = card_faster(pixels, n_workers)
+    if asked == FIND_CARD_AUTO and not faster:
+        return _searched(None, f"on {cores}, which on frames this size are faster than a graphics card")
+    c = gpu.card()
+    if c is None:
+        return _searched(None, f"on {cores}: no graphics card in use" + (f" ({gpu.why()})" if gpu.why() else ""))
+    if c.real:
+        try:
+            with gpu.exactly():
+                got = c.run(_card_kernels, c)
+        except c.errors as e:
+            gpu.gave_up(e, "starting Find's search")
+            return _searched(None, f"on {cores}: the graphics card stopped as it started")
+        if isinstance(got, str):
+            return _searched(None, f"on {cores}: the graphics card would not take Find's search")
+    why = "as asked (--find-card yes)" if asked == FIND_CARD_YES else f"which on frames this size is faster than {cores}"
+    return _searched(c, f"on the graphics card, {c.name}, {why}")
 
 
 def _card_frames(card, clip, frames, bad, bad_still, k, n_workers, pool, progress, stop, what):

@@ -59,7 +59,7 @@ USAGE = f"""mcdonald {__version__} — measurement tools for single-sensor video
 For the graphical interface, type `mcdonald-gui`: it walks you through each
 step of the analysis.
 
-usage: mcdonald [--cpus N] [--gpu CARD] <command> [options] VIDEO
+usage: mcdonald [--cpus N] [--gpu CARD] [--find-card WHEN] <command> [options] VIDEO
 
 commands:
 """ + "".join(f"  {n:<12} {d}\n" for n, (d, _) in COMMANDS.items()) + """
@@ -84,6 +84,13 @@ is the first NVIDIA card found, if the add-on for it (CuPy) is installed:
 `mcdonald setup --install-gpu` installs it. With no card every step runs on
 the CPU and gives the same measurement. MCDONALD_GPU in the environment says
 the same; `mcdonald setup` says which card is in use.
+
+--find-card WHEN says where Find (`look --propose`, `batch`) searches the
+frames when a graphics card is in use. Its list is the same either way, to the
+last digit: only the time differs. `auto`, the default, uses the card where it
+was measured to be faster: XXXRULEWORDS. `yes` uses the card for frames of any
+size, and `no` the CPU cores. MCDONALD_FIND_CARD in the environment says the
+same; `look --propose` says where Find searched.
 
 Every command takes --json: one object on stdout (command, inputs, clip, files,
 results, no_power, needs, exit, error), and everything else on stderr. `results`
@@ -152,11 +159,33 @@ def take_gpu(argv):
     return rest
 
 
+def take_find_card(argv):
+    """`--find-card WHEN` or `--find-card=WHEN`, wherever it is, taken out of `argv` (no command has an option of that
+    name) and put where this process and its children will see it (`propose.choose_find_card`): `auto` (where the card
+    is faster), `yes` or `no`. The message of a ValueError says what was wrong with it."""
+    rest, i = [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--find-card" or a.startswith("--find-card="):
+            if a == "--find-card":
+                if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+                    raise ValueError("--find-card takes auto, yes or no")
+                value, i = argv[i + 1], i + 2
+            else:
+                value, i = a.split("=", 1)[1], i + 1
+            from .propose import choose_find_card
+            choose_find_card(value)
+        else:
+            rest.append(a)
+            i += 1
+    return rest
+
+
 def main(argv=None):
     utf8_streams()
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        argv = take_gpu(take_cpus(argv))
+        argv = take_find_card(take_gpu(take_cpus(argv)))
     except ValueError as e:
         print(f"mcdonald: {e}", file=sys.stderr)
         return EXIT_USAGE

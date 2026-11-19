@@ -98,6 +98,15 @@ def on(card):
         gpu.forget()
 
 
+@contextlib.contextmanager
+def find_on(card):
+    """`on(card)` with Find asked to search on the card whatever the frame's size (MCDONALD_FIND_CARD=yes): the drawn
+    clips are small enough that the rule (`propose.card_faster`) would search them on the CPUs' pool."""
+    from mcdonald import propose
+    with environment(**{propose.FIND_CARD_VAR: "yes"}), on(card):
+        yield card
+
+
 def cards():
     """The cards the comparisons are made on: the stand-in always, and this process's own card where it has a real one."""
     out = [gpu.stand_in()]
@@ -1841,11 +1850,13 @@ def test_finds_frames_on_the_card_are_the_cpus():
             if isinstance(clip, _DriftClip):
                 check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
             for c in the_cards():
-                with on(c):
+                with find_on(c):
                     got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
                     gpu.begin()
                     card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
-                    said = gpu.computed_on()
+                    said, where = gpu.computed_on(), propose.searched_on()
+                check(where == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+                      f"{c.name}, {what}: Find searched on the card, as asked", where)
                 check(said is None, f"{c.name}, {what}: a case does not say a card took part, as its numbers are the CPU's",
                       str(said))
                 same = sum(a == b for a, b in zip(ref, got))
@@ -1959,14 +1970,14 @@ def test_finds_search_on_the_card_as_it_goes_and_stopped():
     with on(None):
         rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
     for c in the_cards():
-        with on(c):
+        with find_on(c):
             lists = list(propose.search(clip, masks, procs=2, block=8, show=0.0))
         check(len(lists) >= 2 and [p.to_dict() for p in lists[-1][2]] == rows,
               f"{c.name}: lists as it goes, and the last is the CPU's", f"{len(lists)} lists")
         seen = []
         before = threading.active_count()
         try:
-            with on(c):
+            with find_on(c):
                 list(propose.search(clip, masks, procs=2, block=8, show=False, progress=lambda *a: seen.append(a),
                                     stop=lambda: len(seen) > 12))
             stopped = False
@@ -1999,12 +2010,114 @@ def test_finds_card_that_stops_hands_over_to_the_cpus():
     c.run = failing
     err = io.StringIO()
     gpu._told = False
-    with contextlib.redirect_stderr(err), on(c):
+    with contextlib.redirect_stderr(err), find_on(c):
         got = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
     said = err.getvalue()
     check(got == rows and calls[0] >= 30, "the list is the CPU's, row for row", f"the card stopped at its call {calls[0] if calls[0] < 30 else 30}")
     check(said.count("the graphics card stopped") == 1, "said once", said.strip()[:120])
     gpu._told = False
+
+
+# The crossover grid the rule was drawn from (docs/method.md, section 82.1; jobs 12893, 12894, 12895): frame width,
+# height, the pool's workers, and how many times as fast the card made Find's whole list as the pool did (the pool's
+# time over the card's, each the mean of two runs, CPU, card, card, CPU in one job step), a row a clip: IR_BIRD_005 and
+# IR_DRONE_001, V_AIRPLANE_031 and flyer 5 1-400, PR051 1-300 and PR135 200-500, PR149 1-120, PR113 348-471, PR144 300-500.
+FIND_GRID = (
+    (320, 256, 2, 1.22), (320, 256, 4, 0.94), (320, 256, 8, 0.65), (320, 256, 16, 0.49), (320, 256, 32, 0.41),
+    (320, 256, 64, 0.42), (320, 256, 2, 1.65), (320, 256, 4, 0.96), (320, 256, 8, 0.60), (320, 256, 16, 0.41),
+    (320, 256, 32, 0.33), (320, 256, 64, 0.38), (640, 512, 2, 3.48), (640, 512, 4, 2.46), (640, 512, 8, 1.43),
+    (640, 512, 16, 0.87), (640, 512, 32, 0.57), (640, 512, 64, 0.51), (640, 512, 2, 4.33), (640, 512, 4, 3.08),
+    (640, 512, 8, 1.72), (640, 512, 16, 0.97), (640, 512, 32, 0.60), (640, 512, 64, 0.49), (1280, 720, 2, 2.51),
+    (1280, 720, 4, 2.23), (1280, 720, 8, 1.74), (1280, 720, 16, 1.27), (1280, 720, 32, 0.95), (1280, 720, 64, 0.85),
+    (1280, 720, 2, 2.84), (1280, 720, 4, 2.54), (1280, 720, 8, 1.82), (1280, 720, 16, 1.26), (1280, 720, 32, 0.87),
+    (1280, 720, 64, 0.76), (1920, 1028, 2, 2.64), (1920, 1028, 4, 2.43), (1920, 1028, 8, 2.10),
+    (1920, 1028, 16, 1.56), (1920, 1028, 32, 1.17), (1920, 1028, 64, 1.02), (1920, 1080, 2, 3.10),
+    (1920, 1080, 4, 2.88), (1920, 1080, 8, 2.29), (1920, 1080, 16, 1.66), (1920, 1080, 32, 1.22),
+    (1920, 1080, 64, 1.08), (1920, 1080, 2, 2.55), (1920, 1080, 4, 2.37), (1920, 1080, 8, 1.98),
+    (1920, 1080, 16, 1.46), (1920, 1080, 32, 1.08), (1920, 1080, 64, 1.00),
+)
+FIND_GRID_CLOSE = 0.05      # a cell within this of even may fall on either side of the line: two runs of one kind were
+                            # a median 1.1 % apart, and 5.6 % at the 90th percentile
+
+
+def test_find_searches_where_it_was_measured_faster():
+    """Where Find searches when a person has not said (`propose.card_faster`): on every cell of the crossover grid where
+    one of the two was clearly faster, the faster one; and the line only moves one way, the card taken for a larger
+    frame and left for more CPUs."""
+    print("\nwhere Find searches: the one measured faster")
+    from mcdonald import propose
+    wrong = [(w, h, n, x) for w, h, n, x in FIND_GRID
+             if abs(x - 1) > FIND_GRID_CLOSE and propose.card_faster(w * h, n) != (x > 1)]
+    close = sum(1 for *_, x in FIND_GRID if abs(x - 1) <= FIND_GRID_CLOSE)
+    check(len(FIND_GRID) > 0 and not wrong, "the rule takes the faster of the card and the CPUs' pool on every cell of the "
+          "measured grid where one was faster by more than " f"{FIND_GRID_CLOSE:.0%}",
+          f"{len(FIND_GRID) - close} cells clear, {close} close; wrong: {wrong[:4]}")
+    sizes, counts = [w * h for w, h in ((160, 128), (320, 256), (640, 512), (1280, 720), (1920, 1080), (3840, 2160))], (0, 1, 2, 4, 8, 16, 32, 64, 88)
+    grows = all(propose.card_faster(b, n) >= propose.card_faster(a, n) for n in counts for a, b in zip(sizes, sizes[1:]))
+    falls = all(propose.card_faster(p, m) <= propose.card_faster(p, n) for p in sizes for n, m in zip(counts, counts[1:]))
+    check(grows and falls, "a larger frame is never taken from the card, nor more CPUs given it",
+          "; ".join(f"{n}: {sum(propose.card_faster(p, n) for p in sizes)} of {len(sizes)} sizes" for n in (1, 4, 16, 32, 64)))
+
+
+def test_a_persons_choice_of_where_find_searches_comes_first():
+    """--find-card yes puts Find on the card where the rule would not, --find-card no and --gpu none on the CPUs where it
+    would; with no card in use, or propose.ON_CARD off, the CPUs; and each says where, and why, for the log."""
+    print("\nwhere Find searches: a person's choice first")
+    from mcdonald import propose
+    c = gpu.stand_in()
+    big, small = 3840 * 2160, 64 * 48                 # the card's on any CPUs; the CPUs' on any
+    got = {}
+    for asked in (None, "yes", "no", "auto", "always", "never", "maybe"):
+        with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+            got[asked] = (propose.find_card_asked(), propose.search_on(big, 32) is c, propose.searched_on(),
+                          propose.search_on(small, 4) is c, propose.searched_on())
+    check([got[a][:2] + got[a][3:4] for a in (None, "auto", "maybe")] == [("auto", True, False)] * 3,
+          "by default (and for a word it does not know) the rule: the card for a large frame, the CPUs for a small one",
+          f"{got[None][2]!r}; {got[None][4]!r}")
+    check(got["yes"][:2] + got["yes"][3:4] == ("yes", True, True) and got["always"][0] == "yes"
+          and got["yes"][4] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+          "--find-card yes: the card for any frame", got["yes"][4])
+    check(got["no"][:2] + got["no"][3:4] == ("no", False, False) and got["never"][0] == "no"
+          and got["no"][2] == "on 32 CPU cores, as asked (--find-card no)", "--find-card no: the CPUs for any frame", got["no"][2])
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: gpu.NONE}):
+        none = (propose.search_on(big, 8), propose.searched_on())
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: None}), on(None):
+        no_card = (propose.search_on(big, 8), propose.searched_on())
+    was = propose.ON_CARD
+    try:
+        propose.ON_CARD = False
+        with on(c):
+            off = propose.search_on(big, 8)
+    finally:
+        propose.ON_CARD = was
+    check(none == (None, "on 8 CPU cores: the CPU only was chosen (--gpu none)") and no_card[0] is None
+          and no_card[1].startswith("on 8 CPU cores: no graphics card in use") and off is None,
+          "--gpu none, no card in use, or ON_CARD off: the CPUs, whatever was asked of Find", f"{none[1]!r}; {no_card[1]!r}")
+    with environment(**{propose.FIND_CARD_VAR: None}):
+        errors = []
+        for v in ("maybe", "2"):
+            try:
+                propose.choose_find_card(v)
+            except ValueError as e:
+                errors.append(str(e))
+        propose.choose_find_card("no")
+        set_no = os.environ.get(propose.FIND_CARD_VAR)
+        propose.choose_find_card("auto")
+        unset = propose.FIND_CARD_VAR not in os.environ
+        rest = cli.take_find_card(["look", "PR113", "--find-card", "yes", "--propose"])
+        by_cli = os.environ.get(propose.FIND_CARD_VAR)
+        rest2 = cli.take_find_card(["--find-card=no", "batch"])
+        by_cli2 = os.environ.get(propose.FIND_CARD_VAR)
+        for argv in (["look", "--find-card"], ["--find-card", "--json", "look"], ["--find-card=sometimes", "look"]):
+            try:
+                cli.take_find_card(argv)
+            except ValueError as e:
+                errors.append(str(e))
+    check(set_no == "no" and unset and rest == ["look", "PR113", "--propose"] and by_cli == "yes" and rest2 == ["batch"]
+          and by_cli2 == "no", "--find-card WHEN and --find-card=WHEN are taken out wherever they are, and put in the "
+          "environment; auto leaves it unset", f"{rest}, {by_cli!r}, {by_cli2!r}")
+    check(len(errors) == 5 and all("--find-card takes auto, yes or no" in e for e in errors),
+          "a word it does not know is refused, saying which it knows", errors[0] if errors else "")
 
 
 def main():

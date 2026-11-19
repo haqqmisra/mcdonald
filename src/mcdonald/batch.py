@@ -973,6 +973,7 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
                           for k, (a, b) in enumerate(cut(last - first + 1, opt["window"], opt["overlap"]))]
         write_json(info_path, rec)
     (folder / FIND).mkdir(exist_ok=True)
+    told_where = False                                       # where Find searched, said once a unit (`propose.search_on`)
     for i, (wtag, a, b) in enumerate(rec["windows"], 1):
         f = folder / FIND / f"{wtag}.json"
         if f.exists():
@@ -984,6 +985,9 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
                 clip = vf.Clip(video, wd, a, b)
                 props = propose.find(clip, vf.static_masks(clip, progress=p), progress=p, stop=stop, keep=opt.get("keep", KEEP))
                 write_json(f, dict(window=wtag, n0=a, n1=b, proposals=[dict(q.to_dict(), rank=r) for r, q in enumerate(props, 1)]))
+                if not told_where and propose.searched_on():
+                    say(f"  Find searches the frames {propose.searched_on()}")
+                    told_where = True
             except vf.Stopped:
                 raise
             except Exception as e:                           # noqa: BLE001 -- one window's trouble is said, and the rest searched
