@@ -10841,3 +10841,156 @@ car, are told apart only where the crops show it, and the words say "bird or dro
 the row's own track, so another run's row on the same mover is on it only within 4 px of the box; one that follows its
 other end, or a bigger thing round it, is new and goes to be judged. Rows below the shortlist are not judged, so the
 "rows on nothing" count (all 30 rows) is not reported less the list.
+
+## 86. A window far into its video, decoded from a numbered key frame before it (`Clip._seek`, `clip.numbering`; seek; IDEAS.md SK1; added 2026-11-19)
+
+**What it answers.** A window of frames n0..n1 was extracted by selecting the frames by their count
+(`select='between(n, n0-1, n1-1)'`, `Clip.extract` and `Clip.extract_luma`): ffmpeg decoded every frame from the
+video's first, and dropped those before n0. Can a window be decoded from a key frame shortly before it instead, and
+give the same files, byte for byte, under the same frame numbers, on every video of the data folder?
+
+**Frame n, and why a time will not do.** Frame n is the n-th frame the decoder gives from the video's first: select's
+own count. It is not the frame at the time (n - 1) / fps. The two part where the time between frames is uneven, where
+an edit list discards frames at the start, where a frame is dropped or a timestamp guessed. A seek is made by a time,
+so it must find the window's frames by something that names them. Here that is each frame's own timestamp (its pts,
+a whole number in the stream's time base), and only on a video whose frames' timestamps rise from each frame to the
+next, so that one names one frame.
+
+**The numbering, from select's own decoding.** Every extraction by select, on a kind of video the seek was held on,
+now also has ffmpeg print each frame it decodes: its count and its pts, from the filter graph itself (the metadata
+filter's print mode, before select, to standard output), with `-copyts` so that the pts are the stream's own. That is
+select's own count, from the same decode, at no cost (PR135 1180-1260: 2.0 s with it, 2.1 without; the PNGs the same
+bytes). The list -- the video's *numbering*, frames 1 to the last one decoded -- is kept for the process and in the
+frames folder (`numbering/<video>.numbering`: the first pts and the steps between, each with how often it repeats; the
+video's path, bytes and time of change in its head, so that another file at the same path is numbered again).
+
+**The seek.** A later window is decoded from a key frame k at or before n0 whose number the numbering gives: the last
+of the container's key packets (read with ffprobe without decoding, 0.1 s for a PURSUE video, once a process) among
+the numbered frames, at or before n0, not the first frame. ffmpeg is started at k's own timestamp
+(`-noaccurate_seek -ss`, a microsecond up at most so that k is not passed over for the key frame before it, `-copyts`),
+prints every frame it decodes, and writes the frames whose pts are frames n0..n1's (select between their pts, plus or
+minus half a tick). The files are moved in only where all of this holds:
+- ffmpeg exited without error and said nothing (at its `-v error` level);
+- every frame it decoded from k on is the numbering's next, in order and none missing: the numbered ones by their pts,
+  and past the numbering's end each the container's next packet -- one frame for each packet, none dropped or added --
+  where the numbering's frames are the container's first packets, every one (then k need only be numbered, and the
+  window may run past the numbering, as the next object of a case file does); the numbering then grows to the last
+  frame so borne out;
+- the files written are exactly frames n0..n1, under their numbers.
+
+Anything else and the window is extracted by select, as before, and the video is not tried again in the process. A
+video whose kind the seek was not held on keeps the old command exactly. The kinds held: H.264 and HEVC in MP4/MOV,
+H.264 and FFV1 in Matroska, with one video stream. MPEG-1 in an MPEG program stream (the 2007 FLIR1) is not among them:
+three of its packets carry no timestamp and one timestamp is used twice.
+
+**What it does not do.** The first window of a video in a process (or in a frames folder) is extracted by select: no
+numbering is known yet. The container's packets alone would give one at once (frame n the n-th packet by pts), and on
+842 of the data folder's 843 videos that is the decoder's own numbering (below); but whether the decoder gives one frame
+for every packet before the window -- none dropped for a damaged packet, a reorder it had not expected, a frame it could
+not recover -- only a decode from the first frame shows, and that costs what select's own decoding does (section 87).
+An open GOP's key frame (an I frame that is not IDR, whose GOP begins with B frames that refer to the GOP before) is not
+used: decoded from it, ffmpeg's H.264 decoder says "mmco: unref short failure", and a seek that ffmpeg said anything on
+is not taken.
+
+**Measured first** (the development workstation, 8 CPUs; the 24 windows of the 15 reference case files, each extracted
+by today's command and by a seek from the key frame before it, one after the other in one job; job 12481). Today's
+extraction of the 24 windows took 115.0 s, and decoding the frames before them alone 46.2 s of it (40 %); from the
+key frame before each, 73.5 s. Their luma planes (section 50) took 86.7 s, and 46.0 from the key frame. Every window's
+files were the same both ways. The share is largest for a short window far into a long video:
+
+| window | frames before it | today | from the key frame before it |
+|---|---:|---:|---:|
+| PR44 7980-8400 (1080p) | 7,979 | 8.66 s (5.77 decoding before it) | 3.34 s |
+| PR097 6770-7046 | 6,769 | 3.75 s (3.27) | 0.83 s |
+| PR077 6203-6627 | 6,202 | 4.30 s (2.88) | 1.76 s |
+| PR135 1180-1449 (720p) | 1,179 | 2.32 s (0.68) | 1.85 s |
+| PR088 5240-8917 (3,678 frames) | 5,239 | 18.96 s (1.91) | 16.78 s |
+
+In a batch (section 54) a unit is a whole video, extracted from its first frame, so nothing precedes it; what decodes
+before a window there is each measured object's luma planes, read by the integrity stage for its window. In the
+catalog batch of 2026-11-13 (0.5.3; 698 objects measured in 98 videos) those windows had 2,393,067 frames before them
+(3,428 an object) and 258,827 in them: at 0.5 to 1 ms a frame, 20 to 40 minutes of the batch's 80 hours of measuring
+objects, under 1 %. What an index costs (job 12466): the container's packets, read without decoding, 0.10-0.13 s a
+PURSUE video; ffprobe's list of decoded frames (as `integrity.frame_list` reads it, on 8 threads, without the loop
+filter) to the window's end, about what select's own decoding to it costs (PR44: 5.2 s against 6.2; PR088: 2.9
+against 3.7). A list decoded only to seek by gains nothing on a window extracted once.
+
+**How it is held.** The standard is the files and the numbers: a window extracted by a seek must be the files select
+writes, byte for byte, under the same names.
+- *The decoder's numbering, on every video in the data folder* (843 videos: the 144 PURSUE videos, AARO's 34, the 652
+  Svanström clips, the Galileo flyers and the other footage; 835 H.264 and 5 HEVC in MP4, H.264 and FFV1 in Matroska,
+  MPEG-1 in a program stream). Each decoded whole by ffmpeg from its first frame, as select decodes it (`-copyts`, the
+  print filter, `framemd5` beside it): 1,285,764 frames. The print gave framemd5's timestamp on every frame; the
+  timestamps rose from each frame to the next on every video; ffmpeg said nothing on any; and on 842 videos frame n
+  was the container's n-th packet by timestamp -- not on the MPEG-1, three of whose 2,290 packets carry no timestamp
+  and which gives 2,289 frames (merlin, job 12513).
+- *Every GOP from its own key frame.* On each video, up to 60 of its key frames spread over it (6,443 of the 9,752
+  after the first; 7 videos have one key frame only), the seek's own command from that key frame to the next and two
+  frames past it, its pictures' md5s held to the whole decode's: every frame the same picture with the same
+  timestamp, every decoded frame the numbering's next, and ffmpeg said nothing on any (job 12541).
+- *Windows, with the branch's own code.* On each of the 843 videos, 13 windows extracted in one process by `Clip`, in
+  this order: the first (which numbers the video), a frame on, one before and one after a key frame inside the
+  numbering, a window from a key frame past the numbering's end, one over several GOPs, windows from just before and
+  just after a key frame late in the video, a frame on and one before such a key frame, the last five frames, the last
+  frame alone, and a frame on the last key frame; the luma planes of three of them. Each held to the files select
+  writes (the reference: one decode of the video selecting every window's frames with select of today's form, each
+  frame linked under its number; the first window also by today's command itself, verbatim): 10,843 windows and the
+  luma planes of 2,503, every one the same, byte for byte and by name (job 12557). One window wrote nothing either
+  way: the MPEG-1's frame 2290, which its packet count promises and its decoder never gives. How they were extracted:
+  8,669 windows (and 2,490 luma planes) by a seek; 1,307 by select because the numbered key frame before them is the
+  video's first (the first GOP, and the 7 videos with one key frame); 841 first windows; 13 of the MPEG-1 and 13 of a
+  file with a second video stream, a picture (PR051's Sitrec re-export), kinds the seek is not used on. No seek was refused by its
+  own checks on any video of the data folder.
+- *tests/test_measurement*: on drawn H.264 clips with B frames -- closed GOPs, an uneven time between frames (three
+  gaps of 0.4 to 1.4 s), and an edit list that discards the frames before 1.1 s -- eleven windows each (on, before and
+  after a key frame; one frame; over several GOPs; past the numbering; the last frames) are sought and are the files
+  dev-0.6 e05b870's select command writes, and so are a window's luma planes; on open GOPs the seek does not hold
+  (ffmpeg's "mmco: unref short failure") and select writes the same files, the video's later windows not tried again;
+  MPEG-4 part 2 in AVI, an ffmpeg that cannot print, a numbering the decoded frames do not bear out and another file at
+  the same path are all selected, the same files; a seek asked to stop leaves nothing behind; the numbering is read
+  back from the frames folder timestamp for timestamp, uneven steps too, and a later process seeks by it. Five mutants
+  each fail (job 12573): the numbering one frame off, the window's frames chosen by a time from the frame rate (the
+  uneven clip), the numbering file's steps read back wrong, the decoded frames not held to the numbering (the tampered
+  numbering is taken), and an edit list's discarded packets counted (the cut clip is not sought past its numbering).
+
+- *The fifteen reference case files* measured again by the code before (dev-0.6 e05b870) and after, in one job each:
+  on the CPUs all 30 runs rerun to their files' numbers (`rerun --strict`), and every object is the same to the bit
+  before and after (jobs 12569, 12570).
+- *A short batch* (PR135 1180-1449, two objects) before and after in one job: both objects' 17 files the same but the
+  audit's own time of making (job 12596).
+- every suite on the CPUs, 0 FAIL (test_measurement 762, test_gui 797 and its one skip, test_reduction 734, test_golden
+  266, and the rest; jobs 12671-12689).
+
+**What it gained** (8 CPUs, one job, the code before and after in alternating order by file, fresh storage folders,
+each object opened in a process of its own as a rerun runs it; job 12691). The fifteen reference files' extractions
+took 116.3 s before and 101.3 s after. A file's first window takes as long as it did (PR44's single object 8.0 s and
+8.1); a later window of the same video is sought: PR097's objects 5 to 8, which lie past its first, took 3.0, 3.7,
+4.0 and 4.0 s and now 1.5, 1.9, 1.5 and 1.3 (the file 17.8 s to 9.2); PR077 8.0 to 5.8 s, PR141 7.2 to 5.7, PR099
+8.5 to 7.4, PR088 21.6 to 20.5 (its second window has 3,678 frames: the PNGs are its time). The luma planes of the
+cases that run the integrity stage are sought too (PR113, PR135, PR144: 0.2 to 0.4 s each). Every frame and luma
+plane of both was the same file under the same name. Whole reruns gain the same few seconds, inside the noise of a
+shared workstation (PR097 557 to 547 s). The short batch took 236.6 s before and 227.7 after; its objects' luma planes
+are sought, a second or less of each object's integrity stage at this window's place, 1,180 frames in. A whole
+catalog batch decodes about 2.4 million frames before its objects' windows for their luma planes (above), which the
+seek now skips: by the rates measured here, some tens of minutes of the 80 hours.
+## 87. What was measured and left: a seek for a video's first window, and the other decodes from the first frame (seek; IDEAS.md SK2, SK3; added 2026-11-19)
+
+**A video's first window, numbered by its packets** (SK2, not built). The first window of a video in a process, or
+in a frames folder that keeps no numbering, is still extracted by select: nothing has been decoded from the first
+frame yet. The container's packets would number it at once -- frame n the n-th packet by timestamp, the discarded
+ones left out -- in 0.1 s, and on 842 of the data folder's 843 videos that is exactly the decoder's numbering (section
+86). A seek by it would take PR44's single run's extraction from 8.7 s to about 3.3. It is not built because on a
+video seen the first time nothing shows that the decoder gives one frame for every packet before the window: a
+damaged packet it cannot decode, a reorder deeper than the stream declared (the H.264 decoder then drops a frame it
+gave out of order), or a frame it cannot recover would move every number after it, and only a decode from the first
+frame would tell. That decode costs what select's own does (section 86's index costs). Whether the packets'
+numbering may stand for a video seen the first time -- with the seek's own checks on every frame it decodes, and the
+kinds held -- is for the maintainer.
+
+**Other decodes from the first frame** (SK3, not measured). `clip.picture_types` (`flicker`'s held pictures) asks
+ffprobe for every frame's type from the first frame to the object's last, once an object; `batch._frames_of` takes
+the audit's frames by select where they are not on disk; `look.thumbnails`, and the zoom, plant and rank stages select
+frames by their count as well. Each could take the numbering (`clip.numbering`) and seek as `Clip` does now. None was
+timed here; a case's and a batch's profiles (sections 76, 79) do not show them among the large shares.
+
+**The card's decoder** (NVDEC) was ruled out in section 76: not the CPU's bytes.
