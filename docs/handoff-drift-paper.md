@@ -212,6 +212,73 @@ Project's):
 | 17 | the Yemen clip's T2, no longer a strong test | left as it is, with section 68's measured rates; no sourced airspeed band, no plants on that route before the paper (DR10, FL2 stay open) |
 | 18 | the Galileo cameras' pointing error | 0.7 and 0.4 deg only; no row at the default, no per-object error before the paper (C3 stays for 0.6) |
 
+**Cannon's copy of the data folder is synced (2026-11-18).** 1,021 files, 355 MB: `winds_igra/model/` (594 files),
+the labelled set's new table (the same sum as here), the visible tracks, the case files. All 7,711 lines of
+`SHA256SUMS` were checked there in a job on `test`; one fails, `svanstrom2021/README.md`, and it fails here too: the
+file was edited on 2026-11-18 for the visible tracks and its line was not made again (Cannon's copy is the same as
+this one to the byte), and `svanstrom2021/tracks_visible/` (406 files) has no lines yet. So `mcdonald-test` may run on
+Cannon again; the two "still open" notes on Cannon's copy above are done.
+
+## The paper's outputs made again from the release, and its Galileo section written (2026-11-18)
+
+Jacob, 2026-11-18: "write the Galileo section and re-make the outputs under 0.5.8 for the wind-drift paper". Nothing
+in this repository's code moved. The record is in the research repository: the paper's `README.md` ("mcDonald 0.5.8
+and the Galileo section": every job, what moved, what is open), `analysis/cases/hellfire_yemen/paper_check/README.md`
+and `galileo/nevada/paper/` (the Galileo numbers the paper quotes, read from the runs at the tag by `collect.py`).
+
+- **The paper cites 0.5.8.** Every output it reads was made again from a `git archive` of the tag (flicker, drift,
+  the band and the other stages on the three videos; the figures), and the text follows them. The three verdicts
+  stand. The Yemen verdict now rests on Test 4a alone, as "What the paper's session needs" foretold, and the paper
+  says that without the strike's evidence it would be "cannot say".
+- **The lanterns' planted fliers in the paper are now `drift --plant`'s** (job 12199: the table of section 67 to the
+  digit: a drifter 32 of 32, every flier failing from 25 m/s, one of 32 at 20 m/s, none passing).
+- **The Galileo section** quotes the table above (aircraft 0 / 0 / 80, clouds 44 / 74 / 1, mismatched pairs
+  11 / 29 / 0) from the run at the tag (job 10530), with a figure of its own, and says in Methods that these objects
+  also shaped the rules. The planted fliers on the 27 clouds were made again at the tag (array 12201,
+  `/scratch/mcdonald/drift-final-2026-11-18/plants_tag/`; 687 s a cloud on 6 CPUs): on 27 of 27 the table, every
+  plant's outcome and its airspeeds needed and tolerance are the same as the plants of 2026-11-17 at a50bdc3, and
+  every other field of each file is that of its case at the tag (`plant_cmp.txt` there).
+- **The Galileo envelopes held to the release** (`/scratch/mcdonald/drift-final-2026-11-18/env_cmp.txt`): the 513
+  envelopes behind the table were made the day before the release, before the band's words were merged into
+  `flicker`. A sample of 24 clips (the 8 whose beat went to the track, 8 other cloud clips, 8 aircraft clips) made
+  again by the tag's `flicker` (array 12211) gives every number and every exit code the same; only `finding` and
+  `said` differ, by the band's clause.
+- **Found on the way, for this repository:** `mcdonald stabilize` on the Yemen clip puts 329 of 691 frames on the
+  display's drawing where 0.4.0 put 21 (and 11 where 18 in the anchored call), still with no power; nothing was
+  looked into. And the queue: low-priority jobs behind a deep queue start only by backfill, which wants a `--mem` and
+  a `--time` near what the job uses (the paper's small jobs were planned a day out at 3-4 GB and 40 min, and ran at
+  once at 600 MB and 5 min).
+
+## The misfit gate: merged, 0.5.9, and the paper brought to it (2026-11-19)
+
+Jacob, 2026-11-19, on the one cloud of 119 called not drifting (two things matched as one): "The method should be as
+good as it can ... Let's implement the misfit gate in drift now", on a branch, tested for wind-drift before it is
+merged. Then, the same day, on the gate built and held: **"Great! The false positive is gone. Yes, merge into main
+and update the paper."** So:
+
+- **Branch `misfit` is merged into `main`** (168b831) and `main` is versioned **0.5.9** (c28fda4), at the rate as
+  built (`MISFIT` 19). Its record is `docs/handoff-misfit.md` and method section 92. **Released as 0.5.9 that evening**
+  on his "go ahead and release": Mac run 126 and Windows run 127 green, `main` and the tag `v0.5.9` (= c28fda4)
+  pushed, PyPI, the site, the GitHub release; version DOI 10.5281/zenodo.24381952. `dev-0.6` is not touched.
+- In short: the stage asks how far each camera's pointing would have to be off for one straight path to pass through
+  every line of sight, and refuses T1 and T2 over 19 times what is taken as known, a threshold from a null of 6,073
+  transponder-tracked aircraft outside the paper's sample. That null, through the stage: 0 drifting, 15 cannot say,
+  6,058 not drifting (0.5.8: 0 / 4 / 6,069).
+- **The paper cites 0.5.9 and every output it reads was made again at c28fda4** (a `git archive`,
+  `/scratch/mcdonald/release-0.5.9/snap/`, on arthur). One object moves, the cloud of two things, from not drifting
+  to cannot say: **clouds 44 / 75 / 0** where 44 / 74 / 1; aircraft 0 / 0 / 80 and mismatched pairs 11 / 29 / 0 as
+  they were. The other 238 objects' files are 0.5.8's but for the gate's fields and the printed lines (array 15327);
+  the planted fliers on the 27 sample clouds give the same table, with none of 7,776 plants different (array 15337);
+  the three videos' drift files are the same on every field (job 15328), as are the lanterns' planted fliers
+  (15353) and the other stages on the Yemen clip (15351); Figs. 1 to 6 are the same to the byte and Fig. 7 is
+  redrawn (15367). This supersedes decision 15 (that cloud left in as not drifting and explained).
+- **Where it is written:** the paper folder's README (`~/research/uap/manuscript/hellfire_yemen/README.md`, the
+  section "mcDonald 0.5.9 and the misfit gate"), pushed to Overleaf; `galileo/nevada/paper/README.md` for the
+  numbers (0.5.8's kept as `*_v058.*`); `analysis/cases/hellfire_yemen/paper_check/README.md` for the three videos.
+- **Left for Jacob:** the changed passages of the paper, which he has not read; whether the null's 6,073 aircraft
+  belong in the paper's Results as well as its Methods. The version DOI is in the paper (Code availability, the
+  Acknowledgements, `refs.bib`) since the release.
+
 ## What the paper's session needs
 
 The manuscript is Jacob's: the tool's sessions report what the tool shows and give no revision advice.
