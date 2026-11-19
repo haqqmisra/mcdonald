@@ -2059,6 +2059,32 @@ def test_find_searches_where_it_was_measured_faster():
           "; ".join(f"{n}: {sum(propose.card_faster(p, n) for p in sizes)} of {len(sizes)} sizes" for n in (1, 4, 16, 32, 64)))
 
 
+def test_a_search_goes_where_the_rule_says():
+    """A search left to the rule (`search_on` in `propose.search`) on a drawn clip of 320 x 240 (76,800 pixels): with
+    one worker it searches on the card (76,800 >= 30,000), with three on the pool (under 90,000), and the list is the
+    same, row for row; with the card asked for, on the card at three workers too."""
+    print("\nwhere Find searches, in a search")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=3)]
+    got = {}
+    for c in the_cards():
+        for procs, asked in ((1, None), (3, None), (3, "yes")):
+            with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+                listed = [p.to_dict() for p in propose.find(clip, masks, procs=procs)]
+                got[(c.name, procs, asked)] = (propose.searched_on(), listed == rows)
+        one, three, yes = (got[(c.name, 1, None)], got[(c.name, 3, None)], got[(c.name, 3, "yes")])
+        check(one[0] == f"on the graphics card, {c.name}, which on frames this size is faster than 1 CPU core"
+              and three[0] == "on 3 CPU cores, which on frames this size are faster than a graphics card"
+              and yes[0] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+              f"{c.name}: the card with one worker, the pool with three, the card with three where it is asked for",
+              f"{one[0]!r}; {three[0]!r}")
+        check(one[1] and three[1] and yes[1] and len(rows) > 0, f"{c.name}: the same list each way, row for row",
+              f"{len(rows)} rows")
+
+
 def test_a_persons_choice_of_where_find_searches_comes_first():
     """--find-card yes puts Find on the card where the rule would not, --find-card no and --gpu none on the CPUs where it
     would; with no card in use, or propose.ON_CARD off, the CPUs; and each says where, and why, for the log."""
