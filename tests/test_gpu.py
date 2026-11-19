@@ -775,12 +775,13 @@ def test_a_box_with_no_picture_is_no_place_to_look():
 
 
 def _five_templates(alpha, rng=np.random.default_rng(5)):
-    """A pair with one row of five templates (200 x 600) whose scene moved 10 px: the middle template's match carries
+    """A pair whose scene moved 10 px, matched on one row of five templates (`only`) over a search as tall as the
+    usual (700 x 600: the usual reach's transforms, whose rounding is the usual): the middle template's match carries
     noise of `alpha` grey levels, the other four's so much that none is sure. So the middle template alone decides
     whether the scene moved (`moved`: a fifth of five)."""
     if not hasattr(_five_templates, "drawn"):
-        base = isotropic(200, 640, rng=rng)
-        _five_templates.drawn = (base[:, 20:620].copy(), base[:, 10:610].copy(), rng.normal(0, 1, (200, 600)).astype(np.float32))
+        base = isotropic(700, 640, rng=rng)
+        _five_templates.drawn = (base[:, 20:620].copy(), base[:, 10:610].copy(), rng.normal(0, 1, (700, 600)).astype(np.float32))
     ga, shifted, noise = _five_templates.drawn
     loud = np.full(600, 400.0, np.float32)
     loud[200:360] = alpha                                                # the middle template's match, and around it
@@ -795,26 +796,24 @@ def test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold():
     the CPU's lies on one side of PK_MIN and the card's on the other. Without AGREE the two verdicts differ; with it the
     card decides as the CPU does, by the CPU's own numbers for that template, to the bit."""
     print("\na number at its threshold")
-    none = np.zeros((200, 600), bool)
+    none = np.zeros((700, 600), bool)
     for c in the_cards():
         def read(alpha, card, agree=False):
             ga, gb = _five_templates(alpha)
             with on(None):
                 ha, hb = vf.bandpass(ga), vf.bandpass(gb)
             with on(card), setting(AGREE=agree):
-                fields = vf.shift_field(ga, gb, none, none, reach=40, zeros=(4, -1), ha=ha, hb=hb)
+                fields = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb, only=[16])
             mid = [f[f[:, 1] == 208 + 64] for f in fields]
             return fields, float(mid[0][0, 5]) if len(mid[0]) else np.nan, mid
         lo, hi = 0.0, 2000.0                                             # the middle peak falls from 1 as the noise grows
         for _ in range(80):
             m = (lo + hi) / 2
-            s = read(m, None)[1] + read(m, c)[1]
-            if not np.isfinite(s):
-                break
+            s = np.nan_to_num(read(m, None)[1]) + np.nan_to_num(read(m, c)[1])     # no row: no match good enough
             lo, hi = (m, hi) if s > 2 * vf.PK_MIN else (lo, m)
-        placed = None
-        for alpha in (lo, hi, (lo + hi) / 2):
-            (cf, pc, cm), (kf, pk, _) = read(alpha, None), read(alpha, c)
+        placed, pc, pk = None, np.nan, np.nan
+        for alpha in [lo, hi] + [lo * (1 + j * 1e-12) for j in range(-200, 201, 7)]:   # about the root, for a place
+            (cf, pc, cm), (kf, pk, _) = read(alpha, None), read(alpha, c)              # where the two fall either side
             if (pc - vf.PK_MIN) * (pk - vf.PK_MIN) < 0:
                 placed = alpha
                 break

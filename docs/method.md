@@ -6847,8 +6847,8 @@ comparison: `/scratch/mcdonald/s24-gpu-2026-11-14/coord/cases/` (`cardcpu.txt`).
 picture in them, where the CPU and the card both matched templates to the transforms' rounding, at different places;
 the rest were numbers within their rounding of a decision. Since then such boxes are left out of the search on both
 (`forensics.FLAT`, which moves the CPU's numbers where a clip has them), and where a number the card read lies within
-its rounding of a decision, the CPU's arithmetic decides (`forensics.AGREE`). On the fourteen reference cases and PR49's stretch,
-32 objects, no verdict, word or count differs between the card and the CPU since, and every bottom line is the same;
+its rounding of a decision, the CPU's arithmetic decides (`forensics.AGREE`). On the fifteen reference cases and PR49's stretch,
+33 objects, no verdict, word or count differs between the card and the CPU since, and every bottom line is the same;
 three objects differ in the last printed digit of one number, the shake test's inverse slope (section 74).
 
 **A case says what computed it** (`report.Case.computed_on`, `gpu.computed_on`). `mcdonald share rerun` holds a case
@@ -10135,26 +10135,26 @@ sums whatever follows them), on this process's CPUs, a template a thread. Its ro
 whole field, to the bit (tests/test_gpu.py, `test_templates_matched_again_are_the_cpus_to_the_bit`).
 
 **What it does on the cases.** Measured 2026-11-18 on arthur, the same code (snap4: FLAT and AGREE)
-on its CPUs and on its card, every reference case file and PR49's stretch (32 objects; jobs 11169-11183 and
-11218-11232; the comparison `cardcpu.py`, `released.py` in the strand's scratch).
+on its CPUs and on its card, the fifteen reference case files and PR49's stretch (33 objects; jobs 11169-11183,
+11218-11232, 11837-11838; the comparison `cardcpu.py`, `released.py` in the strand's scratch).
 
-- *The CPU against the released files.* Twelve of the fourteen files rerun to their numbers, every one of them, to a
-  part in a billion. FLAT moves two: PR079's one field (the share of `layers`' templates sure only across a streak,
+- *The CPU against the released files.* Thirteen of the fifteen files rerun to their numbers, every one of them, to
+  a part in a billion (PR089, the fifteenth, made with 0.5.8, among them). FLAT moves two: PR079's one field (the share of `layers`' templates sure only across a streak,
   0.873729 to 0.873518), no line of its report; and PR41's 27 fields of `layers` and three lines, each the same number,
   "96%" to "97%" (the pattern on the sensor held the match at no motion in 97 % of the pairs, where it said 96 %). No
   word, count or verdict. PR097 has flat boxes and is unchanged: none of them was a template's peak, its runner-up or beside a peak. PR49's
   stretch, all flat sky and black: the object against the background's largest moving part 22 px/s before, 16 after;
   the scene held still in 69 % of the pairs before, 73 % after; the conclusion's rate 7 px/s before, 8 after.
-- *The card against the CPU.* Of the 32 objects none differs in a verdict, a word or a count, and every bottom line
+- *The card against the CPU.* Of the 33 objects none differs in a verdict, a word or a count, and every bottom line
   and conclusion is the same (before: PR49's 15 against 22 px/s, and on 2026-11-14 eleven objects of 31 with a number
   in a sentence or a table). Three objects differ in one line, all the same one: `integrity`'s shake test prints the
   slope of the inverse fit, which for a correlation near zero is a large number given to five or six figures, and it
   differs in its last (PR135 object 1: -646.25 against -646.23; object 5: -780.73 against -780.71; PR49: 804.93
   against 804.94 and 448.65 against 448.63). No decision is taken there: it is a fit over the per-frame background
-  shifts, each the card's to a millionth of a pixel, divided by a correlation of 0.02. 23 objects have a field more
-  than a part in 10,000 apart (103 fields): `flicker`'s position-beat fits (44), `layers`' speed of one layer against
-  the other (21: a difference of two speeds near zero, 0.0146284 against 0.0146257 px/s), the object's rate over that
-  difference (12), the shake test's numbers (19), the shift errors' 84th percentile (3), one window's least speed (1).
+  shifts, each the card's to a millionth of a pixel, divided by a correlation of 0.02. 24 objects have a field more
+  than a part in 10,000 apart (106 fields): `flicker`'s position-beat fits (44), `layers`' speed of one layer against
+  the other (23: a difference of two speeds near zero, 0.0146284 against 0.0146257 px/s), the object's rate over that
+  difference (13), the shake test's numbers (19), the shift errors' 84th percentile (3), one window's least speed (1).
 - *Template by template* (the recorder, PR49, PR097, PR099, PR113, PR085, PR135): the per-pair decisions -- held still
   or not, each class's consensus found or not -- are the same in every pair; a consensus has a member more or less in
   two pairs of PR49's 246 and one of PR097's 1,154. A shift more than 0.05 px apart remains in 30 of PR49's 202,630
@@ -10164,7 +10164,7 @@ on its CPUs and on its card, every reference case file and PR49's stretch (32 ob
 on the job's CPUs, a template a thread. How often (the share of templates whose rows came back the CPU's to the bit,
 2026-11-18): PR135 0.2-2 %, PR113 2-6 %, PR49 6-13 %, PR085 12 %, PR099 13-15 %, PR097 26-29 % -- the last two have many
 templates on streaks, whose peak is nearly flat along them and ties with a neighbour there (PR099's along its left
-edge: a peak of 0.99997 with a runner-up of 0.99996). The card's time inside `shift_field` over the fifteen runs went from 238 s to 619 s, 2.6 times:
+edge: a peak of 0.99997 with a runner-up of 0.99996). The card's time inside `shift_field` over fifteen runs (PR089 had no run before) went from 238 s to 619 s, 2.6 times:
 the same on PR135, PR149 and PR43, 5.7 times on PR097 and 4.2 on PR099. The matching is a small part of a case on the
 card, so the cases' own times summed are the same (2,708 s before, 2,686 after; each case between 45 % sooner and 27 %
 later, which is the machine's other load more than this).

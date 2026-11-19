@@ -16,12 +16,12 @@ changed.
   on the card and on the CPU at different places. A place or a template with less than a thousandth of a grey level
   of detail is now left out, as a masked one is (`forensics.FLAT`). Of the reference cases only PR097 and PR41 have
   such places. On PR41 three sentences change: each says 97 % of the frame pairs
-  where it said 96 %. On PR079 one number in the case's data changes and nothing in its report. The other twelve
+  where it said 96 %. On PR079 one number in the case's data changes and nothing in its report. The other thirteen
   reference cases are unchanged.
 - **A number near a decision is the CPU's.** The card reads numbers from each match, and some lie within their own
   rounding of a decision. The decision can be which place is the best match, whether a match is good enough to count,
   or which kind of texture it is. There the card's path matches that template again by the CPU's arithmetic, and it
-  keeps the CPU's numbers (`forensics.AGREE`). The CPU's own numbers do not change. On the fourteen reference cases and PR49's stretch,
+  keeps the CPU's numbers (`forensics.AGREE`). The CPU's own numbers do not change. On the fifteen reference cases and PR49's stretch,
   the card and the CPU now say the same in every verdict and every word, and the same bottom line. Three reports still
   differ in the last printed digit of one number, the shake test's second slope. The card's matching takes about 2.6
   times as long, and a whole case about as long as before.
