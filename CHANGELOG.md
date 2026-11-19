@@ -5,6 +5,36 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Every reading of the tether stage sees the picture as read** (`tether.ROUNDED = False`; method section 84; IDEAS.md
+  TC1; the maintainer's decision of 2026-11-19). The tether stage reads each frame of the object's window two or three
+  times. On a colour video the grey level of a pixel is the mean of three colour channels. So it can lie a third of the
+  way between two whole levels. When the window fitted in 600 MB, the second and third readings saw that level rounded
+  to a whole one, and the first reading saw it as read. Now every reading sees the picture as read, whatever the
+  window's length. This changes the tether numbers of the 18 reference objects whose colour window was that short. The
+  stage's finding changes by a figure on six of them: PR097's objects 2, 3, 4, 5 and 8, and PR099's object 1, where
+  "the scene moves 116 px" becomes "131 px". No answer to "does something hang under it?" changes, and no companion.
+- **The shake test gives its second slope to three figures** (`integrity.three_figures`; method section 74; the
+  maintainer's decision of 2026-11-19). The integrity stage's shake test asks whether the object shakes with the
+  background, and prints two slopes for each direction. The second is one over a fitted slope, so near a correlation
+  of zero it is a large number. It was printed to five or six figures, and its last figure differed between the
+  graphics card and the processor. It is now printed to three significant figures: "-646.25" becomes "-646". The case
+  file keeps the whole number. Of the reference cases, five of PR135's six objects print it differently.
+- **The report's line about the graphics card gives the new count of tests** (`report.Case.computed_on_said`; method
+  section 74; the maintainer's words of 2026-11-19). The line now says: "In tests on 33 objects, the card's reports
+  showed the same words, verdicts and numbers as the CPU's; numbers kept in the case file can differ in their later
+  digits." It also says that where the card's small difference could tip a decision about how two frames match, the
+  CPU makes that decision itself. The count was checked on this code. The fifteen reference case files and PR49's
+  stretch were measured on the card and on the processors: no line of the 33 objects' reports differs. Numbers kept
+  in the case file differ in 99 of its fields, all but three by less than a quarter of a percent. A few rows of its
+  table of each frame's shifts differ too.
+- **The fifteen reference case files, made again** (the data folder's `cases/`; method sections 74 and 84). The three
+  changes above and the one before them, which leaves a box with no picture out of the search, change reports. So every
+  reference case file was measured again on the processors, by the commands its reports record. The new files are kept outside the data
+  folder until the release, with a script that swaps them in. The new files differ from the 0.5.8 files in 1,080
+  places. Each was matched to the tether change, the box with no picture or the slope's figures. The rest is the
+  remake's own record, such as the time each list of objects was written. No conclusion, bottom line, grade, answer of the checklist, beat, count or verdict
+  moves. The report lines that change are the tether finding on six objects, three lines of PR41 ("96%" becomes "97%"),
+  and the shake test's line on five of PR135's objects. Each new file measures again to its own numbers.
 - **A later window of a video is extracted sooner, with the same files** (`Clip.extract`, `Clip.extract_luma`;
   method sections 86 and 87; IDEAS.md SK1 to SK3). To take frames 7980 to 8400 of a video, ffmpeg decoded every frame
   from the first and threw away the 7,979 before the window: 6 of the 8 seconds the extraction took. Each extraction
