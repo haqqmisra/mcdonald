@@ -2173,6 +2173,48 @@ def test_a_persons_choice_of_where_find_searches_comes_first():
           "a word it does not know is refused, saying which it knows", errors[0] if errors else "")
 
 
+def test_zz_the_settled_tables_are_made_sooner_and_are_the_same():
+    """2026-11-19 (method section 94): the summed-area tables (`forensics.integral`) are made in one array, in place, and
+    the three `_settled` reads are made on the matcher's threads -- begun before the card matches a pair, from the frame
+    it band-passed (`_tables_begun`), where the last pair had a template near a decision. The same tables to the bit as
+    the plain cumulative sums of a padded copy, so every template matched again is the CPU's, begun or not. Named to sort
+    last; its own draws."""
+    print("\nthe tables a template matched again reads, made sooner")
+    rng = np.random.default_rng(20261119)
+    old = lambda a: np.cumsum(np.cumsum(np.pad(np.asarray(a, dtype=np.float64), ((1, 0), (1, 0))), 0), 1)
+    arrays = [rng.normal(0, 30, (1080, 1920)).astype(np.float32), rng.normal(5, 1e4, (37, 53)), rng.random((61, 47)) < 0.2,
+              rng.integers(0, 255, (1, 9)).astype(np.uint8), rng.normal(0, 1, (7, 1)).astype(np.float32)]
+    same = lambda x, y: x.shape == y.shape and x.dtype == y.dtype and bool((x.view(np.int64) == y.view(np.int64)).all())
+    check(all(same(vf.integral(a), old(a)) for a in arrays)
+          and all(same(vf.integral(a, square=True), old(np.asarray(a, dtype=np.float64) ** 2)) for a in arrays[:2] + arrays[3:]),
+          "a summed-area table made in place is the plain one to the last bit: a 1080p frame, large values, a mask, bytes, "
+          "a row and a column, and each one's square")
+    h, w = 320, 600
+    scene = isotropic(h + 40, w + 40, rng=rng)
+    ga, gb = scene[20:20 + h, 20:20 + w].copy(), scene[11:11 + h, 29:29 + w].copy()
+    bad_a, bad_b = np.zeros((h, w), bool), np.zeros((h, w), bool)
+    bad_a[60:110, 300:380], bad_b[-9:], bad_b[140:175, 120:200] = True, True, True
+    with on(None):
+        ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+        ref = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+    real, begun = vf._tables_begun, []
+    vf._tables_begun = lambda *a: begun.append(real(*a)) or begun[-1]
+    try:
+        for c in the_cards():
+            got = {}
+            for early in (True, False):
+                vf._LAST_NEAR[0], n = early, len(begun)
+                with on(c), setting(ROUNDING=1e9):
+                    got[early] = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+                got[early, "begun"] = begun[n] is not None
+            check(got[True, "begun"] and not got[False, "begun"]
+                  and all(all(np.array_equal(r, g) for r, g in zip(ref, got[e])) for e in (True, False)) and len(ref[0]) >= 3,
+                  f"{c.name}: every template matched again with the tables begun beside the card, and made after it, "
+                  "and the field is the CPU's to the bit both ways", f"{[len(f) for f in ref]} rows")
+    finally:
+        vf._tables_begun, vf._LAST_NEAR[0] = real, True
+
+
 def main():
     print("mcDonald UAP Toolkit — computing on a graphics card")
     for name in sorted(name for name, fn in globals().items() if name.startswith("test_") and callable(fn)):
