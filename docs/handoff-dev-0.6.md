@@ -138,3 +138,15 @@ Nothing: every strand has reported (2026-11-19).
 | 13 | TC1, tether's grey | every pass on the grey as read (`ROUNDED = False`); remake the 18 objects' case files |
 
 14. **The following-camera form (FC1): leave it, take it as the default, or offer it as an option?** It fails the gate in visible (+12 % output on nothing) while infrared gains 19 objects first and 15 fewer clips wrong at the top. *Recommendation:* leave it (the gate you kept); a later round could look at visible's pans (the still pass finds objects in panning scenes too, so turning it off there loses 10 visible objects).
+
+## Jacob's answers, second set (2026-11-19, multiple choice)
+
+| decision | answer |
+|---|---|
+| 14, the following-camera form (FC1) | leave it; the patch stays saved |
+| the card line | split in two, "can differ slightly" (done) |
+| the `--json` card note | match the report line (done) |
+| when to release dev-0.6 | **keep building toward 0.6**: no 0.5.9; the remade case files stay staged |
+| next work | 0.6 item 1, the triangulated objects as a standing test; Find's next round; the window's Find and the next speed shares |
+| the merged worktrees | remove the twelve, keep `apply` (its worktree holds the case-file test commit 780d005) |
+
