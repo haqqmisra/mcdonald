@@ -17,6 +17,24 @@ Every version that went out, newest first. The version is written in one place,
   that a run and a batch read for each object. Rerunning the 15 reference case files, their extractions took 101
   seconds instead of 116; PR097's eight objects took 9 instead of 18. The files are the same, byte for byte and under
   the same frame numbers, on all 843 videos in the data folder (10,843 windows). No number changes.
+- **The tether stage keeps a long window's frames in memory between its readings, with the same results**
+  (`tether.Frames`, `tether.cache_budget`; method section 85; IDEAS.md TC2). The tether stage reads each frame of the
+  object's window two or three times. It kept the frames between readings only when the whole window fitted in 600 MB.
+  A longer window was read from disk, decoded and masked each time. Now it keeps each frame exactly as it was first
+  read, as many as its share of the free memory allows: a quarter of it, between 600 MB and 2 GB. It reads again only
+  the rest. On a long window the stage now takes a third less time. On processors alone, PR44's 27 seconds became 17,
+  and PR41's and PR089's 66 or 67 became 45; with the graphics card, PR44's 16.6 seconds became 11.5. A case with such a
+  window is 3 to 11 % sooner. While the stage runs it holds up to 2 GB more memory. Every number, sentence, table and
+  figure is the same, to the last digit and pixel, on all 15 reference case files.
+- **Found: the tether stage's later readings of a colour video saw its brightness rounded, but only in short windows**
+  (method section 84; IDEAS.md TC1). A colour video's grey level is the mean of its three colour channels, so it can
+  lie a third of the way between two whole levels. When the window fitted in memory, the frames were kept with that
+  level rounded to a whole one. The stage's second and third readings then saw the rounded picture; the first saw the
+  picture as read. A longer window saw the picture as read all three times. Of the 32 reference objects, 25 are colour
+  video, and on the 18 of those whose window was short enough the later readings saw the rounded picture. The old rule
+  is kept for now, by name, so no number changes. Dropping it, so that every reading sees the picture as read, is the
+  maintainer's decision. It would change some of the tether numbers of those 18 objects, and a figure or two in the
+  sentence of six. No answer to "does something hang under it?" changes. Section 84 lists every number and sentence.
 - **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
   `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
   keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was
