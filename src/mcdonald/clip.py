@@ -497,7 +497,8 @@ def _printed(text, key=_KEY):
 
 
 def _numbering_file(folder, video):
-    return Path(folder) / NUMBERING / f"{Path(video).name}.txt"
+    """Where a video's numbering is kept in a frames folder: a suffix that a shared case file does not take in."""
+    return Path(folder) / NUMBERING / f"{Path(video).name}.numbering"
 
 
 def _read_numbering(folder, key):
