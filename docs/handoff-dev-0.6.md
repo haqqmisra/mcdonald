@@ -27,7 +27,7 @@ test available in the RASTI paper). Use agents and any cluster resources via /sl
 | **A bird object sooner, the same to the bit** (G15-G17): flicker's encoding control (libx264 on one thread) begun ahead where the stage will ask for it; glyph templates cut from gradients made once; the frame list's ffprobe stopped with the run. PNG levels measured, not changed (G18: faster to write, slower to read) | `planted`, `flicker`, `symbology`, `integrity`; method §79-80 | every file, figure and line said the same to the bit, CPU and card, 15 reference files and a batch; bird objects by the paper's rule 7-19 s sooner (PR135 object 2 on a quiet card 50.3 -> 43.0 s) |
 | PR089, the 15th reference case file (added by the PR135 paper session on Jacob's word; its test change is also on main as 8e8d789) | `tests/test_golden.py` | golden 266 |
 
-Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the card, RTX 5070 Ti): 29 suites, gui 797
+Every suite passed on the merged code (2b8b182; jobs 12421 CPU and 12422 on the card, RTX 5070 Ti; earlier abdea63, 11835/11836): 29 suites, gui 797
 + 1 skip, golden 266, 0 FAIL on both. Later commits add notes and G6 only.
 
 ## Not on `dev-0.6`: waiting for a decision
