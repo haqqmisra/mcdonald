@@ -10816,6 +10816,84 @@ frames it takes from the card (never across a yield to its caller), and every ro
 card's own thread (`Card.run`), where every array on the card is made, kept and let go. Should the card stop part-way
 (`gpu.gave_up`), the frames not yet searched go to the CPUs' pool: the same peaks, by the reference arithmetic.
 
+## 82. Find on the card, held to the CPU's list, and what it gains (IDEAS.md G2; added 2026-11-19)
+
+**How it is held.** The same list is the standard, so every check is an equality, not a tolerance.
+
+- *Every pixel.* tests/test_gpu.py on the card: the Gaussian (sigma 0.8, 2 and 6; frames 37 x 53 to 1920 x 1080, a
+  residual mostly zero, a frame shorter than the radius) and the shift (six shifts, from none to 100 px off the frame)
+  are SciPy's byte for byte in single precision and in double, where SciPy's sums are compared before any rounding;
+  the grey of a 1080p frame's bytes is `grey_of`'s on all 2.07 million pixels. On the strand's six clips (prototype,
+  job 11996) the Gaussians and shifts of the frames' own residuals and shifts: 0 pixels apart of 10 to 75 million a clip.
+- *Every frame.* `_frame`'s tuple, to the bit: on three drawn clips (a scene sliding under the camera; a still scene with
+  two crawlers, one 20 px from the top where only the still pass looks; a scene drifting behind a fixed pattern, whose
+  speed `still_again` finds) and on one read from disk, with NumPy standing in and on the card; and on every frame of
+  the six clips of the prototype (303, 297, 396, 120, 197, 116).
+- *`peaks` itself*, on drawn residuals: an exact tie between the two brightest maxima, more than ten, maxima 21 to 32 px
+  apart, one in a corner, a plateau thousands of pixels over the threshold, an odd and an even count, none; the medians
+  against NumPy's for odd and even counts; `_at_least` on 15,000 values beside 5,000 thresholds.
+- *A mutant of each step fails at least one check.* With NumPy standing in (job 12407): ties to the last place, windows
+  not zeroed by the squares kept before, the upper middle as the median, the still pass with the k pass's edge, a
+  pair's transforms swapped, the threshold not rounded up to a single, `still_again`'s speed dropped (1 to 5 checks
+  each). On the card (job 12413): FMA allowed (the shift 393 pixels apart), the shift's upper weight taken as t
+  (117), the grey's division as a reciprocal (692,231 pixels). The Gaussian's taps summed apart passed there: a
+  double's last bit seldom moves a single's, and 12.7 million pixels never met one; so the kernels are now made in
+  double too, and the test compares those with SciPy's double before any rounding (job 12632 runs the four card
+  mutants against it).
+- *The window's Find* (its lists as it goes, the frame's peaks asked as each list is made) ends with the CPU's list;
+  Stop ends it between frames, its threads with it; a card that stops part-way hands the rest to the pool, said once;
+  a case made after Find on the card does not say a card took part (`gpu.exactly`).
+- *The CPU's own list is unchanged* by the refactoring and by counting the points on the pool: the development part
+  and the flyers, 441 clips, on the CPUs before (find-tools' run of dev-0.6 and find-reach's of section 73) and after
+  give the same JSON on 441 of 441 (`find_bench.py --same`; jobs 12068, 12236).
+- *The benchmark on the card.* The development part and the five flyers through `look --propose --more --json` on the
+  card, eight clips at a time (job 12425, 441 clips in 405 s): Find's JSON is the CPU's on 441 of 441, every field but
+  the harness's `--procs` (the strand's `samejson.py`), so every score of section 78 is the same: infrared first row 196
+  of 294, visible 167 of 286, the flyers 5 of 5. (Before `gpu.exactly`, job 12310, the same but for a note in all 441
+  saying a card had computed.)
+- *`find_rank.py`'s 11 cases.* Find on the card (keep 400, job 12425) gives the CPU's list on every case, 2,424 rows
+  row for row, and the same marks; every recorded object first, as in section 72. The link from the card's marks
+  (`find_rank.py --link --seeds`, job 12727) is the link from the CPU's (`find_rank.py --link`, job 12235), line for
+  line, on all 11.
+- *The suites* (jobs 12424 on the CPUs and 12318 with the card, at the merge of dev-0.6 that precedes the last two
+  changes): all pass, test_measurement 737, test_gpu 157 and a skip on the CPUs and 206 on the card, test_gui 797 and
+  its skip, test_golden 266 -- with the card, every Find of the suites ran on it. test_gpu on the card at the last
+  change: 214 (job 12425).
+
+**What it gains** (job 12425: `propose.find(keep=30)` as `look` calls it, on the CPUs' pool and on the card, CPU, card,
+card, CPU in one job of 32 CPUs and then in a step of 4; "search" is until the last frame is searched, "whole" adds the
+list; the lists the same on every run; the faster run of each pair):
+
+| clip | frames | search, 32 CPUs | on the card | whole, 32 CPUs | on the card | search, 4 CPUs | on the card | whole, 4 CPUs | on the card | CPU-seconds, 32 CPUs / card |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| IR_BIRD_005, 320 x 256 | 303 | 0.8 s | 2.5 | 1.4 | 3.0 | 2.2 | 2.6 | 4.5 | 4.9 | 18 / 13 |
+| V_AIRPLANE_031, 640 x 512 | 297 | 1.5 | 2.5 | 1.7 | 2.7 | 6.6 | 2.5 | 7.0 | 2.9 | 37 / 8 |
+| flyer 5, 640 x 512, 60 fps | 396 | 2.1 | 3.2 | 2.2 | 3.3 | 10.2 | 3.1 | 10.3 | 3.3 | 53 / 8 |
+| flyer 1, 640 x 512, 60 fps | 1,701 | 7.0 | 13.1 | 8.2 | 13.9 | 44.3 | 15.1 | 48.2 | 18.8 | 229 / 47 |
+| PR113 348-471, 1080p | 120 | 4.1 | 2.7 | 5.5 | 4.2 | 17.7 | 3.7 | 21.9 | 8.1 | 119 / 32 |
+| PR113 108-708, 1080p | 597 | 14.7 | 10.6 | 20.1 | 16.2 | 79.8 | 16.4 | 99.2 | 36.0 | 513 / 131 |
+| PR144 300-500, 1080p | 197 | 4.4 | 3.4 | 6.9 | 6.2 | 20.9 | 4.0 | 28.9 | 12.0 | 144 / 47 |
+| PR149 1-120, 1920 x 1028 | 116 | 4.6 | 3.2 | 6.5 | 5.3 | 19.5 | 4.1 | 25.8 | 10.5 | 133 / 42 |
+
+On 1080p the card searches the frames 1.3 to 1.5 times as fast as 32 CPUs, and makes the whole list 1.1 to 1.3 times as
+fast; 4.8 to 5.2 times and 2.4 to 2.8 times as fast as 4 CPUs; on 640 x 512, 2.6 to 3.3 times as fast as 4 CPUs and
+slower than 32; on 320 x 256 slower than either. It takes a third to a sixth of the CPU-seconds wherever the frame is
+640 x 512 or more. What bounds it (the run's clocks, ms a frame): the card's one thread, about 10 ms a 1080p frame for
+the k pass and 4.5 to 7 for the still pass, 4 and 2.5 at 640 x 512 -- for a small frame most of it is the hundred or so
+launches and the half-dozen trips back to the CPU a pass makes, whatever the frame's size; and the CPU's threads beside
+it, which read each frame and make the background's transforms (38 to 70 ms a 1080p frame a thread, under the
+interpreter's lock), which at 4 CPUs set the pace. The list after the frames (what each listed peak is, on the pool;
+each row's points, now on the pool both ways) is the same either way, and on 1080p it is a quarter to a third of the
+whole at 32 CPUs.
+
+**What it is not.** Not the 2x over 32 CPUs on a 1080p clip that the strand set as worth merging: the maintainer
+decides. What would take it further, measured above: fewer launches and trips back a pass (the medians, the threshold,
+the order of the maxima in one kernel of the card's own; several frames a launch), and the transforms of
+`background_shift` off the interpreter's lock. The transforms themselves cannot move to the card and stay the CPU's to
+the bit. Not Follow (`autolink`), whose spot detector's card version agrees to 2e-5 of a grey level and not to the bit
+(section 52). Not `thing_at` and `all_round` of the listed peaks, which stay on the pool. The data folder has no 4K clip;
+1080p is the largest measured.
+
 ## 83. Find's list made again from what it was made of, and the real movers the labels leave out (`tools/find_replay.py`, `tools/find_movers.py`; ROADMAP 0.6; IDEAS.md FT1, FT2; added 2026-11-18)
 
 **What it answers.** Two questions the Find benchmark (section 78) left to scratch scripts. Can a change to the order of

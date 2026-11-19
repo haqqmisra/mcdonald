@@ -5,6 +5,16 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Find on a graphics card, with the same list** (`propose.search`; method sections 81 and 82; IDEAS.md G2). Where a
+  computer has an NVIDIA card and CuPy, Find now searches each frame on the card. The work over whole frames runs
+  there: lining up the neighbouring frames, the differences, the smoothing, the medians and the order of the brightest
+  spots. Each step repeats the CPU's own arithmetic, so every number is the CPU's to the last digit. The Fourier
+  transforms that find how far the scene moved stay on the CPU, on threads beside the card, because a card computes
+  them a little differently. The list is the same, row for row, on all 441 development videos of the benchmark, the
+  five Galileo flyers and the 11 recorded cases. On 1080p video the card searches the frames about five times as fast
+  as 4 CPUs, but only 1.3 to 1.5 times as fast as 32, and on small infrared video many CPUs are faster; it uses a third
+  to a sixth of the computer time. Find also counts each row's points on its helper processes once they are free,
+  which saves up to a few seconds on a 1080p list, with or without a card. No number of the package changes.
 - **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
   `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
   keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was
