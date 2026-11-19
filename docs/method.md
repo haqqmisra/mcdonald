@@ -10126,7 +10126,8 @@ None of those below meets all of it, so Find's order is as it was (with FR1). On
 | FK2 after the fold only | 196 (1 / 1) | 194 | 0.0209 (+14) | 167 (1 / 1) | 165 | 0.0257 (+68) |
 | FK1 and FK2 | 200 (6 / 2) | 198 | 0.0188 (-142) | 163 (1 / 5) | 161 | 0.0287 (+249) |
 
-The flyers keep the bird first under every one.
+The flyers keep the bird first under every one. In the clips with one labelled object (215 infrared, 145 visible) the
+first row is on it in 167 and 126 with FR1; with FK1 in 172 and 126, with FK2 in 169 and 126.
 
 - **FK1, a still scene's motion counted once** (`candidate_stillmax.patch` in the strand's scratch folder). Where the
   background's median speed over a row's frames is no more than a registration's fit to noise (`STILL_SHIFT / K`,
