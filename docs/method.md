@@ -10499,8 +10499,10 @@ default on the card; PR41's and PR079's case files made again (with the other th
 inverse slope is printed to three significant figures (`integrity.three_figures`: "-646.25" -> "-646", "804.93" ->
 "805"; from 1 to 10 the same as the two decimals before; its fields `slope_inverse_x`/`_y` keep it whole). And the
 report's line about the card (`report.Case.computed_on_said`) keeps its form with the census in the maintainer's words:
-"In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's; numbers kept in
-the case file can differ in their later digits." Its sentences on a decision near its threshold falling either way
+"In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. Numbers kept in
+the case file can differ slightly." (First "; numbers kept in the case file can differ in their later digits"; split
+in two and "slightly" by his word of 2026-11-19, since a jitter term near zero differs by 14 % and one frame's
+template count by one; the `--json` note `report.COMPUTED_ON` says the same since.) Its sentences on a decision near its threshold falling either way
 became what AGREE does: "Where that difference could tip a decision about how two frames match, the CPU makes that
 decision itself."
 

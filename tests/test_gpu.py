@@ -1681,8 +1681,8 @@ def test_a_case_says_what_computed_it_and_is_measured_again_that_way():
     line = case.computed_on_said()
     check("graphics card" in line and "RTX 5070 Ti" in line and "--gpu none" in line and "part in a million" in line
           and "the CPU makes that decision itself" in line
-          and "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's; numbers "
-              "kept in the case file can differ in their later digits." in line,
+          and "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. Numbers "
+              "kept in the case file can differ slightly." in line,
           "its report says so under the heading: which card, how far a card agrees with the CPU, that a decision of the "
           "matching that difference could tip is the CPU's (method section 74), the tests' census in the maintainer's "
           "words (2026-11-19), and how to measure on the CPU", line[:120])
