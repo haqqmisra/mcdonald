@@ -1844,15 +1844,16 @@ FIND_CARD_VAR = "MCDONALD_FIND_CARD"       # a person's choice: `mcdonald --find
 FIND_CARD_AUTO, FIND_CARD_YES, FIND_CARD_NO = "auto", "yes", "no"
 _FIND_CARD_WORDS = {FIND_CARD_AUTO: ("", "auto", "faster"), FIND_CARD_YES: ("yes", "on", "always", "card"),
                     FIND_CARD_NO: ("no", "off", "never", "cpu", "cpus")}
-# The line, from the crossover grid (docs/method.md, section 82.1; jobs 12893-12895): `propose.find` as `look` calls it,
-# on the CPUs' pool and on the card, CPU, card, card, CPU in one job step of 2, 4, 8, 16, 32 and 64 CPUs, on nine clips
-# of four frame sizes (320 x 256, 640 x 512, 1280 x 720, 1920 x 1080), 54 cells, the list the same in all. The card was
-# faster where a frame had about 22,000 pixels or more for each worker (320 x 256: the two even at 3.7 workers; 640 x 512
-# at 14), 35,000 at 1280 x 720 (even at 26) and 25,000-31,000 at 1080p (1.00-1.08 times as fast at 64). The card where
-# a frame has at least CARD_PIXELS_PER_CORE pixels for each of the pool's workers: any line from 29,000 to 30,500
-# chooses the faster on all 54 cells; between the measured counts the slower can be chosen, by up to about a seventh
-# (640 x 512 at 11 to 14 workers, where the card is a little faster and the line says the pool).
-CARD_PIXELS_PER_CORE = 30_000
+# The line, from the crossover grid (docs/method.md, section 82.1; jobs 12893, 12894, 12895, 12949): `propose.find` as
+# `look` calls it, on the CPUs' pool and on the card, CPU, card, card, CPU in one job step of 2, 4, 8, 12, 16, 24, 32 and
+# 64 CPUs, on nine clips of four frame sizes (320 x 256, 640 x 512, 1280 x 720, 1920 x 1080): 72 cells, the list the same
+# in all. The two were even where a frame had about 22,000 pixels for each worker at 320 x 256 (3.7 workers) and at
+# 640 x 512 (14.6), 33,000 at 1280 x 720 (27.7), and under 32,000 at 1080p (the card still 1.00-1.08 times as fast at 64).
+# No line of this form is right on every cell: one over 28,800 (right for 1280 x 720 at 32 workers) is wrong for 640 x
+# 512 at 12, where the card was 12-34 % faster. Any line from 20,500 to 27,000 has the least worst loss, 14 %: 1280 x 720
+# at 32 workers goes to the card, which was 13 % slower than the pool on PR135 and 5 % on PR051. 25,000 also has the
+# least worst and mean loss with each clip's speed-up drawn between the counts measured (17 % and 0.3 %).
+CARD_PIXELS_PER_CORE = 25_000
 _said_where = ""                   # what the last search said of where it searched (`searched_on`)
 
 
@@ -1880,8 +1881,8 @@ def choose_find_card(value):
 def card_faster(pixels, n_workers):
     """Whether Find's search is faster on the card than on a pool of `n_workers` processes (0: none, this process
     alone), for frames of `pixels` pixels: the measured line, CARD_PIXELS_PER_CORE pixels for each worker. With the
-    default pool (at most MOST_WORKERS, 32) that is frames of 960,000 pixels or more -- larger than 1280 x 720 -- and for
-    fewer CPUs smaller ones: 640 x 512 on 10 or fewer, 320 x 256 on 2 or fewer."""
+    default pool (at most MOST_WORKERS, 32) that is frames of 800,000 pixels or more -- 1280 x 720 and larger -- and for
+    fewer CPUs smaller ones: 640 x 512 on 13 or fewer, 320 x 256 on 3 or fewer."""
     return int(pixels) >= CARD_PIXELS_PER_CORE * max(int(n_workers), 1)
 
 

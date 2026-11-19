@@ -35,16 +35,24 @@ Every version that went out, newest first. The version is written in one place,
   is kept for now, by name, so no number changes. Dropping it, so that every reading sees the picture as read, is the
   maintainer's decision. It would change some of the tether numbers of those 18 objects, and a figure or two in the
   sentence of six. No answer to "does something hang under it?" changes. Section 84 lists every number and sentence.
-- **Find on a graphics card, with the same list** (`propose.search`; method sections 81 and 82; IDEAS.md G2). Where a
-  computer has an NVIDIA card and CuPy, Find now searches each frame on the card. The work over whole frames runs
-  there: lining up the neighbouring frames, the differences, the smoothing, the medians and the order of the brightest
-  spots. Each step repeats the CPU's own arithmetic, so every number is the CPU's to the last digit. The Fourier
-  transforms that find how far the scene moved stay on the CPU, on threads beside the card, because a card computes
-  them a little differently. The list is the same, row for row, on all 441 development videos of the benchmark, the
-  five Galileo flyers and the 11 recorded cases. On 1080p video the card searches the frames about five times as fast
-  as 4 CPUs, but only 1.3 to 1.5 times as fast as 32, and on small infrared video many CPUs are faster; it uses a third
-  to a sixth of the computer time. Find also counts each row's points on its helper processes once they are free,
-  which saves up to a few seconds on a 1080p list, with or without a card. No number of the package changes.
+- **Find uses a graphics card where that is faster, with the same list** (`propose.search`, `propose.search_on`;
+  method sections 81, 82 and 82.1; IDEAS.md G2). Where a computer has an NVIDIA card and CuPy, Find can now search each
+  frame on the card. The work over whole frames runs there: lining up the neighbouring frames, the differences, the
+  smoothing, the medians and the order of the brightest spots. Each step repeats the CPU's own arithmetic, so every
+  number is the CPU's to the last digit. The Fourier transforms that find how far the scene moved stay on the CPU, on
+  threads beside the card, because a card computes them a little differently. The list is the same, row for row, on
+  all 441 development videos of the benchmark, the five Galileo flyers and the 11 recorded cases. So the card changes
+  only how long Find takes. Find uses it only where tests showed it to be faster, where a frame has at least 25,000
+  pixels for each CPU core Find may use. With 32 cores, the most Find uses unless told otherwise, that is frames of
+  1280 by 720 and larger; with 13 cores, frames of 640 by 512 too; with 3, frames of 320 by 256. In 72 tests, on nine
+  videos with 2 to 64 cores, this chose the faster of the two in all but one setting. There, 1280 by 720 video on 32
+  cores, the card was chosen and took 5 to 13 % longer. On 1080p video the card made the list 1.1 to 1.2 times as fast
+  as 32 cores, and 2.4 to 2.9 times as fast as 4. It used a third to a sixth of the computer time.
+  `mcdonald --find-card yes` asks for the card on frames of any size, and `--find-card no` or `--gpu none` keeps Find
+  on the CPU cores. The window's Preferences has the same choice, and says from what frame size the card is used on
+  that computer. `look --propose` says where Find searched. A case made after Find on the card does not say that a card
+  took part, since Find's numbers are the CPU's. Find also counts each row's points on its helper processes once they
+  are free, which saves up to a few seconds on a 1080p list, with or without a card. No number of the package changes.
 - **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
   `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
   keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was

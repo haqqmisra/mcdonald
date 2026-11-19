@@ -2018,26 +2018,44 @@ def test_finds_card_that_stops_hands_over_to_the_cpus():
     gpu._told = False
 
 
-# The crossover grid the rule was drawn from (docs/method.md, section 82.1; jobs 12893, 12894, 12895): frame width,
+# The crossover grid the rule was drawn from (docs/method.md, section 82.1; jobs 12893, 12894, 12895, 12949): frame width,
 # height, the pool's workers, and how many times as fast the card made Find's whole list as the pool did (the pool's
 # time over the card's, each the mean of two runs, CPU, card, card, CPU in one job step), a row a clip: IR_BIRD_005 and
 # IR_DRONE_001, V_AIRPLANE_031 and flyer 5 1-400, PR051 1-300 and PR135 200-500, PR149 1-120, PR113 348-471, PR144 300-500.
 FIND_GRID = (
-    (320, 256, 2, 1.22), (320, 256, 4, 0.94), (320, 256, 8, 0.65), (320, 256, 16, 0.49), (320, 256, 32, 0.41),
-    (320, 256, 64, 0.42), (320, 256, 2, 1.65), (320, 256, 4, 0.96), (320, 256, 8, 0.60), (320, 256, 16, 0.41),
-    (320, 256, 32, 0.33), (320, 256, 64, 0.38), (640, 512, 2, 3.48), (640, 512, 4, 2.46), (640, 512, 8, 1.43),
-    (640, 512, 16, 0.87), (640, 512, 32, 0.57), (640, 512, 64, 0.51), (640, 512, 2, 4.33), (640, 512, 4, 3.08),
-    (640, 512, 8, 1.72), (640, 512, 16, 0.97), (640, 512, 32, 0.60), (640, 512, 64, 0.49), (1280, 720, 2, 2.51),
-    (1280, 720, 4, 2.23), (1280, 720, 8, 1.74), (1280, 720, 16, 1.27), (1280, 720, 32, 0.95), (1280, 720, 64, 0.85),
-    (1280, 720, 2, 2.84), (1280, 720, 4, 2.54), (1280, 720, 8, 1.82), (1280, 720, 16, 1.26), (1280, 720, 32, 0.87),
-    (1280, 720, 64, 0.76), (1920, 1028, 2, 2.64), (1920, 1028, 4, 2.43), (1920, 1028, 8, 2.10),
-    (1920, 1028, 16, 1.56), (1920, 1028, 32, 1.17), (1920, 1028, 64, 1.02), (1920, 1080, 2, 3.10),
-    (1920, 1080, 4, 2.88), (1920, 1080, 8, 2.29), (1920, 1080, 16, 1.66), (1920, 1080, 32, 1.22),
-    (1920, 1080, 64, 1.08), (1920, 1080, 2, 2.55), (1920, 1080, 4, 2.37), (1920, 1080, 8, 1.98),
-    (1920, 1080, 16, 1.46), (1920, 1080, 32, 1.08), (1920, 1080, 64, 1.00),
+    (320, 256, 2, 1.22), (320, 256, 2, 1.65), (320, 256, 4, 0.94), (320, 256, 4, 0.96), (320, 256, 8, 0.65),
+    (320, 256, 8, 0.60), (320, 256, 12, 0.54), (320, 256, 12, 0.48), (320, 256, 16, 0.49), (320, 256, 16, 0.41),
+    (320, 256, 24, 0.46), (320, 256, 24, 0.38), (320, 256, 32, 0.41), (320, 256, 32, 0.33), (320, 256, 64, 0.42),
+    (320, 256, 64, 0.38), (640, 512, 2, 3.48), (640, 512, 2, 4.33), (640, 512, 4, 2.46), (640, 512, 4, 3.08),
+    (640, 512, 8, 1.43), (640, 512, 8, 1.72), (640, 512, 12, 1.12), (640, 512, 12, 1.34), (640, 512, 16, 0.87),
+    (640, 512, 16, 0.97), (640, 512, 24, 0.68), (640, 512, 24, 0.77), (640, 512, 32, 0.57), (640, 512, 32, 0.60),
+    (640, 512, 64, 0.51), (640, 512, 64, 0.49), (1280, 720, 2, 2.51), (1280, 720, 2, 2.84), (1280, 720, 4, 2.23),
+    (1280, 720, 4, 2.54), (1280, 720, 8, 1.74), (1280, 720, 8, 1.82), (1280, 720, 12, 1.50), (1280, 720, 12, 1.50),
+    (1280, 720, 16, 1.27), (1280, 720, 16, 1.26), (1280, 720, 24, 1.11), (1280, 720, 24, 1.08),
+    (1280, 720, 32, 0.95), (1280, 720, 32, 0.87), (1280, 720, 64, 0.85), (1280, 720, 64, 0.76),
+    (1920, 1028, 2, 2.64), (1920, 1028, 4, 2.43), (1920, 1028, 8, 2.10), (1920, 1028, 12, 1.78),
+    (1920, 1028, 16, 1.56), (1920, 1028, 24, 1.45), (1920, 1028, 32, 1.17), (1920, 1028, 64, 1.02),
+    (1920, 1080, 2, 3.10), (1920, 1080, 2, 2.55), (1920, 1080, 4, 2.88), (1920, 1080, 4, 2.37),
+    (1920, 1080, 8, 2.29), (1920, 1080, 8, 1.98), (1920, 1080, 12, 1.97), (1920, 1080, 12, 1.69),
+    (1920, 1080, 16, 1.66), (1920, 1080, 16, 1.46), (1920, 1080, 24, 1.48), (1920, 1080, 24, 1.29),
+    (1920, 1080, 32, 1.22), (1920, 1080, 32, 1.08), (1920, 1080, 64, 1.08), (1920, 1080, 64, 1.00),
 )
 FIND_GRID_CLOSE = 0.05      # a cell within this of even may fall on either side of the line: two runs of one kind were
                             # a median 1.1 % apart, and 5.6 % at the 90th percentile
+# Cells the line is known to get wrong, and why: 1280 x 720 at 32 workers, where the card is chosen and PR135's pool was
+# 13 % faster (PR051's 5 %). Any line high enough to send them to the pool (over 28,800 pixels a worker) sends 640 x 512
+# at 12 workers there too, where the card was 12 % (V_AIRPLANE_031) and 34 % (flyer 5) faster.
+FIND_GRID_KNOWN = {(1280, 720, 32)}
+
+
+def _find_grid_loss(rule):
+    """How much longer than the faster of the two each cell of FIND_GRID takes where `rule` (pixels, workers) chooses:
+    the worst over the cells."""
+    worst = 0.0
+    for w, h, n, x in FIND_GRID:
+        card = rule(w * h, n)
+        worst = max(worst, 1 / x - 1 if card and x < 1 else x - 1 if not card and x > 1 else 0.0)
+    return worst
 
 
 def test_find_searches_where_it_was_measured_faster():
@@ -2047,11 +2065,16 @@ def test_find_searches_where_it_was_measured_faster():
     print("\nwhere Find searches: the one measured faster")
     from mcdonald import propose
     wrong = [(w, h, n, x) for w, h, n, x in FIND_GRID
-             if abs(x - 1) > FIND_GRID_CLOSE and propose.card_faster(w * h, n) != (x > 1)]
+             if abs(x - 1) > FIND_GRID_CLOSE and propose.card_faster(w * h, n) != (x > 1) and (w, h, n) not in FIND_GRID_KNOWN]
+    known = [(w, h, n, x) for w, h, n, x in FIND_GRID if (w, h, n) in FIND_GRID_KNOWN and propose.card_faster(w * h, n) != (x > 1)]
     close = sum(1 for *_, x in FIND_GRID if abs(x - 1) <= FIND_GRID_CLOSE)
     check(len(FIND_GRID) > 0 and not wrong, "the rule takes the faster of the card and the CPUs' pool on every cell of the "
-          "measured grid where one was faster by more than " f"{FIND_GRID_CLOSE:.0%}",
-          f"{len(FIND_GRID) - close} cells clear, {close} close; wrong: {wrong[:4]}")
+          f"measured grid where one was faster by more than {FIND_GRID_CLOSE:.0%}, but the cells known not to fit a line",
+          f"{len(FIND_GRID) - close} cells clear, {close} close; wrong: {wrong[:4]}; known: {known}")
+    worst = _find_grid_loss(propose.card_faster)
+    least = min(_find_grid_loss(lambda p, n, per=per: p >= per * max(n, 1)) for per in range(5_000, 100_001, 250))
+    check(worst <= least + 1e-9 and worst < 0.15, "and no line of its form (the card where a frame has so many pixels for "
+          "each worker) loses less on its worst cell", f"worst {worst:.1%}, the least of any line {least:.1%}")
     sizes, counts = [w * h for w, h in ((160, 128), (320, 256), (640, 512), (1280, 720), (1920, 1080), (3840, 2160))], (0, 1, 2, 4, 8, 16, 32, 64, 88)
     grows = all(propose.card_faster(b, n) >= propose.card_faster(a, n) for n in counts for a, b in zip(sizes, sizes[1:]))
     falls = all(propose.card_faster(p, m) <= propose.card_faster(p, n) for p in sizes for n, m in zip(counts, counts[1:]))
@@ -2061,27 +2084,29 @@ def test_find_searches_where_it_was_measured_faster():
 
 def test_a_search_goes_where_the_rule_says():
     """A search left to the rule (`search_on` in `propose.search`) on a drawn clip of 320 x 240 (76,800 pixels): with
-    one worker it searches on the card (76,800 >= 30,000), with three on the pool (under 90,000), and the list is the
-    same, row for row; with the card asked for, on the card at three workers too."""
+    one worker it searches on the card (76,800 >= 25,000), with four on the pool (under 100,000), and the list is the
+    same, row for row; with the card asked for, on the card at four workers too."""
     print("\nwhere Find searches, in a search")
     from mcdonald import propose
     clip = _PanClip()
     masks = vf.static_masks(clip)
     with on(None):
-        rows = [p.to_dict() for p in propose.find(clip, masks, procs=3)]
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=4)]
     got = {}
     for c in the_cards():
-        for procs, asked in ((1, None), (3, None), (3, "yes")):
+        for procs, asked in ((1, None), (4, None), (4, "yes")):
             with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
                 listed = [p.to_dict() for p in propose.find(clip, masks, procs=procs)]
                 got[(c.name, procs, asked)] = (propose.searched_on(), listed == rows)
-        one, three, yes = (got[(c.name, 1, None)], got[(c.name, 3, None)], got[(c.name, 3, "yes")])
+        one, four, yes = (got[(c.name, 1, None)], got[(c.name, 4, None)], got[(c.name, 4, "yes")])
+        n = progress.workers(4, clip.W * clip.H)              # four, where this computer has them (a Mac runner has 3)
         check(one[0] == f"on the graphics card, {c.name}, which on frames this size is faster than 1 CPU core"
-              and three[0] == "on 3 CPU cores, which on frames this size are faster than a graphics card"
+              and four[0] == (f"on {n} CPU cores, which on frames this size are faster than a graphics card" if n >= 4 else
+                              f"on the graphics card, {c.name}, which on frames this size is faster than {n} CPU cores")
               and yes[0] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
-              f"{c.name}: the card with one worker, the pool with three, the card with three where it is asked for",
-              f"{one[0]!r}; {three[0]!r}")
-        check(one[1] and three[1] and yes[1] and len(rows) > 0, f"{c.name}: the same list each way, row for row",
+              f"{c.name}: the card with one worker, the pool with four, the card with four where it is asked for",
+              f"{one[0]!r}; {four[0]!r}")
+        check(one[1] and four[1] and yes[1] and len(rows) > 0, f"{c.name}: the same list each way, row for row",
               f"{len(rows)} rows")
 
 

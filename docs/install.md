@@ -120,7 +120,11 @@ It takes 1.9 to 2.8 GB on the disk. Four things to know:
   keeps them.
 
 To choose among several cards, or to keep everything on the CPU, use **Edit → Preferences…** in the window (on a
-Mac, mcDonald → Settings). On the command line it is `mcdonald --gpu NAME` or `mcdonald --gpu none`. On a shared
+Mac, mcDonald → Settings). On the command line it is `mcdonald --gpu NAME` or `mcdonald --gpu none`. Find, the step
+that lists what moves in a video, uses the card only where it was measured to be faster than the CPU cores: large
+frames, and smaller ones on a computer with few cores. Its list is the same either way. Preferences says from what
+frame size it uses the card on this computer, and lets you choose the card always or never for it (on the command
+line, `mcdonald --find-card yes` or `no`). On a shared
 computer with a job scheduler, a job uses the card only if it was given one (for Slurm, `--gres=gpu:1`).
 
 ---

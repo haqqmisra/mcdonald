@@ -88,9 +88,11 @@ the same; `mcdonald setup` says which card is in use.
 --find-card WHEN says where Find (`look --propose`, `batch`) searches the
 frames when a graphics card is in use. Its list is the same either way, to the
 last digit: only the time differs. `auto`, the default, uses the card where it
-was measured to be faster: XXXRULEWORDS. `yes` uses the card for frames of any
-size, and `no` the CPU cores. MCDONALD_FIND_CARD in the environment says the
-same; `look --propose` says where Find searched.
+was measured to be faster: where a frame has at least 25,000 pixels for each CPU
+core Find uses (with 32 cores, frames of 1280 by 720 and larger; with fewer
+cores, smaller frames too). `yes` uses the card for frames of any size, and `no`
+the CPU cores. MCDONALD_FIND_CARD in the environment says the same; `look
+--propose` says where Find searched.
 
 Every command takes --json: one object on stdout (command, inputs, clip, files,
 results, no_power, needs, exit, error), and everything else on stderr. `results`

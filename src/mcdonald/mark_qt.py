@@ -4366,8 +4366,8 @@ FIND_CARD_SIZES = ((320, 256), (640, 480), (640, 512), (1280, 720), (1920, 1080)
 
 def find_card_frames(cores):
     """The frames Find searches on the card with `cores` CPU cores, in words: the least size it takes, in pixels, with
-    the smallest common frame size at least that large (`propose.card_faster`). With 32: "960,000 pixels or more, such
-    as 1920 by 1080"."""
+    the smallest common frame size at least that large (`propose.card_faster`). With 32: "800,000 pixels or more, such
+    as 1280 by 720"."""
     from . import propose
     lo, hi = 0, 10 ** 9                       # the rule only grows with the frame: the least size it takes, by halving
     if not propose.card_faster(hi, cores):

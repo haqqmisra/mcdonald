@@ -11023,13 +11023,111 @@ interpreter's lock), which at 4 CPUs set the pace. The list after the frames (wh
 each row's points, now on the pool both ways) is the same either way, and on 1080p it is a quarter to a third of the
 whole at 32 CPUs.
 
-**What it is not.** Not the 2x over 32 CPUs on a 1080p clip that the strand set as worth merging: the maintainer
-decides. What would take it further, measured above: fewer launches and trips back a pass (the medians, the threshold,
+**What it is not.** Not the 2x over 32 CPUs on a 1080p clip that the strand set as worth merging. The maintainer
+decided (2026-11-19, decision 12): merge it, and use the card where it is faster (section 82.1). What would take it
+further, measured above: fewer launches and trips back a pass (the medians, the threshold,
 the order of the maxima in one kernel of the card's own; several frames a launch), and the transforms of
 `background_shift` off the interpreter's lock. The transforms themselves cannot move to the card and stay the CPU's to
 the bit. Not Follow (`autolink`), whose spot detector's card version agrees to 2e-5 of a grey level and not to the bit
 (section 52). Not `thing_at` and `all_round` of the listed peaks, which stay on the pool. The data folder has no 4K clip;
 1080p is the largest measured.
+
+### 82.1 Where the card is faster, and the rule that chooses (`propose.search_on`, `propose.card_faster`; the maintainer's decision 12; added 2026-11-19)
+
+**What it answers.** The maintainer's answer to decision 12 (2026-11-19) was to merge Find on the card and use it
+automatically where it is faster. The list is the same either way (sections 81 and 82), so the choice changes the time
+and nothing else. A rule has to make it before the search starts, from what a run knows then: the frame's size, how
+many worker processes its pool would have (`progress.workers`: the CPUs the run may use, at most MOST_WORKERS = 32
+unless a person allowed more, and as memory allows), and whether a card is in use (`gpu.card`).
+
+**How it was measured** (the strand's `grid.py`; jobs 12893, 12894, 12895 and 12949). `propose.find(keep=30)`, as
+`look` calls it, on the CPUs' pool and on the card, in the order CPU, card, card, CPU, inside one job step of N CPUs
+(`srun -c N --exact`, so the affinity mask is the run's CPUs), the static masks made once beforehand, the frames
+extracted beforehand, a short clip run first both ways to start the fork server and load the card's code. Nine clips
+at four frame sizes: IR_BIRD_005 and IR_DRONE_001 (320 x 256, about 300 frames), V_AIRPLANE_031 and flyer 5 1-400
+(640 x 512), PR051 1-300 and PR135 200-500 (1280 x 720), PR113 348-471, PR144 300-500 and PR149 1-120 (1920 x 1080;
+PR149 1920 x 1028). N = 2, 4, 8, 12, 16, 24, 32, and 64 with the pool given all 64 (a person's `--cpus 64`; by default
+64 CPUs give a pool of 32). Each cell is the pool's whole time over the card's, each the mean of its two runs. Two runs
+of one kind were a median 1.1 % apart (90th percentile 5.6 %, at most 11.8 %). Other jobs loaded the machine throughout
+(load 7 to 90); timing both ways inside one step evens that out within a cell, but cells measured at different hours
+saw different loads, and the pool, with many processes, feels a load more than the card does. **The list was the
+same, by its digest, in every run of all 72 cells.**
+
+The card's speed-up over the pool, the least and most over each size's clips (above 1: the card is faster):
+
+| frame \ pool's workers | 2 | 4 | 8 | 12 | 16 | 24 | 32 | 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 320 x 256 (81,920 px) | 1.22-1.65 | 0.94-0.96 | 0.60-0.65 | 0.48-0.54 | 0.41-0.49 | 0.38-0.46 | 0.33-0.41 | 0.38-0.42 |
+| 640 x 512 (327,680) | 3.48-4.33 | 2.46-3.08 | 1.43-1.72 | 1.12-1.34 | 0.87-0.97 | 0.68-0.77 | 0.57-0.60 | 0.49-0.51 |
+| 1280 x 720 (921,600) | 2.51-2.84 | 2.23-2.54 | 1.74-1.82 | 1.50 | 1.26-1.27 | 1.08-1.11 | 0.87-0.95 | 0.76-0.85 |
+| 1920 x 1080 (2.07 M) | 2.55-3.10 | 2.37-2.88 | 1.98-2.29 | 1.69-1.97 | 1.46-1.66 | 1.29-1.48 | 1.08-1.22 | 1.00-1.08 |
+
+Some whole times, the pool's / the card's, in seconds: IR_BIRD_005 at 2 workers 10.2 / 8.3, at 32 1.2 / 2.9; flyer 5 at
+4 10.9 / 3.5, at 32 1.7 / 2.8; PR135 at 8 13.1 / 7.2, at 32 4.8 / 5.5; PR113 at 4 23.7 / 8.2, at 32 4.3 / 3.5, at 64
+4.0 / 3.7. The card's time hardly falls with more CPUs once it has about eight (its one thread sets the pace, section
+82), and the pool's stops falling past 32 (64 workers were no faster on the small frames, and 5 to 10 % faster on
+1080p). The card used a third to a sixth of the CPU-seconds throughout.
+
+**Where the two cross**, each clip's speed-up drawn in log-log between the counts measured: 320 x 256 at 3.7 workers
+(22,400 pixels a worker there), 640 x 512 at 14.6 (22,400), 1280 x 720 at 27.7 (33,300), 1080p beyond 64 (at 64, 32,400
+pixels a worker and the two even or the card 8 % faster). The 720p clips cross earlier than the frames either side of
+them: there the card took about 14 ms a frame, as on PR144 at 1080p, because their still pass runs on almost every
+frame, while the pool's time falls with the pixels. With two clips a size, the size cannot be told apart from what the
+clips show.
+
+**The rule.** The card where a frame has at least CARD_PIXELS_PER_CORE = 25,000 pixels for each of the pool's workers
+(`card_faster`: pixels >= 25,000 x workers; a run in one process counts as one worker). With the default pool of 32 that
+is frames of 800,000 pixels or more, 1280 x 720 and larger; with 16 workers, 400,000; 640 x 512 on 13 or fewer; 320 x
+256 on 3 or fewer. No line of this form is right on all 72 cells. A line over 28,800 pixels a worker sends 1280 x 720 at
+32 workers to the pool, which is right there, but it also sends 640 x 512 at 12 workers to the pool, where the card was
+12 % (V_AIRPLANE_031) and 34 % (flyer 5) faster. Any line from 20,500 to 27,000 has the least worst loss on the grid,
+14 %. Its one wrong cell is 1280 x 720 at 32 workers: the card is chosen, and the pool was 13 % faster on PR135 and 5 %
+on PR051. Within that range 25,000 also has the least worst and mean loss with each clip's speed-up drawn between the
+counts measured: 14 % and 0.26 % over 2 to 32 workers, 17 % (PR135 at 36 workers, only with `--cpus` above 32) and
+0.29 % over 2 to 64. Its total time over the 72 cells is 391.7 s, against 390.8 s had the faster been taken in each,
+760.2 s always on the pool and 417.0 s always on the card. A rule that rose with the frame's size could be fitted to the
+two 720p clips; it was not, for that reason. Counting the workers only to 32 changes the choice for 1280 x 720 at 64
+workers, wrongly.
+
+**Several Finds sharing the card** (`mcdonald batch --pool N` in a job given the card: each unit a process of its own,
+told it may use its share of the CPUs and that N share the card; `look --propose --more --json` N at a time, as the
+units run it; the strand's `sharerun.py`, job 12949; the set's wall time, all on the CPUs against all on the card, each
+the mean of two):
+
+| clips | at once | CPUs each | the set on the CPUs | on the card | the card's speed-up | CPU-seconds, CPUs / card |
+|---|---:|---:|---:|---:|---:|---:|
+| eight 1080p windows (PR055, PR071, PR113, PR142, PR144, PR148, PR149, PR43) | 8 | 4 | 35.8 s | 17.8 | 2.01 | 860 / 297 |
+| eight 640 x 512 dev clips (V_AIRPLANE_031, V_BIRD_001 to 007) | 8 | 4 | 17.5 | 15.2 | 1.15 | 310 / 145 |
+| the eight 1080p windows | 4 | 8 | 38.2 | 22.4 | 1.70 | 847 / 276 |
+
+Sharing the card shrinks its lead (640 x 512 at 4 workers alone: 2.5 to 3.1 times as fast; eight at once: 1.15) but did
+not reverse it, so the rule is made for each process alone, as it runs. Comparing the card against all the units' CPUs
+together (the workers times the processes sharing it) would have sent the 640 x 512 set to the pool, the slower. The
+lists were the same in every run.
+
+**The window's Find** makes its list as it goes (at most every 3 s, `show`). On the CPUs it then asks what each peak is
+as each frame is searched, of every peak; on the card the list is always made the way of a list made once (section
+81), asking only of the peaks on a path (section 73). So on a clip with many peaks the card does much less work there.
+Job 12949 (`grid.py` with `search(show=3)`, PR113, PR144, PR135, V_AIRPLANE_031 and IR_BIRD_005): at 4 workers the card
+was 2.3 to 3.1 times as fast on every size, IR_BIRD_005 too (12.7 s on the pool, 5.0 on the card; `find` there was
+0.95); at 32, 0.69 (IR_BIRD_005), 0.63 (V_AIRPLANE_031), 1.10 (PR135), 1.45 (PR144) and 1.86 (PR113). The last list was
+the same both ways in every run. The rule chooses the faster on 9 of these 10 cells; on IR_BIRD_005 at 4 workers it
+chooses the pool, 2.5 times as slow. A line of its own for the window would need more counts measured; the rule is
+used for both.
+
+**A person's choice comes first, both ways.** `mcdonald --find-card yes` (or MCDONALD_FIND_CARD=yes, or Preferences'
+"Always on the card") puts Find on the card for frames of any size; `--find-card no` ("Always on the CPU") and
+`--gpu none` keep it on the CPUs; `auto`, the default, is the rule. Where the rule says the pool the card is not even
+asked for, so a run with no other step on the card does not wait to start one. With no card in use, a card that will
+not take Find's code, frames not in single precision, or `propose.ON_CARD = False`, the CPUs search, as in section 81.
+The window's Preferences has the choice under the graphics card's, and says from what frame size the card is used with
+the CPU cores the measuring uses on that computer.
+
+**What a run says.** `look --propose` says where Find searched, and why, on its standard error ("Find searched the
+frames on the graphics card, NVIDIA GeForce RTX 5070 Ti, which on frames this size is faster than 8 CPU cores."), and a
+batch unit's log says it once; Find's JSON is unchanged, so a list made either way is the same file. A case does not say
+that a card took part where only Find used one: Find's numbers are the CPU's to the bit (`gpu.exactly`, section 82), so
+`computed_on` stays null and the report has no line about a card.
 
 ## 83. Find's list made again from what it was made of, and the real movers the labels leave out (`tools/find_replay.py`, `tools/find_movers.py`; ROADMAP 0.6; IDEAS.md FT1, FT2; added 2026-11-18)
 
