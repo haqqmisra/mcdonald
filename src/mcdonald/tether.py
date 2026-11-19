@@ -235,9 +235,10 @@ def _stroke_mask_on(c, gg, length, above, bright):
 CACHE_BYTES = 600 * 1024 ** 2   # frames kept between passes, in bytes: at least this much of them (`cache_budget`) ...
 CACHE_MOST = 2 * 1024 ** 3      # ... and up to this much, where a quarter of the memory free (CACHE_SHARE) has room: a
 CACHE_SHARE = 0.25              # 1080p window of 920 frames whose grey is whole, 2,071 at 720p (method section 85)
-ROUNDED = True                  # as 0.5.8: a window whose frames fit CACHE_BYTES at 1.125 bytes a pixel is kept with its
-                                # grey rounded to whole levels, which the passes after the first then see (`Frames`;
-                                # method section 84: whether to drop this is the maintainer's decision)
+ROUNDED = False                 # 0.5.8's rule, dropped on the maintainer's word (2026-11-19, method section 84): True keeps
+                                # a window whose frames fit CACHE_BYTES at 1.125 bytes a pixel with its grey rounded to
+                                # whole levels, which the passes after the first then see (`Frames`); False, every pass
+                                # sees the grey as read
 STACK_BANDS = 4                 # threads a frame's rows are shared among, a stack, as it is added to the stacks (`stack_both`)
 
 
@@ -317,12 +318,12 @@ class Frames:
     so a later pass decodes only the frames not kept. A frame is kept in the order the
     first pass goes through them, whatever thread read it, so which are kept repeats; and
     since what is kept is what was read, which are kept never changes what a pass sees.
-    But for one rule kept from 0.5.8 (ROUNDED, `rounded`): a window whose frames fit
-    CACHE_BYTES at 1.125 bytes a pixel is kept as 0.5.8 kept it, its grey rounded to whole
-    levels, so the passes after the first see the grey rounded where it was not whole (a
-    colour video's: the mean of three channels), and the first pass the grey as read; a
-    longer window's passes all see the grey as read. Every reference case's numbers rest on
-    that rule (method section 84 lists what dropping it would move). A pass takes them in order from
+    0.5.8 had one rule more, kept by name as ROUNDED (False since 2026-11-19, the maintainer's
+    decision; method section 84): a window whose frames fit CACHE_BYTES at 1.125 bytes a pixel
+    was kept with its grey rounded to whole levels, so the passes after the first saw the grey
+    rounded where it was not whole (a colour video's: the mean of three channels), and the first
+    pass the grey as read, while a longer window's passes all saw the grey as read. The reference
+    case files made before that rest on it. A pass takes them in order from
     `each`, which reads the frames not kept ahead of it, on as many threads of this
     process as `progress.workers` allows for `procs` (0: none, one after another).
     Threads, not a pool's processes: a frame is 8.6 MB at 1080p, and sent back through a
@@ -341,8 +342,8 @@ class Frames:
 
     def _small(self, g, bad):
         """What `_keep` keeps of a frame, or None once nothing more will be kept (made in the thread that read it): the
-        grey to the bit (`kept`), or, in a window the old rule kept (`rounded`, ROUNDED), rounded to whole levels as
-        0.5.8 kept it."""
+        grey to the bit (`kept`), or, in a window 0.5.8's rule keeps (`rounded`, where ROUNDED is set), rounded to whole
+        levels as 0.5.8 kept it."""
         if self.cache is None or self.full:
             return None
         return (np.clip(np.rint(g), 0, 255).astype(np.uint8) if self.rounded else kept(g)), np.packbits(bad)

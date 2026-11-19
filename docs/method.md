@@ -6849,7 +6849,9 @@ the rest were numbers within their rounding of a decision. Since then such boxes
 (`forensics.FLAT`, which moves the CPU's numbers where a clip has them), and where a number the card read lies within
 its rounding of a decision, the CPU's arithmetic decides (`forensics.AGREE`). On the fifteen reference cases and PR49's stretch,
 33 objects, no verdict, word or count differs between the card and the CPU since, and every bottom line is the same;
-three objects differ in the last printed digit of one number, the shake test's inverse slope (section 74).
+three objects differed in the last printed digit of one number, the shake test's inverse slope (section 74). Printed to
+three significant figures since 2026-11-19 (the maintainer's decision), it is the same on both, and no line of the 33
+objects' reports differs (section 74, held on the final code).
 
 **A case says what computed it** (`report.Case.computed_on`, `gpu.computed_on`). `mcdonald share rerun` holds a case
 file to one part in a billion, which the card's agreement is not. So a case keeps the card that took part in it (None
@@ -10492,6 +10494,30 @@ at each decision and away from them); `test_templates_matched_again_are_the_cpus
 again: the card's field is the CPU's to the bit). `AGREE = False` is the way back; `layers`' templates measured on a
 card are kept apart by it in their cache's name, and FLAT is in every cache's name.
 
+**Decided** (the maintainer, 2026-11-19; decisions 5 to 8 of the branch's handoff). FLAT and AGREE both, AGREE on by
+default on the card; PR41's and PR079's case files made again (with the other thirteen: section 84). The shake test's
+inverse slope is printed to three significant figures (`integrity.three_figures`: "-646.25" -> "-646", "804.93" ->
+"805"; from 1 to 10 the same as the two decimals before; its fields `slope_inverse_x`/`_y` keep it whole). And the
+report's line about the card (`report.Case.computed_on_said`) keeps its form with the census in the maintainer's words:
+"In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's; numbers kept in
+the case file can differ in their later digits." Its sentences on a decision near its threshold falling either way
+became what AGREE does: "Where that difference could tip a decision about how two frames match, the CPU makes that
+decision itself."
+
+**The line held on the final code** (the apply strand, commit 2fadf50, 2026-11-19; arthur's CPUs, CPU array 12943, and
+its card, card array 12944, the same snapshot; the fifteen reference case files by `tools/rerun_cases.py` and PR49's
+stretch by `mcdonald run`; compared by gpu-agree's `cardcpu.py` and by the apply strand's `cardcpu_all.py`, which
+reads every Markdown file and every CSV table of an object as well as its case's fields; srun job 14450). Of the 33
+objects none differs in a line of its report or of its integrity report: every word, verdict and printed number is
+the same (2026-11-18, before the slope's three figures: three objects, one line each). What differs is kept, not
+printed: 99 fields more than a part in 10,000 apart on 24 objects, all but three by under 0.25 % (the three: PR135
+object 4's position-beat jitter in x, 0.0026 against 0.0023 px, a fit's term near zero; PR099 object 3's least speed
+of one layer against the other, 1.27e-4 against 1.23e-4 px/s; PR097 object 8's least speed of the scene, 1.259 against
+1.263 px/s); `layers`' per-frame table (`<tag>_layers.csv`, read by `slew`, never printed in a report) on nine objects,
+eight in the last digit it keeps of a shift or its error (1.299 against 1.298 px) and one, PR097 object 8's pair at
+frame 210, by a template in its consensus (10 against 11, its shift 7.10 against 7.07 px) -- the "what is left" above;
+and `layers`' figure, by 3 to 7,721 pixels on 25 objects; the other 496 figures are the same to the pixel.
+
 ## 76. Where a case's time goes on a graphics card, and the decoding nobody used (gpu-speed; added 2026-11-18)
 
 **What it answers.** Where a whole case spends its time now that a graphics card does `layers`' and `integrity`'s
@@ -11099,15 +11125,17 @@ uint16 where it is (r + g + b) / 3 of 8-bit channels as `grey_of` makes it in fl
 (`cache_budget`, section 85), in the order the first pass goes through them, in the thread that hands the pass its
 frames (whichever thread read them), so which frames are kept repeats; the first frame that does not fit ends the
 keeping, and the frames after it are read again by each pass. What is kept is what was read, so how many are kept never
-changes what a pass sees. And one rule of 0.5.8 is kept as it is, by name, until the maintainer decides
-(`tether.ROUNDED`, True): a window whose frames fit 600 MB at 1.125 bytes a pixel is kept rounded, all of it, as 0.5.8
-kept it, so every number of every reference case is what it was. Setting it to False is U.
+changes what a pass sees. And one rule of 0.5.8 was kept as it was, by name, until the maintainer decided
+(`tether.ROUNDED`, True until 2026-11-19): a window whose frames fit 600 MB at 1.125 bytes a pixel is kept rounded, all of
+it, as 0.5.8 kept it, so every number of every reference case is what it was. Setting it to False is U, and since
+2026-11-19 it is False (below).
 
 Held by tests/test_tether.py (`test_every_pass_sees_the_same_pixels_kept_or_not`, 14 checks): five greys kept and given
 back to the bit (whole, thirds, float32, any other, whole with a -0.0); three passes over a drawn colour clip (its
 channels a level or two apart, so 64 % of its pixels are not whole) with every frame kept, a third kept and none kept,
 on no threads and on three, every frame of every pass the grey as read, the frames kept being the first in the pass's
-order though every third frame is slower to read; 0.5.8's rule where the window fits; and the stage itself on a colour
+order though every third frame is slower to read; 0.5.8's rule where the window fits (since 2026-11-19 the opposite: a
+window that fits 600 MB is seen as read by its later passes too); and the stage itself on a colour
 clip with a followed companion, its record the same to the last bit with its frames kept whole, in part or not, with the
 window past the old rule's size and with the rule dropped. Four mutants each fail it (jobs 12467, 12469): a larger cache
 that keeps 0.5.8's rounding (6 checks), the rule dropped (1), a colour video's thirds kept rounded (7), frames kept in
@@ -11120,6 +11148,20 @@ with their own stacks and with the long windows, it moves fewer numbers than R (
 way), and after it the cache is exact everywhere, so its size is only time. It doubles what a short colour window's
 frames cost in memory (2.125 bytes a pixel against 1.125), which the budget of section 85 holds. The change itself is
 one line, `ROUNDED = False`, and the reference case files would then be made again (their numbers above).
+
+**Decided** (the maintainer, 2026-11-19, decision 13 of the branch's handoff): U, every pass on the grey as read
+(`ROUNDED = False`, the apply strand, commit 2fadf50). The flag stays, by name, as the way back. tests/test_tether.py's
+check that a later pass of a window under 600 MB saw the grey rounded "as in 0.5.8" became its opposite: such a window's
+later passes see the grey as read too. The fifteen reference case files were made again on that commit, on the CPUs (CPU
+array 12943; remade into a staging folder outside the data folder, job 15228, until the release swaps them in), and
+compared with the 0.5.8 files field by field, line by line and figure by figure, each difference matched value for value
+to a run that made one change alone (`changes.py` and `attribute.py` in the apply strand's scratch, job 15229). The 18
+objects above move as U moved them here, and nothing else moves by it: 462 fields of their cases, 186 rows of the
+stage's tables (the candidates' and the companion's), 5 figures (`tether`'s own) and 6 report lines (the six findings
+above), every one U's of job 12475 to a part in a billion; and every difference U showed is in the new files. With them
+moved FLAT's (section 74: PR41's three lines and 27 fields, PR079's one field) and the shake test's three figures
+(section 74: five of PR135's objects); no other number, line or figure of the 32 objects moved. Each new file reruns to
+its own numbers with `--strict` on 4 CPUs, all 32 objects (array 15230).
 
 ## 85. A long window's frames kept between `tether`'s passes, the same to the bit (tether-cache; added 2026-11-19)
 
@@ -11186,8 +11228,9 @@ bit).
 of frames, and a run's time depends on it -- never its numbers (section 84's test holds kept whole, in part and not at
 all to the last bit). `mcdonald batch`'s memory classes (`batch.resources`) were fitted to units measured before this: a
 unit whose object has a long window now holds up to a quarter of what its job has left more, which a scheduler's limit
-bounds (the budget is read under it) but which a later fit of the classes would see. The old rule (`ROUNDED`) still
-keeps a short colour window rounded, so until it is dropped the cache is exact only in the windows 0.5.8 did not keep.
+bounds (the budget is read under it) but which a later fit of the classes would see. The old rule (`ROUNDED`) kept a
+short colour window rounded, so the cache was exact only in the windows 0.5.8 did not keep; it was dropped on
+2026-11-19 (section 84), and since then the cache is exact everywhere: its size is only time.
 
 **Held.** On the CPUs, every reference case file measured again by dev-0.6 and by the branch in one job, each with
 `tools/rerun_cases.py --strict` (job 12694, 15 tasks): every file reruns to its numbers under both, and the 32 objects
