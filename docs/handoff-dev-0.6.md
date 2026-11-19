@@ -46,10 +46,10 @@ Every suite passed on the merged code (2b8b182; jobs 12421 CPU and 12422 on the 
     printed a different number; PR49 said 15 against 22 px/s, now 16 on both). Three objects differ in one printed digit
     of the shake test's inverse slope (decision 7).
 
+- **G2, Find's per-frame search on the card** (branch `find-card`, a640968; method §81-82). The card's list is the CPU's to the bit: its kernels repeat SciPy's and NumPy's arithmetic step for step (CUDA compiled without fused multiply-add), the transforms stay on the CPU, and everything after the frames is the CPU's. Find's JSON is the same on all 441 dev clips and the flyers; find_rank's 2,424 rows and its links word for word. Time on 1080p: 1.1-1.3x a 32-CPU run for the whole of Find (the search 1.3-1.5x), 2.4-2.8x a 4-CPU run; 3-6 times fewer CPU-seconds; slower than 32 CPUs at 640x512 and below. Under the 2x asked for, so it waits (decision 12). Two changes in it apply with or without a card: `points_in` on the pool once it is idle, and `gpu.exactly()` (a case made after an exact card step no longer says a card computed it).
+
 ## Running now (second round, from dev-0.6 121e304)
 
-- `find-card`: Find's per-frame search on the card (G2), measured first, held to give the CPU's list; it stops before
-  building if that cannot be done or the gain is small.
 
 ## Decisions for Jacob, each with a recommendation
 
@@ -88,3 +88,4 @@ Every suite passed on the merged code (2b8b182; jobs 12421 CPU and 12422 on the 
    remakes the case files anyway.
 10. **Should the benchmark's gate on output on nothing leave out rows on real movers with no label?** *Recommendation:* no; keep the gate on all output and report the second figure beside it (whether Find should put a car on a road first is a question of what Find is for). The 60 movers are agents' looks at still crops, not labels: drawings in `/scratch/mcdonald/dev-2026-11-18/find-tools/judge/`, verdicts in `tools/find_bench_movers.tsv` (column `by`).
 11. **Number a video's first window from the container's packets (SK2)?** It would make a single run's far window sooner too (PR44 8.7 -> about 3.3 s of extraction), and the packets give the decoder's numbering on 842 of 843 videos; but a damaged packet, a deeper reorder than the stream declares or a frame the decoder cannot recover would shift every number after it, and only a decode from frame 1 shows that. *Recommendation:* no, unless you accept that assumption.
+12. **Find on the card (G2): the list is the CPU's to the bit, the gain small on arthur.** (a) leave it on its branch; (b) merge it and use the card only where it is faster (1080p frames, or a run given fewer than about 16 CPUs: a person's own computer, or a batch whose jobs share the CPUs), a speed choice only since the list is identical; (c) keep going (one fused kernel for medians, threshold and maxima, several frames a launch, reading off the interpreter's lock). *Recommendation:* (b), as an option off by default at first: it gives 3-6 times fewer CPU-seconds with the same list, which a catalog run on shared CPUs can use; the cost is CUDA code that must follow SciPy's arithmetic, which test_gpu holds and would catch on a SciPy upgrade.
