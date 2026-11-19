@@ -358,6 +358,11 @@ def bandpass(g, lo=1.0, hi=12.0):
             return c.run(lambda: c.down(_bandpass_on(c, c.up(g), lo, hi)))
         except c.errors as e:
             gpu.gave_up(e, "filtering a frame")
+    return _bandpass_here(g, lo, hi)
+
+
+def _bandpass_here(g, lo=1.0, hi=12.0):
+    """`bandpass` by the CPU's arithmetic, wherever it is called from."""
     return ndimage.gaussian_filter(g, lo) - ndimage.gaussian_filter(g, hi)
 
 
@@ -453,6 +458,30 @@ SHIFT_COLS = "a x y dx dy pk pk2 ani theta mean wxx wyy wxy ridge".split()
 PEAK_ERR_SCALE = 3.5
 PEAK_FLOOR_PX = 0.02
 PK_MIN, PK_GAP = 0.5, 0.05       # `good`: a peak this high, this far above its runner-up
+ANI_STRIATED, ANI_ISOTROPIC = 0.25, 0.4     # `layers_of`: a sure template's peak under the first is striated, over the second isotropic
+
+# A box with no picture in it (IDEAS.md G9, 2026-11-18). The ZNCC divides a correlation made by single-precision
+# transforms by the box's own spread, and the transform's rounding is the size of the whole region it was made over:
+# where the box is flat -- a constant patch of sky, a black border, a picture clipped at 255 -- what is left is that
+# rounding over next to nothing, and the "match" there is anything from 0.1 to 1.0 (PR49 2680-2930: half the
+# placements of a pair were flat, a template's best match was such a place in 6 % of the templates, and the card and the
+# CPU, rounding differently, found different ones). Measured against double precision (2026-11-18, PR49, PR097, PR41,
+# PR113): a box's correlation is off by at most 1.5e-7 x the region's norm over the box's, so by 0.4 on boxes whose
+# band-passed spread is under 1e-5 grey levels, 0.02 under 1e-3, and 1e-6 or less on any textured box. A box under
+# FLAT is left out of the search as a masked one is, and a template under it is not placed. The band-pass of a picture
+# that does not change is nothing (`placed` floors a box's spread at 7.8e-6); one grey level more in one pixel of a box
+# gives it a spread of 1.7e-3 to 2.2e-3 (at its corner, in its middle), the same pixel just outside it 1.0e-3, 10 px
+# outside 6.5e-5. So a box under FLAT has no change of grey level in it: only the band-pass's reach from outside.
+FLAT = 1e-3
+# The card decides as the CPU does (IDEAS.md G9). The card and the CPU make each map of matches by different transforms
+# and so round differently: by at most ROUNDING x the region's norm over the box's at any placement, each against the
+# exact map -- 1.5e-7 the most measured (above), three times that for two computations, rounded up. Where a number
+# the card read from a map comes nearer a decision than that -- its peak to PK_MIN, its lead over the runner-up to
+# PK_GAP, the peak over a neighbour or the runner-up (which place is the peak), its anisotropy to ANI_STRIATED or
+# ANI_ISOTROPIC -- the template is matched again by the CPU's arithmetic (`_settled`) and its rows are the CPU's.
+AGREE = True                    # False: the card's numbers as they come (a test's switch, and the way back)
+ROUNDING = 1e-6
+AGAIN = dict(templates=0, again=0, calls=0, calls_again=0, seconds=0.0)   # how often it fired, in this process
 
 
 def peak_information(pk, kxx, kyy, kxy, n_px, pk2=None, runner_up=None):
@@ -598,7 +627,9 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     card = gpu.active()
     if card is not None:
         try:
-            fields = card.run(_shift_field_on, card, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only)
+            fields, near, filtered = card.run(_shift_field_on, card, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only)
+            if near:                                    # numbers within their rounding of a decision: the CPU's
+                fields = _settled(fields, near, ga, *filtered, bad_b, a, tpl, reach, zs)
             return fields if zeros is not None else fields[0]
         except card.errors as e:
             gpu.gave_up(e, "matching two frames")
@@ -615,24 +646,48 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     # placement's value is the same four table entries subtracted in the same order either way, so the same bits.
     norm_all, masked_all = placed(S1, S2, SB, H, W, tpl)
     del S1, S2, SB
+    masked_all |= norm_all < FLAT * tpl                 # a box with no picture in it is no place to look (FLAT)
     out = [[] for _ in zs]
     for y0 in template_rows(H, tpl, stride) if only is None else only:
         for x0 in range(16, W - tpl - 16, stride):
-            if bad_a[y0:y0 + tpl, x0:x0 + tpl].any():
+            if bad_a[y0:y0 + tpl, x0:x0 + tpl].any() or flat(ha[y0:y0 + tpl, x0:x0 + tpl]):
                 continue
-            ys, ye = max(0, y0 - reach), min(H, y0 + tpl + reach)
-            xs, xe = max(0, x0 - reach), min(W, x0 + tpl + reach)
+            ys, ye, xs, xe = _region(y0, x0, tpl, reach, H, W)
             here = (slice(ys, ye - tpl + 1), slice(xs, xe - tpl + 1))       # the region's placements, by their corners
-            c = zncc(ha[y0:y0 + tpl, x0:x0 + tpl], hb[ys:ye, xs:xe], norm=norm_all[here])
-            c = np.where(masked_all[here], -1.0, c)
-            head = (a, x0 + tpl / 2, y0 + tpl / 2)
-            mean = float(ga[y0:y0 + tpl, x0:x0 + tpl].mean())
-            for z, rows in zip(zs, out):
-                p = _peak(c, y0 - ys, x0 - xs, z, tpl)
+            for p, rows in zip(_template_rows(ga, ha, hb, norm_all[here], masked_all[here], a, y0, x0, tpl, reach, zs), out):
                 if p is not None:
-                    rows.append(head + p[:6] + (mean,) + p[6:])
+                    rows.append(p)
     fields = [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out]
     return fields if zeros is not None else fields[0]
+
+
+def flat(t):
+    """Whether a template has no picture in it: its band-passed spread under FLAT grey levels (`zncc`'s own sum)."""
+    tz = t - t.mean()
+    return float(np.sqrt((tz * tz).sum())) < FLAT * t.shape[0]
+
+
+def _region(y0, x0, tpl, reach, H, W):
+    """(ys, ye, xs, xe): the part of frame b a template at (y0, x0) is looked for in on the CPU, cut where it ends."""
+    return max(0, y0 - reach), min(H, y0 + tpl + reach), max(0, x0 - reach), min(W, x0 + tpl + reach)
+
+
+def _template_rows(ga, ha, hb, norm, masked, a, y0, x0, tpl, reach, zs):
+    """The template at (y0, x0) of the band-passed frame `ha` found in `hb`: its row of SHIFT_COLS for each zone of
+    `zs`, None where the peak is dropped. The CPU's arithmetic: `shift_field` makes every template this way, and the
+    card's path the templates whose numbers come near a decision (`_settled`). `norm` and `masked` are those of the
+    placements of its region (`_region`), the flat boxes among the masked."""
+    H, W = hb.shape
+    ys, ye, xs, xe = _region(y0, x0, tpl, reach, H, W)
+    c = zncc(ha[y0:y0 + tpl, x0:x0 + tpl], hb[ys:ye, xs:xe], norm=norm)
+    c = np.where(masked, -1.0, c)
+    head = (a, x0 + tpl / 2, y0 + tpl / 2)
+    mean = float(ga[y0:y0 + tpl, x0:x0 + tpl].mean())
+    out = []
+    for z in zs:
+        p = _peak(c, y0 - ys, x0 - xs, z, tpl)
+        out.append(None if p is None else head + p[:6] + (mean,) + p[6:])
+    return out
 
 
 def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only):
@@ -675,7 +730,10 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
         S1, S2, SB = _integral_on(xp, hb), _integral_on(xp, hb.astype(xp.float64) ** 2), _integral_on(xp, c.up(bad_b))
         s1 = box_of(S1, 0, H, 0, W, tpl, tpl)
         norm = xp.sqrt(xp.maximum(box_of(S2, 0, H, 0, W, tpl, tpl) - s1 * s1 / (tpl * tpl), 1e-6))
-        masked = box_of(SB, 0, H, 0, W, tpl, tpl) > 0
+        masked = (box_of(SB, 0, H, 0, W, tpl, tpl) > 0) | (norm < FLAT * tpl)    # a flat box is masked, as there
+        # each region's norm, for how far its map's rounding can reach (ROUNDING): the card's region holds the CPU's
+        RY, RX = c.up(rys), c.up(rxs)
+        R = c.down(xp.sqrt(xp.maximum(S2[RY + Sy, RX + Sx] - S2[RY, RX + Sx] - S2[RY + Sy, RX] + S2[RY, RX], 0.0)))
         del S1, S2, SB, s1
         each = 28 * Ny * Nx + 30 * Py * Px                              # bytes a template, at the worst moment
         while got is None:
@@ -683,24 +741,40 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
             try:
                 parts = [_peaks_on(c, ha, hb, norm, masked, y0s[i:i + n], x0s[i:i + n], rys[i:i + n], rxs[i:i + n],
                                    tpl, reach, zs, (Sy, Sx), (Ny, Nx)) for i in range(0, len(spots), n)]
-                got = [np.concatenate([p[k] for p in parts], axis=1) for k in range(6)]
+                got = [np.concatenate([p[k] for p in parts], axis=1) for k in range(6)] + [np.concatenate([p[6] for p in parts])]
             except c.errors as e:                                       # the card is full: half as many at once
                 if not (c.full(e) and c.fewer()):
                     raise
-        py, px, n9, pk2, qy, qx = got
+        py, px, n9, pk2, qy, qx, es = got
         oy, ox = y0s - rys, x0s - rxs
+        shown = es >= FLAT * tpl                                        # a template with no picture is not placed (`flat`)
+        near = []
+        if AGREE:                                                       # which of them the CPU decides (G9)
+            d = np.arange(-2, 3)
+            yy = np.clip(py[..., None, None] + d[:, None], 0, Py - 1)   # the peak's 5 x 5 placements, in each zone
+            xx = np.clip(px[..., None, None] + d[None, :], 0, Px - 1)
+            Y, X = c.up(rys[None, :, None, None] + yy), c.up(rxs[None, :, None, None] + xx)
+            nrm9, m25 = c.down(norm[Y[..., 1:4, :], X[..., :, 1:4]]), c.down(masked[Y, X])
+            nrmq = c.down(norm[c.up(rys[None, :] + qy), c.up(rxs[None, :] + qx)])
+            hit = _near_decisions(py, px, n9, pk2, nrm9, nrmq, R, Py, Px, m25, oy, ox, reach, zs)
+            edge = np.abs(es - FLAT * tpl) <= 1e-5 * es                 # placed or not, by a sum's rounding
+            near = [spots[i] for i in np.flatnonzero((hit & shown) | edge)]
+            AGAIN.update(templates=AGAIN["templates"] + int(shown.sum()), calls=AGAIN["calls"] + 1)
         if BATCH_READ:                                                  # every peak of a zone read at once
             means = np.array([float(ga[y0:y0 + tpl, x0:x0 + tpl].mean()) for y0, x0 in spots])
             fields = []
             for k in range(len(zs)):
                 y, x = py[k].astype(np.int64), px[k].astype(np.int64)
-                keep = np.flatnonzero((y > 0) & (y < Py - 1) & (x > 0) & (x < Px - 1) & (n9[k].reshape(len(spots), -1).min(axis=1) > -1.0))
+                keep = np.flatnonzero(shown & (y > 0) & (y < Py - 1) & (x > 0) & (x < Px - 1)
+                                      & (n9[k].reshape(len(spots), -1).min(axis=1) > -1.0))
                 p = _peak_read_many(n9[k][keep], x[keep] - ox[keep], y[keep] - oy[keep], pk2[k][keep],
                                     qx[k][keep].astype(np.int64) - x[keep], qy[k][keep].astype(np.int64) - y[keep], tpl)
                 fields.append(np.column_stack([np.full(len(keep), float(a)), x0s[keep] + tpl / 2, y0s[keep] + tpl / 2, p[:, :6],
                                                means[keep], p[:, 6:]]).reshape(-1, len(SHIFT_COLS)))
-            return fields
+            return fields, near, (c.down(ha), c.down(hb)) if near else None
         for i, (y0, x0) in enumerate(spots):
+            if not shown[i]:
+                continue
             head = (a, x0 + tpl / 2, y0 + tpl / 2)
             mean = float(ga[y0:y0 + tpl, x0:x0 + tpl].mean())
             for k, rows in enumerate(out):
@@ -710,7 +784,111 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
                 p = _peak_read(n9[k, i], x - int(ox[i]), y - int(oy[i]), float(pk2[k, i]),
                                (int(qx[k, i]) - x, int(qy[k, i]) - y), tpl)
                 rows.append(head + p[:6] + (mean,) + p[6:])
-    return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out]
+        return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out], near, \
+            (c.down(ha), c.down(hb)) if near else None
+    return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out], [], None
+
+
+def _near_decisions(py, px, n9, pk2, nrm9, nrmq, R, Py, Px, m25, oy, ox, reach, zs):
+    """Which templates of a batch the card read numbers for that lie within their own rounding of a decision (AGREE):
+    a boolean for each. In each zone of `zs`: the peak's place, `py`, `px` (zones x n), its 3 x 3 neighbourhood `n9`,
+    the runner-up `pk2`; `nrm9` and `nrmq` the boxes' norms about the peak and at the runner-up, `R` each region's norm,
+    `m25` the masked placements of the peak's 5 x 5, `oy`, `ox` each template's own place in its map. A value's rounding
+    is at most ROUNDING x R / (the box's norm), on the card and on the CPU each (`ROUNDING`); it decides
+
+    - which place is the peak, where the peak could be a sure or a ridged template's (PK_MIN less its rounding, or
+      more): a neighbour on the map, or the runner-up, within the two values' rounding of it (the shift moves);
+    - `good` and `ridged`: the peak within its rounding of PK_MIN, its lead over the runner-up within theirs of PK_GAP;
+    - `layers_of`'s texture: the anisotropy within what its curvatures' rounding moves it of ANI_STRIATED or
+      ANI_ISOTROPIC (each curvature is three or four values: Weyl's bound on the eigenvalues, six roundings);
+    - for any other template, only whether it has a row: a neighbour as high, within the rounding, that would be
+      dropped where the peak is not or kept where it is not (on the map's rim, or beside a masked, flat, zoned-out or
+      out-of-reach placement), or a runner-up as high anywhere. Such a template's shift decides nothing; that it has a
+      row is counted (`moved`'s placed, `layers_of`'s n_tpl)."""
+    Z, n = py.shape
+    pk = n9[:, :, 1, 1]
+    b0 = ROUNDING * R[None, :] / np.maximum(nrm9.reshape(Z, n, 9).min(axis=2), 1e-300)
+    bq = ROUNDING * R[None, :] / np.maximum(nrmq, 1e-300)
+    sure = pk >= PK_MIN - b0
+    # the -1 placements of each peak's 5 x 5: masked or flat, out of reach, inside the zone, or off the map
+    d = np.arange(-2, 3)
+    y = py[..., None, None] + d[:, None]
+    x = px[..., None, None] + d[None, :]
+    zone = np.array([z for z in zs], dtype=np.int64)[:, None, None, None]
+    dy, dx = np.abs(y - oy[None, :, None, None]), np.abs(x - ox[None, :, None, None])
+    off = (y < 0) | (y >= Py) | (x < 0) | (x >= Px)
+    minus = off | m25 | (dy > reach) | (dx > reach) | ((zone >= 0) & (dy <= zone) & (dx <= zone))
+    rim = (y <= 0) | (y >= Py - 1) | (x <= 0) | (x >= Px - 1)
+    dropped = np.zeros((Z, n, 3, 3), bool)                          # each of the peak's 3 x 3, were it the peak
+    for i in range(3):
+        for j in range(3):
+            dropped[..., i, j] = rim[..., i + 1, j + 1] | minus[..., i:i + 3, j:j + 3].any(axis=(-1, -2))
+    on_map = ~off[..., 1:4, 1:4] & (n9 > -1.0)
+    on_map[..., 1, 1] = False
+    tie = on_map & (pk[..., None, None] - n9 < 2 * b0[..., None, None])
+    other = dropped != dropped[..., 1:2, 1:2]
+    hit = (sure & tie.any(axis=(-1, -2))) | (tie & other).any(axis=(-1, -2)) | (pk - pk2 < b0 + bq)
+    hit |= np.abs(pk - PK_MIN) < b0
+    hit |= sure & (np.abs(pk - pk2 - PK_GAP) < b0 + bq)
+    kxx = 2 * pk - n9[..., 1, 0] - n9[..., 1, 2]
+    kyy = 2 * pk - n9[..., 0, 1] - n9[..., 2, 1]
+    kxy = (n9[..., 2, 2] + n9[..., 0, 0] - n9[..., 0, 2] - n9[..., 2, 0]) / 4
+    half = np.sqrt(((kxx - kyy) / 2) ** 2 + kxy ** 2)
+    ev0, ev1 = (kxx + kyy) / 2 - half, (kxx + kyy) / 2 + half
+    ani = np.maximum(ev0, 0) / np.maximum(ev1, 1e-9)
+    moved = 6 * b0
+    reach_ani = (1 + ani) * moved / np.maximum(ev1 - moved, 1e-12)
+    hit |= sure & ((np.abs(ani - ANI_STRIATED) <= reach_ani) | (np.abs(ani - ANI_ISOTROPIC) <= reach_ani))
+    return hit.any(axis=0)
+
+
+_MATCHER = []
+
+
+def _matcher():
+    """The threads `_settled` matches templates on: as many as this process's CPUs, made once (none of them touches
+    the card)."""
+    if not _MATCHER:
+        from .progress import cpus
+        _MATCHER.append(ThreadPoolExecutor(max(1, cpus()), thread_name_prefix="mcdonald-again"))
+    return _MATCHER[0]
+
+
+def _settled(fields, near, ga, ha, hb, bad_b, a, tpl, reach, zs):
+    """The card's `fields` (a list, a zone each) with the templates `near` (their corners (y0, x0)) matched again by the
+    CPU's arithmetic -- its summed-area tables, transforms and peak -- and their rows put in place of the card's, in
+    `shift_field`'s order. `ha` and `hb` are the frames as the card band-passed them, which is the CPU's band-pass to
+    the last bit in all but a few pixels of a million (`_gaussian_on`). Each template's search is its own on the CPU,
+    so its rows are the ones the CPU makes for it in the whole field."""
+    import time
+    t0 = time.perf_counter()
+    H, W = hb.shape
+    regions = [_region(y0, x0, tpl, reach, H, W) for y0, x0 in near]
+    ye, xe = max(r[1] for r in regions), max(r[3] for r in regions)
+    # the tables' corner that the regions reach: a cumulative sum's first entries are the same sums whatever follows
+    S1 = integral(hb[:ye, :xe])
+    S2 = integral(hb[:ye, :xe].astype(np.float64) ** 2)
+    SB = integral(bad_b[:ye, :xe])
+    rows = [{(int(round(r[2] - tpl / 2)), int(round(r[1] - tpl / 2))): r for r in f} for f in fields]
+
+    def one(at):
+        (y0, x0), (ys, ye, xs, xe) = at
+        s1 = box_of(S1, ys, ye, xs, xe, tpl, tpl)                    # `placed`'s, for the region alone: the same bits
+        norm = np.sqrt(np.maximum(box_of(S2, ys, ye, xs, xe, tpl, tpl) - s1 * s1 / (tpl * tpl), 1e-6))
+        masked = (box_of(SB, ys, ye, xs, xe, tpl, tpl) > 0) | (norm < FLAT * tpl)
+        return [None] * len(zs) if flat(ha[y0:y0 + tpl, x0:x0 + tpl]) else \
+            _template_rows(ga, ha, hb, norm, masked, a, y0, x0, tpl, reach, zs)
+    # the templates on this process's CPUs at once: each is its own search, and the transforms let go of the GIL
+    pool = _matcher() if len(near) > 1 else None
+    for (y0, x0), got in zip(near, pool.map(one, zip(near, regions)) if pool else map(one, zip(near, regions))):
+        for k, p in enumerate(got):
+            if p is None:
+                rows[k].pop((y0, x0), None)
+            else:
+                rows[k][(y0, x0)] = np.asarray(p, dtype=np.float64)
+    AGAIN.update(again=AGAIN["again"] + len(near), calls_again=AGAIN["calls_again"] + 1,
+                 seconds=AGAIN["seconds"] + time.perf_counter() - t0)
+    return [np.array([r[key] for key in sorted(r)], dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for r in rows]
 
 
 def _integral_on(xp, a):
@@ -841,7 +1019,8 @@ def _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, z
 def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, region, fft_size):
     """One batch of `_shift_field_on`'s templates (top-left corners y0s, x0s in frame a; their regions' in frame b
     rys, rxs): for each zone size of `zs` and each template, the peak's place in its map, its 3 x 3 neighbourhood,
-    the runner-up's height and place -- six arrays brought back from the card, the zones along their first axis.
+    the runner-up's height and place -- six arrays brought back from the card, the zones along their first axis -- and
+    a seventh, each template's own norm (`e`: its band-passed spread times its side), for `flat`.
     A neighbourhood off the map's edge is filled from the edge: the caller drops such a peak before reading it."""
     xp = c.xp
     (Sy, Sx), n = region, len(y0s)
@@ -861,7 +1040,7 @@ def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, regio
     del fr, ft
     kernels = _fused_kernels(c)
     if kernels is not None:                                               # the card's own code: no maps (G3)
-        return _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, zs, (Py, Px))
+        return _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, zs, (Py, Px)) + [c.down(e)]
     num = full[:, :Py, :Px]
     del full
     yy, xx = xp.arange(Py)[None, :, None], xp.arange(Px)[None, None, :]
@@ -892,7 +1071,7 @@ def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, regio
         q = flat.argmax(axis=1)
         found[z] = [c.down(v) for v in (py, px, n9, flat[rows, q], q // Px, q % Px)]
         cm[about] = was
-    return [np.stack([found[z][k] for z in zs]) for k in range(6)]
+    return [np.stack([found[z][k] for z in zs]) for k in range(6)] + [c.down(e)]
 
 
 def still_score(ga, gb, bad_a, bad_b, tpl=128, stride=192, ha=None, hb=None):
@@ -1092,7 +1271,7 @@ def consensus(v, tolx=6.0, toly=2.5, minn=8, w=None, ridge=None, min_sure=3):
     return got[0], int(keep.sum() + keep_r.sum()), keep, got[1], keep_r
 
 
-def layers_of(f, ani_striated=0.25, ani_isotropic=0.4, dark_below=None, tol=(6.0, 2.5), minn=8):
+def layers_of(f, ani_striated=ANI_STRIATED, ani_isotropic=ANI_ISOTROPIC, dark_below=None, tol=(6.0, 2.5), minn=8):
     """Per-class consensus for one frame pair, and how many motion groups the
     good templates fall into regardless of texture. Each class's entry is
     (shift, members, covariance), the covariance None for rows without one.

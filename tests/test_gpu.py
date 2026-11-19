@@ -711,6 +711,185 @@ def test_the_cards_shift_field_is_the_cpus():
         check(truths >= 3, f"{c.name}: and it is the drawn shift", f"{truths} of the cases with one")
 
 
+@contextlib.contextmanager
+def setting(**values):
+    """forensics' constants set for the block (FLAT, AGREE, ROUNDING), and put back after."""
+    old = {k: getattr(vf, k) for k in values}
+    try:
+        for k, v in values.items():
+            setattr(vf, k, v)
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(vf, k, v)
+
+
+def test_a_box_with_no_picture_is_no_place_to_look():
+    """IDEAS.md G9 (2026-11-18): where a box of the second frame has no picture in it -- a constant sky, a black border,
+    a picture clipped at 255 -- its correlation is the transforms' rounding over next to nothing, anything from 0.1 to
+    1.0, and a card and a CPU round differently (PR49: a template's best match was such a place in 6 % of the templates,
+    and the two found different ones). Such a box is left out of the search as a masked one is (`forensics.FLAT`), and
+    a template with no picture is not placed. A pair whose second frame is half a constant, and whose templates have no
+    true match anywhere (every peak a weak one): no template is found on the constant, the templates on it are not
+    placed, and the card keeps the CPU's templates. Without the floor the CPU finds templates' best matches on it."""
+    print("\na box with no picture in it")
+    h, w = 300, 640
+    rng = np.random.default_rng(20261118)
+    ga = isotropic(h, w, rng=rng)                                    # two textures: no template has a true match ...
+    gb = (isotropic(h, w, rng=rng) - 128) * 10 + 128                 # ... and the second's contrast high, as beside sky
+    ga[:, 340:], gb[:, 300:] = 200.0, 200.0                          # a constant: flat templates in a, flat boxes in b
+    none = np.zeros((h, w), bool)
+    with on(None):
+        ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+    norm, _ = vf.placed(vf.integral(hb), vf.integral(hb.astype(np.float64) ** 2), vf.integral(none), h, w, 128)
+
+    def on_flat(f):
+        """The rows whose best match is a box with no picture (its band-passed spread under FLAT's floor)."""
+        at = [(int(round(r[2] - 64 + r[4])), int(round(r[1] - 64 + r[3]))) for r in f]
+        return sum(norm[y, x] / 128 < 1e-3 for y, x in at)
+    with on(None):
+        got = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)
+        with setting(FLAT=0.0):
+            before = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)
+    flat_tpl = [x for x in range(16, w - 128 - 16, 96) if x >= 340 + 48]     # the band-pass reaches 48 px
+    with on(None):
+        still = np.full((300, 300), 100.0, np.float32)
+        speck = still.copy()
+        speck[150, 150] += 1.0
+        hs, h0 = vf.bandpass(speck), vf.bandpass(still)
+    check(vf.flat(h0[86:214, 86:214]) and not vf.flat(hs[86:214, 86:214]) and not vf.flat(hs[150:278, 150:278]),
+          "a constant has no picture; a box with one grey level more in one pixel, in its middle or at its corner, has",
+          f"spreads {hs[86:214, 86:214].std():.1e}, {hs[150:278, 150:278].std():.1e} against FLAT {vf.FLAT:g}")
+    check(sum(on_flat(f) for f in before) > 0, "without the floor the CPU finds some templates' best matches on the constant",
+          f"{[on_flat(f) for f in before]} of {[len(f) for f in before]} rows")
+    check(all(on_flat(f) == 0 for f in got) and not any(r[1] - 64 in flat_tpl for f in got for r in f) and len(got[1]) >= 4,
+          "with it, no template is found on a box with no picture, and a template with none is not placed",
+          f"{[len(f) for f in got]} rows; templates on the constant: {flat_tpl}")
+    for c in the_cards():
+        with on(c):
+            card = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)
+        agree = [fields_agree(r, g) for r, g in zip(got, card)]
+        check(all(a[0] for a in agree) and max(a[1] for a in agree) <= SHIFT_PX,
+              f"{c.name}: the card keeps the CPU's templates, each where the CPU finds it",
+              f"worst {max(a[1] for a in agree):.1e} px")
+
+
+def _five_templates(alpha, rng=np.random.default_rng(5)):
+    """A pair whose scene moved 10 px, matched on one row of five templates (`only`) over a search as tall as the
+    usual (700 x 600: the usual reach's transforms, whose rounding is the usual): the middle template's match carries
+    noise of `alpha` grey levels, the other four's so much that none is sure. So the middle template alone decides
+    whether the scene moved (`moved`: a fifth of five)."""
+    if not hasattr(_five_templates, "drawn"):
+        base = isotropic(700, 640, rng=rng)
+        _five_templates.drawn = (base[:, 20:620].copy(), base[:, 10:610].copy(), rng.normal(0, 1, (700, 600)).astype(np.float32))
+    ga, shifted, noise = _five_templates.drawn
+    loud = np.full(600, 400.0, np.float32)
+    loud[200:360] = alpha                                                # the middle template's match, and around it
+    return ga, (shifted + noise * loud[None, :]).astype(np.float32)
+
+
+def test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold():
+    """IDEAS.md G9: a number the card reads from its map of matches agrees with the CPU's to about 1e-7, so a decision
+    taken on it can fall the other way where the number sits within that of its threshold (PR49 2680-2930: a pair held
+    still on the CPU and moved on the card, and the report said 22 pixels a second on one and 15 on the other). Drawn:
+    a pair whose verdict -- held still or moved -- turns on one template's peak, the peak placed by bisection so that
+    the CPU's lies on one side of PK_MIN and the card's on the other. Without AGREE the two verdicts differ; with it the
+    card decides as the CPU does, by the CPU's own numbers for that template, to the bit."""
+    print("\na number at its threshold")
+    none = np.zeros((700, 600), bool)
+    for c in the_cards():
+        def read(alpha, card, agree=False):
+            ga, gb = _five_templates(alpha)
+            with on(None):
+                ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+            with on(card), setting(AGREE=agree):
+                fields = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb, only=[16])
+            mid = [f[f[:, 1] == 208 + 64] for f in fields]
+            return fields, float(mid[0][0, 5]) if len(mid[0]) else np.nan, mid
+        lo, hi = 0.0, 2000.0                                             # the middle peak falls from 1 as the noise grows
+        for _ in range(80):
+            m = (lo + hi) / 2
+            s = np.nan_to_num(read(m, None)[1]) + np.nan_to_num(read(m, c)[1])     # no row: no match good enough
+            lo, hi = (m, hi) if s > 2 * vf.PK_MIN else (lo, m)
+        placed, pc, pk = None, np.nan, np.nan
+        for alpha in [lo, hi] + [lo * (1 + j * 1e-12) for j in range(-200, 201, 7)]:   # about the root, for a place
+            (cf, pc, cm), (kf, pk, _) = read(alpha, None), read(alpha, c)              # where the two fall either side
+            if (pc - vf.PK_MIN) * (pk - vf.PK_MIN) < 0:
+                placed = alpha
+                break
+        check(placed is not None, f"{c.name}: the middle template's peak placed across PK_MIN, the CPU's on one side and "
+              "the card's on the other", f"CPU {pc!r}, card {pk!r}")
+        if placed is None:
+            continue
+        verdict = lambda fs: vf.moved(fs[0], len(fs[1]))
+        before = dict(vf.AGAIN)
+        agreed, _, km = read(placed, c, agree=True)
+        check(verdict(cf) != verdict(kf), f"{c.name}: without AGREE the card's verdict is not the CPU's (held still on "
+              "one, moved on the other)", f"CPU moved {verdict(cf)}, card {verdict(kf)}")
+        check(verdict(agreed) == verdict(cf) and all(np.array_equal(a, b) for a, b in zip(cm, km))
+              and vf.AGAIN["again"] > before["again"],
+              f"{c.name}: with it the card decides as the CPU does, by the CPU's numbers for that template to the bit",
+              f"moved {verdict(agreed)}; templates matched again {vf.AGAIN['again'] - before['again']}")
+
+
+def test_which_numbers_are_near_a_decision():
+    """`forensics._near_decisions`, given drawn peaks (a value's rounding here 1e-4: ROUNDING x a region's norm of
+    1e4 over a box's of 100): a sure peak far from everything is the card's to read; one with a neighbour within the
+    two values' rounding, one at PK_MIN, one whose lead over the runner-up is at PK_GAP, and one whose anisotropy is at
+    ANI_STRIATED are the CPU's. A weak peak with a neighbour as high is the card's, unless that neighbour would be
+    dropped where it is not (beside a masked placement): whether it has a row is then the CPU's."""
+    print("\nwhich numbers are near a decision")
+
+    def peak(pk, kxx, kyy, right=None):
+        n = np.full((3, 3), pk - (kxx + kyy) / 2)
+        n[1, 1] = pk
+        n[1, 0], n[1, 2] = pk - kxx / 2, (pk - kxx / 2) if right is None else right
+        n[0, 1], n[2, 1] = pk - kyy / 2, pk - kyy / 2
+        return n
+    b = 1e-4
+    cases = [("a sure peak far from every decision", peak(0.8, 0.10, 0.15), 0.3, False, False),
+             ("a sure peak with a neighbour within the rounding", peak(0.8, 0.10, 0.15, right=0.8 - 1.5 * b), 0.3, False, True),
+             ("a weak peak with a neighbour as high", peak(0.2, 0.10, 0.15, right=0.2 - 0.5 * b), 0.05, False, False),
+             ("... the neighbour beside a masked placement", peak(0.2, 0.10, 0.15, right=0.2 - 0.5 * b), 0.05, True, True),
+             ("a peak at PK_MIN", peak(vf.PK_MIN + 0.3 * b, 0.10, 0.15), 0.1, False, True),
+             ("a lead over the runner-up at PK_GAP", peak(0.8, 0.10, 0.15), 0.8 - vf.PK_GAP + 0.5 * b, False, True),
+             ("an anisotropy at ANI_STRIATED", peak(0.8, 0.1 * vf.ANI_STRIATED, 0.1), 0.3, False, True)]
+    n = len(cases)
+    n9 = np.stack([c[1] for c in cases])[None]
+    pk2 = np.array([c[2] for c in cases])[None]
+    m25 = np.zeros((1, n, 5, 5), bool)
+    for i, c in enumerate(cases):
+        m25[0, i, 2, 4] = c[3]                     # two to the right of the peak: beside its right-hand neighbour only
+    at = np.full((1, n), 20)
+    hit = vf._near_decisions(at, at, n9, pk2, np.full((1, n, 3, 3), 100.0), np.full((1, n), 100.0), np.full(n, 1e4), 60, 60,
+                             m25, np.full(n, 30), np.full(n, 30), 100, [-1])
+    for (what, *_, want), got in zip(cases, hit):
+        check(bool(got) == want, f"{what}: {'the CPU decides' if want else 'the card reads it'}")
+
+
+def test_templates_matched_again_are_the_cpus_to_the_bit():
+    """A template the card's path matches again (`forensics._settled`) has the CPU's rows to the bit: its region's
+    normalisation from the summed-area tables' corner it reaches, its transform and its peak are the CPU's. With
+    ROUNDING so large that every template is near a decision, the card's whole field is the CPU's, on a pair with masks,
+    a constant and both zones."""
+    print("\ntemplates matched again")
+    h, w = 320, 600
+    rng = np.random.default_rng(3)
+    scene = isotropic(h + 40, w + 40, rng=rng)
+    ga, gb = scene[20:20 + h, 20:20 + w].copy(), scene[13:13 + h, 31:31 + w].copy()
+    gb[:, 520:] = 90.0
+    bad_a, bad_b = np.zeros((h, w), bool), np.zeros((h, w), bool)
+    bad_a[100:150, 200:260], bad_b[:8] = True, True
+    with on(None):
+        ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+        ref = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+    for c in the_cards():
+        with on(c), setting(ROUNDING=1e9):
+            got = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+        check(all(np.array_equal(r, g) for r, g in zip(ref, got)) and len(ref[0]) >= 5,
+              f"{c.name}: every template matched again, and the field is the CPU's to the bit", f"{[len(f) for f in ref]} rows")
+
+
 def test_the_fused_pass_is_the_plain_pass_to_the_bit():
     """G3 (2026-11-13): on a real card the templates' matches are read by the card's own code, which never makes the
     maps of matches (`forensics._peaks_fused`), where the plain pass makes them and goes over them a dozen times. The
