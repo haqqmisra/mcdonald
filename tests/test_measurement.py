@@ -6662,6 +6662,270 @@ def test_the_high_pass_in_a_box_is_the_whole_frames():
     check(not apart, f"every pixel of every box is the whole frame's to the last bit ({len(places)} boxes, {n_px} pixels)", str(apart))
 
 
+def _gs2_beating_video(path, n_fr=170, W=480, H=320, seed=7, beat=0.3, hz=10.0):
+    """A drawn H.264 video of one bright point crossing a smooth sky, its brightness beating `beat` of itself at `hz`, coded
+    with B frames as a sensor's clip is: for the encoding control's dots, which need a real video to repeat the coding of.
+    Returns the point's track."""
+    import subprocess
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:H, 0:W]
+    pos = {n: (120.0 + 0.6 * n, 140.0 + 0.25 * n) for n in range(1, n_fr + 1)}
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}", "-framerate",
+           "30000/1001", "-i", "-", "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "60", "-bf", "3",
+           "-b_strategy", "0", "-x264-params", "b-adapt=0:scenecut=0", "-b:v", "1500k", str(path)]
+    pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    base = 70 + 6 * np.sin(xx / 37.0) * np.cos(yy / 53.0)
+    for n in range(1, n_fr + 1):
+        x, y = pos[n]
+        a = 110 * (1 + beat * np.sin(2 * np.pi * hz * (n - 1) * 1001 / 30000))
+        img = base + rng.normal(0, 2.0, (H, W)) + a * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.3 ** 2))
+        pr.stdin.write(np.clip(np.round(img), 0, 255).astype(np.uint8).tobytes())
+    pr.stdin.close()
+    pr.wait()
+    return pos
+
+
+def test_the_encoding_dots_begun_ahead_are_the_dots_made_in_line():
+    """2026-11-18 (gpu-speed2, method section 79): the encoding control's dots (`planted.dots`, libx264 on one thread,
+    7-10 s of a bird object under the paper's rule) are begun in a thread of their own where the flicker stage will ask
+    for them: at the case's start (`flicker.ahead`) or at the stage's, beside its curves (`planted.begin`). The stage
+    takes them only where it asks with exactly the arguments they were begun with (`planted.taken`): the same dots to the
+    last digit as made in line, and the same line said, where it was said. Asked with anything else -- another
+    aperture, a position moved by a hair, another opening of the clip -- it makes its own in line, as before. Dots nobody
+    will read are ended (`planted.drop`). And the stage itself, under the paper's rule, says and finds the same whether
+    the dots were made in line, begun beside its curves, or begun before it."""
+    print("\nflicker: the encoding control's dots begun ahead")
+    import json
+    import tempfile
+    import threading
+    from mcdonald import flicker, planted, forensics as vf
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    ran = []
+    real_dots = planted.dots
+
+    def dots(*a, **k):                                     # which thread made each set of dots
+        ran.append(threading.current_thread().name)
+        return real_dots(*a, **k)
+    with tempfile.TemporaryDirectory(prefix="mcdonald-gs2-") as td:
+        td = Path(td)
+        video = td / "drawn.mp4"
+        pos = _gs2_beating_video(video)
+        clip = vf.Clip(video, td / "frames", 1, 170)
+        ap = flicker.fixed("4,7,10")
+        said0, said1 = [], []
+        D0 = planted.dots(clip, pos, dark=False, ap=ap, say=said0.append)
+        planted.dots = dots
+        try:
+            planted.begin(clip, pos, dark=False, ap=ap)
+            other = vf.Clip(video, td / "frames", 1, 170)
+            moved = dict(pos)
+            moved[90] = (moved[90][0] + 1e-9, moved[90][1])
+            check(planted.taken(clip, pos, dark=False, ap=flicker.fixed("4,7,11")) is None
+                  and planted.taken(clip, moved, dark=False, ap=ap) is None and planted.taken(other, pos, dark=False, ap=ap) is None
+                  and planted.taken(clip, pos, dark=True, ap=ap) is None,
+                  "asked with another ring, a position moved by 1e-9 px, another opening of the clip or the other polarity, "
+                  "nothing begun is given")
+            b = planted.taken(clip, pos, dark=False, ap=ap)
+            D1 = b.take(said1.append) if b is not None else {}
+            check(b is not None and ran == ["mcdonald-planted"] and planted.taken(clip, pos, dark=False, ap=ap) is None,
+                  "asked with the arguments they were begun with, the dots made in their own thread are given, once", str(ran))
+            check(json.dumps(D1, sort_keys=True) == json.dumps(D0, sort_keys=True) and said1 == said0 and len(said0) == 1,
+                  "they are the dots made in line to the last digit, and what was said is said when they are taken",
+                  f"{len(D1.get('before', []))} dots; said {said1}")
+            planted.begin(clip, pos, dark=False, ap=ap)
+            begun = planted._begun[0]
+            planted.drop(clip)
+            gone = begun.done.result(timeout=60)
+            check(begun.cancel.is_set() and not planted._begun and planted.taken(clip, pos, dark=False, ap=ap) is None
+                  and (gone.get("skipped") or "").startswith("cancelled"),
+                  "dropped, the begun dots are ended before they are done and are never given", str(gone.get("skipped")))
+            # the stage itself: in line, begun beside its curves, begun before it
+            got = {}
+            for how in ("in line", "beside", "ahead"):
+                ran.clear()
+                said = []
+                real_begin = planted.begin
+                if how == "in line":
+                    planted.begin = lambda *a, **k: None
+                try:
+                    c = vf.Clip(video, td / "frames", 1, 170)
+                    if how == "ahead":
+                        flicker.ahead(c, pos, dark=False, aperture="4,7,10", rule="paper")
+                    f = flicker.measure(c, {"object": pos}, say=said.append, aperture="4,7,10", rule="paper")
+                finally:
+                    planted.begin = real_begin
+                got[how] = (json.dumps(f.fields, sort_keys=True, default=str), said, list(ran), f.fields.get("encoding"))
+            line, beside, ahead = got["in line"], got["beside"], got["ahead"]
+            check(line[3] is not None and line[2] == ["MainThread"] and beside[2] == ["mcdonald-planted"]
+                  and ahead[2] == ["mcdonald-planted"],
+                  "under the paper's rule the stage asks for the control; made in line, or once in a thread of their own "
+                  "whether begun beside the curves or before the stage", f"{line[2]} / {beside[2]} / {ahead[2]}")
+            check(line[0] == beside[0] == ahead[0] and line[1] == beside[1] == ahead[1],
+                  "and the stage finds and says the same, field for field and line for line, all three ways",
+                  f"{len(line[1])} lines said")
+        finally:
+            planted.dots = real_dots
+            planted.drop()
+
+
+def test_a_stopped_run_ends_its_frame_list():
+    """2026-11-18 (gpu-speed2, method section 80): the frame list (`integrity.frame_list`, the whole video decoded by
+    ffprobe, begun as a case starts) asks the run's `stop` while it reads. Stopped, ffprobe is ended at once rather than
+    left to decode to the video's end, the reading says it was stopped, and it is forgotten, so that the next run to
+    ask reads the whole list again -- the plain list, as ever. One still reading as the process exits is ended then,
+    and what it had read is not taken for the list."""
+    print("\nintegrity: a stopped run ends its frame list")
+    import subprocess
+    import tempfile
+    import threading
+    import time
+    from mcdonald import integrity
+    from mcdonald.progress import Stopped
+    with tempfile.TemporaryDirectory() as td:
+        v = Path(td) / "long.mp4"
+        _gs_drawn_video(v, frames=1500, size="640x360", seed=3, bframes=2)
+        plain = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0", str(v)], capture_output=True, encoding="utf-8").stdout
+        poll, integrity.LISTING_POLL = integrity.LISTING_POLL, 0.01
+        try:
+            t0 = time.time()
+            f = integrity.frame_list(v, stop=lambda: True)
+            try:
+                f.result(timeout=60)
+                stopped = False
+            except Stopped:
+                stopped = True
+            took = time.time() - t0
+            check(stopped and not integrity._listing, "stopped, the reading ends at once and says so; no ffprobe is left running",
+                  f"{took:.2f} s")
+            again = integrity.frame_list(v, stop=lambda: False)
+            check(again is not f and again.result(timeout=120) == plain and plain.count("\n") == 1500,
+                  "asked again, the list is read anew, the whole plain list")
+            # as the process exits: ended, and what it had read is not the list
+            got = {}
+            th = threading.Thread(target=lambda: got.update(out=integrity._listed(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=key_frame,pict_type,pkt_size",
+                 "-of", "csv=p=0", str(v)])))
+            th.start()
+            while th.is_alive() and not integrity._listing:
+                time.sleep(0.001)
+            integrity._end_listing()
+            th.join(60)
+            check("out" in got and got["out"] is None and not integrity._listing,
+                  "ended as the process exits, the reading gives nothing rather than the part it had read",
+                  str(None if got.get("out") is None else len(got["out"])))
+        finally:
+            integrity.LISTING_POLL = poll
+
+
+def test_each_candidate_read_beside_the_tether_pass_is_as_before():
+    """2026-11-18 (gpu-speed2, method section 79): `tether.examine` looks at every candidate at its own offset on every
+    frame (a DoG of its window, against the frame's noise). That is one frame's work alone, and it is done now in the
+    thread that read the frame (`tether._seen_at`), the counts and places summed in the frames' order by the pass: held
+    here to the loop it replaced, copied as it was, on drawn frames with spots of both signs, windows cut by the
+    frame's edge and by masks, and a frame with no noise -- the same counts, the same hits, the same places, and the
+    frame itself left untouched (it is shared with the pass)."""
+    print("\ntether: each candidate read beside the pass")
+    from mcdonald import tether
+    rng = np.random.default_rng(20261119)
+    H, W = 220, 300
+    w = int(4 * tether.SIGMA_OUT)
+    cands = [dict(dx_px=dx, dy_px=dy, sign=s) for dx, dy, s in
+             ((30.0, 0.0, "bright"), (-40.0, 25.0, "dark"), (0.0, 60.0, "bright"), (-100.0, -70.0, "dark"),
+              (90.0, -20.0, "bright"), (5.4, -33.6, "dark"), (130.2, 0.4, "bright"))]
+
+    def old(g, bad, noise, ox, oy, seen, hits, where):        # tether.examine's loop before 2026-11-18, as it was
+        for k, c in enumerate(cands):
+            if noise > 0:
+                x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
+                if w <= x < W - w and w <= y < H - w:
+                    sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
+                    sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
+                    if np.isfinite(sub).sum() > 0.8 * sub.size:
+                        d = tether._dog(sub)
+                        core = d[w - 2:w + 3, w - 2:w + 3]
+                        v = core.min() if c["sign"] == "dark" else core.max()
+                        seen[k] += 1
+                        hit = (abs(v) / noise >= tether.FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
+                        hits[k] += hit
+                        if hit:
+                            dd = np.where(np.isfinite(d), d, 0.0)
+                            iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
+                            where[k].append((ix - w, iy - w))
+    yy, xx = np.mgrid[0:H, 0:W]
+    a = (np.zeros(len(cands)), np.zeros(len(cands)), [[] for _ in cands])
+    b = (np.zeros(len(cands)), np.zeros(len(cands)), [[] for _ in cands])
+    touched = 0
+    for f in range(60):
+        ox, oy = rng.uniform(10, W - 10), rng.uniform(10, H - 10)
+        g = rng.normal(100, 6, (H, W))
+        for c in cands:                                     # a spot at most offsets, of the candidate's sign, often faint
+            if rng.random() < 0.7:
+                s = (1 if c["sign"] == "bright" else -1) * rng.uniform(5, 60)
+                g += s * np.exp(-((xx - ox - c["dx_px"] - rng.normal(0, 1.5)) ** 2 + (yy - oy - c["dy_px"] - rng.normal(0, 1.5)) ** 2) / 4.0)
+        bad = np.zeros((H, W), bool)
+        for _ in range(rng.integers(0, 4)):                 # masks: blocks of every size, some covering a window
+            y0, x0 = rng.integers(0, H), rng.integers(0, W)
+            bad[y0:y0 + rng.integers(5, 60), x0:x0 + rng.integers(5, 60)] = True
+        noise = (0.0, 3.0, 6.0, 12.0)[f % 4]
+        before = g.copy()
+        old(g, bad, noise, ox, oy, *a)
+        for k, hit, at in tether._seen_at(g, bad, noise, ox, oy, cands, w, W, H):
+            b[0][k] += 1
+            b[1][k] += hit
+            if at is not None:
+                b[2][k].append(at)
+        touched += not np.array_equal(g, before)
+    check(np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]) and a[2] == b[2] and touched == 0
+          and a[0].sum() > 100 and 0 < a[1].sum() < a[0].sum(),
+          "every candidate's count, hits and places on 60 drawn frames are the old loop's, and no frame is changed",
+          f"seen {a[0].astype(int).tolist()} / {b[0].astype(int).tolist()}, hits {a[1].astype(int).tolist()} / {b[1].astype(int).tolist()}")
+
+
+def test_the_glyphs_tried_cut_their_templates_from_the_first_frames_gradients():
+    """2026-11-18 (gpu-speed2, method section 79): `symbology.glyphs_to_try` makes every frame's gradients once, and cuts
+    each glyph's template from the first frame's (`make_glyph_template(..., grad=)`), where it made the whole first
+    frame's gradients again for each glyph it tried (24 times on PR113). Held to the old way on a drawn overlay whose
+    glyphs turn about the boresight from frame to frame: the same glyphs, radii, angles and frames solved."""
+    print("\nsymbology: the glyphs' templates from the first frame's gradients")
+    from mcdonald import symbology
+    rng = np.random.default_rng(20261120)
+    H, W, bore = 360, 480, (240.0, 180.0)
+    yy, xx = np.mgrid[0:H, 0:W]
+    shape = np.zeros((11, 9))
+    shape[:, 1:3] = 1
+    shape[8:11, 1:8] = 1                                    # an "L", a glyph with corners
+    sky = 60 + 20 * np.sin(xx / 41.0) * np.cos(yy / 29.0)
+
+    class Drawn:
+        def __init__(self):
+            self.W, self.H, self.g = W, H, {}
+            for n in range(1, 13):
+                g = sky + rng.normal(0, 2.0, (H, W))
+                for r, th0 in ((95.0, 20.0), (120.0, 140.0), (70.0, 250.0)):
+                    th = np.radians(th0 + 1.5 * n)            # each glyph turns 1.5 deg a frame at its own radius
+                    cx, cy = bore[0] + r * np.sin(th), bore[1] - r * np.cos(th)
+                    x0, y0 = int(round(cx)) - 4, int(round(cy)) - 5
+                    g[y0:y0 + 11, x0:x0 + 9] += 140 * shape
+                self.g[n] = g
+
+        def grey(self, n):
+            return self.g[n]
+    clip = Drawn()
+    frames = list(range(1, 13))
+    new = symbology.glyphs_to_try(clip, frames, bore, procs=2)
+    real = symbology.make_glyph_template
+    symbology.make_glyph_template = lambda grey, box, grad=None: real(grey, box)    # the whole frame's gradients each time
+    try:
+        old = symbology.glyphs_to_try(clip, frames, bore, procs=2)
+    finally:
+        symbology.make_glyph_template = real
+    check(new == old and len(new) >= 2, "the glyphs found, their radii, angles and frames solved are the old way's",
+          f"{len(new)} glyphs: " + "; ".join(f"r {g['r_px']} th {g['theta_deg']} solved {g['solved']}" for g in new))
+
+
 def main(argv=None):
     """Every check, or with `--part K/N` every Nth test function from the Kth (round-robin over their sorted names), so
     that N jobs side by side run each one once and their PASS counts add up to one whole run's. Added 2026-11-10 for

@@ -39,6 +39,8 @@ frames and re-encoded with its settings, through the whole chain.
 import shutil
 import subprocess
 import tempfile
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 import numpy as np
@@ -152,11 +154,12 @@ def _reflect(p0, v, n, length):
     return lo + (q if q <= hi - lo else 2 * (hi - lo) - q)
 
 
-def dots(clip, track, dark=False, ap=None, k=K, n=N, seed=1, say=lambda *a: None):
+def dots(clip, track, dark=False, ap=None, k=K, n=N, seed=1, say=lambda *a: None, cancel=None):
     """K constant dots, like the object, planted in N frames of the clip's own background and grain, encoded like the
     clip and decoded: {look, settings, starts, velocities, before, after (each a list of K brightness curves),
     background_frame, grain} -- or {skipped: why}. `ap` is the object's aperture (`flicker.sized` or `fixed`), which the
-    dots are measured in."""
+    dots are measured in. `cancel` (a threading.Event), where given, is asked before each frame: once it is set, the
+    encoder is ended and {skipped} comes back at once. Only `begin`'s dots, which nobody will read, are ever cancelled."""
     from . import flicker
     if not getattr(clip, "video", None):
         return dict(skipped="no video file to read the clip's encoding from")
@@ -218,6 +221,15 @@ def dots(clip, track, dark=False, ap=None, k=K, n=N, seed=1, say=lambda *a: None
     try:
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         for m in range(n):
+            if cancel is not None and cancel.is_set():
+                p.kill()
+                for f in (p.stdin, p.stderr):
+                    try:
+                        f.close()
+                    except OSError:
+                        pass
+                p.wait()
+                return dict(skipped="cancelled before it finished: not needed")
             img = bg + rng.normal(0, grain, bg.shape).astype(np.float32)
             for j, (c, v) in enumerate(zip(starts, vel)):
                 x, y = _reflect(c[0], v[0], m, W), _reflect(c[1], v[1], m, H)
@@ -247,6 +259,77 @@ def dots(clip, track, dark=False, ap=None, k=K, n=N, seed=1, say=lambda *a: None
     return dict(look=dict(contrast=con, sigma=sig, speed=speed), settings=st, grain=grain, background_frame=int(mid),
                 starts=[list(map(float, c)) for c in starts], velocities=[list(map(float, v)) for v in vel],
                 aperture_px=float(r), ring_px=[float(ring[0]), float(ring[1])], before=before, after=after)
+
+
+# ---- the dots begun ahead of the stage that reads them (method section 79) ------------------------------------
+# libx264 on one thread is most of `dots` (7 of PR135 object 2's 8 s, 10 of PR44's), and the flicker stage asks for the
+# control near its end, under the paper's rule for every object whose beat it keeps. So a case that will ask begins it
+# in a thread of its own at its start (`stages.run_case`, through `flicker.ahead`), and the stage takes it when it asks:
+# the same function on the same arguments, so the same numbers, and what it said is said when it is taken, where the
+# stage would have said it. Taken only where every argument is the one the stage asks with -- the same Clip, the
+# track's every position, the polarity, the aperture -- else dropped and made in line, as before.
+_begun = []                    # at most one `_Begun`, not yet taken nor dropped
+_begun_lock = threading.Lock()
+
+
+def _key(track, dark, ap, k, n, seed):
+    """What `dots` reads besides the clip, in a form two calls can be held equal by: every position of the track and
+    its type, the polarity, the aperture and ring the dots are measured in, and the plant's own counts and seed."""
+    pos = tuple((int(m), float(p[0]), float(p[1]), type(p[0]).__name__) for m, p in sorted(track.items()))
+    return pos, bool(dark), None if ap is None else (float(ap[0]), float(ap[1][0]), float(ap[1][1])), int(k), int(n), seed
+
+
+class _Begun:
+    """`dots` running in a thread of its own; what it says is kept for `take`."""
+
+    def __init__(self, clip, track, dark, ap, k, n, seed):
+        self.clip, self.key = clip, _key(track, dark, ap, k, n, seed)
+        self.said, self.cancel, self.done = [], threading.Event(), Future()
+        args = (clip, dict(track), dark, ap, k, n, seed)
+        threading.Thread(target=self._run, args=args, name="mcdonald-planted", daemon=True).start()
+
+    def _run(self, clip, track, dark, ap, k, n, seed):
+        try:
+            self.done.set_result(dots(clip, track, dark=dark, ap=ap, k=k, n=n, seed=seed, say=self.said.append,
+                                      cancel=self.cancel))
+        except BaseException as e:                         # kept for `take`, which raises it where `dots` would have
+            self.done.set_exception(e)
+
+    def take(self, say):
+        D = self.done.result()                             # an error `dots` raised is raised here, as in line
+        for line in self.said:
+            say(line)
+        return D
+
+
+def begin(clip, track, dark=False, ap=None, k=K, n=N, seed=1):
+    """Begin `dots` with these arguments in a thread of its own, for `taken` to give later. One with the same arguments
+    already begun is left to run; any other is dropped first."""
+    with _begun_lock:
+        if _begun and _begun[0].clip is clip and _begun[0].key == _key(track, dark, ap, k, n, seed):
+            return
+        for b in _begun:
+            b.cancel.set()
+        _begun[:] = [_Begun(clip, track, dark, ap, k, n, seed)]
+
+
+def taken(clip, track, dark=False, ap=None, k=K, n=N, seed=1):
+    """The `_Begun` with exactly these arguments, taken out of the waiting list (its `take(say)` waits for its dots), or
+    None where none was begun with them, and `dots` must be called in line."""
+    with _begun_lock:
+        got = [b for b in _begun if b.clip is clip and b.key == _key(track, dark, ap, k, n, seed)]
+        for b in got:
+            _begun.remove(b)
+        return got[0] if got else None
+
+
+def drop(clip=None):
+    """End the dots begun (for `clip`, or any), which nobody will read now: the stage has asked with other arguments,
+    has not asked at all, or was not reached."""
+    with _begun_lock:
+        for b in [b for b in _begun if clip is None or b.clip is clip]:
+            b.cancel.set()
+            _begun.remove(b)
 
 
 def at_beat(D, hz, amp, fps, top=None):

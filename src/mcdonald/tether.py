@@ -776,6 +776,33 @@ def why_not(c):
             "jumps about, once followed" if c.get("jumps") else "not followed")
 
 
+def _seen_at(g, bad, noise, ox, oy, cands, w, W, H):
+    """Each candidate at its own offset from the object (ox, oy) on one frame: [(index, seen there at FRAME_Z times the
+    frame's `noise` with its own sign?, where its peak is in its window or None)] for those whose window is in the frame
+    and mostly scene. One frame alone: `examine` asks it in the thread that read the frame, and sums what it gives in
+    the frames' order, as it once did in its own thread (2026-11-18: 1.9 s of PR44's pass)."""
+    out = []
+    if not noise > 0:
+        return out
+    for k, c in enumerate(cands):
+        x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
+        if w <= x < W - w and w <= y < H - w:
+            sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
+            sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
+            if np.isfinite(sub).sum() > 0.8 * sub.size:
+                d = _dog(sub)
+                core = d[w - 2:w + 3, w - 2:w + 3]
+                v = core.min() if c["sign"] == "dark" else core.max()
+                hit = (abs(v) / noise >= FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
+                at = None
+                if hit:
+                    dd = np.where(np.isfinite(d), d, 0.0)
+                    iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
+                    at = (ix - w, iy - w)
+                out.append((k, hit, at))
+    return out
+
+
 def examine(clip, track, frames, cands, size=None, follow=(), progress=None, stop=None, keep=None, more=None):
     """One pass over the frames, and for the followed candidates a second, in reverse. With `more` (a dict, `r1` in it:
     how far from the object a line that starts at it is looked for, px), the pass also reads what "does it hang?"
@@ -808,7 +835,8 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
     def alone(n, g, bad):          # what the pass needs of one frame alone: in the thread that read it (`Frames.each`)
         noise = wide_noise(g, bad, *track[n])
         return (noise, g.astype(np.float32) if follow else None, scene_small(g, bad) if more is not None else None,
-                around(g, frames.unstroked(n, bad, r1), *track[n], r1, max(noise, 0.25)) if r1 else None)
+                around(g, frames.unstroked(n, bad, r1), *track[n], r1, max(noise, 0.25)) if r1 else None,
+                _seen_at(g, bad, noise, *track[n], cands, w, clip.W, clip.H))
 
     def stepped(a, b, bad_a, bad_b):                        # the background's step from one frame to the next
         return background_shift(a, b, ~(bad_b | bad_a))
@@ -821,7 +849,7 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
         for job in jobs:                                    # and the frame is not gone on from until all have looked
             job.result()
     try:
-        for n, g, bad, (noise, g32, sm, line) in frames.each(ns, progress, stop, "Frames", also=alone):
+        for n, g, bad, (noise, g32, sm, line, here) in frames.each(ns, progress, stop, "Frames", also=alone):
             ox, oy = track[n]
             if more is not None:                                # the scene's own turn and scale, beside the pass too
                 scene[n] = None if small is None else beside.call(scene_step, small, sm, (ox, oy))
@@ -842,23 +870,11 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
                 last = (n, g32, bad)
             while len(waiting) > 4 * BESIDE:                    # never far ahead of the steps: each holds two frames
                 waiting.popleft().result()
-            for k, c in enumerate(cands):
-                if noise > 0:
-                    x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
-                    if w <= x < clip.W - w and w <= y < clip.H - w:
-                        sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
-                        sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
-                        if np.isfinite(sub).sum() > 0.8 * sub.size:
-                            d = _dog(sub)
-                            core = d[w - 2:w + 3, w - 2:w + 3]
-                            v = core.min() if c["sign"] == "dark" else core.max()
-                            seen[k] += 1
-                            hit = (abs(v) / noise >= FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
-                            hits[k] += hit
-                            if hit:
-                                dd = np.where(np.isfinite(d), d, 0.0)
-                                iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
-                                where[k].append((ix - w, iy - w))
+            for k, hit, at in here:                             # each candidate at its own offset (`_seen_at`), in order
+                seen[k] += 1
+                hits[k] += hit
+                if at is not None:
+                    where[k].append(at)
             if follow and noise > 0:
                 noises[n] = noise
                 looked(0, n, g, bad, noise, (ox, oy))
