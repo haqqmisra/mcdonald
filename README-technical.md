@@ -111,7 +111,10 @@ for updates in the window, and the `version` line of `mcdonald setup` (`--json`:
   720p segment takes 107 s on eight cores and 71 s with the card. The measurement is the CPU's: the same templates
   and verdicts, the report word for word, and numbers that agree to about one part in a million
   ([docs/method.md](docs/method.md) §52 says what is held, and how). `mcdonald --gpu none` (or `MCDONALD_GPU=none`, or
-  Preferences) keeps every step on the CPU, and `--gpu NAME` picks among several cards. Inside a batch job a card is
+  Preferences) keeps every step on the CPU, and `--gpu NAME` picks among several cards. Find's search runs on the card
+  where that was measured to be faster than the CPU cores a run may use (large frames, and smaller ones on few cores),
+  and gives the CPU's list to the last digit either way; `--find-card yes` or `no` (or Preferences) chooses otherwise
+  ([docs/method.md](docs/method.md) §81-82). Inside a batch job a card is
   used only if the job was given one (for Slurm, `--gres=gpu:1`). `mcdonald setup` says which card is in use, and a
   case's report says when a card took part in it.
 

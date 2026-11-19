@@ -3688,8 +3688,10 @@ def drive_preferences():
     # out if no GPU is available"), with the computer's own lists, ffplay and its tone stood in for
     from mcdonald import gpu, speaker
     keep = speaker.outputs, speaker.try_output, speaker.available, speaker.Speaker, gpu.found, gpu.installed
-    kept = {k: mark_qt.settings().value(k) for k in ("sound/device", "gpu")}
-    kept_env = {k: os.environ.pop(k, None) for k in (gpu.GPU_VAR, mark_qt.GPU_FROM_OUTSIDE)}
+    from mcdonald import propose
+    kept = {k: mark_qt.settings().value(k) for k in ("sound/device", "gpu", "gpu/find")}
+    kept_env = {k: os.environ.pop(k, None) for k in (gpu.GPU_VAR, mark_qt.GPU_FROM_OUTSIDE, propose.FIND_CARD_VAR,
+                                                     mark_qt.FIND_CARD_FROM_OUTSIDE)}
     played = []
 
     class Speaker:
@@ -3755,6 +3757,27 @@ def drive_preferences():
               "Graphics card: the cards mcDonald can compute on, and None -- not one that cannot compute, nor one it cannot "
               "use (Jacob, 2026-10-19: \"only show devices with real GPU features\"); the first until another is chosen; and "
               "it says what runs on the card, and that the measurement is the CPU's", str(items(d.gpu)))
+        cores = mark_qt.progress.default_workers()
+        check(items(d.find_card) == [w for w, _ in mark_qt.FIND_CARD_CHOICES] and d.find_card.isEnabled()
+              and d.find_card.currentData() == "auto"
+              and d.find_card_said.text() == mark_qt.FIND_CARD_SAID["auto"].format(cores=cores, frames=mark_qt.find_card_frames(cores))
+              and "same list" in d.find_card_said.text() and str(cores) in d.find_card_said.text(),
+              "under the card, where Find searches (decision 12): on the card where that is faster, at first; and the "
+              "line says the list is the same either way, and from what size of frame the card is used here",
+              d.find_card_said.text())
+        d.find_card.setCurrentIndex(1)
+        d.find_card.activated.emit(1)
+        check(mark_qt.find_card_setting() == "yes" and propose.find_card_asked() == "yes"
+              and d.find_card_said.text() == mark_qt.FIND_CARD_SAID["yes"],
+              "Always on the card: remembered, put where Find reads it, and said", d.find_card_said.text())
+        d.find_card.setCurrentIndex(2)
+        d.find_card.activated.emit(2)
+        no = (mark_qt.find_card_setting(), propose.find_card_asked(), d.find_card_said.text())
+        d.find_card.setCurrentIndex(0)
+        d.find_card.activated.emit(0)
+        check(no == ("no", "no", mark_qt.FIND_CARD_SAID["no"]) and mark_qt.find_card_setting() == "auto"
+              and propose.FIND_CARD_VAR not in os.environ,
+              "Always on the CPU, likewise; and back to where it is faster, which leaves nothing set", str(no[:2]))
         d.gpu.setCurrentIndex(1)
         d.gpu.activated.emit(1)
         check(mark_qt.gpu_setting() == "Test Graphics Three" and os.environ.get(gpu.GPU_VAR) == "Test Graphics Three",
@@ -3763,6 +3786,9 @@ def drive_preferences():
         d.gpu.activated.emit(2)
         check(mark_qt.gpu_setting() == mark_qt.GPU_NONE and gpu.asked() == gpu.NONE and gpu.card() is None,
               "None chosen is remembered, and the measuring is on the CPU from the next step", mark_qt.gpu_setting())
+        check(not d.find_card.isEnabled() and d.find_card_said.text() == mark_qt.FIND_CARD_NONE,
+              "with None chosen, where Find searches is greyed out, and the line says it searches on the CPU",
+              d.find_card_said.text())
         d.close()
         os.environ.pop(gpu.GPU_VAR, None)
         mark_qt.settings().setValue("gpu", "Test Graphics Three")
@@ -3774,6 +3800,28 @@ def drive_preferences():
               and os.environ.get(mark_qt.GPU_FROM_OUTSIDE) == "none",
               "when the window opens, the card remembered is the one the measuring uses; one set before the window "
               "opened wins", str(first))
+        mark_qt.settings().setValue("gpu/find", "no")
+        mark_qt.use_remembered_gpu()
+        find_first = os.environ.get(propose.FIND_CARD_VAR)
+        os.environ[propose.FIND_CARD_VAR] = "yes"
+        mark_qt.use_remembered_gpu()
+        check(find_first == "no" and os.environ.get(propose.FIND_CARD_VAR) == "yes"
+              and os.environ.get(mark_qt.FIND_CARD_FROM_OUTSIDE) == "yes",
+              "where Find searches likewise: the one remembered, unless MCDONALD_FIND_CARD was set before", str(find_first))
+        os.environ.pop(gpu.GPU_VAR, None)
+        os.environ.pop(mark_qt.GPU_FROM_OUTSIDE, None)
+        w.do("preferences")
+        d = w.prefs_page
+        QtTest_wait(lambda: w._cards is not None and d.gpu.count() == 3, 10)
+        check(not d.find_card.isEnabled() and d.find_card.currentData() == "yes" and "before the window opened" in d.find_card_said.text()
+              and propose.FIND_CARD_VAR in d.find_card_said.text(),
+              "and Preferences says so, that choice greyed out", d.find_card_said.text())
+        d.close()
+        for k in (propose.FIND_CARD_VAR, mark_qt.FIND_CARD_FROM_OUTSIDE):
+            os.environ.pop(k, None)
+        mark_qt.settings().setValue("gpu/find", "auto")
+        os.environ[gpu.GPU_VAR] = "none"
+        mark_qt.use_remembered_gpu()
         w.do("preferences")
         d = w.prefs_page
         QtTest_wait(lambda: w._cards is not None and d.gpu.count() == 3, 10)

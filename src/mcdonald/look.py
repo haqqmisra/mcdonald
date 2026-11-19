@@ -319,6 +319,8 @@ def main():
         clip.extract()
         progress = to_stderr()
         props = propose.find(clip, vf.static_masks(clip, progress=progress), procs=args.procs, progress=progress, keep=30)
+        if propose.searched_on():
+            say(f"Find searched the frames {propose.searched_on()}.")
         kept, props = len(props), props if args.more else propose.shortlist(props)
         if not props:
             text = (f"nothing in frames {clip.n0}-{clip.n1} moves against the background in a line for three frames or more: "

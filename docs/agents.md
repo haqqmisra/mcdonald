@@ -168,6 +168,13 @@ there and CuPy is not, `mcdonald setup --install-gpu` installs it (1.4 to
 1.8 GB from PyPI, the build for the card's driver, nothing already installed
 replaced; `--json` for one object, exit 0 when the card computes). `--gpu none` (or
 `MCDONALD_GPU=none`) keeps a command on the CPU, and `--gpu NAME` picks a card.
+Find (`look --propose`, and Find in `batch`) searches on the card only where that
+was measured to be faster than the CPU cores the command may use. That is large
+frames, and smaller ones when few cores do the work. Its list is the same either way, to
+the last digit, so this changes only the time. `--find-card yes` asks for the
+card on frames of any size, `--find-card no` keeps Find on the CPU cores
+(`MCDONALD_FIND_CARD` says the same), and `look --propose` says on stderr where
+Find searched and why.
 In a batch job a card is used only if the job was given one (for Slurm,
 `--gres=gpu:1`): ask for it, or the job runs on the CPU and says so. A case's
 `_case.json` records the card that took part (`computed_on`, null for the CPU

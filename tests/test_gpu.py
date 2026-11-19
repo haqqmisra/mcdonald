@@ -98,6 +98,15 @@ def on(card):
         gpu.forget()
 
 
+@contextlib.contextmanager
+def find_on(card):
+    """`on(card)` with Find asked to search on the card whatever the frame's size (MCDONALD_FIND_CARD=yes): the drawn
+    clips are small enough that the rule (`propose.card_faster`) would search them on the CPUs' pool."""
+    from mcdonald import propose
+    with environment(**{propose.FIND_CARD_VAR: "yes"}), on(card):
+        yield card
+
+
 def cards():
     """The cards the comparisons are made on: the stand-in always, and this process's own card where it has a real one."""
     out = [gpu.stand_in()]
@@ -1726,6 +1735,442 @@ def test_a_case_says_what_computed_it_and_is_measured_again_that_way():
             check(seen.get("env") == want, f"a case that {name} measured is measured again "
                   + ("on the CPU, whatever card this computer has" if on_card is None else "by this computer's own choice of card"),
                   f"MCDONALD_GPU for the run: {seen.get('env')}")
+
+
+# ---------------------------------------------------------------- Find's search on the card (docs/method.md, section 81)
+class _PanClip:
+    """Find's search, drawn: a textured scene sliding a fraction of a pixel a frame (so `onto` moves the neighbours, and
+    linear interpolation's every weight is used), new noise in every frame, a bright spot and a dark one crossing it, in
+    single precision as a clip's grey is. Module level: the CPU's pool takes it by pickle."""
+    W, H, n0, fps = 320, 240, 1, 30.0
+    SPOTS = ((30.0, 60.0, 7.0, 2.5, 90.0), (290.0, 200.0, -5.0, -3.0, -70.0))
+
+    def __init__(self, v=(0.85, -0.35), n1=36, seed=5):
+        from scipy import ndimage
+        rng = np.random.default_rng(seed)
+        self.v, self.n1 = v, n1
+        big = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 2.5)
+        self._big = 40.0 * big / big.std() + 110.0
+        self._noise = rng.normal(0, 1.5, (n1 + 1, self.H, self.W))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._big, (self.v[1] * n, self.v[0] * n), order=1, mode="wrap")[40:40 + self.H, 40:40 + self.W]
+        g = g + self._noise[n]
+        yy, xx = self._yx
+        for x0, y0, vx, vy, amp in self.SPOTS:
+            g = g + amp * np.exp(-0.5 * ((xx - x0 - vx * n) ** 2 + (yy - y0 - vy * n) ** 2) / 2.5 ** 2)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+class _StillClip(_PanClip):
+    """The still-scene case (Galileo flyer 1's): a sky that holds still at 60 frames a second, with a sensor's fixed
+    pattern and new noise in every frame, and a faint spot crawling a third of a pixel a frame, which only the still pass
+    (half a second either side) sees."""
+    fps = 60.0
+
+    def __init__(self, n1=90):
+        super().__init__(v=(0.0, 0.0), n1=n1, seed=9)
+        rng = np.random.default_rng(10)
+        self._big = self._big * 0.3 + rng.normal(0, 3.0, self._big.shape) + np.tile(rng.normal(0, 2.0, self._big.shape[1]), (self._big.shape[0], 1))
+
+    SPOTS = ((120.0, 110.0, 0.3, 0.1, 30.0), (250.0, 20.0, -0.25, 0.0, 25.0))   # the second 20 px from the top: only
+    # where the scene holds still is a residual believed so near the edge (EDGE_STILL; flyer 1's second bird)
+
+
+class _DriftClip:
+    """A scene drifting a third of a pixel a frame behind a pattern that stays on the sensor (PR135's trap, drawn as in
+    test_measurement): held still over k frames, its speed found again over a second (`still_again`), and a spot crossing
+    it."""
+    H, W, n0, n1, fps = 480, 720, 1, 40, 30.0
+    V = (-0.30, -0.14)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(1119)
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 4.0)
+        self._scene = (scene * 400 + 128) * 0.15
+        self._pattern = rng.normal(0, 1, (self.H, self.W)) * 6 + np.tile(rng.normal(0, 1, self.W) * 4, (self.H, 1))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._scene, (self.V[1] * n, self.V[0] * n), order=3)[40:40 + self.H, 40:40 + self.W] + self._pattern
+        yy, xx = self._yx
+        return (g + 60 * np.exp(-0.5 * ((xx - 100 - 3.0 * n) ** 2 + (yy - 300 + 1.0 * n) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def _find_video(td, drawn, name):
+    """A lossless video of a drawn clip's frames in 8 bits, and its Clip: frames read from disk as a person's are."""
+    from PIL import Image
+    from mcdonald import clip as clipmod
+    src = Path(td) / f"src-{name}"
+    src.mkdir()
+    for n in range(drawn.n0, drawn.n1 + 1):
+        Image.fromarray(np.clip(np.round(drawn.grey(n)), 0, 255).astype(np.uint8)).save(src / f"f{n:05d}.png")
+    video = Path(td) / f"{name}.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-framerate", str(drawn.fps), "-i", str(src / "f%05d.png"), "-c:v", "ffv1",
+                    "-pix_fmt", "gray", str(video)], check=True)
+    return clipmod.Clip(video, Path(td) / f"frames-{name}")
+
+
+def _find_cases(td):
+    """(what, clip) for Find's search on the card: two drawn clips, and where ffmpeg is here the first as a video, read
+    from its frames' bytes (`Clip.rgb8`, which the card makes grey itself)."""
+    out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip()),
+           ("a scene drifting behind a fixed pattern", _DriftClip())]
+    if shutil.which("ffmpeg") is not None:
+        out.append(("its frames on disk, their bytes sent to the card", _find_video(td, _PanClip(), "find")))
+    return out
+
+
+def test_finds_frames_on_the_card_are_the_cpus():
+    """Find's search of each frame on the card (`propose._OnCard`: the card's grey, warps, residuals, smoothing, medians
+    and the order of the maxima; the CPU's threads beside it for the background's phase correlations) gives every
+    frame's peaks, the background's speed and whether the still pass looked, the same to the bit as `propose._frame`;
+    and `find`'s list, row for row, as on the CPUs' pool."""
+    print("\nFind's search on the card")
+    from mcdonald import propose
+    with tempfile.TemporaryDirectory() as td:
+        for what, clip in _find_cases(td):
+            masks = vf.static_masks(clip)
+            bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+            frames = list(range(clip.n0 + propose.K, clip.n1 - propose.K + 1))
+            with on(None):
+                propose._init(clip, bad, propose.K, bad_still, True)
+                ref = [propose._frame(n) for n in frames]
+                rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+            still = sum(r[3] for r in ref)
+            again = sum(1 for n, r in zip(frames, ref) if abs(r[2][0] - (-0.30)) < 0.05)
+            if isinstance(clip, _DriftClip):
+                check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
+            for c in the_cards():
+                with find_on(c):
+                    got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
+                    gpu.begin()
+                    card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+                    said, where = gpu.computed_on(), propose.searched_on()
+                check(where == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+                      f"{c.name}, {what}: Find searched on the card, as asked", where)
+                check(said is None, f"{c.name}, {what}: a case does not say a card took part, as its numbers are the CPU's",
+                      str(said))
+                same = sum(a == b for a, b in zip(ref, got))
+                check(len(got) == len(ref) and same == len(ref), f"{c.name}, {what}: every frame's peaks and speed are the CPU's",
+                      f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}; "
+                      f"the background's speed from `still_again` on {again}")
+                check(card_rows == rows and len(rows) > 0, f"{c.name}, {what}: the list is the CPU pool's, row for row",
+                      f"{len(card_rows)} rows against {len(rows)}")
+
+
+def test_finds_peaks_on_the_card_are_the_cpus():
+    """`propose._peaks_on` against `peaks` on residuals drawn to catch what its way of finding the maxima could get wrong:
+    two maxima of exactly one value (the first in the frame's order is taken first), more than ten, maxima 21 to 32 px
+    apart (a window reaches into the square set to zero about the one kept before), one at a corner, a plateau thousands
+    of pixels over the threshold, an even and an odd count of pixels for the medians, and nothing above the floor."""
+    print("\nFind's peaks on the card")
+    from mcdonald import propose
+    rng = np.random.default_rng(81)
+    H, W = 200, 300
+    yy, xx = np.mgrid[-8:9, -8:9]
+    blob = (60 * np.exp(-0.5 * (xx ** 2 + yy ** 2) / 2.0 ** 2)).astype(np.float32)
+    img = rng.normal(0, 0.8, (H, W)).astype(np.float32)
+    for y, x in ((40, 50), (40, 150), (90, 74), (90, 100), (115, 128), (150, 40), (150, 160), (170, 220), (60, 240), (20, 270),
+                 (180, 280), (130, 200)):
+        img[y - 8:y + 9, x - 8:x + 9] += blob
+    img[32:49, 42:59] += 0.5 * blob                               # the brightest two, (40, 50) and (40, 150) ...
+    img[20:61, 130:171] = img[20:61, 30:71]                       # ... of the same values to the bit
+    img[0:9, 0:9] += blob[8:, 8:]                                 # a maximum in the corner
+    plateau = img.copy()
+    plateau[100:170, 220:290] += 45.0
+    bad = np.zeros((H, W), bool)
+    bad[:5], bad[-5:], bad[:, :5], bad[:, -5:] = True, True, True, True
+    odd = bad.copy()
+    odd[60, 60] = True
+    cases = {"twelve maxima, two of one value": (img, bad), "the medians of an odd count": (img, odd),
+             "a plateau over the threshold": (plateau, bad), "nothing above the floor": (rng.normal(0, 0.3, (H, W)).astype(np.float32), bad)}
+    thr = np.concatenate([rng.uniform(4.0, 300.0, 4000), np.float32(rng.uniform(4.0, 300.0, 1000)).astype(np.float64)])
+    near = [(t, v) for t in thr for v in (np.float32(t), np.nextafter(np.float32(t), np.float32(-np.inf)),
+                                           np.nextafter(np.float32(t), np.float32(np.inf)))]
+    agree = all((v >= propose._at_least(t)) == (float(v) >= t) for t, v in near)
+    check(agree, "a value in single precision is at or above the least single at or above a threshold exactly when it is at "
+          "or above the threshold itself", f"{len(near)} values next to {len(thr)} thresholds")
+    for c in the_cards():
+        rows = rng.normal(0, 1, (3, 1001)).astype(np.float32)
+        got = c.run(lambda: propose._medians_on(c, c.up(rows)) + propose._medians_on(c, c.up(rows[:, 1:])))
+        ref = [np.median(r) for r in rows] + [np.median(r[1:]) for r in rows]
+        check(all(a.dtype == b.dtype and a == b for a, b in zip(got, ref)), f"{c.name}: the medians are NumPy's, of an odd "
+              "and an even count", str([float(x) for x in got[3:]]))
+    tie = propose.peaks(img, bad)
+    check(sum(1 for p in tie if p[1] == 40.0 or abs(p[1] - 40.0) < 1.0) == 2 and len({p[2] for p in tie if abs(p[1] - 40.0) < 1.0}) == 1,
+          "the drawn residual has two maxima of one value among the ten", str([(round(p[0]), round(p[1]), p[2]) for p in tie][:4]))
+    for c in the_cards():
+        for what, (r, b) in cases.items():
+            ref = propose.peaks(r, b)
+            got = c.run(lambda: propose._peaks_on(c, [c.up(r)], c.up(b), c.up(np.flatnonzero(~b.ravel())))[0])
+            check(got == ref, f"{c.name}: {what}", f"{len(ref)} peaks")
+
+
+def test_finds_card_arithmetic_is_scipys_to_the_bit():
+    """The card's own code for Find's frame is SciPy's arithmetic step for step, so its numbers are SciPy's to the last
+    bit on every pixel: the Gaussian filter of a single-precision frame (each axis summed in double, as SciPy's symmetric
+    branch pairs its taps, and kept in single), the linear shift with the nearest edge (each place and weight in double,
+    the four products in SciPy's order), and the grey of a frame's bytes. NumPy stands in with SciPy itself, so this
+    holds only a real card."""
+    print("\nthe card's arithmetic for Find, to the bit")
+    from scipy import ndimage
+    from mcdonald import propose
+    from mcdonald.clip import grey_of
+    real = [c for c in the_cards() if c.real]
+    if not real:
+        print("  SKIP  no graphics card in this process: the stand-in's arithmetic is SciPy's own")
+        return
+    rng = np.random.default_rng(1118)
+    frames = [rng.normal(100, 30, (H, W)).astype(np.float32) for H, W in ((37, 53), (240, 320), (1080, 1920), (12, 200))]
+    frames.append(np.clip(frames[2] - 100, 0, None))                 # a residual: most of it zero
+    # The same code in double precision, which SciPy keeps a double frame in: its sums are SciPy's before any rounding,
+    # which single precision's one rounding at the end can hide (a sum taken in another order changes a last bit of a
+    # double often, of a single seldom).
+    frames += [rng.normal(100, 30, (240, 320)), np.clip(rng.normal(0, 30, (480, 640)), 0, None)]
+    shifts = ((0.0, 0.0), (0.3, -0.7), (-12.25, 5.5), (100.6, -3.1), (-0.0001, 2e-9), (1.0, -1.0))
+    for c in real:
+        worst = {}
+        for g in frames:
+            for sigma in (0.8, 2.0, 6.0):
+                got = c.run(lambda: c.down(propose._gaussian_on(c, c.up(g), sigma)))
+                ref = ndimage.gaussian_filter(g, sigma)
+                worst["gauss"] = worst.get("gauss", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+            for dx, dy in shifts:
+                got = c.run(lambda: c.down(propose._shift_on(c, c.up(g), dx, dy)))
+                ref = ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")
+                worst["shift"] = worst.get("shift", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+        rgb = rng.integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
+        got = c.run(lambda: c.down(propose._grey_on(c, c.up(rgb))))
+        worst["grey"] = int(np.count_nonzero(got.view(np.uint32) != grey_of(rgb.astype(np.float32)).view(np.uint32)))
+        pixels = sum(g.size for g in frames)
+        check(worst["gauss"] == 0, f"{c.name}: the Gaussian filter is SciPy's on every pixel, in single precision and in double",
+              f"{worst['gauss']} bytes of {3 * pixels} pixels differ (sigma 0.8, 2, 6; a frame shorter than the radius by SciPy)")
+        check(worst["shift"] == 0, f"{c.name}: the shift is SciPy's on every pixel, in single precision and in double",
+              f"{worst['shift']} bytes of {len(shifts) * pixels} pixels differ")
+        check(worst["grey"] == 0, f"{c.name}: the grey of a frame's bytes is `grey_of`'s", f"{worst['grey']} of {rgb.shape[0] * rgb.shape[1]}")
+
+
+def test_finds_search_on_the_card_as_it_goes_and_stopped():
+    """The window's Find on the card: its list made as it goes (a list after each block, what the frame says of a peak
+    asked as each list is made) ends with the list made once on the CPUs, row for row; and Stop ends it between frames,
+    the card's threads ended."""
+    print("\nFind on the card, as the window runs it")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    for c in the_cards():
+        with find_on(c):
+            lists = list(propose.search(clip, masks, procs=2, block=8, show=0.0))
+        check(len(lists) >= 2 and [p.to_dict() for p in lists[-1][2]] == rows,
+              f"{c.name}: lists as it goes, and the last is the CPU's", f"{len(lists)} lists")
+        seen = []
+        before = threading.active_count()
+        try:
+            with find_on(c):
+                list(propose.search(clip, masks, procs=2, block=8, show=False, progress=lambda *a: seen.append(a),
+                                    stop=lambda: len(seen) > 12))
+            stopped = False
+        except progress.Stopped:
+            stopped = True
+        time.sleep(0.2)
+        check(stopped and threading.active_count() <= before, f"{c.name}: Stop ends it, and its threads with it",
+              f"threads {before} before, {threading.active_count()} after")
+
+
+def test_finds_card_that_stops_hands_over_to_the_cpus():
+    """A card that refuses part-way through Find's search: said once, and the frames not yet searched go to a pool of
+    CPUs, so the list is the CPU's, row for row."""
+    print("\nFind on a card that stops")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    c = gpu.stand_in()
+    c.errors = (MemoryError, RuntimeError)
+    calls = [0]
+    plain = c.run
+
+    def failing(fn, *a, **kw):
+        calls[0] += 1
+        if calls[0] == 30:
+            raise RuntimeError("CUDA_ERROR_LAUNCH_FAILED (a drawn one)")
+        return plain(fn, *a, **kw)
+    c.run = failing
+    err = io.StringIO()
+    gpu._told = False
+    with contextlib.redirect_stderr(err), find_on(c):
+        got = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    said = err.getvalue()
+    check(got == rows and calls[0] >= 30, "the list is the CPU's, row for row", f"the card stopped at its call {calls[0] if calls[0] < 30 else 30}")
+    check(said.count("the graphics card stopped") == 1, "said once", said.strip()[:120])
+    gpu._told = False
+
+
+# The crossover grid the rule was drawn from (docs/method.md, section 82.1; jobs 12893, 12894, 12895, 12949): frame width,
+# height, the pool's workers, and how many times as fast the card made Find's whole list as the pool did (the pool's
+# time over the card's, each the mean of two runs, CPU, card, card, CPU in one job step), a row a clip: IR_BIRD_005 and
+# IR_DRONE_001, V_AIRPLANE_031 and flyer 5 1-400, PR051 1-300 and PR135 200-500, PR149 1-120, PR113 348-471, PR144 300-500.
+FIND_GRID = (
+    (320, 256, 2, 1.22), (320, 256, 2, 1.65), (320, 256, 4, 0.94), (320, 256, 4, 0.96), (320, 256, 8, 0.65),
+    (320, 256, 8, 0.60), (320, 256, 12, 0.54), (320, 256, 12, 0.48), (320, 256, 16, 0.49), (320, 256, 16, 0.41),
+    (320, 256, 24, 0.46), (320, 256, 24, 0.38), (320, 256, 32, 0.41), (320, 256, 32, 0.33), (320, 256, 64, 0.42),
+    (320, 256, 64, 0.38), (640, 512, 2, 3.48), (640, 512, 2, 4.33), (640, 512, 4, 2.46), (640, 512, 4, 3.08),
+    (640, 512, 8, 1.43), (640, 512, 8, 1.72), (640, 512, 12, 1.12), (640, 512, 12, 1.34), (640, 512, 16, 0.87),
+    (640, 512, 16, 0.97), (640, 512, 24, 0.68), (640, 512, 24, 0.77), (640, 512, 32, 0.57), (640, 512, 32, 0.60),
+    (640, 512, 64, 0.51), (640, 512, 64, 0.49), (1280, 720, 2, 2.51), (1280, 720, 2, 2.84), (1280, 720, 4, 2.23),
+    (1280, 720, 4, 2.54), (1280, 720, 8, 1.74), (1280, 720, 8, 1.82), (1280, 720, 12, 1.50), (1280, 720, 12, 1.50),
+    (1280, 720, 16, 1.27), (1280, 720, 16, 1.26), (1280, 720, 24, 1.11), (1280, 720, 24, 1.08),
+    (1280, 720, 32, 0.95), (1280, 720, 32, 0.87), (1280, 720, 64, 0.85), (1280, 720, 64, 0.76),
+    (1920, 1028, 2, 2.64), (1920, 1028, 4, 2.43), (1920, 1028, 8, 2.10), (1920, 1028, 12, 1.78),
+    (1920, 1028, 16, 1.56), (1920, 1028, 24, 1.45), (1920, 1028, 32, 1.17), (1920, 1028, 64, 1.02),
+    (1920, 1080, 2, 3.10), (1920, 1080, 2, 2.55), (1920, 1080, 4, 2.88), (1920, 1080, 4, 2.37),
+    (1920, 1080, 8, 2.29), (1920, 1080, 8, 1.98), (1920, 1080, 12, 1.97), (1920, 1080, 12, 1.69),
+    (1920, 1080, 16, 1.66), (1920, 1080, 16, 1.46), (1920, 1080, 24, 1.48), (1920, 1080, 24, 1.29),
+    (1920, 1080, 32, 1.22), (1920, 1080, 32, 1.08), (1920, 1080, 64, 1.08), (1920, 1080, 64, 1.00),
+)
+FIND_GRID_CLOSE = 0.05      # a cell within this of even may fall on either side of the line: two runs of one kind were
+                            # a median 1.1 % apart, and 5.6 % at the 90th percentile
+# Cells the line is known to get wrong, and why: 1280 x 720 at 32 workers, where the card is chosen and PR135's pool was
+# 13 % faster (PR051's 5 %). Any line high enough to send them to the pool (over 28,800 pixels a worker) sends 640 x 512
+# at 12 workers there too, where the card was 12 % (V_AIRPLANE_031) and 34 % (flyer 5) faster.
+FIND_GRID_KNOWN = {(1280, 720, 32)}
+
+
+def _find_grid_loss(rule):
+    """How much longer than the faster of the two each cell of FIND_GRID takes where `rule` (pixels, workers) chooses:
+    the worst over the cells."""
+    worst = 0.0
+    for w, h, n, x in FIND_GRID:
+        card = rule(w * h, n)
+        worst = max(worst, 1 / x - 1 if card and x < 1 else x - 1 if not card and x > 1 else 0.0)
+    return worst
+
+
+def test_find_searches_where_it_was_measured_faster():
+    """Where Find searches when a person has not said (`propose.card_faster`): on every cell of the crossover grid where
+    one of the two was clearly faster, the faster one; and the line only moves one way, the card taken for a larger
+    frame and left for more CPUs."""
+    print("\nwhere Find searches: the one measured faster")
+    from mcdonald import propose
+    wrong = [(w, h, n, x) for w, h, n, x in FIND_GRID
+             if abs(x - 1) > FIND_GRID_CLOSE and propose.card_faster(w * h, n) != (x > 1) and (w, h, n) not in FIND_GRID_KNOWN]
+    known = [(w, h, n, x) for w, h, n, x in FIND_GRID if (w, h, n) in FIND_GRID_KNOWN and propose.card_faster(w * h, n) != (x > 1)]
+    close = sum(1 for *_, x in FIND_GRID if abs(x - 1) <= FIND_GRID_CLOSE)
+    check(len(FIND_GRID) > 0 and not wrong, "the rule takes the faster of the card and the CPUs' pool on every cell of the "
+          f"measured grid where one was faster by more than {FIND_GRID_CLOSE:.0%}, but the cells known not to fit a line",
+          f"{len(FIND_GRID) - close} cells clear, {close} close; wrong: {wrong[:4]}; known: {known}")
+    worst = _find_grid_loss(propose.card_faster)
+    least = min(_find_grid_loss(lambda p, n, per=per: p >= per * max(n, 1)) for per in range(5_000, 100_001, 250))
+    check(worst <= least + 1e-9 and worst < 0.15, "and no line of its form (the card where a frame has so many pixels for "
+          "each worker) loses less on its worst cell", f"worst {worst:.1%}, the least of any line {least:.1%}")
+    sizes, counts = [w * h for w, h in ((160, 128), (320, 256), (640, 512), (1280, 720), (1920, 1080), (3840, 2160))], (0, 1, 2, 4, 8, 16, 32, 64, 88)
+    grows = all(propose.card_faster(b, n) >= propose.card_faster(a, n) for n in counts for a, b in zip(sizes, sizes[1:]))
+    falls = all(propose.card_faster(p, m) <= propose.card_faster(p, n) for p in sizes for n, m in zip(counts, counts[1:]))
+    check(grows and falls, "a larger frame is never taken from the card, nor more CPUs given it",
+          "; ".join(f"{n}: {sum(propose.card_faster(p, n) for p in sizes)} of {len(sizes)} sizes" for n in (1, 4, 16, 32, 64)))
+
+
+def test_a_search_goes_where_the_rule_says():
+    """A search left to the rule (`search_on` in `propose.search`) on a drawn clip of 320 x 240 (76,800 pixels): with
+    one worker it searches on the card (76,800 >= 25,000), with four on the pool (under 100,000), and the list is the
+    same, row for row; with the card asked for, on the card at four workers too."""
+    print("\nwhere Find searches, in a search")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=4)]
+    got = {}
+    for c in the_cards():
+        for procs, asked in ((1, None), (4, None), (4, "yes")):
+            with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+                listed = [p.to_dict() for p in propose.find(clip, masks, procs=procs)]
+                got[(c.name, procs, asked)] = (propose.searched_on(), listed == rows)
+        one, four, yes = (got[(c.name, 1, None)], got[(c.name, 4, None)], got[(c.name, 4, "yes")])
+        n = progress.workers(4, clip.W * clip.H)              # four, where this computer has them (a Mac runner has 3)
+        check(one[0] == f"on the graphics card, {c.name}, which on frames this size is faster than 1 CPU core"
+              and four[0] == (f"on {n} CPU cores, which on frames this size are faster than a graphics card" if n >= 4 else
+                              f"on the graphics card, {c.name}, which on frames this size is faster than {n} CPU cores")
+              and yes[0] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+              f"{c.name}: the card with one worker, the pool with four, the card with four where it is asked for",
+              f"{one[0]!r}; {four[0]!r}")
+        check(one[1] and four[1] and yes[1] and len(rows) > 0, f"{c.name}: the same list each way, row for row",
+              f"{len(rows)} rows")
+
+
+def test_a_persons_choice_of_where_find_searches_comes_first():
+    """--find-card yes puts Find on the card where the rule would not, --find-card no and --gpu none on the CPUs where it
+    would; with no card in use, or propose.ON_CARD off, the CPUs; and each says where, and why, for the log."""
+    print("\nwhere Find searches: a person's choice first")
+    from mcdonald import propose
+    c = gpu.stand_in()
+    big, small = 3840 * 2160, 64 * 48                 # the card's on any CPUs; the CPUs' on any
+    got = {}
+    for asked in (None, "yes", "no", "auto", "always", "never", "maybe"):
+        with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+            got[asked] = (propose.find_card_asked(), propose.search_on(big, 32) is c, propose.searched_on(),
+                          propose.search_on(small, 4) is c, propose.searched_on())
+    check([got[a][:2] + got[a][3:4] for a in (None, "auto", "maybe")] == [("auto", True, False)] * 3,
+          "by default (and for a word it does not know) the rule: the card for a large frame, the CPUs for a small one",
+          f"{got[None][2]!r}; {got[None][4]!r}")
+    check(got["yes"][:2] + got["yes"][3:4] == ("yes", True, True) and got["always"][0] == "yes"
+          and got["yes"][4] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+          "--find-card yes: the card for any frame", got["yes"][4])
+    check(got["no"][:2] + got["no"][3:4] == ("no", False, False) and got["never"][0] == "no"
+          and got["no"][2] == "on 32 CPU cores, as asked (--find-card no)", "--find-card no: the CPUs for any frame", got["no"][2])
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: gpu.NONE}):
+        none = (propose.search_on(big, 8), propose.searched_on())
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: None}), on(None):
+        no_card = (propose.search_on(big, 8), propose.searched_on())
+    was = propose.ON_CARD
+    try:
+        propose.ON_CARD = False
+        with on(c):
+            off = propose.search_on(big, 8)
+    finally:
+        propose.ON_CARD = was
+    check(none == (None, "on 8 CPU cores: the CPU only was chosen (--gpu none)") and no_card[0] is None
+          and no_card[1].startswith("on 8 CPU cores: no graphics card in use") and off is None,
+          "--gpu none, no card in use, or ON_CARD off: the CPUs, whatever was asked of Find", f"{none[1]!r}; {no_card[1]!r}")
+    with environment(**{propose.FIND_CARD_VAR: None}):
+        errors = []
+        for v in ("maybe", "2"):
+            try:
+                propose.choose_find_card(v)
+            except ValueError as e:
+                errors.append(str(e))
+        propose.choose_find_card("no")
+        set_no = os.environ.get(propose.FIND_CARD_VAR)
+        propose.choose_find_card("auto")
+        unset = propose.FIND_CARD_VAR not in os.environ
+        rest = cli.take_find_card(["look", "PR113", "--find-card", "yes", "--propose"])
+        by_cli = os.environ.get(propose.FIND_CARD_VAR)
+        rest2 = cli.take_find_card(["--find-card=no", "batch"])
+        by_cli2 = os.environ.get(propose.FIND_CARD_VAR)
+        for argv in (["look", "--find-card"], ["--find-card", "--json", "look"], ["--find-card=sometimes", "look"]):
+            try:
+                cli.take_find_card(argv)
+            except ValueError as e:
+                errors.append(str(e))
+    check(set_no == "no" and unset and rest == ["look", "PR113", "--propose"] and by_cli == "yes" and rest2 == ["batch"]
+          and by_cli2 == "no", "--find-card WHEN and --find-card=WHEN are taken out wherever they are, and put in the "
+          "environment; auto leaves it unset", f"{rest}, {by_cli!r}, {by_cli2!r}")
+    check(len(errors) == 5 and all("--find-card takes auto, yes or no" in e for e in errors),
+          "a word it does not know is refused, saying which it knows", errors[0] if errors else "")
 
 
 def main():
