@@ -7182,14 +7182,15 @@ def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
     masks = vf.static_masks(clip)
     used, real = [], propose.fed
 
-    def lists(procs, eager=False, stop_at=None):
-        """Every list a search with a list after every block yields: (frames looked at, every field of every row). With
-        `stop_at`, Stop is pressed as that many frames have come back."""
+    def lists(procs, eager=False, stop_at=None, show=True):
+        """Every list a search with a list after every block yields (`show` True; 1e9: only the last, each block before
+        it asking ahead): (frames looked at, every field of every row). With `stop_at`, Stop is pressed as that many
+        frames have come back."""
         heard, got, keep = [], [], propose.ASK_LATER
         enough = None if stop_at is None else (lambda: sum(a[0] == "Motion search" for a in heard) > stop_at)
         propose.ASK_LATER = not eager
         try:
-            for d, _, props in propose.search(clip, masks, procs=procs, block=30, show=True, enough=enough,
+            for d, _, props in propose.search(clip, masks, procs=procs, block=30, show=show, enough=enough,
                                               progress=lambda *a: heard.append(a)):
                 got.append((d, [_fields(p) for p in props]))
         except pg.Stopped:
@@ -7206,8 +7207,12 @@ def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
         once = [_fields(p) for p in propose.find(clip, masks, procs=2, block=30)]
         fed_find = len(used) > 1
         stops = lists(0, eager=True, stop_at=45), lists(2, stop_at=45)
+        made, real_things = [], propose.things
+        propose.things = lambda raw: (made.append(1), real_things(raw))[1]
+        rare, rare_stop = lists(2, show=1e9), lists(2, stop_at=45, show=1e9)
     finally:
         propose.fed, propose.ON_CARD = real, on_card
+        propose.things = real_things
     check(len(every) >= 4 and every[-1][1] and here == every and pooled_ == every,
           "every list made as it goes is the list asked of every peak as its frame was searched, to the bit, in this "
           "process and on a pool", f"lists at {[d for d, _ in every]} frames, {len(every[-1][1])} rows at the last")
@@ -7217,6 +7222,9 @@ def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
     check([d for d, _ in stops[0]] == [30, 44] and stops[1] == stops[0],
           "the list at Stop, of every frame looked at, is the one asked of every peak too",
           f"lists at {[d for d, _ in stops[1]]} frames")
+    check(rare == every[-1:] and rare_stop == stops[0][-1:] and len(made) >= 4 + 2,
+          "with a list only at the end (or at Stop), each block before it asks ahead on the pool what the next list "
+          "would ask, and the list is the same to the bit", f"things made {len(made)} times over two searches")
 
 
 def main(argv=None):

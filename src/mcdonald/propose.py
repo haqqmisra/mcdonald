@@ -1733,21 +1733,41 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
                 + chains({n: pk for n, pk in found.items() if n >= since})
                 + lasting(chains({n: pk for n, pk in still.items() if n >= since}), half_second(clip, k)))
 
+    def unasked(joined, begun=()):
+        """`_in_frame`'s jobs, a frame each, for the peaks of `joined`'s things that are not answered (`told`) nor
+        being answered (`begun`)."""
+        need = {}
+        for fr, pts, _, _ in joined:
+            for n, p in zip(fr, pts):
+                if (n, p) not in told and (n, p) not in begun:
+                    need.setdefault(n, {})[p] = None
+        return [(n, tuple(need[n]), looked[n]) for n in sorted(need)]
+
+    def ask_ahead():
+        """A list made as it goes, on a fed pool: after each block that shows no list, what the frame says of the peaks
+        of the things so far is begun on the pool and not waited for (the next list takes the answers in, `asked`).
+        That is what the next list would ask of them, asked while the pool still searches: on 1080p, where a list's
+        asking decodes each frame again, a list made after a block then waited seconds for it (PR144 at 16 workers)."""
+        jobs = unasked(things(raw), begun)
+        if jobs:
+            begun.update((n, p) for n, pks, _ in jobs for p in pks)
+            ahead.append(pool.map_async(_in_frame, jobs, chunk(len(jobs), size_of(pool), 4)))
+
     def asked(joined):
         """The things with what the frame says of each of their peaks (`_in_frame`), where `_frame` left that unasked:
         on the pool, a frame a job, each peak asked once. Until 2026-11-18 `_frame` asked it of every peak as it searched
         the frame -- `thing_at`'s eight rungs and `all_round` twice, 79 % of Find's CPU on IR_BIRD_005 -- and most peaks
         are in no thing (method section 73). A list made as it goes asks so too (since 2026-11-19, method section 93):
-        each list asks only of the peaks no list before it asked, and while the pool still searches the frames, what
-        it asks is begun within a run or two of each worker's (`progress.fed`)."""
+        each list asks only of the peaks nothing before it asked (`ask_ahead` has asked most of them already), and while
+        the pool still searches the frames, what it asks is begun within a run or two of each worker's (`progress.fed`)."""
         if not later:
             return joined
-        need = {}
-        for fr, pts, _, _ in joined:
-            for n, p in zip(fr, pts):
-                if (n, p) not in told:
-                    need.setdefault(n, {})[p] = None
-        jobs = [(n, tuple(need[n]), looked[n]) for n in sorted(need)]
+        while ahead:                                           # what was begun after the blocks before: taken in
+            r = ahead.pop(0)
+            if not stopped:                                    # (an ended pool answers nothing more: asked below)
+                for n, pks, out in r.get():
+                    told.update(((n, p), q) for p, q in zip(pks, out))
+        jobs = unasked(joined)
         if pool is not None and not stopped:
             said = pool.imap(_in_frame, jobs, chunk(len(jobs), size_of(pool), 4))
         else:                                                  # no pool, or an ended one: here
@@ -1765,11 +1785,12 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             progress(LISTING, got, len(frames))
         props = order(asked(things(raw)), found, vbg, still)[:keep]
         # Each row's points (`points_in`), on the pool where it has nothing else to do -- every frame searched, or the card
-        # searching them -- a row a job: the same function of the same row and frames. In this process they were a
-        # second or more of every 1080p list (36 ms a frame of PR149's, method section 81).
+        # searching them -- or where it is fed a run or two ahead (`fed`: what is asked of it is begun at once), a row a
+        # job: the same function of the same row and frames. In this process they were a second or more of every 1080p
+        # list (36 ms a frame of PR149's, method section 81).
         # And on the CPU in this process too (`gpu.on(None)`), whatever card a caller's pass computes on: the spot
         # detector has a card version, which agrees with the CPU's to 2e-5 of a grey level, not to the bit.
-        idle = pool is not None and not stopped and (card is not None or got == len(frames) or held)
+        idle = pool is not None and not stopped and (card is not None or feeding or got == len(frames))
         with gpu.on(None):
             points = pool.map(_points_of, props, 1) if idle and len(props) > 1 else [points_in(clip, p, bad) for p in props]
         for p, n in zip(props, points):
@@ -1797,7 +1818,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         card = _searched(None, f"on {_cores(n_workers)}: the graphics card searches frames in single precision only")
     later, told, looked = show is False or card is not None or ASK_LATER, {}, {}
     feeding = later and show is not False                      # lists asked of the pool while it searches: `fed`
-    stopped, held = False, False                               # the pool ended / no more frames given to it (Stop, `fed`)
+    stopped = False                                            # the pool ended (`streamed` ends it at Stop; `fed` does not)
+    ahead, begun = [], set()                                   # `ask_ahead`'s jobs on the pool, and the peaks they ask
     pool = pool_of(n_workers, _init, (clip, bad, k, bad_still, later), pixels=clip.W * clip.H) if n_workers else None
     if pool is None or card is not None:                       # procs=0, or on the card: in this process
         _init(clip, bad, k, bad_still, later)
@@ -1819,6 +1841,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             raw = chained(part[0])
             if i + block < len(frames) and (show is False or (every is not None
                                                               and not show_now(time.monotonic() - since_shown, took, every))):
+                if feeding and pool is not None:
+                    ask_ahead()
                 continue
             began = time.monotonic()
             props = listed()
@@ -1828,7 +1852,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             took = since_shown - began                         # the caller's part too: the window cuts each new row's strip
     except Stopped:
         # `streamed` has ended the pool; `fed`, and the card, have left it running, with no more frames to search
-        stopped, held = not running(pool), True
+        stopped = not running(pool)
         if enough is None or not enough() or (stop is not None and stop()) or got == shown:
             raise
         if got > i:                                            # the part-block it was in: its frames are looked at too
