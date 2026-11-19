@@ -5,6 +5,18 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **A later window of a video is extracted sooner, with the same files** (`Clip.extract`, `Clip.extract_luma`;
+  method sections 86 and 87; IDEAS.md SK1 to SK3). To take frames 7980 to 8400 of a video, ffmpeg decoded every frame
+  from the first and threw away the 7,979 before the window: 6 of the 8 seconds the extraction took. Each extraction
+  now also notes every frame it decodes, with the frame's own timestamp, and keeps that list beside the frames. A later
+  window of the same video starts decoding at a key frame shortly before it (a frame stored whole, which decodes
+  without the frames before it) and picks its frames by their timestamps. The new files are used only where every
+  frame decoded is the next one on the list; otherwise the window is extracted from the start, as before. The first
+  window of a video is still extracted from the start, because only decoding from the first frame shows how its frames
+  are numbered. This helps a case file whose objects lie at several places in one video, and the brightness planes
+  that a run and a batch read for each object. Rerunning the 15 reference case files, their extractions took 101
+  seconds instead of 116; PR097's eight objects took 9 instead of 18. The files are the same, byte for byte and under
+  the same frame numbers, on all 843 videos in the data folder (10,843 windows). No number changes.
 - **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
   `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
   keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was
