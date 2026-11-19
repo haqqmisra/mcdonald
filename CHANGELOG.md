@@ -3,6 +3,28 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (dev-0.6)
+
+**A case sooner, with no number changed: the decoding nobody used, and pictures read beside the work** (the gpu-speed
+strand, 2026-11-18; IDEAS.md G13 and G14; method section 76). Measured first: with a graphics card, three reference
+cases spent 13 % of their time waiting on the card and 23 % waiting on ffmpeg. Most of that decoding was of frames
+nothing used. Every change below gives the same files or the same arrays as before, on the CPU and on the card.
+- *A segment's frames.* ffmpeg now stops at the segment's last frame. It used to decode the rest of the video and
+  throw it away: for PR113's frames 380-440, 4,851 frames, twice (the pictures, then their brightness planes).
+- *The integrity stage's list of frames* (each frame's type and size, for the report's lines on the file). Reading it
+  decodes the whole video, and it took 13 s of PR113's case on one CPU. It now starts when the case starts and runs
+  beside it, on all the CPUs the job has. A batch reads it once for each video, not once for each object.
+- *The codec's rhythm* (`flicker`'s first 600 frames' types): on all the job's CPUs, and once for each video.
+- *The integrity stage's tests of the object* read their frames ahead on several threads, and the static-pattern test
+  filters only the part of each frame it reads.
+- A graphics card's own video decoder was tried and not used: its frames are not the same as the CPU's.
+
+What it gained: the three cases took 156 s with the card where they took 205, and 261 s on eight CPUs where they
+took 298. PR113's short stretch of a long video went from 48 s to 25 on the card. Every file each case wrote was the same, to the last bit,
+before and after, on the CPU and on the card. The list of frames and the codec's rhythm read the new way were the
+same, byte for byte, on all 193 videos of the reference data. The fourteen reference case files, measured again
+before and after, gave the same files to the last bit on the CPU and on the card. Every test suite passes on the CPU.
+
 ## 0.5.8 (2026-11-17)
 
 **The wind-drift tests, made ready for the drift paper** (2026-11-17; ROADMAP 0.5.8; method sections 34 and 66 to
