@@ -10841,3 +10841,225 @@ car, are told apart only where the crops show it, and the words say "bird or dro
 the row's own track, so another run's row on the same mover is on it only within 4 px of the box; one that follows its
 other end, or a bigger thing round it, is new and goes to be judged. Rows below the shortlist are not judged, so the
 "rows on nothing" count (all 30 rows) is not reported less the list.
+
+## 84. Every pass over `tether`'s frames, and what it would take for them all to see the same pixels (tether-cache; added 2026-11-19)
+
+**What it answers.** `tether` reads each frame of the object's window two or three times: the stacks (`stack_both`), the
+frames' pass (`examine`) and, where a candidate is followed, that pass again in reverse. `tether.Frames` is the one
+place they all read from, and promised that every pass sees the same pixels. Did they, on which reference objects did it
+matter, and what would those objects say if it held?
+
+**What 0.5.8 does.** The first pass reads a frame as every stage does: the clip's 8-bit channels as float32 and its grey
+`clip.grey_of`, (r + g + b) / 3 in float32, widened to float64 for the stage. Where the whole window fits `CACHE_BYTES`,
+600 MB at 1.125 bytes a pixel (n x W x H x 1.125: the grey as uint8 and the mask as packed bits), each frame is kept for
+the later passes, its grey as `np.clip(np.rint(g), 0, 255)` in uint8, and the later passes read that. Where it does not
+fit, nothing is kept and each pass reads the frame again: the grey as read. On a video whose three channels are equal (a
+luma plane, most infrared), the grey is a whole level and the two are the same. Where the channels differ by a level or
+two -- a colour video, or a grey one whose colour is not quite neutral after the encoder -- the grey is a third of a
+level off a whole number on those pixels, and a later pass sees it rounded only when the window is short enough. Which
+pixels a pass sees therefore hangs on the window's length against an arbitrary size of memory.
+
+**The reach, measured** (dev-0.6 e05b870 on 8 CPUs; the 15 reference case files by `tools/rerun_cases.py --strict`, job
+12427, and the short batch, PR135 1180-1449, job 12428; every one reran to its numbers). An instrument loaded into every
+process of the runs (`sitecustomize`, in the strand's scratch folder) wrapped `tether.measure`: the run's own call (A)
+with every pass watched -- how much of the grey it was given is not whole, and a digest of each frame's grey, so that
+the frames a later pass saw differently from the first are counted -- and then the stage twice more on the same inputs,
+quietly: U, every pass on the grey as read (no frames kept), and R, every pass on the grey rounded as the cache rounds
+it (the mask, as in the cache, from the grey as read). Each Found was compared with A's to the bit (its result, fields,
+what it cannot say, notes, and the followed track it hands on). The run went on with A's: its files are the stage's own.
+
+| object | frames | size | 600-MB cache | grey not whole, % of pixels | U: numbers that move | R: numbers that move |
+|---|---:|---|---|---:|---|---|
+| PR135 1180-1449 (batch) o1 | 168 | 1280x720 | 166 MB, kept | 0.0 | 0 | 0 |
+| PR135 1180-1449 (batch) o2 | 222 | 1280x720 | 220 MB, kept | 0.0 | 0 | 0 |
+| PR077 o1 | 305 | 1280x720 | 302 MB, kept | 9.2 | 54 | 13 |
+| PR077 o2 | 171 | 1280x720 | 169 MB, kept | 40.1 | 23 | 13 |
+| PR079 o1 | 366 | 1920x1080 | 814 MB, not kept | 12.3 | 0 | 35 + 1 track |
+| PR085 o1 | 933 | 1280x720 | 923 MB, not kept | 17.9 | 0 | 49 |
+| PR088 o1 | 289 | 1280x720 | 286 MB, kept | 10.7 | 19 | 13 |
+| PR088 o2 | 3558 | 1280x720 | 3,518 MB, not kept | 9.7 | 0 | 54 |
+| PR089 o1 | 1341 | 1280x720 | 1,326 MB, not kept | 2.2 | 0 | 52 |
+| PR097 o1 | 126 | 1280x720 | 125 MB, kept | 0.8 | 49 + 250 track | 21 (finding) |
+| PR097 o2 | 126 | 1280x720 | 125 MB, kept | 0.8 | 17 (finding) | 12 |
+| PR097 o3 | 121 | 1280x720 | 120 MB, kept | 0.8 | 15 (finding) | 11 |
+| PR097 o4 | 126 | 1280x720 | 125 MB, kept | 0.8 | 55 + 203 track (finding) | 9 |
+| PR097 o5 | 104 | 1280x720 | 103 MB, kept | 0.7 | 17 (finding) | 12 |
+| PR097 o6 | 156 | 1280x720 | 154 MB, kept | 0.8 | 47 + 187 track | 21 (finding) |
+| PR097 o7 | 269 | 1280x720 | 266 MB, kept | 1.0 | 17 | 6 |
+| PR097 o8 | 182 | 1280x720 | 180 MB, kept | 1.8 | 37 + 60 track (finding) | 21 |
+| PR099 o1 | 293 | 1280x720 | 290 MB, kept | 1.4 | 25 (finding) | 8 |
+| PR099 o2 | 133 | 1280x720 | 132 MB, kept | 1.3 | 11 | 7 |
+| PR099 o3 | 705 | 1280x720 | 697 MB, not kept | 1.4 | 0 | 27 |
+| PR113 o1 | 4 | 1920x1080 | 9 MB, kept | -- (fewer than 5 frames: no pass) | 0 | 0 |
+| PR135 o1 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o2 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o3 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o4 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o5 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o6 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR141 o1 | 93 | 1472x828 | 122 MB, kept | 59.0 | 21 | 13 |
+| PR141 o2 | 95 | 1472x828 | 124 MB, kept | 58.9 | 23 | 13 |
+| PR144 o1 | 130 | 1920x1080 | 289 MB, kept | 4.2 | 7 | 13 |
+| PR149 o1 | 43 | 1920x1028 | 91 MB, kept | 1.7 | 17 | 9 |
+| PR41 o1 | 737 | 1920x1080 | 1,640 MB, not kept | 4.5 | 0 | 47 |
+| PR43 o1 | 24 | 1920x1080 | 53 MB, kept | 0.6 | 9 | 0 |
+| PR44 o1 | 301 | 1920x1080 | 670 MB, not kept | 40.1 | 0 | 19 |
+
+("frames": the track's frames in the clip, which the passes read; "numbers that move": the stage's record field by
+field, and where a companion is followed the positions of its followed track, which the stage hands on; "(finding)": its
+sentence moves too. The PR135 window's two objects of the short batch are Find's, not the case file's.)
+
+Of the 32 reference objects, the grey is whole on every frame of PR135's six (its three channels equal) and of the short
+batch's two; PR113's window holds 4 of its track's frames, too few for the stage to read. On the other 25 it is not: 0.6
+to 59 % of their pixels lie a third of a level off a whole one, at most 1/3 of a level (0.3333 in float32). Of those, 18
+windows fit the cache (PR077's two, PR088 object 1, PR097's eight, PR099 objects 1 and 2, PR141's two, PR144, PR149,
+PR43), and on them the frames' passes saw the rounded grey on every frame (the digests: every frame of every later pass
+differed from the first pass's); 7 do not fit (PR079, PR085, PR088 object 2, PR089, PR099 object 3, PR41, PR44), and on
+them every pass saw the grey as read. So every reference object with a colour window under 600 MB is affected today, and
+none that is longer. The same holds of `test_golden`'s tether clips (the instrument in its run, job 12482): PR071 (18 %
+of pixels not whole), PR055 (63 %), WA9ONY-5 (71 %), PR-004's two rows (2.4 %), PR29 (6.4 %), PR149 (1.7 %) and PR077 (9
+%) are kept and affected; PR105 (1,081 frames at 1080p) and PR28 (1,025) are not kept; PR135's grey is whole.
+
+**If every pass saw the grey as read (U).** The 18 kept colour windows move, and nothing else: on the 7 long ones U is
+what 0.5.8 does already. No reference object's answer to "does something hang under it?" changes, the companion is the
+same feature on every object that has one, and no candidate is taken for or refused as moving with the object that was
+not. The finding sentence moves on six: PR097 object 2 "(16.7 x the other directions' scatter" -> "(16.5", "+-3.0 deg"
+-> "+-2.9"; object 3 "(11.4" -> "(11.2"; object 4 "(+-3.8 deg" -> "(+-3.7"; object 5 "+-3.6" -> "+-3.7"; object 8
+"changed scale by 0.5%" -> "0.6%"; PR099 object 1 "(the scene moves 116 px" -> "131 px". The other numbers that move are
+the record's own -- the line from the object (`at_object`: its strength, mirror, angle, spread, chance), the scene's own
+roll and scale, the companion's jitter and shares of the scene's motion -- by a median of 0.01 to 1.5 % an object, the
+scene's roll (hundredths of a degree) by up to 20 %; and the frame-by-frame readings of refused candidates, which move
+most (PR077 object 1's second candidate is re-found on the opposite side, direction 23 -> -157 deg; PR099 object 1's
+second is held on 18 % of frames -> none). Where a companion is followed (PR097 objects 1, 4, 6 and 8), its followed
+track moves on 7-80 of its 125-156 frames (the same frames followed): positions by at most 0.22 px, contrast by up to 2
+levels. Each case file reran under U (`tether.ROUNDED` False, job 12475, `--strict`) says it does not rerun to its
+numbers on exactly those 18 objects (7 to 56 numbers of the case file each) and reruns to them on the other 14; of what
+a person reads, the report's finding line moves on the six above and nowhere else, a row of the candidates' table on 12
+objects (the refused candidates' readings), and the companion's table on PR097's four (7-80 rows; the scripts are
+`u_words.py` and `reachtable.py` in the strand's scratch folder). In `test_golden` (jobs 12521, 12483, 12522: 85, 50 and
+131 PASS, none fails) the values its checks print move on PR071 (the string held on 64 -> 65 % of frames, steady to
++-3.6 -> +-3.5 deg, 207 -> 206 frames, and the picture's own turn read as 0.0 -> 0.3 deg), WA9ONY-5 (the companion
+followed is a neighbouring peak of the same load, 238 -> 247 px out at -3 -> -11 deg, z 7.4 -> 6.7, its control 0.3 ->
+0.1; the period 2.5836 -> 2.5833 s and the pendulum 1.6581 -> 1.6577 m), PR-004 row 4 (13.6 -> 13.5 deg) and PR29 (9.7
+-> 9.6 x); every outcome is the same.
+
+**If every pass saw the grey rounded (R).** Every colour object moves but PR43 (24 of 25: the stacks change, kept or
+not), PR113's and PR135's not at all; the numbers are the stack's -- a candidate's z, contrast and DoG, the stack's
+noise -- and on the long windows those of the frames' passes as well (PR105 in the goldens: 559). The finding sentence
+moves on PR097 object 1 ("7.3 x the noise" -> "7.4") and object 6 ("6.9" -> "6.8"), and in the goldens on WA9ONY-5,
+PR105 and PR28; no outcome changes. R also throws away what the grey holds below a level, on every pass.
+
+**A third way, not taken.** Keeping 0.5.8's split for every window -- the stacks on the grey as read, the frames' passes
+on the grey rounded, whatever the window's length -- would leave every window that is kept today as it is and move only
+the long colour windows; it is also the cheapest to keep (a byte a pixel). But the stacks and the frames' passes would
+still see different pixels: it fixes the dependence on the window's length, not the promise.
+
+**What is built** (`tether.kept`, `unkept`, `cache_budget`, `Frames`; tests/test_tether.py). A frame is kept to the bit:
+`kept` holds its grey in the fewest bytes that give it back exactly -- uint8 where every value is a whole level 0-255,
+uint16 where it is (r + g + b) / 3 of 8-bit channels as `grey_of` makes it in float32 (the sum, 0-765, looked up in
+`THIRDS`, 766 float32 quotients), float32 where that holds it, else float64 -- each form checked against the grey itself
+(and no -0.0 taken for 0), so nothing is ever rounded. The frames are kept in a budget of bytes counted as they are
+(`cache_budget`, section 85), in the order the first pass goes through them, in the thread that hands the pass its
+frames (whichever thread read them), so which frames are kept repeats; the first frame that does not fit ends the
+keeping, and the frames after it are read again by each pass. What is kept is what was read, so how many are kept never
+changes what a pass sees. And one rule of 0.5.8 is kept as it is, by name, until the maintainer decides
+(`tether.ROUNDED`, True): a window whose frames fit 600 MB at 1.125 bytes a pixel is kept rounded, all of it, as 0.5.8
+kept it, so every number of every reference case is what it was. Setting it to False is U.
+
+Held by tests/test_tether.py (`test_every_pass_sees_the_same_pixels_kept_or_not`, 14 checks): five greys kept and given
+back to the bit (whole, thirds, float32, any other, whole with a -0.0); three passes over a drawn colour clip (its
+channels a level or two apart, so 64 % of its pixels are not whole) with every frame kept, a third kept and none kept,
+on no threads and on three, every frame of every pass the grey as read, the frames kept being the first in the pass's
+order though every third frame is slower to read; 0.5.8's rule where the window fits; and the stage itself on a colour
+clip with a followed companion, its record the same to the last bit with its frames kept whole, in part or not, with the
+window past the old rule's size and with the rule dropped. Four mutants each fail it (jobs 12467, 12469): a larger cache
+that keeps 0.5.8's rounding (6 checks), the rule dropped (1), a colour video's thirds kept rounded (7), frames kept in
+the order the threads finish (1). 0.5.8 itself, on the same drawn colour clip with a companion followed, gives a record
+that differs in 6 of its 20 top-level fields between its window kept and not kept (job 12467).
+
+**Recommendation** (the maintainer's decision): drop the rule (U). The grey as read is the measurement, and the stacks
+of every window and every pass of a long window already see it; U makes the short colour windows' frames' passes agree
+with their own stacks and with the long windows, it moves fewer numbers than R (18 objects against 24, no outcome either
+way), and after it the cache is exact everywhere, so its size is only time. It doubles what a short colour window's
+frames cost in memory (2.125 bytes a pixel against 1.125), which the budget of section 85 holds. The change itself is
+one line, `ROUNDED = False`, and the reference case files would then be made again (their numbers above).
+
+## 85. A long window's frames kept between `tether`'s passes, the same to the bit (tether-cache; added 2026-11-19)
+
+**What it answers.** On a window too long for the 600-MB cache, `tether` read and masked every frame three times (PR44:
+the 301 frames of its track in a window of 421, at 1080p, 670 MB by the old rule; most of the stage's 20 s on the card,
+section 79). With the frames kept to the bit (section 84), how many are kept changes only the time. How much memory
+should it take, and what does that gain?
+
+**What a frame costs.** Kept, a frame is its grey and its mask: at 1080p (2,073,600 pixels) 2.33 MB where the grey is
+whole (a byte a pixel, and a bit), 4.41 MB where it is a colour video's thirds (two bytes a pixel), 8.55 MB in float32;
+at 720p 1.04, 1.96 and 3.80 MB. A window of N frames at 1080p is so 2.33 x N MB of whole levels or 4.41 x N MB of thirds
+(PR44's 301, a colour video's: 1.33 GB; PR41's 737: 3.2 GB, of which the budget keeps 487). In flight besides, each
+reading thread holds a frame in float64 (16.6 MB at 1080p) and the stacks four arrays of (2R + 1)^2 doubles (up to 66 MB
+each at 1080p).
+
+**The budget** (`cache_budget`): `CACHE_BYTES` (600 MB, what every window already could take) or more where the process
+has the memory free, a quarter (`CACHE_SHARE`) of what `progress.free_memory` says -- under a scheduler, what is left of
+the job's own limit -- up to `CACHE_MOST`, 2 GiB: a 1080p window of 920 frames whose grey is whole, or 487 of a colour
+video's; 2,071 and 1,096 at 720p (600 MiB: 269 and 142 at 1080p, 606 and 321 at 720p). A quarter of what is left, so a
+job sized for 0.5.8 never runs out for it; 2 GB at most, since `mcdonald batch` runs several units side by side on one
+workstation, each reading the same free memory (arthur's jobs have about 1 GB a CPU: an 8-CPU job keeps up to 2 GB).
+Past the budget the first frames are kept and the rest read again by each pass.
+
+**Timed** (A/B inside one job, the order alternating object by object, fresh frames each time; dev-0.6 e05b870 against
+the branch, efebe04; 8 CPUs; the largest process's resident set by `/usr/bin/time`; jobs 12695, 12733, 12732 and 12720
+on the CPUs, 12696 on the card):
+
+| object (frames read; kept by 0.5.8?) | where | `tether`, s | the case, s | largest process, MB |
+|---|---|---|---|---|
+| PR113 (4: too few, no stage) | CPUs | 0.0 -> 0.0 | 39.9 -> 39.6 | 1,795 -> 1,806 |
+| PR135 object 2 (150, kept; whole) | CPUs | 5.3 -> 4.8 | 84.2 -> 83.9 | 1,163 -> 1,173 |
+| PR144 (130, kept; colour) | CPUs | 10.4 -> 9.7 | 146.8 -> 145.1 | 3,042 -> 3,067 |
+| PR44 (301 at 1080p, not kept; colour) | CPUs | 26.7 -> 17.0 | 173.1 -> 168.0 | 2,160 -> 3,254 |
+| PR089 (1,341 at 720p, not kept; colour) | CPUs | 65.9 -> 44.9 | 268.3 -> 243.2 | 1,916 -> 3,795 |
+| PR41 (737 at 1080p, not kept; colour) | CPUs | 67.0 -> 44.8 | 393.8 -> 350.4 | 2,400 -> 4,252 |
+| PR088 object 2 (3,558 at 720p, not kept; colour) | CPUs | 155.5 -> 140.0 | 682.3 -> 663.6 | 2,889 -> 4,901 |
+| PR113 | card | 0.0 -> 0.0 | 18.3 -> 18.3 | 1,809 -> 1,814 |
+| PR135 object 2 | card | 3.5 -> 3.5 | 37.9 -> 38.0 | 1,793 -> 1,915 |
+| PR144 | card | 6.7 -> 6.5 | 59.5 -> 59.5 | 3,614 -> 3,535 |
+| PR44 | card | 16.6 -> 11.5 | 66.6 -> 61.4 | 2,446 -> 4,172 |
+
+A long window's `tether` takes a third less time (PR44 36 %, PR089 32 %, PR41 33 % on the CPUs): its frames are read and
+masked once, not three times, and given back from memory on the reading threads. By the stage's own steps, the stack
+pass, which reads every frame, takes what it took (PR44 9-13 s in every run, keeping included), and the frames' two
+passes after it fall from 17.6-21.8 s to 5.3-7.2 (PR44), 45.7 to 25.0 (PR41, 250 of its 737 frames read again) and 47.6
+to 24.2 (PR089, 245 of 1,341 read again); what is left of them is the followers' looks. The longest window, PR088 object
+2's 3,558 frames, keeps 1,096 of them in the 2 GiB and gains least (its frames' passes 113.0 -> 95.2 s, the stage 10 %).
+The whole case is 3-11 % sooner. A window the old rule kept gains only the threads (half a second). The cost is memory:
+PR44's 301 colour frames, kept as thirds, are 1.33 GB, and its process peaks 1.1 GB higher; PR089 and PR41 keep 2 GiB
+(1,096 of 1,341 and 487 of 737 frames) and peak 1.9 GB higher -- within the quarter of an 8-CPU job's 16 GB the budget
+allows. The reference files measured whole on the CPUs (job 12694, both versions in each task) take 3,988 s with dev-0.6
+and 3,799 with the branch, 5 % less: the files with a window the old rule did not keep gain 10-47 s each (PR088 885 ->
+838 s, PR089 284 -> 252, PR085 201 -> 173, PR41 369 -> 347, PR099 324 -> 309, PR44 168 -> 157, PR079 210 -> 200), the
+others are within 3 s.
+
+**The frames kept are given back on threads too.** Unpacking a kept frame (its grey back to float64, its mask from bits)
+is 5-10 ms at 1080p. A pass whose frames are all kept and that computes nothing beside them -- the reverse pass, which
+only the followers look at -- did that in its own thread, between its followers' looks, where a pass that reads had
+threads reading ahead. Now kept frames are given back on the reading threads too, ahead of the pass (job 12642, 8 CPUs,
+against the cache alone: PR44's `tether` 17.8 -> 15.3 s, PR144 8.9 -> 8.7, PR135 object 2 4.5 -> 4.3; the same to the
+bit).
+
+**Traps.** The budget reads the memory free when the stage starts, so two runs on one machine may keep different numbers
+of frames, and a run's time depends on it -- never its numbers (section 84's test holds kept whole, in part and not at
+all to the last bit). `mcdonald batch`'s memory classes (`batch.resources`) were fitted to units measured before this: a
+unit whose object has a long window now holds up to a quarter of what its job has left more, which a scheduler's limit
+bounds (the budget is read under it) but which a later fit of the classes would see. The old rule (`ROUNDED`) still
+keeps a short colour window rounded, so until it is dropped the cache is exact only in the windows 0.5.8 did not keep.
+
+**Held.** On the CPUs, every reference case file measured again by dev-0.6 and by the branch in one job, each with
+`tools/rerun_cases.py --strict` (job 12694, 15 tasks): every file reruns to its numbers under both, and the 32 objects
+are the same to the bit, field by field, line by line and figure by figure (gpu-speed2's `same.py` and `pngsame.py`). On
+the card, the same with the card's arithmetic (job 12697): the 32 objects the same to the bit before and after, every
+figure the same, and each file's own verdict against its numbers the same (PR113, PR144, PR149, PR43 and PR44 rerun
+within the card's tolerance, the other ten not, as in section 79). The four timed objects and the long windows above,
+the same to the bit with every figure and every line said (jobs 12695, 12732, 12733, 12720; and 12696 on the card). The
+short batch (PR135 1180-1449, two objects; job 12717 on the CPUs, 12718 on the card): both objects' 17 files the same
+but the audit's own time, every figure the same, Find's list the same. The suites on the branch: on the CPUs every suite
+passes (test_measurement 737, test_tether 92, test_gui 797 and one skip, test_golden 266; jobs 12698-12708), and on the
+card every suite it runs passes too (test_gpu 168 on the card, test_measurement 737, test_golden 266; jobs 12709-12716).
