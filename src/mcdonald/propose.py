@@ -120,6 +120,7 @@ off a proposal.
 
 About 0.2 s a 1080p frame on ten processes, twice that where the scene holds still, plus the static masks once.
 """
+import contextlib
 import itertools
 import shlex
 import time
@@ -130,6 +131,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import forensics as vf
+from . import gpu
 from .progress import Stopped, chunk, pool_of, size_of, streamed, workers
 
 K = 2                       # frames either side for the double difference
@@ -238,16 +240,30 @@ def background_shift(ga, gb, ok, down=4, zero=0):
     correlation at 1/down of the resolution, to a fraction of that pixel. With `zero`, the
     shifts within that many of its pixels of none are left out: what stays on the sensor peaks
     there whatever the scene does; then (dx, dy, clear, below): how far the peak found stands
-    above the next, and whether it stands below the peak at zero (`still_again`)."""
-    a, b = ga[::down, ::down].copy(), gb[::down, ::down].copy()
+    above the next, and whether it stands below the peak at zero (`still_again`).
+
+    In two halves: each frame's own transform (`_spectrum`), then the two compared (`_shift_between`). The same
+    arithmetic in the same order; Find on a graphics card makes each frame's transform once and compares it with each
+    frame it is matched with (four times a frame), on the CPU (`_OnCard`)."""
     m = ok[::down, ::down]
-    for im in (a, b):
-        im -= ndimage.gaussian_filter(im, 6)
-        im[~m] = 0
-    w = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1]))
-    R = np.fft.rfft2(a * w).conj() * np.fft.rfft2(b * w)
+    return _shift_between(_spectrum(ga[::down, ::down], m), _spectrum(gb[::down, ::down], m), m.shape, down, zero)
+
+
+def _spectrum(sub, m):
+    """A frame's transform as `background_shift` compares it: `sub`, the frame at 1/down of its resolution, less its
+    Gaussian of 6 of those pixels, nothing outside `m`, under a Hann window. A frame's own whatever it is matched with."""
+    im = np.array(sub, copy=True)
+    im -= ndimage.gaussian_filter(im, 6)
+    im[~m] = 0
+    w = np.outer(np.hanning(im.shape[0]), np.hanning(im.shape[1]))
+    return np.fft.rfft2(im * w)
+
+
+def _shift_between(A, B, shape, down, zero):
+    """`background_shift` of the frames whose transforms (`_spectrum`) are A and B: the phase correlation's peak."""
+    R = A.conj() * B
     R /= np.abs(R) + 1e-6
-    c = ndimage.gaussian_filter(np.fft.irfft2(R, a.shape), 0.8, mode="wrap")
+    c = ndimage.gaussian_filter(np.fft.irfft2(R, shape), 0.8, mode="wrap")
     look = c.copy()
     if zero:                                          # left out of the search, not of the peak's fit
         look[np.ix_(np.arange(-zero, zero + 1) % c.shape[0], np.arange(-zero, zero + 1) % c.shape[1])] = c.min()
@@ -507,12 +523,19 @@ def still_peaks(clip, n, g0, k, bad):
     peaks are ten a frame at 105-125 grey levels where the residual at k has them at 12-25, which
     is why they are chained apart and held to what the pass is for (`lasting`) -- mixed in, they
     halved the contact's score and put five of its link's frames off the recorded track."""
+    ab = _still_peak_frames(clip, n, k)
+    if ab is None:
+        return []
+    ga, gb = clip.grey(ab[0]), clip.grey(ab[1])
+    return [(*p, +1) for p in peaks(g0 - np.maximum(ga, gb), bad)] + [(*p, -1) for p in peaks(np.minimum(ga, gb) - g0, bad)]
+
+
+def _still_peak_frames(clip, n, k):
+    """(a, b): the frames `still_peaks` compares frame n with, half a second either side as far as the clip goes; None
+    where half a second is no more than k, or the clip leaves k frames or fewer on a side."""
     h = half_second(clip, k)
     a, b = max(clip.n0, n - h), min(clip.n1, n + h)
-    if h <= k or a >= n - k or b <= n + k:
-        return []
-    ga, gb = clip.grey(a), clip.grey(b)
-    return [(*p, +1) for p in peaks(g0 - np.maximum(ga, gb), bad)] + [(*p, -1) for p in peaks(np.minimum(ga, gb) - g0, bad)]
+    return None if h <= k or a >= n - k or b <= n + k else (a, b)
 
 
 def still_again(clip, n, bad, k):
@@ -552,16 +575,34 @@ def still_again(clip, n, bad, k):
     by enough to lean on, so it was not kept. What keeps a real bird out is what a real frame is:
     a sensor's pattern at every scale, temporal noise, and a codec, under which flyer 1's bird at
     up to 175 grey levels holds less than 1 % of the whitened energy against 11 % at zero."""
+    ab = _still_frames(clip, n, k)
+    if ab is None:
+        return None
+    a, b = ab
+    return _still_speed(background_shift(clip.grey(a), clip.grey(b), ~bad, down=2, zero=1), a, b)
+
+
+def _still_frames(clip, n, k):
+    """(a, b): the frames `still_again` compares for frame n, about half a second either side as far as the clip goes;
+    None where that is less than k on a side."""
     h = half_second(clip, k)
     a, b = max(clip.n0, n - h), min(clip.n1, n + h)
-    if n - a < k or b - n < k:
-        return None
-    ga, gb = clip.grey(a), clip.grey(b)
-    dx, dy, clear, below = background_shift(ga, gb, ~bad, down=2, zero=1)
+    return None if n - a < k or b - n < k else (a, b)
+
+
+def _still_speed(found, a, b):
+    """`still_again`'s answer from `background_shift(a, b, down=2, zero=1)` (`found`): the background's px/frame, or
+    None."""
+    dx, dy, clear, below = found
     if clear < CLEAR or not below:
         return None
     v = np.array((dx, dy)) / (b - a)
     return (float(v[0]), float(v[1])) if np.hypot(*v) <= 1.0 else None
+
+
+def _points_of(p):
+    """`points_in` of a row, in a pool's worker (`_init`)."""
+    return points_in(_G["clip"], p, _G["bad"])
 
 
 def _frame_peaks(clip, masks, n, k=K):
@@ -576,6 +617,513 @@ def not_scene(clip, masks, border=30):
     bad[:border, :] = bad[-border:, :] = True
     bad[:, :border] = bad[:, -border:] = True
     return bad
+
+
+# ---- 1, 2 on a graphics card ----------------------------------------------------------------------------------------
+# Where a card is in use (`gpu.card`), `search` searches each frame in this process: the frame's array arithmetic on the
+# card (its grey, the two warps and `onto`'s test, the double differences, `peaks`' smoothing, medians and the order of
+# its maxima, the still pass's residual), the background's phase correlations on threads of the CPU beside it, every
+# frame read once. Each step is the CPU's own arithmetic, so the frame's peaks are `_frame`'s to the bit, and so is the
+# list (docs/method.md, section 81). Where the CPU's arithmetic cannot be had on the card -- the transforms of
+# `background_shift`, which NumPy makes by pocketfft and the card by cuFFT -- the CPU makes it.
+ON_CARD = True          # False: Find searches on the CPUs' pool where a card is in use too (a test's switch, and a way back)
+CARD_WAITING = 48       # frames searched ahead, at most, of the oldest whose still pass waits for its `still_again`
+CARD_READERS = 16       # threads, at most, that read the frames and correlate the background beside the card
+CARD_CANDIDATES = 16384  # of a residual's places over its threshold, sorted on the card, how many come back at a time
+
+# SciPy's arithmetic, step for step, compiled with nothing fused (`--fmad=false`) so that every product and every sum is
+# rounded where SciPy's are (scipy/ndimage/src: ni_filters.c `NI_Correlate1D` and ni_support.c's line extension;
+# ni_interpolation.c `NI_ZoomShift` with ni_splines.c's weights). A Gaussian's weights are symmetric to the bit, so SciPy
+# takes its symmetric branch: the centre's product, then from the outermost pair inwards each pair's sum times its weight,
+# in double, the result rounded once to the frame's single precision; its "reflect" repeats a line's end pixel. Its
+# linear shift with "nearest": each output pixel's place in double, the weight of the lower neighbour 1 - t and of the
+# upper 1 less that, the four products taken row weight first, summed from 0 in the order (0,0), (0,1), (1,0), (1,1).
+# The grey's division by 3 is `__fdiv_rn`, correctly rounded as NumPy's is: written `s / 3.0f` the compiler multiplies by
+# a reciprocal, and a third of a 1080p frame's pixels came out a bit apart (2026-11-18).
+_CARD_SOURCE = r"""
+__device__ __forceinline__ long long mcd_reflect(long long i, long long L)
+{
+    long long p = 2 * L, m = i % p;
+    if (m < 0) m += p;
+    return m < L ? m : p - 1 - m;
+}
+
+template <typename T>
+__device__ __forceinline__ void mcd_correlate_sym_t(const T* in, T* out, const double* w, int size1, int H, int W, int axis)
+{
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= (long long)H * W) return;
+    long long y = t / W, x = t % W;
+    const double* fw = w + size1;
+    double acc;
+    if (axis == 0) {
+        acc = (double)in[y * W + x] * fw[0];
+        for (int jj = -size1; jj < 0; jj++)
+            acc += ((double)in[mcd_reflect(y + jj, H) * W + x] + (double)in[mcd_reflect(y - jj, H) * W + x]) * fw[jj];
+    } else {
+        const T* row = in + y * W;
+        acc = (double)row[x] * fw[0];
+        for (int jj = -size1; jj < 0; jj++)
+            acc += ((double)row[mcd_reflect(x + jj, W)] + (double)row[mcd_reflect(x - jj, W)]) * fw[jj];
+    }
+    out[t] = (T)acc;
+}
+
+template <typename T>
+__device__ __forceinline__ void mcd_shift_linear_t(const T* in, T* out, double sy, double sx, int H, int W)
+{
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= (long long)H * W) return;
+    double cy = (double)(t / W), cx = (double)(t % W);
+    cy += sy;
+    cy += 0.0;
+    cx += sx;
+    cx += 0.0;
+    double fy = floor(cy), fx = floor(cx);
+    long long y0 = (long long)fy, x0 = (long long)fx, y1 = y0 + 1, x1 = x0 + 1;
+    double wy0 = 1.0 - (cy - fy), wx0 = 1.0 - (cx - fx), wy1 = 1.0, wx1 = 1.0;
+    wy1 -= wy0;
+    wx1 -= wx0;
+    y0 = y0 < 0 ? 0 : (y0 > H - 1 ? H - 1 : y0);
+    y1 = y1 < 0 ? 0 : (y1 > H - 1 ? H - 1 : y1);
+    x0 = x0 < 0 ? 0 : (x0 > W - 1 ? W - 1 : x0);
+    x1 = x1 < 0 ? 0 : (x1 > W - 1 ? W - 1 : x1);
+    double acc = 0.0, c;
+    c = (double)in[y0 * W + x0]; c *= wy0; c *= wx0; acc += c;
+    c = (double)in[y0 * W + x1]; c *= wy0; c *= wx1; acc += c;
+    c = (double)in[y1 * W + x0]; c *= wy1; c *= wx0; acc += c;
+    c = (double)in[y1 * W + x1]; c *= wy1; c *= wx1; acc += c;
+    out[t] = (T)acc;
+}
+
+// Single precision is what Find computes in; double, the same arithmetic with no rounding at the end, is how the suite
+// holds the sums themselves to SciPy's, to the bit (a frame in double is filtered and shifted by SciPy in double).
+extern "C" __global__ void mcd_correlate_sym(const float* in, float* out, const double* w, int size1, int H, int W, int axis)
+{ mcd_correlate_sym_t<float>(in, out, w, size1, H, W, axis); }
+extern "C" __global__ void mcd_correlate_sym64(const double* in, double* out, const double* w, int size1, int H, int W, int axis)
+{ mcd_correlate_sym_t<double>(in, out, w, size1, H, W, axis); }
+extern "C" __global__ void mcd_shift_linear(const float* in, float* out, double sy, double sx, int H, int W)
+{ mcd_shift_linear_t<float>(in, out, sy, sx, H, W); }
+extern "C" __global__ void mcd_shift_linear64(const double* in, double* out, double sy, double sx, int H, int W)
+{ mcd_shift_linear_t<double>(in, out, sy, sx, H, W); }
+
+extern "C" __global__
+void mcd_grey(const unsigned char* rgb, float* out, long long n)
+{
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= n) return;
+    float s = (float)rgb[3 * t] + (float)rgb[3 * t + 1];
+    s = s + (float)rgb[3 * t + 2];
+    out[t] = __fdiv_rn(s, 3.0f);
+}
+"""
+_CARD_THREADS = 256
+_card_code = {}         # each card's compiled kernels, or why it would not take them
+_card_weights = {}      # (card, sigma): SciPy's Gaussian weights on the card, and the radius
+
+
+def _card_kernels(c):
+    """The card `c`'s own code for Find's frame ({name: kernel}), compiled once a card; a str saying why not where the
+    card would not take it (said once, and Find searches on the CPUs)."""
+    got = _card_code.get(id(c))
+    if got is None:
+        try:
+            mod = c.xp.RawModule(code=_CARD_SOURCE, options=("--fmad=false",))
+            got = {name: mod.get_function(name) for name in ("mcd_correlate_sym", "mcd_correlate_sym64", "mcd_shift_linear",
+                                                             "mcd_shift_linear64", "mcd_grey")}
+            for fn in got.values():
+                fn.compile() if hasattr(fn, "compile") else None
+        except Exception as e:                                  # noqa: BLE001 -- a compiler's refusal comes in many kinds
+            got = f"{type(e).__name__}: {str(e).strip()[:300]}"
+            import sys
+            print(f"mcdonald: the graphics card would not take Find's search ({got}). Find searches on the CPUs: the "
+                  "same list, more slowly.", file=sys.stderr, flush=True)
+        _card_code[id(c)] = got
+    return got
+
+
+def _launch(kernel, size, args):
+    kernel(((int(size) + _CARD_THREADS - 1) // _CARD_THREADS,), (_CARD_THREADS,), args)
+
+
+def _grey_on(c, rgb):
+    """`clip.grey_of` of a frame's bytes (`clip.rgb8`) on the card: (r + g + b) / 3 in single precision, each sum rounded
+    as NumPy rounds it, so the grey is `Clip.grey`'s to the bit."""
+    if not c.real:
+        from .clip import grey_of
+        return grey_of(np.asarray(rgb).astype(np.float32))
+    H, W = rgb.shape[:2]
+    out = c.xp.empty((H, W), c.xp.float32)
+    _launch(_card_kernels(c)["mcd_grey"], H * W, (c.xp.ascontiguousarray(rgb), out, np.int64(H * W)))
+    return out
+
+
+def _gaussian_on(c, x, sigma):
+    """`ndimage.gaussian_filter(x, sigma)` of a single- (or double-) precision frame on the card, to the bit (SciPy's
+    arithmetic, above; its weights are SciPy's own, read off a unit impulse it filters: each weight once times one). A
+    frame shorter than the kernel's radius, which SciPy reflects more than once, is filtered by SciPy."""
+    if not c.real:
+        return c.ndimage.gaussian_filter(x, sigma)
+    key = (id(c), float(sigma))
+    if key not in _card_weights:
+        r = int(4.0 * float(sigma) + 0.5)
+        e = np.zeros(2 * r + 1)
+        e[r] = 1.0
+        _card_weights[key] = (c.up(ndimage.gaussian_filter1d(e, sigma, mode="constant")), r)
+    w, r = _card_weights[key]
+    H, W = x.shape
+    if r > min(H, W) or x.dtype not in (np.float32, np.float64):
+        return c.up(ndimage.gaussian_filter(c.down(x), sigma))
+    k = _card_kernels(c)["mcd_correlate_sym" if x.dtype == np.float32 else "mcd_correlate_sym64"]
+    x = c.xp.ascontiguousarray(x)
+    for axis in (0, 1):
+        out = c.xp.empty_like(x)
+        _launch(k, H * W, (x, out, w, np.int32(r), np.int32(H), np.int32(W), np.int32(axis)))
+        x = out
+    return x
+
+
+def _shift_on(c, g, dx, dy):
+    """`ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")` of a single- (or double-) precision frame on the card, to
+    the bit."""
+    if not c.real or g.dtype not in (np.float32, np.float64):
+        return c.ndimage.shift(g, (-dy, -dx), order=1, mode="nearest") if not c.real else \
+            c.up(ndimage.shift(c.down(g), (-dy, -dx), order=1, mode="nearest"))
+    H, W = g.shape
+    g = c.xp.ascontiguousarray(g)
+    out = c.xp.empty_like(g)
+    _launch(_card_kernels(c)["mcd_shift_linear" if g.dtype == np.float32 else "mcd_shift_linear64"], H * W,
+            (g, out, np.float64(-(-dy)), np.float64(-(-dx)), np.int32(H), np.int32(W)))
+    return out
+
+
+def _medians_on(c, rows):
+    """[`np.median(r)` for r in rows], `rows` (R x L, single precision) on the card: each sorted there, and NumPy's
+    median of its middle value or two (the mean of two in single precision), which is NumPy's median of all of it. One
+    trip back for all of them. A row at a time: CuPy sorts a two-dimensional array along its rows by comparison, a row
+    alone by radix, several times sooner."""
+    xp = c.xp
+    L = rows.shape[1]
+    return [np.median(m) for m in c.down(xp.stack([xp.sort(r)[(L - 1) // 2:L // 2 + 1] for r in rows]))]
+
+
+def _onto_on(c, g0, ga, gb, ok4, sa, sb):
+    """`onto(g0, ga, ok)` and `onto(g0, gb, ok)` on the card, their shifts (`background_shift`'s, made on the CPU)
+    given: ((ga or ga moved, the shift used), (the same of gb)). `ok4` is where ~bad is true at every fourth row and
+    column, flat (the places `onto` tests the fit at, in the order a mask takes them): the four medians at once."""
+    xp = c.xp
+    ma, mb = _shift_on(c, ga, sa[0], sa[1]), _shift_on(c, gb, sb[0], sb[1])
+    z = g0[::4, ::4]
+    m = _medians_on(c, xp.stack([xp.abs(z - x[::4, ::4]).ravel()[ok4] for x in (ma, ga, mb, gb)]))
+    return (ma, sa) if m[0] < 0.97 * m[1] else (ga, (0.0, 0.0)), (mb, sb) if m[2] < 0.97 * m[3] else (gb, (0.0, 0.0))
+
+
+def _at_least(thr):
+    """The least single-precision number at or above `thr`: a frame's value v is at or above `thr`, as `peaks` asks it
+    (`float(v) < thr`, in double), exactly when it is at or above this, asked in single precision."""
+    t = np.float32(thr)
+    return t if float(t) >= thr else np.nextafter(t, np.float32(np.inf))
+
+
+def _peaks_on(c, imgs, bad, ok, n_max=PER_FRAME, sigma=2.0, floor=4.0):
+    """[`peaks(img, bad)` for img in imgs], residuals on the card (at most four): the same tuples (`_maxima_on`, then
+    `_measured`)."""
+    return _measured(*_maxima_on(c, imgs, bad, ok, n_max, sigma, floor))
+
+
+def _maxima_on(c, imgs, bad, ok, n_max=PER_FRAME, sigma=2.0, floor=4.0):
+    """`peaks`' maxima of each residual in `imgs`, on the card (at most four): (the kept places of each, their windows,
+    the frame's height and width), for `_measured` to measure, on any thread of the CPU. The smoothing, the
+    median and its spread on the card. `peaks` takes the highest place left, then sets the 41 x 41 square about it to
+    zero, ten times or until what is left is below its threshold: so its maxima are the places at or above the
+    threshold, highest first and, of two the same, the one first in the frame's order (`np.argmax`), each one kept unless
+    a square already kept covers it. The card sorts those places so, every residual's in one sort (by residual, then the
+    value's bits, which order as the values do, nothing here being below zero, then the place); the CPU goes down each
+    residual's part of the list, CARD_CANDIDATES at a time, then reads every kept one's 25 x 25 window off the card at
+    once, sets to zero what the squares kept before it cover, and measures it as `peaks` does. `ok` is the places of
+    ~bad, flat."""
+    xp = c.xp
+    H, W = imgs[0].shape
+    HW, R = H * W, len(imgs)
+    S = []
+    for img in imgs:
+        s = _gaussian_on(c, xp.maximum(img, 0), sigma)
+        S.append(xp.where(bad, xp.float32(0), s).ravel())             # `s[bad] = 0`, with no trip back for a mask
+    F = xp.stack(S)
+    V = F[:, ok]
+    m = _medians_on(c, V)
+    spread = _medians_on(c, xp.abs(V - c.up(np.array(m, np.float32))[:, None]))
+    least = c.up(np.array([_at_least(max(6 * max(1.4826 * float(d), 0.5), floor)) for d in spread], np.float32))
+    over = F >= least[:, None]
+    count = c.down(over.sum(axis=1)).astype(np.int64)
+    at = xp.flatnonzero(over)
+    key = xp.sort(((at // HW).astype(xp.uint64) << xp.uint64(62))
+                  | ((xp.uint64(0xFFFFFFFF) - F.ravel()[at].view(xp.uint32).astype(xp.uint64)) << xp.uint64(30))
+                  | (at % HW).astype(xp.uint64))
+    begin = np.concatenate([[0], np.cumsum(count)])
+    kept = [[] for _ in range(R)]
+    first = [np.arange(begin[r], begin[r] + min(count[r], CARD_CANDIDATES)) for r in range(R)]
+    part = c.down(key[c.up(np.concatenate(first))]) if begin[-1] else np.zeros(0, np.uint64)
+    done = 0
+    for r in range(R):
+        start = 0
+        while True:
+            got = part[done:done + len(first[r])] if start == 0 else c.down(key[begin[r] + start:begin[r] + min(count[r], start + CARD_CANDIDATES)])
+            if start == 0:
+                done += len(first[r])
+            place = (got & np.uint64((1 << 30) - 1)).astype(np.int64)
+            py, px = place // W, place % W
+            alive = np.ones(len(place), bool)
+            for y, x in kept[r]:
+                alive &= (np.abs(py - y) > 20) | (np.abs(px - x) > 20)
+            i = 0
+            while len(kept[r]) < n_max and i < len(place):
+                i += int(np.argmax(alive[i:]))                # the next place no square kept so far covers
+                if not alive[i]:
+                    break
+                y, x = int(py[i]), int(px[i])
+                kept[r].append((y, x))
+                alive &= (np.abs(py - y) > 20) | (np.abs(px - x) > 20)
+            start += CARD_CANDIDATES                          # ten squares rarely cover more than a part of the list
+            if len(kept[r]) == n_max or start >= count[r]:
+                break
+    every = [(r, y, x) for r in range(R) for y, x in kept[r]]
+    wins = None
+    if every:
+        rows = np.clip(np.array([np.arange(y - 12, y + 13) for _, y, _ in every]), 0, H - 1)
+        cols = np.clip(np.array([np.arange(x - 12, x + 13) for _, _, x in every]), 0, W - 1)
+        base = np.array([r * HW for r, _, _ in every])[:, None, None]
+        wins = c.down(F.ravel()[c.up((base + rows[:, :, None] * W + cols[:, None, :]).ravel())]).reshape(len(every), 25, 25)
+    return kept, wins, H, W
+
+
+def _measured(kept, wins, H, W):
+    """`peaks`' tuples of the maxima `_maxima_on` kept: each one's window, what the squares kept before it set to zero
+    set to zero there, measured by `peaks`' own arithmetic. On the CPU, any thread."""
+    out, j = [], 0
+    for r in range(len(kept)):
+        found = []
+        for q, (y, x) in enumerate(kept[r]):
+            y0, x0, y1, x1 = max(y - 12, 0), max(x - 12, 0), min(y + 13, H), min(x + 13, W)
+            win = wins[j][y0 - y + 12:y1 - y + 12, x0 - x + 12:x1 - x + 12].copy()
+            j += 1
+            for qy, qx in kept[r][:q]:                        # what the squares kept before it set to zero
+                a0, a1, b0, b1 = max(qy - 20, y0), min(qy + 21, y1), max(qx - 20, x0), min(qx + 21, x1)
+                if a0 < a1 and b0 < b1:
+                    win[a0 - y0:a1 - y0, b0 - x0:b1 - x0] = 0
+            a = float(win[y - y0, x - x0])
+            lab, _ = ndimage.label(win >= 0.5 * a)
+            blob = lab == lab[y - y0, x - x0]
+            ys, xs = np.nonzero(blob)
+            w = win[blob]
+            found.append((x0 + float((xs * w).sum() / w.sum()), y0 + float((ys * w).sum() / w.sum()), a, float(np.sqrt(blob.sum()))))
+        out.append(found)
+    return out
+
+
+def _residual_maxima_on(c, g0, ga, gb, bad, ok):
+    """`_maxima_on` of the brighter and the darker residual of g0 against ga and gb, on the card (`_polar` measures them)."""
+    xp = c.xp
+    return _maxima_on(c, (g0 - xp.maximum(ga, gb), xp.minimum(ga, gb) - g0), bad, ok)
+
+
+def _polar(maxima):
+    """The peaks of `_residual_maxima_on`'s two residuals, measured, the bright ones first, polarity last: `_frame`'s."""
+    bright, dark = _measured(*maxima)
+    return [(*p, +1) for p in bright] + [(*p, -1) for p in dark]
+
+
+class _OnCard:
+    """`_frame` for every frame of a search, in this process: the card does each frame's array arithmetic, threads of
+    the CPU read the frames and make the background's phase correlations (`_spectrum` once a frame, `_shift_between`
+    for each pair). A frame whose background is held still or nearly waits for its `still_again` on a thread while the
+    card goes on with the frames after it (CARD_WAITING at most), and is given back in its order. Every array on the
+    card is made, kept and let go in the card's own thread (`Card.run`)."""
+
+    def __init__(self, card, clip, bad, bad_still, k, threads):
+        from concurrent.futures import ThreadPoolExecutor
+        self.card, self.clip, self.bad, self.bad_still, self.k = card, clip, bad, bad_still, k
+        self.ok = ~bad
+        self.m4, self.m2 = self.ok[::4, ::4], self.ok[::2, ::2]
+        self.h = half_second(clip, k)
+        self.bytes = callable(getattr(clip, "rgb8", None))
+        self.threads = ThreadPoolExecutor(max(1, int(threads)), thread_name_prefix="mcdonald-find")
+        self.read, self.wide, self.pairs = {}, {}, {}      # frame: future of (bytes, half-size grey, transform); of the
+        self.on = set()                                    # half-size transform; of the pair's two shifts. On the card.
+        self.fed = clip.n0 - 1
+        self.dev = {}                                      # frame: its grey on the card (only in the card's thread)
+        card.run(self._start)
+
+    # -- in the card's thread
+    def _start(self):
+        xp = self.card.xp
+        self.bad_c, self.ok_c = self.card.up(self.bad), self.card.up(np.flatnonzero(self.ok.ravel()))
+        self.bad_still_c = self.card.up(self.bad_still)
+        self.ok_still_c = self.card.up(np.flatnonzero(~self.bad_still.ravel()))
+        self.ok4_c = self.card.up(np.flatnonzero(self.ok[::4, ::4].ravel()))
+        self.xp = xp
+
+    def _put(self, rgbs):
+        for n, rgb in rgbs.items():
+            self.dev[n] = _grey_on(self.card, self.card.up(rgb)) if rgb.ndim == 3 else self.card.up(rgb)
+        rgbs.clear()
+
+    def _k_pass(self, n, rgbs, sa, sb):
+        self._put(rgbs)
+        g0 = self.dev[n]
+        (ga, sa), (gb, sb) = _onto_on(self.card, g0, self.dev[n - self.k], self.dev[n + self.k], self.ok4_c, sa, sb)
+        return _residual_maxima_on(self.card, g0, ga, gb, self.bad_c, self.ok_c), sa, sb
+
+    def _still_pass(self, n, a, b, rgbs):
+        self._put(rgbs)
+        return _residual_maxima_on(self.card, self.dev[n], self.dev[a], self.dev[b], self.bad_still_c, self.ok_still_c)
+
+    def _drop(self, below):
+        for m in [m for m in self.dev if m < below]:
+            del self.dev[m]
+
+    def _free(self):
+        self.dev.clear()
+        self.bad_c = self.ok_c = self.bad_still_c = self.ok_still_c = self.ok4_c = None
+
+    # -- on the CPU's threads
+    def _reading(self, m):
+        """[frame m for the card, until it is there; its grey at half size; its transform at a quarter]. A clip of frames
+        on disk gives the card a frame's bytes (`Clip.rgb8`), and `clip.grey` at every second and every fourth pixel is
+        `grey_of` of the bytes there: the same numbers. Any other clip (a drawn one) gives its grey."""
+        from .clip import grey_of
+        if self.bytes:
+            rgb = self.clip.rgb8(m)
+            half, quarter = (grey_of(rgb[::d, ::d].astype(np.float32)) for d in (2, 4))
+            return [rgb, half, _spectrum(quarter, self.m4)]
+        g = self.clip.grey(m)
+        return [g, g[::2, ::2], _spectrum(g[::4, ::4], self.m4)]
+
+    def _pair(self, n):
+        k, read = self.k, self.read
+        A = read[n].result()[2]
+        return (_shift_between(A, read[n - k].result()[2], self.m4.shape, 4, 0),
+                _shift_between(A, read[n + k].result()[2], self.m4.shape, 4, 0))
+
+    def _wide(self, m):
+        return _spectrum(self.read[m].result()[1], self.m2)
+
+    def _again(self, a, b):
+        return _still_speed(_shift_between(self.wide[a].result(), self.wide[b].result(), self.m2.shape, 2, 1), a, b)
+
+    # -- in the stage's thread
+    def _feed(self, upto, frames_left):
+        """Frames read up to `upto`, and the pairs of every frame of the search whose pair has been read."""
+        upto = min(upto, self.clip.n1)
+        while self.fed < upto:
+            self.fed += 1
+            self.read[self.fed] = self.threads.submit(self._reading, self.fed)
+            n = self.fed - self.k
+            if n in frames_left and n not in self.pairs:
+                self.pairs[n] = self.threads.submit(self._pair, n)
+
+    def _uploads(self, ms):
+        """{frame: its bytes} of those of `ms` not on the card yet, each let go here once it is handed over."""
+        got = {}
+        for m in ms:
+            if m not in self.on:
+                r = self.read[m].result()
+                got[m], r[0] = r[0], None
+                self.on.add(m)
+        return got
+
+    def frames(self, frames, progress=None, stop=None, what=""):
+        """(n, peaks, the background's px/frame, whether the still pass looked) for each frame, in order: `_frame`'s."""
+        from collections import deque
+        k, h, clip, card = self.k, self.h, self.clip, self.card
+        left, ahead = set(frames), max(2 * self.threads._max_workers, k + h + 2)
+        waiting, done = deque(), 0
+        if progress:
+            progress(what, 0, len(frames))
+
+        def finish(entry):
+            n, found, sa, sb, v, again = entry
+            found = found.result()                                  # its maxima measured on a thread
+            at_k, looked = len(found), False
+            if again is not None:                                   # held still or nearly over k frames
+                again = again.result()
+                if again is None and max(np.hypot(*sa), np.hypot(*sb)) <= STILL_SHIFT:
+                    looked = True
+                    ab = _still_peak_frames(clip, n, k)
+                    if ab is not None:
+                        found = found + _polar(card.run(self._still_pass, n, ab[0], ab[1], self._uploads(ab)))
+                else:
+                    v = again or v
+            return n, [(*p, *UNASKED, int(i >= at_k)) for i, p in enumerate(found)], v, looked
+
+        for n in frames:
+            self._feed(n + ahead, left)
+            sa, sb = self.pairs.pop(n).result()
+            maxima, sa, sb = card.run(self._k_pass, n, self._uploads((n - k, n, n + k)), sa, sb)
+            found = self.threads.submit(_polar, maxima)          # measured on a thread while the card goes on
+            v = ((sb[0] - sa[0]) / (2 * k), (sb[1] - sa[1]) / (2 * k))
+            again = None
+            if np.hypot(*v) < SLOW:
+                ab = _still_frames(clip, n, k)
+                if ab is None:
+                    again = _NONE
+                else:
+                    self._feed(ab[1], left)
+                    for m in ab:
+                        if m not in self.wide:
+                            self.wide[m] = self.threads.submit(self._wide, m)
+                    again = self.threads.submit(self._again, *ab)
+            waiting.append((n, found, sa, sb, v, again))
+            while waiting and (waiting[0][5] is None or waiting[0][5].done() or len(waiting) > CARD_WAITING):
+                r = finish(waiting.popleft())
+                done += 1
+                if progress:                               # said, and Stop asked, before it is given (as `streamed` does)
+                    progress(what, done, len(frames))
+                if stop is not None and stop():
+                    raise Stopped(what)
+                yield r
+            self._let_go(waiting[0][0] if waiting else n + 1, n + 1)
+        while waiting:
+            r = finish(waiting.popleft())
+            done += 1
+            if progress:
+                progress(what, done, len(frames))
+            if stop is not None and stop():
+                raise Stopped(what)
+            yield r
+
+    def _let_go(self, oldest, nxt):
+        """What no frame still to come will ask for: the card's greys and the CPU's readings before both the oldest
+        frame waiting (its still pass reaches half a second back) and the next frame's k back."""
+        below = min(oldest - self.h, nxt - self.k)
+        for d in (self.read, self.wide):
+            for m in [m for m in d if m < below]:
+                del d[m]
+        self.on = {m for m in self.on if m >= below}
+        self.card.run(self._drop, below)
+
+    def close(self):
+        self.threads.shutdown(wait=True, cancel_futures=True)
+        try:
+            self.card.run(self._free)
+        except Exception:                                   # noqa: BLE001 -- a card that stopped may refuse this too
+            pass
+        self.card.tidy()
+
+
+class _Ready:
+    """A finished `still_again` that found nothing to say (no frames half a second away): `result()` is None."""
+
+    @staticmethod
+    def done():
+        return True
+
+    @staticmethod
+    def result():
+        return None
+
+
+_NONE = _Ready()
 
 
 # ---- 3: chains ---------------------------------------------------------------------------
@@ -1210,9 +1758,17 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         if progress:
             progress(LISTING, got, len(frames))
         props = order(asked(things(raw)), found, vbg, still)[:keep]
-        for p in props:
+        # Each row's points (`points_in`), on the pool where it has nothing else to do -- every frame searched, or the card
+        # searching them -- a row a job: the same function of the same row and frames. In this process they were a
+        # second or more of every 1080p list (36 ms a frame of PR149's, method section 81).
+        # And on the CPU in this process too (`gpu.on(None)`), whatever card a caller's pass computes on: the spot
+        # detector has a card version, which agrees with the CPU's to 2e-5 of a grey level, not to the bit.
+        idle = pool is not None and not stopped and (card is not None or got == len(frames))
+        with gpu.on(None):
+            points = pool.map(_points_of, props, 1) if idle and len(props) > 1 else [points_in(clip, p, bad) for p in props]
+        for p, n in zip(props, points):
             p.frame_size = (clip.W, clip.H)
-            p.points = points_in(clip, p, bad)
+            p.points = n
             p.why = p.describe()
         return props
 
@@ -1222,20 +1778,30 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
     # A list made once, at the end (`show` False): what the frame says of a peak -- background all round, the thing it
     # belongs to -- is asked then, of the peaks a thing is made of (`asked`). A list made as it goes asks it of every peak
     # as the frame is searched: its pool has the frames still to search ahead of anything asked of it.
-    later, told, looked, stopped = show is False, {}, {}, False
+    # Where a graphics card is in use the frames are searched on it, in this process (`_card_frames`), and what the frame
+    # says of a peak is asked afterwards as for a list made once, on the pool, which waits until then. The same peaks,
+    # the same answers, the same list (docs/method.md, section 81).
+    card = _search_card()
+    if card is not None and clip.grey(clip.n0).dtype != np.float32:      # the card's code is for frames in single precision
+        card = None
+    later, told, looked, stopped = show is False or card is not None, {}, {}, False
     n_workers = workers(procs, clip.W * clip.H)
     pool = pool_of(n_workers, _init, (clip, bad, k, bad_still, later), pixels=clip.W * clip.H) if n_workers else None
-    if pool is None:                                           # procs=0: the same, in this process
+    if pool is None or card is not None:                       # procs=0, or on the card: in this process
         _init(clip, bad, k, bad_still, later)
-    got, shown, i, part = 0, 0, 0, []
+    got, shown, i, part, each = 0, 0, 0, [], None
     since_shown, took = time.monotonic(), 0.0
     try:
-        each = streamed(pool, _frame, frames, chunksize=2, progress=progress, stop=halt, what="Motion search")
+        if card is None:
+            each = streamed(pool, _frame, frames, chunksize=2, progress=progress, stop=halt, what="Motion search")
+        else:
+            each = _card_frames(card, clip, frames, bad, bad_still, k, n_workers, pool, progress, halt, "Motion search")
         for i in range(0, len(frames), block):
             part = frames[i:i + block]
-            for n, pk, v, lk in itertools.islice(each, len(part)):
-                found[n], still[n], vbg[n], looked[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v, lk
-                got += 1
+            with gpu.on(card) if card is not None else contextlib.nullcontext(), gpu.exactly():
+                for n, pk, v, lk in itertools.islice(each, len(part)):
+                    found[n], still[n], vbg[n], looked[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v, lk
+                    got += 1
             raw = chained(part[0])
             if i + block < len(frames) and (show is False or (every is not None
                                                               and not show_now(time.monotonic() - since_shown, took, every))):
@@ -1255,9 +1821,47 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         yield got, len(frames), listed()
         raise
     finally:
+        if card is not None and each is not None:
+            with gpu.exactly():                                # the card computed the CPU's numbers: no note that it took part
+                each.close()                                   # the card's threads ended, and what it holds let go
         if pool is not None:
             pool.terminate()
             pool.join()
+
+
+def _search_card():
+    """The card Find searches on: this process's (`gpu.card`), where ON_CARD and the card takes Find's code; else
+    None, and the CPUs' pool searches."""
+    c = gpu.card() if ON_CARD else None
+    if c is None or not c.real:
+        return c
+    try:
+        with gpu.exactly():
+            got = c.run(_card_kernels, c)
+    except c.errors as e:
+        gpu.gave_up(e, "starting Find's search")
+        return None
+    return None if isinstance(got, str) else c
+
+
+def _card_frames(card, clip, frames, bad, bad_still, k, n_workers, pool, progress, stop, what):
+    """`_frame` of each frame, in order, searched on the card (`_OnCard`), threads of the CPU beside it. Should the card
+    stop part-way (`gpu.gave_up` says so), the frames not given yet are searched by the CPUs' `pool` (None: in this
+    process), as they would have been: the same peaks, by the reference arithmetic."""
+    on, done = None, 0
+    try:
+        on = _OnCard(card, clip, bad, bad_still, k, min(max(n_workers, 1), CARD_READERS))
+        for r in on.frames(frames, progress, stop, what):
+            done += 1
+            yield r
+        return
+    except card.errors as e:
+        gpu.gave_up(e, "searching the frames for what moves")
+    finally:
+        if on is not None:
+            on.close()
+    tell = (lambda text, i=None, total=None: progress(text, None if i is None else done + i, len(frames))) if progress else None
+    yield from streamed(pool, _frame, frames[done:], chunksize=2, progress=tell, stop=stop, what=what)
 
 
 POINTS_FRAMES = 5       # of a proposal's frames, spread over it, that its points are counted on

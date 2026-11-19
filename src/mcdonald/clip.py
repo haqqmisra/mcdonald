@@ -844,6 +844,10 @@ class Clip:
     def rgb(self, n):
         return _load(str(self.path(n)))
 
+    def rgb8(self, n):
+        """Frame n as its file holds it, H x W x 3 bytes (`rgb8`): `rgb(n)` is this in float32. Not kept."""
+        return rgb8(str(self.path(n)))
+
     def grey(self, n):
         return grey_of(self.rgb(n))
 
@@ -963,9 +967,16 @@ def chroma_of(rgb):
     return np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
 
 
+def rgb8(path):
+    """A frame's picture as its file holds it: H x W x 3 bytes. `_load` is this in float32 (`Clip.rgb`); Find's search
+    on a graphics card (`propose`) sends these bytes to the card, a quarter the size of the floats, and makes them
+    floats and grey there by the same arithmetic (`propose._grey_on`)."""
+    return np.asarray(Image.open(path).convert("RGB"))
+
+
 @lru_cache(maxsize=6)
 def _load(path):
-    a = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    a = rgb8(path).astype(np.float32)
     a.setflags(write=False)
     return a
 

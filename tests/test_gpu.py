@@ -1726,6 +1726,287 @@ def test_a_case_says_what_computed_it_and_is_measured_again_that_way():
                   f"MCDONALD_GPU for the run: {seen.get('env')}")
 
 
+# ---------------------------------------------------------------- Find's search on the card (docs/method.md, section 81)
+class _PanClip:
+    """Find's search, drawn: a textured scene sliding a fraction of a pixel a frame (so `onto` moves the neighbours, and
+    linear interpolation's every weight is used), new noise in every frame, a bright spot and a dark one crossing it, in
+    single precision as a clip's grey is. Module level: the CPU's pool takes it by pickle."""
+    W, H, n0, fps = 320, 240, 1, 30.0
+    SPOTS = ((30.0, 60.0, 7.0, 2.5, 90.0), (290.0, 200.0, -5.0, -3.0, -70.0))
+
+    def __init__(self, v=(0.85, -0.35), n1=36, seed=5):
+        from scipy import ndimage
+        rng = np.random.default_rng(seed)
+        self.v, self.n1 = v, n1
+        big = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 2.5)
+        self._big = 40.0 * big / big.std() + 110.0
+        self._noise = rng.normal(0, 1.5, (n1 + 1, self.H, self.W))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._big, (self.v[1] * n, self.v[0] * n), order=1, mode="wrap")[40:40 + self.H, 40:40 + self.W]
+        g = g + self._noise[n]
+        yy, xx = self._yx
+        for x0, y0, vx, vy, amp in self.SPOTS:
+            g = g + amp * np.exp(-0.5 * ((xx - x0 - vx * n) ** 2 + (yy - y0 - vy * n) ** 2) / 2.5 ** 2)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+class _StillClip(_PanClip):
+    """The still-scene case (Galileo flyer 1's): a sky that holds still at 60 frames a second, with a sensor's fixed
+    pattern and new noise in every frame, and a faint spot crawling a third of a pixel a frame, which only the still pass
+    (half a second either side) sees."""
+    fps = 60.0
+
+    def __init__(self, n1=90):
+        super().__init__(v=(0.0, 0.0), n1=n1, seed=9)
+        rng = np.random.default_rng(10)
+        self._big = self._big * 0.3 + rng.normal(0, 3.0, self._big.shape) + np.tile(rng.normal(0, 2.0, self._big.shape[1]), (self._big.shape[0], 1))
+
+    SPOTS = ((120.0, 110.0, 0.3, 0.1, 30.0), (250.0, 20.0, -0.25, 0.0, 25.0))   # the second 20 px from the top: only
+    # where the scene holds still is a residual believed so near the edge (EDGE_STILL; flyer 1's second bird)
+
+
+class _DriftClip:
+    """A scene drifting a third of a pixel a frame behind a pattern that stays on the sensor (PR135's trap, drawn as in
+    test_measurement): held still over k frames, its speed found again over a second (`still_again`), and a spot crossing
+    it."""
+    H, W, n0, n1, fps = 480, 720, 1, 40, 30.0
+    V = (-0.30, -0.14)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(1119)
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 4.0)
+        self._scene = (scene * 400 + 128) * 0.15
+        self._pattern = rng.normal(0, 1, (self.H, self.W)) * 6 + np.tile(rng.normal(0, 1, self.W) * 4, (self.H, 1))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._scene, (self.V[1] * n, self.V[0] * n), order=3)[40:40 + self.H, 40:40 + self.W] + self._pattern
+        yy, xx = self._yx
+        return (g + 60 * np.exp(-0.5 * ((xx - 100 - 3.0 * n) ** 2 + (yy - 300 + 1.0 * n) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def _find_video(td, drawn, name):
+    """A lossless video of a drawn clip's frames in 8 bits, and its Clip: frames read from disk as a person's are."""
+    from PIL import Image
+    from mcdonald import clip as clipmod
+    src = Path(td) / f"src-{name}"
+    src.mkdir()
+    for n in range(drawn.n0, drawn.n1 + 1):
+        Image.fromarray(np.clip(np.round(drawn.grey(n)), 0, 255).astype(np.uint8)).save(src / f"f{n:05d}.png")
+    video = Path(td) / f"{name}.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-framerate", str(drawn.fps), "-i", str(src / "f%05d.png"), "-c:v", "ffv1",
+                    "-pix_fmt", "gray", str(video)], check=True)
+    return clipmod.Clip(video, Path(td) / f"frames-{name}")
+
+
+def _find_cases(td):
+    """(what, clip) for Find's search on the card: two drawn clips, and where ffmpeg is here the first as a video, read
+    from its frames' bytes (`Clip.rgb8`, which the card makes grey itself)."""
+    out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip()),
+           ("a scene drifting behind a fixed pattern", _DriftClip())]
+    if shutil.which("ffmpeg") is not None:
+        out.append(("its frames on disk, their bytes sent to the card", _find_video(td, _PanClip(), "find")))
+    return out
+
+
+def test_finds_frames_on_the_card_are_the_cpus():
+    """Find's search of each frame on the card (`propose._OnCard`: the card's grey, warps, residuals, smoothing, medians
+    and the order of the maxima; the CPU's threads beside it for the background's phase correlations) gives every
+    frame's peaks, the background's speed and whether the still pass looked, the same to the bit as `propose._frame`;
+    and `find`'s list, row for row, as on the CPUs' pool."""
+    print("\nFind's search on the card")
+    from mcdonald import propose
+    with tempfile.TemporaryDirectory() as td:
+        for what, clip in _find_cases(td):
+            masks = vf.static_masks(clip)
+            bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+            frames = list(range(clip.n0 + propose.K, clip.n1 - propose.K + 1))
+            with on(None):
+                propose._init(clip, bad, propose.K, bad_still, True)
+                ref = [propose._frame(n) for n in frames]
+                rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+            still = sum(r[3] for r in ref)
+            again = sum(1 for n, r in zip(frames, ref) if abs(r[2][0] - (-0.30)) < 0.05)
+            if isinstance(clip, _DriftClip):
+                check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
+            for c in the_cards():
+                with on(c):
+                    got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
+                    gpu.begin()
+                    card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+                    said = gpu.computed_on()
+                check(said is None, f"{c.name}, {what}: a case does not say a card took part, as its numbers are the CPU's",
+                      str(said))
+                same = sum(a == b for a, b in zip(ref, got))
+                check(len(got) == len(ref) and same == len(ref), f"{c.name}, {what}: every frame's peaks and speed are the CPU's",
+                      f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}; "
+                      f"the background's speed from `still_again` on {again}")
+                check(card_rows == rows and len(rows) > 0, f"{c.name}, {what}: the list is the CPU pool's, row for row",
+                      f"{len(card_rows)} rows against {len(rows)}")
+
+
+def test_finds_peaks_on_the_card_are_the_cpus():
+    """`propose._peaks_on` against `peaks` on residuals drawn to catch what its way of finding the maxima could get wrong:
+    two maxima of exactly one value (the first in the frame's order is taken first), more than ten, maxima 21 to 32 px
+    apart (a window reaches into the square set to zero about the one kept before), one at a corner, a plateau thousands
+    of pixels over the threshold, an even and an odd count of pixels for the medians, and nothing above the floor."""
+    print("\nFind's peaks on the card")
+    from mcdonald import propose
+    rng = np.random.default_rng(81)
+    H, W = 200, 300
+    yy, xx = np.mgrid[-8:9, -8:9]
+    blob = (60 * np.exp(-0.5 * (xx ** 2 + yy ** 2) / 2.0 ** 2)).astype(np.float32)
+    img = rng.normal(0, 0.8, (H, W)).astype(np.float32)
+    for y, x in ((40, 50), (40, 150), (90, 74), (90, 100), (115, 128), (150, 40), (150, 160), (170, 220), (60, 240), (20, 270),
+                 (180, 280), (130, 200)):
+        img[y - 8:y + 9, x - 8:x + 9] += blob
+    img[32:49, 42:59] += 0.5 * blob                               # the brightest two, (40, 50) and (40, 150) ...
+    img[20:61, 130:171] = img[20:61, 30:71]                       # ... of the same values to the bit
+    img[0:9, 0:9] += blob[8:, 8:]                                 # a maximum in the corner
+    plateau = img.copy()
+    plateau[100:170, 220:290] += 45.0
+    bad = np.zeros((H, W), bool)
+    bad[:5], bad[-5:], bad[:, :5], bad[:, -5:] = True, True, True, True
+    odd = bad.copy()
+    odd[60, 60] = True
+    cases = {"twelve maxima, two of one value": (img, bad), "the medians of an odd count": (img, odd),
+             "a plateau over the threshold": (plateau, bad), "nothing above the floor": (rng.normal(0, 0.3, (H, W)).astype(np.float32), bad)}
+    thr = np.concatenate([rng.uniform(4.0, 300.0, 4000), np.float32(rng.uniform(4.0, 300.0, 1000)).astype(np.float64)])
+    near = [(t, v) for t in thr for v in (np.float32(t), np.nextafter(np.float32(t), np.float32(-np.inf)),
+                                           np.nextafter(np.float32(t), np.float32(np.inf)))]
+    agree = all((v >= propose._at_least(t)) == (float(v) >= t) for t, v in near)
+    check(agree, "a value in single precision is at or above the least single at or above a threshold exactly when it is at "
+          "or above the threshold itself", f"{len(near)} values next to {len(thr)} thresholds")
+    for c in the_cards():
+        rows = rng.normal(0, 1, (3, 1001)).astype(np.float32)
+        got = c.run(lambda: propose._medians_on(c, c.up(rows)) + propose._medians_on(c, c.up(rows[:, 1:])))
+        ref = [np.median(r) for r in rows] + [np.median(r[1:]) for r in rows]
+        check(all(a.dtype == b.dtype and a == b for a, b in zip(got, ref)), f"{c.name}: the medians are NumPy's, of an odd "
+              "and an even count", str([float(x) for x in got[3:]]))
+    tie = propose.peaks(img, bad)
+    check(sum(1 for p in tie if p[1] == 40.0 or abs(p[1] - 40.0) < 1.0) == 2 and len({p[2] for p in tie if abs(p[1] - 40.0) < 1.0}) == 1,
+          "the drawn residual has two maxima of one value among the ten", str([(round(p[0]), round(p[1]), p[2]) for p in tie][:4]))
+    for c in the_cards():
+        for what, (r, b) in cases.items():
+            ref = propose.peaks(r, b)
+            got = c.run(lambda: propose._peaks_on(c, [c.up(r)], c.up(b), c.up(np.flatnonzero(~b.ravel())))[0])
+            check(got == ref, f"{c.name}: {what}", f"{len(ref)} peaks")
+
+
+def test_finds_card_arithmetic_is_scipys_to_the_bit():
+    """The card's own code for Find's frame is SciPy's arithmetic step for step, so its numbers are SciPy's to the last
+    bit on every pixel: the Gaussian filter of a single-precision frame (each axis summed in double, as SciPy's symmetric
+    branch pairs its taps, and kept in single), the linear shift with the nearest edge (each place and weight in double,
+    the four products in SciPy's order), and the grey of a frame's bytes. NumPy stands in with SciPy itself, so this
+    holds only a real card."""
+    print("\nthe card's arithmetic for Find, to the bit")
+    from scipy import ndimage
+    from mcdonald import propose
+    from mcdonald.clip import grey_of
+    real = [c for c in the_cards() if c.real]
+    if not real:
+        print("  SKIP  no graphics card in this process: the stand-in's arithmetic is SciPy's own")
+        return
+    rng = np.random.default_rng(1118)
+    frames = [rng.normal(100, 30, (H, W)).astype(np.float32) for H, W in ((37, 53), (240, 320), (1080, 1920), (12, 200))]
+    frames.append(np.clip(frames[2] - 100, 0, None))                 # a residual: most of it zero
+    # The same code in double precision, which SciPy keeps a double frame in: its sums are SciPy's before any rounding,
+    # which single precision's one rounding at the end can hide (a sum taken in another order changes a last bit of a
+    # double often, of a single seldom).
+    frames += [rng.normal(100, 30, (240, 320)), np.clip(rng.normal(0, 30, (480, 640)), 0, None)]
+    shifts = ((0.0, 0.0), (0.3, -0.7), (-12.25, 5.5), (100.6, -3.1), (-0.0001, 2e-9), (1.0, -1.0))
+    for c in real:
+        worst = {}
+        for g in frames:
+            for sigma in (0.8, 2.0, 6.0):
+                got = c.run(lambda: c.down(propose._gaussian_on(c, c.up(g), sigma)))
+                ref = ndimage.gaussian_filter(g, sigma)
+                worst["gauss"] = worst.get("gauss", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+            for dx, dy in shifts:
+                got = c.run(lambda: c.down(propose._shift_on(c, c.up(g), dx, dy)))
+                ref = ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")
+                worst["shift"] = worst.get("shift", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+        rgb = rng.integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
+        got = c.run(lambda: c.down(propose._grey_on(c, c.up(rgb))))
+        worst["grey"] = int(np.count_nonzero(got.view(np.uint32) != grey_of(rgb.astype(np.float32)).view(np.uint32)))
+        pixels = sum(g.size for g in frames)
+        check(worst["gauss"] == 0, f"{c.name}: the Gaussian filter is SciPy's on every pixel, in single precision and in double",
+              f"{worst['gauss']} bytes of {3 * pixels} pixels differ (sigma 0.8, 2, 6; a frame shorter than the radius by SciPy)")
+        check(worst["shift"] == 0, f"{c.name}: the shift is SciPy's on every pixel, in single precision and in double",
+              f"{worst['shift']} bytes of {len(shifts) * pixels} pixels differ")
+        check(worst["grey"] == 0, f"{c.name}: the grey of a frame's bytes is `grey_of`'s", f"{worst['grey']} of {rgb.shape[0] * rgb.shape[1]}")
+
+
+def test_finds_search_on_the_card_as_it_goes_and_stopped():
+    """The window's Find on the card: its list made as it goes (a list after each block, what the frame says of a peak
+    asked as each list is made) ends with the list made once on the CPUs, row for row; and Stop ends it between frames,
+    the card's threads ended."""
+    print("\nFind on the card, as the window runs it")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    for c in the_cards():
+        with on(c):
+            lists = list(propose.search(clip, masks, procs=2, block=8, show=0.0))
+        check(len(lists) >= 2 and [p.to_dict() for p in lists[-1][2]] == rows,
+              f"{c.name}: lists as it goes, and the last is the CPU's", f"{len(lists)} lists")
+        seen = []
+        before = threading.active_count()
+        try:
+            with on(c):
+                list(propose.search(clip, masks, procs=2, block=8, show=False, progress=lambda *a: seen.append(a),
+                                    stop=lambda: len(seen) > 12))
+            stopped = False
+        except progress.Stopped:
+            stopped = True
+        time.sleep(0.2)
+        check(stopped and threading.active_count() <= before, f"{c.name}: Stop ends it, and its threads with it",
+              f"threads {before} before, {threading.active_count()} after")
+
+
+def test_finds_card_that_stops_hands_over_to_the_cpus():
+    """A card that refuses part-way through Find's search: said once, and the frames not yet searched go to a pool of
+    CPUs, so the list is the CPU's, row for row."""
+    print("\nFind on a card that stops")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    c = gpu.stand_in()
+    c.errors = (MemoryError, RuntimeError)
+    calls = [0]
+    plain = c.run
+
+    def failing(fn, *a, **kw):
+        calls[0] += 1
+        if calls[0] == 30:
+            raise RuntimeError("CUDA_ERROR_LAUNCH_FAILED (a drawn one)")
+        return plain(fn, *a, **kw)
+    c.run = failing
+    err = io.StringIO()
+    gpu._told = False
+    with contextlib.redirect_stderr(err), on(c):
+        got = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    said = err.getvalue()
+    check(got == rows and calls[0] >= 30, "the list is the CPU's, row for row", f"the card stopped at its call {calls[0] if calls[0] < 30 else 30}")
+    check(said.count("the graphics card stopped") == 1, "said once", said.strip()[:120])
+    gpu._told = False
+
+
 def main():
     print("mcDonald UAP Toolkit — computing on a graphics card")
     for name in sorted(name for name, fn in globals().items() if name.startswith("test_") and callable(fn)):
