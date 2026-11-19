@@ -784,20 +784,21 @@ def _shift_on(c, g, dx, dy):
 def _medians_on(c, rows):
     """[`np.median(r)` for r in rows], `rows` (R x L, single precision) on the card: each sorted there, and NumPy's
     median of its middle value or two (the mean of two in single precision), which is NumPy's median of all of it. One
-    trip back for all of them."""
-    s = c.xp.sort(rows, axis=1)
+    trip back for all of them. A row at a time: CuPy sorts a two-dimensional array along its rows by comparison, a row
+    alone by radix, several times sooner."""
+    xp = c.xp
     L = rows.shape[1]
-    return [np.median(m) for m in c.down(s[:, (L - 1) // 2:L // 2 + 1])]
+    return [np.median(m) for m in c.down(xp.stack([xp.sort(r)[(L - 1) // 2:L // 2 + 1] for r in rows]))]
 
 
 def _onto_on(c, g0, ga, gb, ok4, sa, sb):
     """`onto(g0, ga, ok)` and `onto(g0, gb, ok)` on the card, their shifts (`background_shift`'s, made on the CPU)
-    given: ((ga or ga moved, the shift used), (the same of gb)). `ok4` is ~bad at every fourth row and column, where
-    `onto` tests the fit: the four medians in one sort."""
+    given: ((ga or ga moved, the shift used), (the same of gb)). `ok4` is where ~bad is true at every fourth row and
+    column, flat (the places `onto` tests the fit at, in the order a mask takes them): the four medians at once."""
     xp = c.xp
     ma, mb = _shift_on(c, ga, sa[0], sa[1]), _shift_on(c, gb, sb[0], sb[1])
     z = g0[::4, ::4]
-    m = _medians_on(c, xp.stack([xp.abs(z - x[::4, ::4])[ok4] for x in (ma, ga, mb, gb)]))
+    m = _medians_on(c, xp.stack([xp.abs(z - x[::4, ::4]).ravel()[ok4] for x in (ma, ga, mb, gb)]))
     return (ma, sa) if m[0] < 0.97 * m[1] else (ga, (0.0, 0.0)), (mb, sb) if m[2] < 0.97 * m[3] else (gb, (0.0, 0.0))
 
 
@@ -831,8 +832,7 @@ def _maxima_on(c, imgs, bad, ok, n_max=PER_FRAME, sigma=2.0, floor=4.0):
     S = []
     for img in imgs:
         s = _gaussian_on(c, xp.maximum(img, 0), sigma)
-        s[bad] = 0
-        S.append(s.ravel())
+        S.append(xp.where(bad, xp.float32(0), s).ravel())             # `s[bad] = 0`, with no trip back for a mask
     F = xp.stack(S)
     V = F[:, ok]
     m = _medians_on(c, V)
@@ -944,7 +944,7 @@ class _OnCard:
         self.bad_c, self.ok_c = self.card.up(self.bad), self.card.up(np.flatnonzero(self.ok.ravel()))
         self.bad_still_c = self.card.up(self.bad_still)
         self.ok_still_c = self.card.up(np.flatnonzero(~self.bad_still.ravel()))
-        self.ok4_c = self.card.up(self.ok[::4, ::4])
+        self.ok4_c = self.card.up(np.flatnonzero(self.ok[::4, ::4].ravel()))
         self.xp = xp
 
     def _put(self, rgbs):
