@@ -10142,7 +10142,10 @@ first row is on it in 167 and 126 with FR1; with FK1 in 172 and 126, with FK2 in
   0.5.8 without FR1 the same change was infrared +8 (clips 188 to 196) and visible -2. Taken in every scene (the
   larger of the two terms everywhere) it was infrared +10, visible -1; their geometric mean, +8 and -3. It is a change
   to what Find is for: Find proposes what moves against the background, and this lets a long, compact thing that
-  barely moves stand above things that move more. **It is the maintainer's decision** (below).
+  barely moves stand above things that move more. On `tools/find_rank.py`'s 11 recorded cases the object keeps the
+  first row, on the same row (so the same marks and link as FR1); the next row comes nearer on PR113 380-440 (0.82
+  against the transit's 1.10, from 0.60) and PR055 90-350 (4.39 against 5.00, from 3.35). **It is the maintainer's
+  decision** (below).
 - **FK2, the path by the steps one thing makes** (`steady_path` in `experiments_switches.diff`). A row's extent is
   walked step by step, each step the chains' own gate would not take (`off_path` at `chains`' 6 px, about the motion
   of the short steps either side) counted as that motion instead, so the hops between pieces of scenery (kind b) do
