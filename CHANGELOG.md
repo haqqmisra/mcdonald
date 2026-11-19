@@ -5,6 +5,19 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **A standing test of known answers** (`tools/known_answers.py`, `tools/known_answers.sbatch`; method sections 97
+  and 98; IDEAS.md KA1; ROADMAP 0.6, item 1). The Galileo Project runs three infrared sites near Las Vegas. Where two
+  or three of its cameras see an object at once, the lines from the cameras cross, and that fixes where it is. Some of
+  those objects are aircraft that broadcast their own tracks, and many are clouds moving with the wind. So the right
+  answer is known for each. A new sample of 335 such objects was drawn on 2026-11-19, apart from the 239 that the drift
+  paper's rules were set on. It was split by observing night into a part to set rules on (173 objects) and a part to
+  score them on (162). One command runs the package on a part as a person would, and writes a scorecard. The scorecard
+  gives the wind test's verdicts from the cameras together and from one camera alone. It counts false beats on clouds
+  and aircraft in each camera's video. It sets the speed across the line of sight (the line from the camera to the
+  object) and the size the report prints against each aircraft's. The data belong to the Galileo Project and are
+  unpublished. They stay in a private folder that the command is given, so no data are in the repository. The method
+  notes quote only counts and rates. The score part is read only at a release. No number of the package changes.
+
 - **Every reading of the tether stage sees the picture as read** (`tether.ROUNDED = False`; method section 84; IDEAS.md
   TC1; the maintainer's decision of 2026-11-19). The tether stage reads each frame of the object's window two or three
   times. On a colour video the grey level of a pixel is the mean of three colour channels. So it can lie a third of the

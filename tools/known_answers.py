@@ -224,15 +224,14 @@ def run_object(oid, K, args, run, cpus):
         for c in clips.get(oid, []):
             s = stem(c)
             video, track = kitp / c["video"], kitp / c["track"]
-            if "flicker" in args.steps:
-                d = base / "flicker" / s
-                out = d / "flicker.json"
-                if args.again or not out.exists():
-                    rc, w, u = step([py, "-m", "mcdonald", "flicker", video, "--track", track, "--json"], out, d, env, d / "flicker.log", alone=alone)
-                    (d / "flicker.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
-                    times[f"flicker {s}"] = (rc, w, u)
-                if out.exists():
-                    envelopes.append(out)
+            d = base / "flicker" / s
+            out = d / "flicker.json"
+            if "flicker" in args.steps and (args.again or not out.exists()):
+                rc, w, u = step([py, "-m", "mcdonald", "flicker", video, "--track", track, "--json"], out, d, env, d / "flicker.log", alone=alone)
+                (d / "flicker.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
+                times[f"flicker {s}"] = (rc, w, u)
+            if out.exists():                      # T3 is given every envelope there, made now or by an earlier run
+                envelopes.append(out)
             if "run" in args.steps and num(c.get("fov_deg")) is not None:      # no field of view: a lens the one model cannot take
                 d = base / "run" / s
                 if args.again or not (d / "size.json").exists():
@@ -417,6 +416,35 @@ def rate_said(k, n):
     return f"{k} of {n} ({100 * k / n:.0f} %; {100 * lo:.0f}-{100 * hi:.0f} %)"
 
 
+BOOT = 2000                   # draws of the bootstrap over observing sessions
+SEED = 20261119
+
+
+def by_session(ids, objs, hit, seed=SEED, draws=BOOT):
+    """(sessions with a hit, sessions, lo, hi): the share of `ids` for which `hit(id)` holds, its 95 % range from a
+    bootstrap that draws whole observing sessions (the objects of one night share its winds and weather, so they are
+    not independent). Nones where there are no ids."""
+    import random
+    ses = {}
+    for i in ids:
+        ses.setdefault(objs[i].get("session", ""), []).append(bool(hit(i)))
+    if not ses:
+        return None
+    keys = sorted(ses)
+    rng = random.Random(seed)
+    shares = []
+    for _ in range(draws):
+        pick = [ses[rng.choice(keys)] for _ in keys]
+        n = sum(len(x) for x in pick)
+        shares.append(sum(sum(x) for x in pick) / n if n else 0.0)
+    shares.sort()
+    return sum(any(x) for x in ses.values()), len(keys), shares[int(0.025 * draws)], shares[int(0.975 * draws) - 1]
+
+
+def boot_said(b):
+    return "" if b is None else f"; on {b[0]} of {b[1]} nights, {100 * b[2]:.0f}-{100 * b[3]:.0f} % over nights"
+
+
 def pct(xs, q):
     xs = sorted(x for x in xs if x is not None and math.isfinite(x))
     if not xs:
@@ -461,6 +489,12 @@ def score(K, run, ids):
 
     md.append(f"# Known answers: the scorecard of {len(ids)} objects\n")
     sessions = sorted({objs[i].get("session", "") for i in ids})
+    for m in sorted((Path(run) / "meta").glob("*.json")):
+        mt = load_json(m) or {}
+        code = mt.get("code") or {}
+        md.append(f"Code under test: mcdonald {code.get('version')} from `{code.get('file')}`"
+                  + (f" (commit {mt['commit']})" if mt.get("commit") else "") + f"; NumPy {code.get('numpy')}, SciPy {code.get('scipy')}; "
+                  f"{mt.get('host')}, {mt.get('date')}.\n")
     md.append(f"Run `{run}`; {len(sessions)} observing sessions; parts: "
               + ", ".join(f"{p} {sum(objs[i]['part'] == p for i in ids)}" for p in ("set", "score") if any(objs[i]['part'] == p for i in ids)) + ".\n")
 
@@ -498,21 +532,26 @@ def score(K, run, ids):
     fl, dr, mm = by_kind["flier"], by_kind["drifter"], by_kind["mismatch"]
     if fl:
         k = sum(got[i]["verdict"] == "drifting" for i in fl)
-        key.append(f"- \"drifting\" said of a flier: {rate_said(k, len(fl))} (a false alarm: should be none)")
+        key.append(f"- \"drifting\" said of a flier: {rate_said(k, len(fl))} (a false alarm: should be none)"
+                   + boot_said(by_session(fl, objs, lambda i: got[i]["verdict"] == "drifting")))
         add("A key", "flier", "drifting said (false alarm)", k, len(fl))
         k = sum(got[i]["verdict"] == "not drifting" for i in fl)
-        key.append(f"- \"not drifting\" said of a flier: {rate_said(k, len(fl))}")
+        key.append(f"- \"not drifting\" said of a flier: {rate_said(k, len(fl))}"
+                   + boot_said(by_session(fl, objs, lambda i: got[i]["verdict"] == "not drifting")))
         add("A key", "flier", "not drifting said", k, len(fl))
     if dr:
         k = sum(got[i]["verdict"] == "drifting" for i in dr)
-        key.append(f"- \"drifting\" said of a drifter: {rate_said(k, len(dr))}")
+        key.append(f"- \"drifting\" said of a drifter: {rate_said(k, len(dr))}"
+                   + boot_said(by_session(dr, objs, lambda i: got[i]["verdict"] == "drifting")))
         add("A key", "drifter", "drifting said", k, len(dr))
         k = sum(got[i]["verdict"] == "not drifting" for i in dr)
-        key.append(f"- \"not drifting\" said of a drifter: {rate_said(k, len(dr))} (a miss)")
+        key.append(f"- \"not drifting\" said of a drifter: {rate_said(k, len(dr))} (a miss)"
+                   + boot_said(by_session(dr, objs, lambda i: got[i]["verdict"] == "not drifting")))
         add("A key", "drifter", "not drifting said (miss)", k, len(dr))
     if mm:
         k = sum(got[i]["verdict"] == "drifting" for i in mm)
-        key.append(f"- \"drifting\" said of a mismatch (two objects' rays): {rate_said(k, len(mm))}")
+        key.append(f"- \"drifting\" said of a mismatch (two objects' rays): {rate_said(k, len(mm))}"
+                   + boot_said(by_session(mm, objs, lambda i: got[i]["verdict"] == "drifting")))
         add("A key", "mismatch", "drifting said", k, len(mm))
         k = sum(got[i]["path"].get("misfit_gate") is False for i in mm)
         key.append(f"- a mismatch refused as no one path: {rate_said(k, len(mm))}")
