@@ -10080,9 +10080,9 @@ drawn on four frames of the clip (`crops/` of the find-rank strand's scratch fol
 - **(a) is fixed by section 72** (`thing_at`'s rung rule, find-reach's FR1): all four go first. With it, the order's
   own errors are 23 (16 infrared, 7 visible); it also fixes IR_AIRPLANE_068, IR_HELICOPTER_013, V_AIRPLANE_010 and
   V_HELICOPTER_055, and IR_BIRD_015 and V_BIRD_047 become such clips. From here on the baseline is 0.5.8 with FR1.
-- **(d) is a gap in the labels, not in Find** (IDEAS.md FK4). Five first rows "on nothing" follow a real moving object (IR_DRONE_009's
-  moves on a smooth arc across the sky; IR_AIRPLANE_024's is a second aircraft climbing through the frame). The
-  benchmark counts them as output on nothing. A first row on a car on the road, or on a slow walker in a field, would
+- **(d) is a gap in the labels, not in Find** (IDEAS.md FK4). Five first rows "on nothing" follow a real moving
+  object (IR_DRONE_009's moves on a smooth arc across the sky; IR_AIRPLANE_024's is a second aircraft climbing through
+  the frame). The benchmark counts them as output on nothing. A first row on a car on the road, or on a slow walker in a field, would
   be counted the same way (below).
 - **Why the object loses.** The score is a product (`propose.score`): evidence, how far it stands out, motion against
   the background (`moved`, saturating at 1), the path on the screen (`path_px / 60`, saturating at 1), smoothness,
@@ -10107,9 +10107,9 @@ without running Find again. Find was run once on each development clip (and the 
 `describe`, `score` and `distinct`, in two minutes for all 441 clips, and scored by `tools/find_bench.py`. Made again
 by the code that captured it, it is the captured list on all 441 clips (every row's track, score and the score's
 terms, the same to the bit), and with FR1 it scores as find-reach's own benchmark run of FR1 does, on every object and
-every count of output on nothing. (The scripts are the
-find-rank strand's, `/scratch/mcdonald/dev-2026-11-18/find-rank/scripts`: `capture.py`, `replay.py`, `rows.py`,
-`draw.py`, `trace_things.py`, `trace_fold.py`.) The order costs 114 CPU seconds over the development part; Find as a
+every count of output on nothing. (The scripts are the find-rank strand's, in
+`/scratch/mcdonald/dev-2026-11-18/find-rank/scripts`: `capture.py`, `replay.py`, `rows.py`, `draw.py`,
+`trace_things.py`, `trace_fold.py`.) The order costs 114 CPU seconds over the development part; Find as a
 whole, every process counted, 13,400.
 
 ## 71. Changes to the order that were measured and set aside (IDEAS.md FK1-FK3; added 2026-11-18)
@@ -10134,15 +10134,15 @@ first row is on it in 167 and 126 with FR1; with FK1 in 172 and 126, with FK2 in
   0.125 px a frame: no new threshold), the screen is the background, so after the fold the row's motion and path terms
   are taken as one, the larger of the two, as `moved` already takes the larger of speed and distance. It puts first
   the target held still in a featureless infrared sky behind a fluke or a row of scenery (IR_AIRPLANE_032,
-  IR_AIRPLANE_070, IR_DRONE_104, IR_HELICOPTER_007, IR_HELICOPTER_009; IR_BIRD_012's o0 for its o2). In visible clips,
+  IR_AIRPLANE_070, IR_DRONE_104, IR_HELICOPTER_007, IR_HELICOPTER_009; IR_BIRD_012's o0 for its o2). In visible clips
   it lifts slow things that are not the labelled target as well. Four visible objects lose the first row: on
   V_AIRPLANE_017 to a car on the road, on V_AIRPLANE_039 to the airliner itself in frames its label does not cover
-  (the benchmark counts that as nothing), on V_BIRD_006 to the tip of a swaying mast, and on V_BIRD_028 to the corner of
-  a road sign. V_HELICOPTER_005 gains. (On 0.5.8, V_BIRD_047's first row went to a slow mover on the ground.) On 0.5.8 without FR1 the same change was
-  infrared +8 (clips 188 to 196) and visible -2. Taken in every scene (the larger of the two terms everywhere)
-  it was infrared +10, visible -1; their geometric mean, +8 and -3. It is a change to what Find is for: Find proposes
-  what moves against the background, and this lets a long, compact thing that barely moves stand above things that
-  move more. **It is the maintainer's decision** (below).
+  (the benchmark counts that as nothing), on V_BIRD_006 to the tip of a swaying mast, and on V_BIRD_028 to the corner
+  of a road sign. V_HELICOPTER_005 gains. (On 0.5.8, V_BIRD_047's first row went to a slow mover on the ground.) On
+  0.5.8 without FR1 the same change was infrared +8 (clips 188 to 196) and visible -2. Taken in every scene (the
+  larger of the two terms everywhere) it was infrared +10, visible -1; their geometric mean, +8 and -3. It is a change
+  to what Find is for: Find proposes what moves against the background, and this lets a long, compact thing that
+  barely moves stand above things that move more. **It is the maintainer's decision** (below).
 - **FK2, the path by the steps one thing makes** (`steady_path` in `experiments_switches.diff`). A row's extent is
   walked step by step, each step the chains' own gate would not take (`off_path` at `chains`' 6 px, about the motion
   of the short steps either side) counted as that motion instead, so the hops between pieces of scenery (kind b) do
@@ -10160,14 +10160,13 @@ first row is on it in 167 and 126 with FR1; with FK1 in 172 and 126, with FK2 in
   peak density lines up by chance at its speed) was worked through and not tried: counted over the whole frame it takes
   the evidence of PR113's four-frame transit, at 142 px a frame, to nothing.
 
-**For the maintainer.** FK1 is the one change that moves the infrared numbers (+5 objects and clips on FR1's
-baseline, output on nothing down 9 %). It costs the visible set 3 objects, with its output on nothing up 5 %, and
-of the four objects it loses there, two lose to a real thing the labels leave out (a car; the airliner in frames
-its label does not cover) and two to scenery (a mast's tip, a sign's corner). Whether Find should
-rank a long, compact, nearly still spot above a moving one is a question about what Find is for, not about a
-threshold. The recommendation: not as Find's default, since the visible losses are real, and Find's premise is
-motion; offered instead, if at all, as an option a person can ask for when the camera follows the target (the
-Svanström case, and PR144's), measured again then.
+**For the maintainer.** FK1 is the one change that moves the infrared numbers (+5 objects and clips on FR1's baseline,
+output on nothing down 9 %). It costs the visible set 3 objects, with its output on nothing up 5 %, and of the four
+objects it loses there, two lose to a real thing the labels leave out (a car; the airliner in frames its label does
+not cover) and two to scenery (a mast's tip, a sign's corner). Whether Find should rank a long, compact, nearly still
+spot above a moving one is a question about what Find is for, not about a threshold. The recommendation: not as Find's
+default, since the visible losses are real, and Find's premise is motion; offered instead, if at all, as an option a
+person can ask for when the camera follows the target (the Svanström case, and PR144's), measured again then.
 
 ## 72. Find's objects on no row: why, and the thing a peak belongs to (`propose.thing_at`; ROADMAP 0.6; IDEAS.md FR1; added 2026-11-18)
 
