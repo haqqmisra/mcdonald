@@ -95,3 +95,21 @@ Nothing: every strand has reported (2026-11-19).
 11. **Number a video's first window from the container's packets (SK2)?** It would make a single run's far window sooner too (PR44 8.7 -> about 3.3 s of extraction), and the packets give the decoder's numbering on 842 of 843 videos; but a damaged packet, a deeper reorder than the stream declares or a frame the decoder cannot recover would shift every number after it, and only a decode from frame 1 shows that. *Recommendation:* no, unless you accept that assumption.
 12. **Find on the card (G2): the list is the CPU's to the bit, the gain small on arthur.** (a) leave it on its branch; (b) merge it and use the card only where it is faster (1080p frames, or a run given fewer than about 16 CPUs: a person's own computer, or a batch whose jobs share the CPUs), a speed choice only since the list is identical; (c) keep going (one fused kernel for medians, threshold and maxima, several frames a launch, reading off the interpreter's lock). *Recommendation:* (b), as an option off by default at first: it gives 3-6 times fewer CPU-seconds with the same list, which a catalog run on shared CPUs can use; the cost is CUDA code that must follow SciPy's arithmetic, which test_gpu holds and would catch on a SciPy upgrade.
 13. **tether's passes do not all see the same pixels on colour video (TC1).** The first pass reads the grey as read; a window under 600 MB then gives later passes the grey rounded to whole levels; a longer window gives them the grey as read. 25 of the 32 reference objects are colour; 18 have windows that fit (PR077 1-2, PR088 1, PR097 1-8, PR099 1-2, PR141 1-2, PR144, PR149, PR43). With every pass on the grey as read (`ROUNDED = False`), only those 18 move (7-56 numbers each), no hang outcome changes, and the finding changes on six: PR097 object 2 16.7 -> 16.5 and +-3.0 -> +-2.9, object 3 11.4 -> 11.2, object 4 +-3.8 -> +-3.7, object 5 +-3.6 -> +-3.7, object 8 scale 0.5 % -> 0.6 %, PR099 object 1 "the scene moves 116 px" -> "131 px"; goldens PR071, WA9ONY-5, PR-004, PR29 print slightly different values and pass. Rounding every pass instead moves 24 objects. *Recommendation:* `ROUNDED = False` (the grey as read is the measurement; the long windows already use it), then remake the 18 objects' case files.
+
+## Jacob's answers (2026-11-19, multiple choice)
+
+| # | decision | answer |
+|---|---|---|
+| 1 | the RASTI paper's CPU figure | recount all three tools' CPU by cgroup (timing only), update the study's tables; the paper's cost sentences follow from them |
+| 2 | FR1's visible marks per frame | keep M1 as merged; judge by clips wrong at the top, marks per frame beside it |
+| 3 | M3+M4 | another round aimed at its false rows, together with FK1, as one round for a camera that follows its target |
+| 4 | FK1 | into that following-camera round |
+| 5, 6 | G9 | FLAT and AGREE both, AGREE on by default on the card; remake or re-accept PR41's and PR079's case files |
+| 7 | the shake test's inverse slope | print it to 3 significant figures |
+| 8 | the report's card line | the new census in the same form: "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's; numbers kept in the case file can differ in their later digits." |
+| 9 | G9.2, exact peaks in double | only with a release that remakes the case files anyway |
+| 10 | the benchmark's gate | all output on no label; the figure less real movers beside it |
+| 11 | SK2, the first window from packets | no: a video's first window decodes from frame 1 |
+| 12 | G2, Find on the card | merge it and use the card automatically where it is faster (1080p and larger frames, or runs given fewer than about 16 CPUs) -- not the recommended "off by default" |
+| 13 | TC1, tether's grey | every pass on the grey as read (`ROUNDED = False`); remake the 18 objects' case files |
+
