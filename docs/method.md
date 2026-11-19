@@ -10567,3 +10567,90 @@ following camera (a median step of 0.03 px a frame for the 17 in clips where Fin
 - Find's CPU time depends on the machine's load (a task sharing a core with another runs slower per CPU-second); compare
   CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
 - It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
+
+## 81. Find's search on a graphics card: each frame's arithmetic the CPU's own, to the bit (`propose._OnCard`; ROADMAP 0.6, objective 3; IDEAS.md G2; added 2026-11-18)
+
+**What it answers.** Find is the step a person waits on before anything is measured. Can a graphics card make its list
+sooner, and the same list? "The same" is the whole question (section 74): the card's arithmetic differs from the CPU's
+in the last bits, a peak or a chain near a threshold can then fall the other way, and a one-press run follows the first
+row. Here every number the card computes is the number the CPU computes, bit for bit, so that no decision can fall
+otherwise; where the CPU's arithmetic cannot be had on the card, the CPU does it beside the card.
+
+**Where a frame's time went** (dev-0.6 with section 73's change; one process, each part of `_frame` timed by an
+instrumented copy that gave `_frame`'s tuple on every frame checked; ms a frame; the strand's `prof.py`, job 11854):
+
+| part | IR_BIRD_005 320 x 256 | V_AIRPLANE_031 640 x 512 | flyer 5 640 x 512 | PR113 1920 x 1080 | PR144 1920 x 1080 | PR149 1920 x 1028 |
+|---|---:|---:|---:|---:|---:|---:|
+| reading (PNG decode and grey) | 3.9 | 10.0 | 15.8 | 70.7 | 30.8 | 88.8 |
+| `background_shift`, twice (phase correlation, a quarter of the size) | 1.2 | 3.2 | 3.3 | 19.6 | 18.2 | 20.5 |
+| `onto`'s warp, twice (`ndimage.shift`, linear) | 2.4 | 9.4 | 9.6 | 61.8 | 59.2 | 55.7 |
+| `onto`'s test, twice (medians) | 0.2 | 0.6 | 0.9 | 4.8 | 4.7 | 4.2 |
+| the double differences | 0.1 | 0.6 | 0.6 | 4.3 | 3.6 | 3.6 |
+| `peaks`: the Gaussians | 1.6 | 6.7 | 6.9 | 45.1 | 42.7 | 40.6 |
+| `peaks`: the median and spread | 0.5 | 2.5 | 4.0 | 21.6 | 35.1 | 31.3 |
+| `peaks`: the maxima | 0.1 | 0.2 | 0.1 | 7.9 | 7.0 | 6.5 |
+| `still_again` (phase correlation, half the size) | 1.8 | 6.5 | 6.7 | 41.1 | 4.5 | 45.9 |
+| the still pass: difference, Gaussians, medians, maxima | 3.2 | 10.9 | 14.0 | 61.3 | 7.8 | 81.2 |
+| **the frame** | 15.1 | 50.7 | 62.1 | 338.8 | 213.9 | 378.9 |
+| after the frames: what each listed peak is (`_in_frame`) | 14.2 | 2.0 | 0.6 | 54.9 | 70.4 | 87.4 |
+| after the frames: each row's points (`points_in`) | 1.2 | 0.1 | 0.1 | 11.2 | 8.7 | 36.4 |
+| once: the static masks, a frame | 0.4 | 1.2 | 1.2 | 22.1 | 12.5 | 23.1 |
+| frames (held still or nearly / the still pass looked) | 303 (303/269) | 297 (297/297) | 396 (396/388) | 120 (109/95) | 197 (21/21) | 116 (112/108) |
+
+Reading is 1.4 to 4.9 decodes a frame in one process (the frames n - k, n, n + k and, where the scene holds still,
+n - h and n + h, through a cache of six). Everything else in the frame but the two phase correlations is array
+arithmetic over the whole frame -- the warps, the medians, the double differences, `peaks`' Gaussians and the order of
+its maxima: 207 of PR113's 339 ms. The data folder has no 4K clip; the largest are 1080p.
+
+**What the card does, and why it is the CPU's.** Each step is SciPy's or NumPy's own arithmetic, step for step (SciPy
+1.17.1's `scipy/ndimage/src`):
+
+- *the grey* of a frame's bytes (`Clip.rgb8`, a quarter of the floats to send): (r + g) + b in single precision, then
+  divided by 3, correctly rounded (`__fdiv_rn`). Written as a division by a constant, the compiler multiplied by a
+  reciprocal, and a third of a 1080p frame's pixels came out a bit apart;
+- *`onto`'s warp*, SciPy's linear shift with the nearest edge (`NI_ZoomShift`): each output pixel's place in double,
+  the lower neighbour's weight 1 - t and the upper's 1 less that, the four products taken row weight first and summed
+  from 0 in SciPy's order, rounded once to single precision;
+- *the Gaussians of `peaks`*, SciPy's `NI_Correlate1D` on its symmetric branch (a Gaussian's weights are symmetric to
+  the bit): the centre's product, then from the outermost pair inwards each pair's sum times its weight, in double,
+  rounded once to single; one axis, then the other; "reflect" repeats a line's end. The weights are SciPy's own, read
+  off a unit impulse it filters (each output one weight times one);
+- *the medians* (`onto`'s test; `peaks`' level and spread): the values sorted on the card, and NumPy's median of the
+  middle one or two (the mean of two in single precision), which is NumPy's median of all of them;
+- *the order of `peaks`' maxima*. `peaks` takes the highest place, sets the 41 x 41 square about it to zero, and again,
+  ten times or until what is left is under its threshold. So its maxima are the places at or over the threshold,
+  highest first and of two the same the one first in the frame's order (`np.argmax`), each kept unless a square kept
+  before covers it. The card sorts those places so, both residuals in one sort (by residual, then the value's bits,
+  which order as the values do since nothing is below zero, then the place), and the CPU goes down each residual's part
+  of the list; each kept maximum's 25 x 25 window is read back, what the squares kept before it set to zero is set to
+  zero there, and it is measured by `peaks`' own code. `peaks` asks of a value in double whether it is under the
+  threshold; the card asks in single precision whether it is under the least single at or over the threshold
+  (`_at_least`), which is the same question;
+- the double differences and the still pass's residual are single IEEE operations.
+
+The card's own code is compiled with nothing fused (`--fmad=false`), so that each product and each sum is rounded
+where SciPy's are. It replicates SciPy as built for x86-64; where SciPy is built otherwise (another compiler that fuses
+them), the card would still agree with the arithmetic above, and `tests/test_gpu.py` would say that it no longer
+agrees with that machine's SciPy.
+
+**What stays on the CPU.** `background_shift`'s phase correlations: NumPy makes its transforms by pocketfft and the card
+would by cuFFT, which differ in the last bits; the shift found feeds the warp, and a shift 1e-14 px apart rounds a few
+pixels of a frame to another single. So the CPU makes them, on threads beside the card: each frame's transform once
+(`_spectrum`, the same whichever frame it is matched with: four uses a frame at a quarter of the size, and two at half
+for `still_again`) and each pair's correlation (`_shift_between`). `background_shift` is now these two halves, the same
+arithmetic in the same order, and `still_again` and `still_peaks` name the frames they compare in helpers of their own
+(`_still_frames`, `_still_speed`, `_still_peak_frames`); the CPU's list is unchanged (section 82). The frames are read
+once each, on threads. A frame whose scene holds still or nearly over k frames waits for its `still_again` on a thread
+while the card goes on with the frames after it (CARD_WAITING), and is given back in its order. The kept maxima are
+measured on CPU threads while the card goes on. What each listed peak is (`thing_at`, `all_round`) is asked afterwards
+on the pool, as for any list made once (section 73); on the card's way the list is always made that way, also the
+window's list as it goes, which section 73 holds to be the same. The chains and the list are made in this process, as
+ever. Each row's points (`points_in`), which had been a second or more of every 1080p list in this process, are
+counted on the pool once it has nothing else to do, a row a job, on both ways: the same function of the same row.
+
+**The rules of section 52 kept.** A card is never required: Find searches on the CPUs' pool where there is none, where
+CuPy is not installed, where the card would not take Find's code (said once), for frames not in single precision (a
+drawn clip's may be double), and with `propose.ON_CARD = False`. The stage enters `gpu.on(card)` itself, around the
+frames it takes from the card (never across a yield to its caller), and every routine of the card's is handed to the
+card's own thread (`Card.run`), where every array on the card is made, kept and let go. Should the card stop part-way
+(`gpu.gave_up`), the frames not yet searched go to the CPUs' pool: the same peaks, by the reference arithmetic.
