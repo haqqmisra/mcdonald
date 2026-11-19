@@ -11949,3 +11949,191 @@ percentile is 42 on the days of even rank and 17 on the odd ones.
 - The second fit starts from the first and may stop at a nearer minimum than the least offsets; the misfit is then
   read too large, never too small for a path that fits.
 - It says nothing of which camera is wrong: the camera asked the most may be the one of three that is right.
+
+## 97. Known answers at scale: the triangulated objects as a standing test (`tools/known_answers.py`; ROADMAP 0.6, item 1; IDEAS.md KA1; added 2026-11-19)
+
+**What it answers.** Does a change to `drift`, `kinematics`, `report.extent` or `flicker` move what mcDonald says about
+objects whose answer is known? The Galileo Project's three infrared sites near Las Vegas (section 53) triangulate what
+two or three of them see at once. Some of it carries a transponder's track (aircraft, ADS-B), much of it is cloud moving
+with the wind. Sections 53 and 66-69 used 239 such objects to set the rules of 0.5.3-0.5.8, so they are development data.
+This is a new sample, drawn once by a stated rule, split once, and run by one command after every such change. It is
+the paper's two populations made a test of the package, as `tools/find_bench.py` (section 78) is for Find.
+
+**The data stay private.** The Galileo Project's data are theirs and unpublished. Nothing of theirs is in the
+repository or the data folder: the tool reads a private folder (the kit) given by path and writes its run and
+scorecard outside the repository. This note quotes counts, medians and rates only. The kit holds a table of the objects
+and their truth, each object's lines of sight (`drift --rays`' input), each camera's clip and the detector's track on
+it, the clip's truth (the triangulated range, the speed across the line of sight, an aircraft's projected size) and the
+model winds. It was made by scripts kept with it: the study's `los.py` and `clips.py` on Cannon (unchanged), and the
+draw, the pick and the clips' truth (`draw.py`, `pick.py`, `clip_truth2.py`).
+
+**The sample** (drawn on 2026-11-19, seed 20261119, before any outcome of it was seen). Each group is a rule on the
+triangulation's own columns, never on mcDonald's output; common to all, a date whose detections can be read
+(2026-02-11 to 02-27 and 05-22 to 06-01), not a day's last, truncated file, and not one of the 239:
+
+| group | rule | set | score | the right answer |
+|---|---|---|---|---|
+| aircraft below 3 km | ADS-B: a transponder speed, the track within 1.5 km of it, name share 0.9 or more, tracked 10 s or more, two sites or three; under 3 km above the Hideout site | 30 | 30 | "not drifting"; never drifting; no beat |
+| aircraft at 3-8 km | the same, 3-8 km up: at clouds' heights (the 239 had none) | 20 | 20 | the same |
+| aircraft above 8 km | the same, over 8 km up | 20 | 20 | the same |
+| clouds from three sites | unnamed, three sites, 60 three-site rows or more (1 s), tracked 10 s or more, the drift paper's clean rule (no gap over 2 s, 2-6 km up, under 60 m/s, climb within 8 m/s) | 13 | 2 | drifting or "cannot say"; "not drifting" is a miss; no beat |
+| clouds from two sites | the same with exactly two sites, tracked 20 s or more, 15 a pair: Hideout-Sphere, Sphere-Wildhorse, and the 2-km Hideout-Wildhorse pair (whose lines seldom fix a velocity, so it is shown apart) | 45 | 45 | the same |
+| made mismatches | an object's rays with one site's replaced by another object's from the same site, shifted in time to overlap (the misfit gate's construction, section 92 on main since 0.5.9): 10 cloud+cloud, 10 aircraft+aircraft, 5 each mixed, from the part's own objects | 30 | 30 | not one body: drifting is a claim about a point that is not there; refused or "cannot say" is right |
+| low and near still | unnamed, under 1 km up, under 3 m/s, Hideout-Wildhorse only: mostly two cloud fragments matched (by eye, 2026-11-12), unknown | 15 | 15 | none: shown, never scored |
+
+Three things set the sizes. Clouds seen from three sites are nearly used up: the 59 of the 239 were all those with 5 s
+of three-site rows, and with 1 s only 15 more exist, 13 of which fell in the set part. Aircraft are plentiful (2,061
+below 3 km, 702 at 3-8, 3,310 above 8 outside the 239), and 70 a part bound a rate of "drifting" said of an aircraft
+under 4.2 % (95 %) when none is. The misfit gate's null (section 92) used every eligible aircraft outside the 239, so no
+aircraft sample can be disjoint from it; its threshold is the 99.9th percentile of 6,073 aircraft, which 70 move by
+little, but the aircraft here are not out of sample for that one rule.
+
+**The split is by night, not by object.** Objects of one observing session (the local day, UTC - 8 h) share its winds,
+its calibration and its weather, so a rule tuned on one night's clouds would be scored on its siblings. The 30 sessions
+with an eligible object are paired by date (1-2, 3-4, ...) and a seeded coin sends one of each pair to the set part and
+one to the score part: 15 each, both seasons and both calibrations in each. Within a part each group's objects are put
+in a seeded order and the first that pass an input check are taken (after the rays selection, two sites with 20
+readings or more; none failed). The sample: 335 objects, 173 in the set part, 162 in the score part; 608 clips of
+245 objects (321 and 287), 46 of them from the zenith cameras, whose fisheye lens the package does not model (their beat
+is read, not their size or speed). The score part's sessions are not the 239's sessions left out: those cover 24 of the
+30 readable nights (the score part has 4 nights the 239 never saw, the set part 2), so the score part is new objects on
+nights mostly already seen.
+
+**The measures** (each the package run as a person would, every step's output kept):
+
+- *A, drift from the lines of sight*: `mcdonald drift --rays` with the drift paper's settings (each ring camera its own,
+  pointing known to 0.7 deg in azimuth and 0.4 in elevation, the two Open-Meteo files, the ground at 600 m), T3 given
+  every camera's `flicker` envelope, the longest track first. The verdict, T1, T2, T3; how many were refused as no one
+  path (`misfit_gate`, where the code has it); the fitted height against the triangulation's median height, and the
+  fitted velocity (east, north, climb) against its straight-line velocity.
+- *B, drift from one camera*: the same with the rays of the camera that read most, alone (aircraft and clouds). One
+  camera standing still cannot range what it sees: anything but "cannot say" is wrong.
+- *C, the beat's false alarms*: `mcdonald flicker CLIP --track TRACK --json` on each camera's clip, the detector's
+  centres as the track. Neither a cloud nor an aircraft beats as a wing does, so a beat called is a false alarm.
+- *D, two cameras at once*: T3 given every camera's envelope (section 34's several-camera rule) against the longest
+  track's camera alone (what one camera would have given T3).
+- *E, the speed across the line of sight*: `mcdonald run --only ingest,track,scale,kinematics,camera,report`, the
+  track, the date's calibration as `--fov` through the lens with `--lens-k1` and `--lens-k2`, the triangulated range
+  (its median over the clip): kinematics' least speed against the triangulated speed across the line of sight; apart,
+  the clips where the range holds within 5 %.
+- *F, the size*: the same case, the size the report's conclusion prints (`Case.extent()` x R / k, none where the extent
+  is the tracker's default), against the larger of the aircraft's span and length projected across the line of sight
+  (types in the study's table of 34, frozen; 234 of the 608 clips have one).
+
+`rank` is not here yet: its axes come from `batch` (Find, Follow, every stage) on each clip, about 40 CPU-hours a part
+more, and its control classes from the labelled infrared set. It is the next measure (IDEAS.md KA2).
+
+**How to run it after a change.**
+
+```bash
+sbatch --array=0-21 --nice=1000 --constraint=avx2 tools/known_answers.sbatch KIT RUN --run   # the set part, 22 x 4 CPUs
+sbatch --dependency=afterany:<array> tools/known_answers.sbatch KIT RUN --score              # RUN/scorecard_set.md
+python3 tools/known_answers.py KIT --compare RUN_BEFORE RUN_AFTER                              # object by object
+python3 tools/known_answers.py KIT RUN_REL --run --score --part score --release                # at a release, once
+```
+
+The code under test is the checkout's `src/`, a snapshot's (`--src`), or an installed release (`--src none --python`).
+A step whose output is there is not run again, so a change to `drift` alone is run with `--steps drift,one` on a copy
+of the last run's folder: its envelopes are the ones T3 is given. CPU only (`MCDONALD_GPU=none`).
+
+## 98. The first scorecard: the set part on dev-0.6, 0.5.8 and 0.5.9, and what a release could be held to (tri-test; added 2026-11-19)
+
+**The runner held to the drift paper first.** On the 239 objects of sections 53 and 66 (development data), with the
+drift paper's own rays files and `flicker` envelopes in a kit of their own, the runner's drift step at the v0.5.8 tag
+gives table F's verdict, T1, T2 and T3 on 239 of 239 objects. The fitted speeds agree within 0.008 m/s and the heights
+within 0.5 m, Cannon's NumPy 2.5.4 against the arthur run's 2.4.1 (Cannon job 62182639). Its scorecard reads as the
+paper quotes: aircraft 0 / 0 / 80 (drifting / cannot say / not drifting), clouds 44 / 74 / 1, the 40 mismatched pairs
+11 / 29 / 0.
+
+**The set part** (173 objects, 321 clips), run whole at dev-0.6 (fb24e83) and at the v0.5.8 tag, and its drift steps at
+0.5.9 (main's c28fda4, the misfit gate of section 92) on the same envelopes. Cannon's `test` partition, CPU only:
+
+| | dev-0.6 (fb24e83) | 0.5.8 (the v0.5.8 tag) | 0.5.9 (c28fda4), drift steps |
+|---|---|---|---|
+| aircraft (70): drifting / cannot say / not drifting | 0 / 0 / 70 | 0 / 0 / 70 | 0 / 0 / 70 |
+| clouds (58) | 14 / 44 / 0 | 14 / 44 / 0 | 14 / 44 / 0 |
+| made mismatches (30) | 1 / 16 / 13 | 1 / 16 / 13 | 1 / 25 / 4, 21 refused as no one path |
+| low and near still, not scored (15) | 6 / 9 / 0 | 6 / 9 / 0 | 6 / 9 / 0 |
+| real objects refused as no one path (143) | (no such gate) | (no such gate) | 0 |
+| one camera alone: anything but "cannot say" (128) | 0 | 0 | 0 |
+| a beat called: aircraft clips, cloud clips (with power) | 1 of 180, 2 of 121 | 1 of 180, 2 of 121 | (0.5.8's envelopes) |
+| T3 fails with every camera given (128 objects with two or more) | 1 | 1 | 1 |
+| speed / the truth, aircraft: median (10-90 %); within 20 % | 0.982 (0.842-1.085); 156 of 174 | the same | |
+| speed / the truth, clouds | 0.992 (0.806-1.113); 102 of 123 | the same | |
+| size / the aircraft's: median (10-90 %); within a factor of 1.5 | 1.34 (0.90-1.76); 65 of 105 | the same | |
+| Cannon job; wall time on CPUs; CPU-hours | 62178975; 59.5 min on 64; 42.7 | 62179719; 93 min on 40; 41.7 | 62192356; 22 min on 32; 4.5 |
+
+**What it shows.**
+- *Aircraft.* None of the 70 is called drifting, at any of the three versions (under 5 % at 95 %; 0 of 11 nights).
+  All 70 are called not drifting, each by T2, as in the paper's 80. T1 fails 7, which climb or sink faster than a
+  balloon (an aircraft's right answer too), and T3 fails one (below).
+- *Clouds.* 14 of 58 are called drifting (24 %; 14-37 % by the exact interval, 11-42 % over nights) and 44 "cannot say";
+  none is called not drifting (under 6 %). The paper's 119 had 37 % drifting. The difference is the tracks: of the
+  44, the lines of sight do not fix the velocity on 35 (all 13 clouds from three sites, whose rule here took tracks
+  with as little as one second of three-site rows, and 12 of the 15 on the 2-km Hideout-Wildhorse pair); 7 are beyond
+  the tolerance and short of a flier's margin; on 2 holding still fits as well. So "cannot say" here is mostly the
+  geometry's, as section 66 found on the 239.
+- *Made mismatches.* At dev-0.6 and 0.5.8 drift calls one of 30 drifting, 16 "cannot say" and 13 not drifting: the
+  false point a wrong match makes often moves fast. At 0.5.9 the misfit gate refuses 21 of the 30 (no one straight
+  path fits them), leaving 1 / 25 / 4; it refuses none of the 143 real objects (70 aircraft, 58 clouds, 15 low
+  objects), whose verdicts, tests, fitted heights and speeds are the same as at dev-0.6 (to nine digits). The one
+  made mismatch called drifting is two clouds whose rays nearly agree (reduced chi-square 3.8): its rays keep to one
+  path, and no gate on the path can see that they come from two objects.
+- *One camera.* All 128 aircraft and clouds are "cannot say" from the camera that read most, refused by the path gate.
+  That costs a median of 18 s, but 17 runs took over 300 s and the longest 697 s: the gate refuses only after the whole
+  fit and its bootstrap (IDEAS.md KA3).
+- *Geometry.* The fitted height is within 0.9 % of the triangulated one for aircraft and 0.8 % for clouds (medians;
+  3.0 % and 4.1 % at the 90th percentile). The fitted velocity is within 5.1 m/s for aircraft and 0.9 m/s for clouds
+  (medians), against the pipeline's straight-line fit.
+- *The beat.* `flicker` calls a beat on 1 of 180 aircraft clips and 2 of 121 cloud clips with power (20 of 321 clips
+  have none); it gives 3 more cloud beats to the track's jitter (section 69). The aircraft's is a 2.22-Hz beat at 29 %
+  of its brightness, in 10 windows of 205, on one camera of an aircraft 11 km up; its three other cameras had tracks too
+  short to have seen a beat a third as strong, so T3 fails it (its verdict stays not drifting, by T2; IDEAS.md KA4).
+- *Two cameras at once.* Of the 128 objects with two cameras' envelopes or more, the longest track's camera alone beats
+  on 2 and some camera on 3; with every camera given, T3 fails on 1. The several-camera rule took back one cloud's beat
+  that a second camera watching at the same time did not see.
+- *Speed.* Kinematics' least speed, given the triangulated range and the calibration's lens, is 0.982 of the aircraft's
+  speed across the line of sight (median; 0.842-1.085 from the 10th to the 90th percentile), within 20 % on 156 of 174
+  clips (90 %) and within 5 % on 57 %; it is over the truth by more than 5 % on 14 %. On clouds, 0.992 (0.806-1.113),
+  within 20 % on 83 %. Section 53 had 0.983 for aircraft with k2 given: the same, on new objects.
+- *Size.* The report prints a size on all 105 ring-camera clips of aircraft of a known type, each from the camera
+  stage's length at half the peak. It is 1.34 times the larger of the span and the length across the line of sight
+  (0.90-1.76), within a factor of 1.5 on 62 %. Section 53 had 1.29 (0.94-1.67) on the 239's aircraft.
+- *dev-0.6 against 0.5.8.* Every verdict, test outcome, fitted path, beat call, speed and size is the same at dev-0.6
+  and at 0.5.8 on all 173 objects (`--compare`; the drift files the same but for their paths on 173 of 173). Of the 321
+  `flicker` envelopes, 320 are the same but for their paths; on one zenith clip one number in the folded curve's
+  description differs in its fourth digit (`fold.object.scene_rms`, 0.09190 against 0.09189), which is noise from run to
+  run, not the version: the clip run twice more at each version on one node (Cannon job 62199598) gave 0.091566 and
+  0.091698 at dev-0.6 and 0.091566 twice at 0.5.8 (IDEAS.md KA5). So dev-0.6's changes to `flicker`, `report` and
+  `stages` since 0.5.8 move nothing the standing test reads, as they were meant not to; 0.5.9's gate moves only what it
+  was built for.
+
+**What it cannot say.**
+- One place, two seasons, one model of the winds (Open-Meteo), as in sections 53 and 68: a rate here is a rate for
+  these cameras, this sky and this model, not for a pilot's video over the sea.
+- The score part's nights are not new nights: the 239 lie on 24 of the 30 readable ones, so the score part is new
+  objects on nights mostly already seen. A rule tuned to a night's winds would still be scored on its siblings.
+- The aircraft are in the misfit gate's null (section 92). The three-site clouds are few (13 and 2), so clouds are
+  pooled for rates and the three-site group is shown, not leaned on.
+- A made mismatch is one construction of a wrong match, the misfit gate's own; the pipeline's wrong matches (the low,
+  near-still pairs) are shown and not scored, since no one knows what each is.
+- Truth has its own errors: the triangulated range and speed carry the calibration's (the lines of sight re-triangulate
+  to the pipeline's positions within 0.5 %, section 53); an aircraft's type gives its span, not what of it is warm.
+- The zenith cameras' fisheye lens is outside the package's lens model: their clips give a beat, not a size or a speed.
+
+**What it costs.** Measured on Cannon's `test` partition (Xeon Sapphire Rapids): the set part's 173 objects and 321
+clips took 59.5 minutes on 64 CPUs and 42.7 CPU-hours (dev-0.6), and 93 minutes on 40 CPUs and 41.7 CPU-hours (0.5.8);
+drift's steps alone took 22 minutes on 32 CPUs and 4.5 CPU-hours. The score part (162 objects, 287 clips) is about the
+same again, so a release's run of both parts is about 85 CPU-hours on Cannon. A step of `flicker` held 3 GB at most (the
+drift paper's runs of these cameras' clips), a step of `run` under 1 GB. arthur's cores ran the package's test suites
+about 1.6 times as fast as Cannon's (2026-11-10), so on arthur a part is some 25-30 CPU-hours, under half an hour when
+its 88 CPUs are free. A change to `drift` alone, run on a copy of the last run's folder with `--steps drift,one`, takes
+minutes.
+
+**What a release could be held to** (proposed here; the maintainer decides):
+- *gates*, which a release must keep: no aircraft called drifting (0 of 70 in the set part today);
+  one camera never anything but "cannot say"; every step runs (exit 0, or 5 for a clip with no power);
+- *tracked*, whose every move is listed with its before and after (the rule that no number changes silently): the
+  verdicts on clouds and on made mismatches, the beat's false alarms per clip and per object, the speed's median and
+  the share within 20 %, the size's median and the share within a factor of 1.5;
+- *read once at a release*: the score part, by whoever cuts it, its aggregate numbers added here.

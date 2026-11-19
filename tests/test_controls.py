@@ -29,7 +29,11 @@ is, and what it must give, is `tests/golden/controls.csv`:
   holds development clips only;
 - **Find's list made again** (`tools/find_replay.py`, method section 83): Find run on a drawn clip and kept, its list
   made again from what was kept is the list Find gave, every field of every row to the bit, and a change to the order
-  gives another.
+  gives another;
+- **the standing test of known answers** (`tools/known_answers.py`, method sections 97-98), on a drawn kit: two cameras
+  on the ground, a drifter and a flier run through `drift --rays` by the runner's own command line, made-up outputs of
+  `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part. The real
+  sample is private (the Galileo Project's data) and is never read here.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -714,6 +718,144 @@ def test_find_replay():
           f"first row's velocity {rows[0]['velocity'][0]:+.1f} -> {changed[0].velocity[0]:+.1f} px a frame" if changed else "no rows")
 
 
+def _drawn_rays(path, v, sites, h=3600.0, at=(6000.0, 5000.0), seconds=60.0, every=1.0, epoch=1779917405.0, seed=3):
+    """A drawn object on a straight path seen by cameras standing at `sites` (east, north, alt; m about 36.1 N 115.1 W),
+    written as tools/known_answers.py's rays file (unix time, camera, azimuth, elevation, place)."""
+    import math
+    import numpy as np
+    from mcdonald import drift
+    rng = np.random.default_rng(seed)
+    plane = drift.Plane(36.1, -115.1)
+    lines = ["# a drawn object", "t_unix_s,camera,az_deg,el_deg,lat,lon,alt_m"]
+    for t in np.arange(0.0, seconds + 1e-9, every):
+        ola, olo = plane.latlon(at[0] + v[0] * (t - seconds / 2), at[1] + v[1] * (t - seconds / 2))
+        X = drift.ecef(float(ola), float(olo), h)
+        for i, (e, n, alt) in enumerate(sites):
+            la, lo = plane.latlon(e, n)
+            d = drift.enu_rows(float(la), float(lo)) @ (X - drift.ecef(float(la), float(lo), alt))
+            el = math.degrees(math.atan2(d[2], math.hypot(d[0], d[1])))
+            az = (math.degrees(math.atan2(d[0], d[1])) + rng.normal(0, 0.03)) % 360
+            lines.append(f"{epoch + t:.6f},site{i}-cam-1,{az:.7f},{el + rng.normal(0, 0.03):.7f},{float(la):.8f},{float(lo):.8f},{alt:.3f}")
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
+def test_known_answers():
+    """The standing test of known answers (tools/known_answers.py, method sections 97-98), on a drawn kit: a drifter, a
+    flier and an unknown seen by two cameras on the ground run through `mcdonald drift --rays` by the runner itself (the
+    real command line), and made-up outputs of `flicker` and `run` for a fourth object; the scorecard counts each kind's
+    answers as they are, one camera is "cannot say", the score part is refused without --release, and the comparison of
+    a run with itself finds nothing."""
+    print("\nthe standing test of known answers (tools/known_answers.py), on a drawn kit")
+    import io
+    import json
+    import math
+    import tempfile
+    from contextlib import redirect_stdout
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    sites = [(0.0, 0.0, 600.0), (9000.0, 2500.0, 650.0)]
+    w = (8.0, 3.0)                                        # the wind at 3.6 km, m/s east and north
+    with tempfile.TemporaryDirectory() as td:
+        kit, run = Path(td) / "kit", Path(td) / "run"
+        (kit / "rays").mkdir(parents=True)
+        _drawn_rays(kit / "rays" / "drifter.csv", w, sites)
+        _drawn_rays(kit / "rays" / "flier.csv", (60.0, -20.0), sites, seed=4)
+        _drawn_rays(kit / "rays" / "unknown.csv", w, sites, seed=5)
+        kn = math.hypot(*w) / 0.514444
+        frm = (math.degrees(math.atan2(w[0], w[1])) + 180) % 360
+        hours = ["2026-05-27T20:00", "2026-05-27T21:00", "2026-05-27T22:00"]
+        (kit / "winds.json").write_text(json.dumps({"elevation": 600.0, "hourly": {
+            "time": hours, "wind_speed_700hPa": [kn] * 3, "wind_direction_700hPa": [frm] * 3, "geopotential_height_700hPa": [3100.0] * 3,
+            "wind_speed_600hPa": [kn] * 3, "wind_direction_600hPa": [frm] * 3, "geopotential_height_600hPa": [4300.0] * 3}}))
+        (kit / "kit.json").write_text(json.dumps(dict(winds=["winds.json"], ground_m=600.0, pointing_err="0.3,0.1")))
+        head = "id\tgroup\tkind\tpart\tsession\th_true_m\tvE_m_s\tvN_m_s\tvU_m_s\tspeed_true_m_s\n"
+        rows = [("drifter", "clouds", "drifter", "set", 3600, w[0], w[1]), ("flier", "aircraft", "flier", "set", 3600, 60.0, -20.0),
+                ("unknown", "low", "unknown", "set", 3600, w[0], w[1]), ("clipped", "aircraft", "flier", "set", 3600, 60.0, -20.0),
+                ("held", "clouds", "drifter", "score", 3600, w[0], w[1])]
+        (kit / "objects.tsv").write_text(head + "".join(f"{i}\t{g}\t{k}\t{p}\t2026-05-27\t{h}\t{e}\t{n}\t0\t1\n" for i, g, k, p, h, e, n in rows))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\tfov_deg\trange_m\trange_steady\tvperp_true_m_s\tsize_true_m\n"
+                                       "clipped\tcam-1_0.mp4\tclips/a.mp4\ttracks/a.csv\t600\t48.0\t8000\t1\t100.0\t36.0\n"
+                                       "clipped\tcam-2_0.mp4\tclips/b.mp4\ttracks/b.csv\t600\t48.0\t8000\t0\t50.0\t30.0\n"
+                                       "clipped\tcam-8_0.mp4\tclips/c.mp4\ttracks/c.csv\t600\t\t\t\t\t\n")
+        K = ka.kit(kit)
+        check(sorted(K[1]) == ["clipped", "drifter", "flier", "held", "unknown"] and [c["clip"] for c in K[2]["clipped"]] ==
+              ["cam-1_0.mp4", "cam-2_0.mp4", "cam-8_0.mp4"], "the kit is read: five objects, one object's three clips in order")
+        cam, text = ka.one_camera((kit / "rays" / "drifter.csv").read_text())
+        body = [ln for ln in text.splitlines() if not ln.startswith("#")]
+        check(cam == "site0-cam-1" and len(body) == 62 and all(",site0-cam-1," in ln for ln in body[1:]),
+              "one camera alone: the camera that read most (ties: the first by name), all of its readings and no other's")
+        try:
+            ka.main([str(kit), str(run), "--score", "--part", "score"])
+            refused = False
+        except SystemExit as ex:
+            refused = "score part" in str(ex)
+        check(refused, "the score part is refused without --release")
+        try:
+            with redirect_stdout(io.StringIO()):
+                ka.main([str(kit), str(run), "--check", "--part", "score", "--only", "held"])
+            one = True
+        except SystemExit:
+            one = False
+        check(one, "one object of the score part may be checked, to see the runner work on it (no outcome is read)")
+        # the runner's own command line, on three objects: drift from both cameras and from one
+        with redirect_stdout(io.StringIO()):
+            ka.main([str(kit), str(run), "--run", "--steps", "drift,one", "--only", "drifter", "flier", "unknown", "--parallel", "3",
+                     "--cpus", "1", "--src", str(ROOT / "src"), "--work", td])
+        # made-up outputs of flicker and run for the fourth: a beat on one clip of three, a speed 4 % high on one clip
+        # (range steady) and 30 % low on the other, a size 1.29 times the aircraft's, the other clip's size the default
+        b = run / "obj" / "clipped"
+        for s, beats in (("cam-1_0", True), ("cam-2_0", False), ("cam-8_0", False)):
+            (b / "flicker" / s).mkdir(parents=True)
+            (b / "flicker" / s / "flicker.json").write_text(json.dumps(dict(results=dict(beats=beats), no_power=[])))
+            (b / "flicker" / s / "flicker.rc").write_text("0 1.0 1.0\n")
+        for s, speed, size, how in (("cam-1_0", 104.0, 1.29 * 36.0, "measured: its length"), ("cam-2_0", 35.0, None, "default")):
+            (b / "run" / s / "case").mkdir(parents=True)
+            (b / "run" / s / "case" / f"{s}_case.json").write_text(json.dumps(dict(stages=dict(kinematics=dict(fields=dict(lower_bound_m_per_s=speed))))))
+            (b / "run" / s / "size.json").write_text(json.dumps(dict(size_m=size, how=how)))
+            (b / "run" / s / "run.rc").write_text("0 1.0 1.0\n")
+        with redirect_stdout(io.StringIO()):
+            md, sc = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"], r["value"]) for r in sc}
+        d, f = ka.read_object(run, "drifter", K[2]), ka.read_object(run, "flier", K[2])
+        check(d["verdict"] == "drifting" and d["tests"]["T1"] == "passes" and d["tests"]["T2"] == "passes",
+              "the runner's drift: the drawn drifter, two cameras 9 km apart, passes T1 and T2 and is called drifting",
+              f"{d['verdict']}, T2 {d['tests']['T2']}")
+        check(f["verdict"] == "not drifting" and f["tests"]["T2"] == "fails", "the drawn flier at 63 m/s fails T2: not drifting",
+              f"{f['verdict']}, T2 {f['tests']['T2']}")
+        check(d["one"] == "cannot say" and f["one"] == "cannot say" and d["one_gate"] is False,
+              "one camera alone, standing still: the path gate refuses it and drift cannot say")
+        dh, dv = ka.geometry(K[1]["drifter"], d)
+        check(dh is not None and dh < 0.02 and dv is not None and dv < 1.0, "the fitted height and velocity against the truth given",
+              f"height off by {100 * dh:.2f} %, velocity by {dv:.2f} m/s" if dh is not None and dv is not None else "none")
+        check(got[("A key", "flier", "drifting said (false alarm)")][:2] == (0, 2) and got[("A key", "drifter", "drifting said")][:2] == (1, 1)
+              and got[("A drift", "low", "verdict drifting")][:2] == (1, 1) and ("A key", "unknown", "drifting said") not in got,
+              "the scorecard counts the fliers' and the drifter's verdicts; the unknown is shown and never scored",
+              str(got[("A key", "flier", "drifting said (false alarm)")]))
+        check(got[("A drift", "aircraft", "verdict no run")][:2] == (1, 2), "an object with no rays has no verdict, and is counted as such")
+        check(got[("B one camera", "flier+drifter", "not cannot say")][:2] == (0, 2) and not (run / "obj" / "unknown" / "one").exists(),
+              "one camera: nothing but cannot say, of the two fliers and drifters run; the unknown is not asked")
+        check(got[("C beat", "aircraft", "beat called (false alarm)")][:2] == (1, 3) and
+              got[("C beat", "aircraft", "objects with a beat on any clip")][:2] == (1, 1),
+              "the beat: one clip of three called, so the object has a beat on a clip")
+        check(got[("D two cameras", "flier+drifter", "beat on the longest track's camera")][:2] == (1, 1),
+              "two cameras at once: the first clip (the longest track) is the one-camera answer")
+        check(got[("E speed", "fliers", "clips with a speed")][:2] == (2, 2) and got[("E speed", "fliers", "within 5 %")][:2] == (1, 2)
+              and got[("E speed", "fliers", "within 20 %")][:2] == (1, 2) and got[("E speed", "fliers", "range steady: ratio median")][2] == 1.04
+              and abs(got[("E speed", "fliers", "ratio median")][2] - 0.87) < 1e-9
+              and got[("E speed", "fliers", "above the truth by more than 5 %")][:2] == (0, 2),
+              "the speed: 1.04 and 0.70 of the truth, one within 5 %, the steady range's alone 1.04, the fisheye clip left out")
+        check(got[("F size", "fliers", "a size printed")][:2] == (1, 2) and abs(got[("F size", "fliers", "ratio median")][2] - 1.29) < 1e-9
+              and got[("F size", "fliers", "within a factor of 1.5")][:2] == (1, 1),
+              "the size: one clip of two with a size printed (the other the default spot), 1.29 times the aircraft's")
+        lo, hi = ka.exact(0, 70)
+        check(lo == 0.0 and abs(hi - 0.0513) < 5e-4, "none of 70: under 5.1 % at 95 % (exact)", f"{100 * hi:.2f} %")
+        with redirect_stdout(io.StringIO()):
+            moved = ka.compare(K, run, run, ka.chosen(K[1], "set"))
+        check(moved == 0, "a run compared with itself: nothing moved")
+        dealt = [ka.deal(["a", "b", "c", "d"], {"a": [dict(frames="9000")]}, k, 2) for k in range(2)]
+        check(dealt == [["a"], ["b", "c", "d"]], "objects dealt to tasks costliest first", str(dealt))
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -729,6 +871,7 @@ def main():
     test_find_bench()
     test_find_movers_list()
     test_find_replay()
+    test_known_answers()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")
