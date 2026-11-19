@@ -4838,6 +4838,22 @@ def test_a_crawler_in_a_still_scene_is_proposed():
     check(abs(p.path_px - 89.7) < 0.1 and p.strength() == "strong",
           "scored, a row's path is end to end of all it was lent, and a third of a pixel a frame for 300 frames is motion against the background",
           f"{p.path_px:.1f} px, {p.score:.1f}")
+    # A list made once (`find`) asks what the frame says of a peak -- background all round, the thing it belongs to -- only
+    # of the peaks its things are made of, after the search (method section 73); a list made as it goes asks it of every
+    # peak. The same list to the bit; and the second crawler, 18 px from the top, is believed there only because the
+    # still pass looked at those frames (EDGE_STILL, where the k pass's border is 30 px), which the asking must know.
+    going = list(propose.search(clip, masks, procs=0, show=True))[-1][2]
+    check(bool(props) and props == going, "the list made once is the list made as it goes, to the bit",
+          f"{len(props)} rows and {len(going)}")
+    bad_still = propose.not_scene(clip, masks, propose.EDGE_STILL)
+    propose._init(clip, bad, propose.K, bad_still, later=True)
+    _, unasked, _, looked = propose._frame(n)
+    propose._init(clip, bad, propose.K, bad_still)
+    _, said, _, _ = propose._frame(n)
+    _, _, asked = propose._in_frame((n, tuple(unasked), looked))
+    check(looked and all(q[5] is None for q in unasked) and asked == said and any(q[11] for q in said),
+          "a frame's peaks asked afterwards are what the frame said of them as it was searched, the still pass's too",
+          f"{len(said)} peaks")
 
 def _pid(x):
     import os

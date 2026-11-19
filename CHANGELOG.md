@@ -5,6 +5,14 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Find takes less computer time, with the same list** (`propose.search`; method section 73; IDEAS.md FR2). For
+  every spot that changed between frames, Find asked which object it belongs to and whether sky surrounds it. That
+  was most of its time, yet most spots never line up into a path. Now, when the list is made once at the end, as in
+  `mcdonald look` and `mcdonald batch`, it asks only about the spots on the paths it lists. On a busy infrared video
+  this takes 40 to 60 % less computer time; on a quiet one, or in visible light, up to a quarter less. The list is the
+  same to the last digit on all 441 development videos of the benchmark. The window's Find, which shows its list as it
+  goes, works as before. The profile that found this (section 73) also shows where the rest goes. Starting Find's
+  helper processes costs under a second, and the search itself takes the rest.
 - **Find keeps a small object's row on the object, not on a large bright region beside it** (`propose.thing_at`;
   method section 72; IDEAS.md FR1). Find takes each spot that changed and asks which object in the picture it belongs
   to. It answered with the strongest object within reach, up to 45 pixels away. Beside a faint airplane over a bright

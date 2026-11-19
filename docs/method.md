@@ -10143,7 +10143,70 @@ the same checkout but for the rule; Find's first row / a shortlist row / any row
   176 (145 shared where 146, 1 off as before). The flyers: flyer 1 as before; flyer 5's row on 109 of the 123 recorded
   frames where 110. PR149's list is 154 rows where 155, PR055 1007-1418's 357 where 364.
 
-## 78. The Find benchmark: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
+## 73. Where Find's time goes, and the frame asked only about what is listed (`propose.search`; ROADMAP 0.6; IDEAS.md FR2; added 2026-11-18)
+
+**Where it goes.** Find on one process under cProfile, on a 320 x 256 clip and a 1080p one, and the same clip on a pool
+of 1 and of 4, every process counted by the job step's cgroup (the strand's `prof.py`, 4 CPUs of arthur, 0.5.8's code):
+
+| | IR_BIRD_005, 320 x 256, 303 frames | PR113 348-471, 1920 x 1080, 120 frames |
+|---|---|---|
+| Find in one process | 30.6 CPU-s (0.10 a frame) | 65.4 CPU-s (0.54 a frame) |
+| of which `thing_at` and `all_round`, every peak of every frame | 24.5 s (79 %) | 25.4 s (34 %) |
+| `peaks` (a full-frame Gaussian and two medians a call) | 1.9 s | 18.2 s (24 %) |
+| reading the frames (PNG decode, grey) | 1.7 s | 11.5 s (5.3 decodes a frame) |
+| `onto`, `still_again`, `still_peaks` | 3.8 s | 29.6 s |
+| the list (things, describe, score, fold, points) | 0.65 s | 2.5 s |
+| the first pool's start-up (the fork server's imports, a worker, `_init`) | 0.64 CPU-s | 0.31 CPU-s |
+| a later pool of 4 | 0.05 CPU-s | 0.08 CPU-s |
+| on a pool of 1 / of 4 | 29.7 / 49.5 CPU-s (13.1 s wall) | 69.3 / 126.8 CPU-s (34.8 s wall) |
+
+So the workers' start-up is not where the time goes: the first pool costs well under a CPU-second, a later one a
+twentieth. Section 78's finding, that `/usr/bin/time` on `look` counts a quarter to an eighth of Find's CPU, is the
+per-frame search itself, done in the workers. On four of arthur's CPUs Find takes 1.7 to 1.8 times the CPU-seconds it
+takes on one for the same list: four workers on four hardware threads share two cores, and each decodes the
+neighbours of its own frames.
+
+**The frame asked only about the peaks a thing is made of.** For every peak of every frame, `_frame` asked the frame what
+the peak is: how much of the way round it the background is seen (`all_round`, of the residual's peak and again of
+the thing), and the thing it belongs to (`thing_at`, eight rungs, sixteen Gaussian filters). Those answers are read in
+one place, `describe`, and only for the peaks of the things it describes; the chains are made from the residual's own
+(x, y, amplitude, width, polarity). Most peaks join no chain. Where the list is made once, at the end (`find`, so
+`mcdonald look`, `batch` and the benchmark; `search(show=False)`), `_frame` now leaves those six places of a peak
+unasked (`UNASKED`) and says whether the still pass looked at the frame; after the last block, `search` asks them
+(`_in_frame`, on the same pool, a frame a job) of each peak of the things it is about to describe, once. The answers
+are the same functions of the same frame and peak, with the same edge (`EDGE_STILL` where the still pass looked, 30 px
+where it did not), so the list is the same to the bit. A list made as it goes (the window's Find, `show` a number of
+seconds) asks as before, since its pool has the frames still to search ahead of anything asked of it.
+
+**Held to.** The same to the bit: the development part and the flyers run through the benchmark with the rule of
+section 72 and this (the strand's `runs/m1lazy`) give the JSON of the run without this (`runs/m1`) on 441 of 441
+videos (`find_bench.py --same`); tests/test_measurement.py holds the list made once against the list made as it goes on
+the drawn still-scene crawler, and a frame's peaks asked afterwards against what `_frame` said of them as it searched,
+the still pass's band included (a mutant that asks with the k pass's 30-px edge fails both). Sooner, A then B inside one
+job, `mcdonald look --propose --more --json` as a person runs it, every process counted by the cgroup (the strand's
+`ab.py`; arthur under the other strands' load, so single pairs scatter by up to a third):
+
+| | one CPU (`--procs 1`) | four CPUs (four workers) |
+|---|---|---|
+| IR_BIRD_005 (22 % of its peaks in a thing) | 47.7 -> 18.5 CPU-s | 47.7 -> 17.8 (wall 13.8 -> 6.4 s) |
+| IR_BIRD_004, IR_HELICOPTER_002, IR_HELICOPTER_038 | 0.64, 0.60, 0.74 of before | 0.43, 0.49, 0.69 |
+| IR_AIRPLANE_052, IR_DRONE_016, IR_DRONE_143, IR_AIRPLANE_010 (few peaks, most in a thing) | 0.99 to 1.02 | |
+| V_BIRD_028, V_DRONE_045 (three runs), V_DRONE_069, V_DRONE_026 (two) | 0.74; 0.97, 0.78, 0.98; 0.93; 1.05, 0.93 | 0.82, 0.91 |
+| PR144 300-500 (1080p, 201 frames) | 96.9 -> 68.8 (0.71) | |
+| PR113 348-471 (1080p), flyer 5 | | 0.89, 0.92 |
+
+Over the whole development part (two runs not made side by side, so the totals carry the machine's load too): infrared
+4,398 -> 3,523 CPU-s, visible 10,600 -> 8,315, the flyers 712 -> 669; a clip's median ratio 0.94 (infrared) and 0.82
+(visible). The gain is the share of peaks in no thing: 78 % on IR_BIRD_005, 26 % on IR_DRONE_016, 9 % on
+IR_AIRPLANE_052. The window's Find (a list as it goes) is as it was.
+
+**Not done, and why.** CT1's coarse first pass on every m-th frame (IDEAS.md) changes the list, and PR113's transit is
+four frames long; it was not tried. A larger frame cache would decode fewer frames (5.3 a frame on PR113's 1080p,
+where reading is 15 % of the time) but holds 25 MB a 1080p frame in every worker. `peaks`' full-frame Gaussian and
+medians (24 % on 1080p) and `onto`'s full-frame shift where the shift is then not used (12 %) could be cut, but not
+obviously to the bit.
+
+: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
 
 **What it answers.** How often is Find's first row on the object, how often is the object in the rows a person is
 shown, and how much does the first row put on nothing? `tools/find_rank.py` holds the list on the 11 recorded cases,

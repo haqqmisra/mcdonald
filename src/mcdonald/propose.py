@@ -130,7 +130,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import forensics as vf
-from .progress import Stopped, pool_of, streamed, workers
+from .progress import Stopped, chunk, pool_of, size_of, streamed, workers
 
 K = 2                       # frames either side for the double difference
 PER_FRAME = 10              # peaks kept per frame and polarity
@@ -427,14 +427,19 @@ def half_second(clip, k):
     return max(k, int(round(clip.fps)) // 2)
 
 
-def _init(clip, bad, k, bad_still=None):
-    _G.update(clip=clip, bad=bad, k=k, bad_still=bad if bad_still is None else bad_still)
+def _init(clip, bad, k, bad_still=None, later=False):
+    _G.update(clip=clip, bad=bad, k=k, bad_still=bad if bad_still is None else bad_still, later=later)
+
+
+UNASKED = (None,) * 6       # a peak's places for what the frame says of it (`_in_frame`), until it is asked
 
 
 def _frame(n):
-    """(n, peaks, the background's px/frame). A peak is (x, y, amplitude, width, polarity, background all
-    round) of the residual, then (x, y, width, background all round, response) of the thing in the frame
-    it belongs to, and last whether it is the still pass's alone (`still_peaks`; 1) or the residual at k had it (0)."""
+    """(n, peaks, the background's px/frame, whether the still pass looked at it). A peak is (x, y, amplitude, width,
+    polarity, background all round) of the residual, then (x, y, width, background all round, response) of the thing in
+    the frame it belongs to, and last whether it is the still pass's alone (`still_peaks`; 1) or the residual at k had it
+    (0). With `later` (`_init`; a search that makes its list once, at the end) the six places between are UNASKED: what
+    the frame says of a peak is asked only of the peaks a thing is made of (`_in_frame`), the same numbers."""
     clip, bad, k = _G["clip"], _G["bad"], _G["k"]
     g0 = clip.grey(n)
     (ga, sa), (gb, sb) = onto(g0, clip.grey(n - k), ~bad), onto(g0, clip.grey(n + k), ~bad)
@@ -452,8 +457,17 @@ def _frame(n):
             found += still_peaks(clip, n, g0, k, edge)
         else:
             v = again or v
+    looked = edge is not bad
+    if _G.get("later"):
+        return n, [(*p, *UNASKED, int(i >= at_k)) for i, p in enumerate(found)], v, looked
+    return n, _said(g0, found, at_k, edge), v, looked
+
+
+def _said(g0, found, at_k, edge):
+    """The peaks of a frame with what the frame says of each: the background all round it, and the thing in the frame
+    it belongs to (`_frame`). `found` is the residual's (x, y, amplitude, width, polarity), the still pass's from `at_k` on."""
     found = [(*p, all_round(g0, p[0], p[1], p[4], p[3])) for p in found]
-    H, W = bad.shape
+    H, W = edge.shape
     things = [thing_at(g0, p[0], p[1], p[4]) for p in found]
     # A "thing" whose centre is in a redaction block, in symbology or at the frame's edge is no thing in the scene: the
     # scale space has walked off the peak onto the block beside it. Size 0 says so, and `_own_centres` leaves it out.
@@ -461,9 +475,19 @@ def _frame(n):
     # there, and the link -- which chooses its detector at the first and last marks -- linked nothing.)
     things = [t if not edge[int(np.clip(round(t[1]), 0, H - 1)), int(np.clip(round(t[0]), 0, W - 1))] else (p[0], p[1], 0.0, 0.0)
               for p, t in zip(found, things)]
-    found = [(*p, t[0], t[1], t[2], all_round(g0, t[0], t[1], p[4], t[2]) if t[2] else 0.0, t[3], int(i >= at_k))
-             for i, (p, t) in enumerate(zip(found, things))]                          # p[11]: 1 for a peak of the still pass alone
-    return n, found, v
+    return [(*p, t[0], t[1], t[2], all_round(g0, t[0], t[1], p[4], t[2]) if t[2] else 0.0, t[3], int(i >= at_k))
+            for i, (p, t) in enumerate(zip(found, things))]                           # p[11]: 1 for a peak of the still pass alone
+
+
+def _in_frame(job):
+    """(n, the peaks asked, what frame n says of each): `_said`, for the peaks of frame n that a thing is made of, which
+    `_frame` left UNASKED. `looked`: whether the still pass looked at the frame (then a thing is believed out to its
+    EDGE_STILL; else to the 30 px of `not_scene`). The same numbers `_frame` gives when it asks them itself: the same
+    functions of the same frame and peak."""
+    n, pks, looked = job
+    edge = _G["bad_still"] if looked else _G["bad"]
+    out = _said(_G["clip"].grey(n), [p[:5] for p in pks], 0, edge)
+    return n, pks, [(*q[:11], p[11]) for p, q in zip(pks, out)]
 
 
 def still_peaks(clip, n, g0, k, bad):
@@ -1149,13 +1173,35 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
                 + chains({n: pk for n, pk in found.items() if n >= since})
                 + lasting(chains({n: pk for n, pk in still.items() if n >= since}), half_second(clip, k)))
 
+    def asked(joined):
+        """The things with what the frame says of each of their peaks (`_in_frame`), where `_frame` left that unasked:
+        on the pool, a frame a job, each peak asked once. Until 2026-11-18 `_frame` asked it of every peak as it searched
+        the frame -- `thing_at`'s eight rungs and `all_round` twice, 79 % of Find's CPU on IR_BIRD_005 -- and most peaks
+        are in no thing (method section 73)."""
+        if not later:
+            return joined
+        need = {}
+        for fr, pts, _, _ in joined:
+            for n, p in zip(fr, pts):
+                if (n, p) not in told:
+                    need.setdefault(n, {})[p] = None
+        jobs = [(n, tuple(need[n]), looked[n]) for n in sorted(need)]
+        if pool is not None and not stopped:
+            said = pool.imap(_in_frame, jobs, chunk(len(jobs), size_of(pool), 4))
+        else:                                                  # no pool, or a stopped one: here
+            _init(clip, bad, k, bad_still, later)
+            said = map(_in_frame, jobs)
+        for n, pks, out in said:
+            told.update(((n, p), q) for p, q in zip(pks, out))
+        return [[fr, [told[(n, p)] for n, p in zip(fr, pts)], v, parts] for fr, pts, v, parts in joined]
+
     def listed():
         """Scored, folded, and scored again: the fold needs the order, and a folded row's path is all it was lent. The bar
         moves as this process takes each frame's peaks, so it stands still while a list is made -- on a long video for
         many seconds (PR051's at 3,000 frames, about 20 s): `progress` says so."""
         if progress:
             progress(LISTING, got, len(frames))
-        props = score(distinct(score(describe(things(raw), found, vbg, still))), company=False)[:keep]
+        props = score(distinct(score(describe(asked(things(raw)), found, vbg, still))), company=False)[:keep]
         for p in props:
             p.frame_size = (clip.W, clip.H)
             p.points = points_in(clip, p, bad)
@@ -1165,18 +1211,22 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
     halt = stop if enough is None else (lambda: bool(enough()) or (stop is not None and bool(stop())))
     # One pool for the search, fed every frame at once: it goes on with the next block while this process makes
     # chains of the last and the caller shows them (until 2026-10-09 it waited for each block, idle, and at its tail).
+    # A list made once, at the end (`show` False): what the frame says of a peak -- background all round, the thing it
+    # belongs to -- is asked then, of the peaks a thing is made of (`asked`). A list made as it goes asks it of every peak
+    # as the frame is searched: its pool has the frames still to search ahead of anything asked of it.
+    later, told, looked, stopped = show is False, {}, {}, False
     n_workers = workers(procs, clip.W * clip.H)
-    pool = pool_of(n_workers, _init, (clip, bad, k, bad_still), pixels=clip.W * clip.H) if n_workers else None
+    pool = pool_of(n_workers, _init, (clip, bad, k, bad_still, later), pixels=clip.W * clip.H) if n_workers else None
     if pool is None:                                           # procs=0: the same, in this process
-        _init(clip, bad, k, bad_still)
+        _init(clip, bad, k, bad_still, later)
     got, shown, i, part = 0, 0, 0, []
     since_shown, took = time.monotonic(), 0.0
     try:
         each = streamed(pool, _frame, frames, chunksize=2, progress=progress, stop=halt, what="Motion search")
         for i in range(0, len(frames), block):
             part = frames[i:i + block]
-            for n, pk, v in itertools.islice(each, len(part)):
-                found[n], still[n], vbg[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v
+            for n, pk, v, lk in itertools.islice(each, len(part)):
+                found[n], still[n], vbg[n], looked[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v, lk
                 got += 1
             raw = chained(part[0])
             if i + block < len(frames) and (show is False or (every is not None
@@ -1189,6 +1239,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             since_shown = time.monotonic()
             took = since_shown - began                         # the caller's part too: the window cuts each new row's strip
     except Stopped:
+        stopped = True                                         # `streamed` has ended the pool
         if enough is None or not enough() or (stop is not None and stop()) or got == shown:
             raise
         if got > i:                                            # the part-block it was in: its frames are looked at too
