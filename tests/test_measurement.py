@@ -6566,6 +6566,187 @@ def test_decoding_stops_at_the_windows_last_frame():
               "a window past the clip's end still ends at its last frame", f"n1 {tail.n1}")
 
 
+def _sk_clip(path, kind):
+    """A drawn H.264 clip for the seek's checks (method section 86), noise in every frame so that no two are alike:
+    "closed" (B frames, a key frame where x264 chooses), "open" (open GOPs: the key frames are I frames that are not IDR,
+    with B frames shown before them that refer to the GOP before), "vfr" (B frames, the time between frames uneven: three
+    gaps of 0.4 to 1.4 s), "cut" (the closed clip copied from 1.1 s on, so that its edit list discards the frames before
+    that which its first key frame's GOP holds), "mpeg4" (MPEG-4 part 2 in AVI: a kind a seek was not held on)."""
+    import subprocess
+    src = f"testsrc2=size=320x240:rate=30,noise=alls=20:allf=t+u:all_seed={2 if kind == 'vfr' else 1}"
+    base = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-frames:v", "150"]
+    if kind == "open":
+        cmd = base + ["-c:v", "libx264", "-g", "24", "-bf", "3", "-x264-params", "open-gop=1:keyint=24:min-keyint=24:scenecut=0",
+                      "-pix_fmt", "yuv420p", str(path)]
+    elif kind == "vfr":
+        cmd = base + ["-vf", "settb=1/90000,setpts='N*3003+if(gte(N,40),40000,0)+if(gte(N,80),123457,0)+if(gte(N,81),77,0)'",
+                      "-fps_mode", "passthrough", "-c:v", "libx264", "-g", "12", "-bf", "2", "-pix_fmt", "yuv420p", str(path)]
+    elif kind == "mpeg4":
+        cmd = base + ["-c:v", "mpeg4", "-g", "12", "-bf", "2", "-q:v", "4", str(path)]
+    else:
+        whole = path.with_name(path.stem + "_whole.mp4") if kind == "cut" else path
+        subprocess.run(base + ["-c:v", "libx264", "-g", "12", "-bf", "2", "-pix_fmt", "yuv420p", str(whole)], check=True)
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "1.1", "-i", str(whole), "-c", "copy", str(path)] if kind == "cut" else None
+    if cmd:
+        subprocess.run(cmd, check=True)
+    return path
+
+
+def _sk_select(v, a, b, out, luma=False, pat="f%05d.png"):
+    """Frames a..b as dev-0.6 e05b870's `Clip.extract` (or `extract_luma`) wrote them, its command verbatim: selected by
+    their count from the video's first frame."""
+    import subprocess
+    from mcdonald.clip import every_frame
+    out.mkdir(parents=True, exist_ok=True)
+    if luma:
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(v), "-vf", f"select='between(n,{a - 1},{b - 1})',extractplanes=y",
+                        *every_frame(), "-pix_fmt", "gray", "-frames:v", str(b - a + 1), "-start_number", str(a), str(out / pat)], check=True)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-vf", f"select='between(n,{a - 1},{b - 1})'", *every_frame(),
+                        "-frames:v", str(b - a + 1), "-start_number", str(a), str(out / pat)], check=True)
+    return out
+
+
+def _sk_same(x, ref, a, b, pat="f%05d.png"):
+    """Whether folder x holds frames a..b under the names folder `ref` holds them (and `ref` nothing else), byte for byte;
+    x may hold other frames as well."""
+    want = {pat % n for n in range(a, b + 1)}
+    have = {p.name for p in Path(ref).glob("*.png")}
+    return have == want and all((Path(x) / m).is_file() and (Path(x) / m).read_bytes() == (Path(ref) / m).read_bytes() for m in want)
+
+
+def _sk_keys(v):
+    """The decoded frames' numbers (from 1) that are key frames, as ffprobe gives them, and how many frames there are."""
+    import subprocess
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=key_frame", "-of", "csv=p=0", str(v)],
+                         capture_output=True, encoding="utf-8").stdout.split()
+    return [i + 1 for i, f in enumerate(out) if f.startswith("1")], len(out)
+
+
+def test_a_window_far_in_is_decoded_from_the_key_frame_before_it():
+    """2026-11-19 (seek, method section 86): a window is extracted by a seek -- decoded from a key frame before it whose
+    number is known, its frames chosen by their own timestamps -- once the video's frames are numbered, and the files are
+    the ones selecting the frames by their count from the first frame writes (dev-0.6 e05b870's command), byte for byte
+    and by name: on B frames, an uneven time between frames, and an edit list that discards frames; windows on a key
+    frame, just before and just after one, one frame long, over several GOPs, past the end of what is numbered, and the
+    last frames; and the luma planes. On open GOPs the seek does not hold, and select extracts the same files."""
+    print("\nclip: a window far into its video, decoded from the key frame before it")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        for kind in ("closed", "open", "vfr", "cut"):
+            v = _sk_clip(td / f"{kind}.mp4", kind)
+            keys, F = _sk_keys(v)
+            cm._numberings.clear()
+            first = cm.Clip(v, td / kind / "first", 60, 70)
+            got = cm.numbering(v)
+            check(first.how.startswith("select") and got is not None and len(got) >= 70 and _sk_same(first.dir, _sk_select(v, 60, 70, td / kind / "r"), 60, 70),
+                  f"{kind}: the first window is selected by its count, the same files, and numbers the frames to its end",
+                  f"{first.how}; {len(got or ())} numbered")
+            inside = [k for k in keys if 12 <= k <= 60][-1]
+            past = [k for k in keys if k > 75][0]
+            wins = [(inside, inside), (inside - 1, inside - 1), (inside + 1, inside + 1), (inside, inside + 5), (inside - 1, inside + 5),
+                    (inside + 1, inside + 9), (inside - 3, min(F, inside + 40)), (past, past + 6), (past + 1, past + 1), (F - 4, F), (F, F)]
+            # An open GOP's key frame is an I frame that is not IDR: decoded from it, the decoder says it cannot find the
+            # frames before it that the GOP's first B frames refer to ("mmco: unref short failure"), and a seek that ffmpeg
+            # said anything on is not used. The first window falls back to select, and the video's later ones are selected.
+            want = "select" if kind == "open" else "seek"
+            fails, hows = [], []
+            for i, (a, b) in enumerate(wins):
+                c = cm.Clip(v, td / kind / f"w{i}", a, b)
+                hows.append(c.how)
+                if not c.how.startswith(want) or not _sk_same(c.dir, _sk_select(v, a, b, td / kind / f"r{i}"), a, b):
+                    fails.append(f"{a}-{b} {c.how}")
+            check(not fails, f"{kind}: {len(wins)} windows " + ("selected" if kind == "open" else "sought")
+                  + ", each the files select writes, byte for byte and by name", "; ".join(fails) or f"key frames {keys[:6]}..., {F} frames")
+            if kind == "open":
+                check(hows[0] == "select (the seek did not give exactly these frames)"
+                      and all(h == "select (a seek did not hold on this video earlier in this process)" for h in hows[1:]),
+                      "open: the first seek did not hold, and the video's later windows were not tried", hows[0])
+            c = cm.Clip(v, td / kind / "lw", inside + 1, inside + 9)
+            c.extract_luma()
+            check(c.how.startswith(want) and _sk_same(c.dir / c.LUMA, _sk_select(v, inside + 1, inside + 9, td / kind / "lr", luma=True),
+                                                      inside + 1, inside + 9),
+                  f"{kind}: and so are a window's luma planes", c.how)
+
+
+def test_a_seek_that_cannot_be_held_is_left_to_select():
+    """2026-11-19 (seek, method section 86): where a seek is not held -- a kind of video it was not checked on, an ffmpeg
+    that cannot print the frames it decodes, a numbering the frames decoded do not bear out, another file at the same
+    path -- the window is extracted by select as before, the same files; a seek asked to stop leaves nothing behind."""
+    print("\nclip: a seek that cannot be held is left to select")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = _sk_clip(td / "drawn.avi", "mpeg4")
+        cm._numberings.clear()
+        cm.Clip(v, td / "a", 60, 70)
+        c = cm.Clip(v, td / "b", 100, 110)
+        check("a seek was not held on" in c.how and cm.numbering(v) is None and _sk_same(c.dir, _sk_select(v, 100, 110, td / "br"), 100, 110),
+              "MPEG-4 part 2 in AVI is selected, and numbered by nothing", c.how)
+        v = _sk_clip(td / "drawn.mp4", "closed")
+        keep = cm._printing
+        try:
+            cm._printing = lambda: False
+            cm.Clip(v, td / "c", 60, 70)
+            c = cm.Clip(v, td / "d", 100, 110)
+            check(c.how.startswith("select") and cm.numbering(v) is None and _sk_same(c.dir, _sk_select(v, 100, 110, td / "dr"), 100, 110),
+                  "an ffmpeg that cannot print what it decodes numbers nothing, and selects", c.how)
+        finally:
+            cm._printing = keep
+        cm.Clip(v, td / "e", 60, 120)
+        key = cm._identity(v)
+        good = cm._numberings[key]
+        cm._numberings[key] = good[:99] + (good[99] + 1,) + good[100:]          # frame 100's timestamp off by one tick
+        c = cm.Clip(v, td / "f", 95, 105)
+        check(c.how == "select (the seek did not give exactly these frames)" and _sk_same(c.dir, _sk_select(v, 95, 105, td / "fr"), 95, 105),
+              "a numbering the decoded frames do not bear out is not used: the window is selected", c.how)
+        c = cm.Clip(v, td / "f2", 112, 114)
+        check(c.how == "select (a seek did not hold on this video earlier in this process)" and _sk_same(c.dir, _sk_select(v, 112, 114, td / "f2r"), 112, 114),
+              "and the video's later windows are selected without trying again", c.how)
+        cm._numberings[key] = good
+        cm._unheld.discard(key)
+        c = cm.Clip(v, td / "g", 100, 110, extract=False)
+        check(c.extract(stop=lambda: True) is False and not c.extracted() and not list(c.dir.glob(".seek-*")),
+              "a seek asked to stop returns False and leaves nothing behind", c.how)
+        check(c.extract() is True and c.how == "seek" and _sk_same(c.dir, _sk_select(v, 100, 110, td / "gr"), 100, 110),
+              "and done again, it is the select's files", c.how)
+        _sk_clip(td / "other.mp4", "vfr").replace(v)                           # another video at the same path
+        check(cm.numbering(v) is None and cm.numbering(v, td / "e") is None,
+              "another file at the same path has no numbering, in the process or in the frames folder")
+        c = cm.Clip(v, td / "h", 100, 110)
+        check(c.how.startswith("select") and _sk_same(c.dir, _sk_select(v, 100, 110, td / "hr"), 100, 110),
+              "and its window is selected", c.how)
+
+
+def test_the_numbering_is_kept_beside_the_frames_for_the_next_process():
+    """2026-11-19 (seek, method section 86): the numbering of a video's frames -- each frame's timestamp, as select decoded
+    them from the first -- is kept in the frames folder, so that a later process seeks: read back it is the same,
+    timestamp for timestamp, also where the time between frames is uneven; it is not another file's."""
+    print("\nclip: the numbering kept beside the frames")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = _sk_clip(td / "vfr.mp4", "vfr")
+        cm._numberings.clear()
+        cm.Clip(v, td / "frames", 60, 120)
+        mine = cm.numbering(v)
+        key = cm._identity(v)
+        check(cm._numbering_file(td / "frames", key[0]).is_file() and cm._read_numbering(td / "frames", key) == mine and len(mine) >= 120,
+              "kept in the frames folder, and read back the same, timestamp for timestamp", f"{len(mine or ())} frames")
+        steps = (0, 3003, 6006, 46009, 49012, 172469, 172546, 175549, 175550, 178553)
+        cm._write_numbering(td / "x", key, steps)
+        check(cm._read_numbering(td / "x", key) == steps, "uneven steps are read back as written", str(cm._read_numbering(td / "x", key)))
+        check(cm._read_numbering(td / "x", (key[0], key[1] + 1, key[2])) is None, "a file's numbering is not another's")
+        cm._numberings.clear()
+        c = cm.Clip(v, td / "frames", 130, 140)
+        check(c.how == "seek" and _sk_same(c.dir, _sk_select(v, 130, 140, td / "r"), 130, 140),
+              "a later process seeks by it, and writes the select's files", c.how)
+
+
 def test_the_frame_list_is_read_once_beside_the_case_and_is_the_plain_list():
     """2026-11-18 (gpu-speed): `integrity.frame_list`, every frame's key flag, picture type and packet size (what the
     container report reads), decodes the whole video. It is now begun as a case starts, read on the CPUs this process may
