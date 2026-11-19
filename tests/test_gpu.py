@@ -1664,7 +1664,11 @@ def test_finds_frames_on_the_card_are_the_cpus():
             for c in the_cards():
                 with on(c):
                     got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
+                    gpu.begin()
                     card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+                    said = gpu.computed_on()
+                check(said is None, f"{c.name}, {what}: a case does not say a card took part, as its numbers are the CPU's",
+                      str(said))
                 same = sum(a == b for a, b in zip(ref, got))
                 check(len(got) == len(ref) and same == len(ref), f"{c.name}, {what}: every frame's peaks and speed are the CPU's",
                       f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}; "

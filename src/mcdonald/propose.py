@@ -1745,8 +1745,11 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         # Each row's points (`points_in`), on the pool where it has nothing else to do -- every frame searched, or the card
         # searching them -- a row a job: the same function of the same row and frames. In this process they were a
         # second or more of every 1080p list (36 ms a frame of PR149's, method section 81).
+        # And on the CPU in this process too (`gpu.on(None)`), whatever card a caller's pass computes on: the spot
+        # detector has a card version, which agrees with the CPU's to 2e-5 of a grey level, not to the bit.
         idle = pool is not None and not stopped and (card is not None or got == len(frames))
-        points = pool.map(_points_of, props, 1) if idle and len(props) > 1 else [points_in(clip, p, bad) for p in props]
+        with gpu.on(None):
+            points = pool.map(_points_of, props, 1) if idle and len(props) > 1 else [points_in(clip, p, bad) for p in props]
         for p, n in zip(props, points):
             p.frame_size = (clip.W, clip.H)
             p.points = n
@@ -1779,7 +1782,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             each = _card_frames(card, clip, frames, bad, bad_still, k, n_workers, pool, progress, halt, "Motion search")
         for i in range(0, len(frames), block):
             part = frames[i:i + block]
-            with gpu.on(card) if card is not None else contextlib.nullcontext():
+            with gpu.on(card) if card is not None else contextlib.nullcontext(), gpu.exactly():
                 for n, pk, v, lk in itertools.islice(each, len(part)):
                     found[n], still[n], vbg[n], looked[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v, lk
                     got += 1
@@ -1803,7 +1806,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         raise
     finally:
         if card is not None and each is not None:
-            each.close()                                       # the card's threads ended, and what it holds let go
+            with gpu.exactly():                                # the card computed the CPU's numbers: no note that it took part
+                each.close()                                   # the card's threads ended, and what it holds let go
         if pool is not None:
             pool.terminate()
             pool.join()
@@ -1816,7 +1820,8 @@ def _search_card():
     if c is None or not c.real:
         return c
     try:
-        got = c.run(_card_kernels, c)
+        with gpu.exactly():
+            got = c.run(_card_kernels, c)
     except c.errors as e:
         gpu.gave_up(e, "starting Find's search")
         return None

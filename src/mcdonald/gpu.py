@@ -819,6 +819,20 @@ def took_part(c):
         _computed = c
 
 
+@contextlib.contextmanager
+def exactly():
+    """Inside the block the card computes the CPU's own numbers, to the last bit (Find's search: docs/method.md, section
+    81), so it does not count as a card having taken part (`computed_on`): whatever said so before the block says so
+    after it, and nothing else. A report then carries no note that its numbers may differ from the CPU's in a last
+    digit, which for these they cannot."""
+    global _computed
+    before = _computed
+    try:
+        yield
+    finally:
+        _computed = before
+
+
 def computed_on():
     """The card that did arithmetic since `begin`, named with its library ("NVIDIA GeForce RTX 5070 Ti (CuPy 14.2.0,
     CUDA 13.2)"), with a word more if it stopped part-way and the CPU did the rest; None where the CPU did it all.
