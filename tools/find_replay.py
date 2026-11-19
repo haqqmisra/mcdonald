@@ -30,15 +30,17 @@ every chain, not only of the chains `things` kept: a changed `things` may keep o
 ask them (the same function of the same frame and peak). It is made of the chains, not of the frames: a change to
 `chains`, to the search of a frame (`_frame`, `peaks`, `onto`, `still_peaks`) or to what a peak is asked
 (`thing_at`, `all_round`) needs Find run again (find_bench). CPU: as find_bench counts it, the cgroup's, every process of
-the clip; the capture costs what Find costs, and its asking of the extra chains' peaks a few per cent more. About 50 MB
-for the development part.
+the clip. A capture costs less than find_bench's run of `look` (no sheet of strips is drawn, and a task starts one fork
+server for all its clips): on the development part 10,600 CPU-s against 14,800, in 88 tasks of one CPU about 25 minutes
+on arthur under load, 53 MB.
 
 **The replay** makes the list with `propose.order(propose.things(chains), ...)`, the same function `search` makes it
 with, and writes RUN/find/<clip>.json in look's form (results.proposals: every field `look --json` gives a row,
 `to_accept` too), with the capture's Find time beside it (.json.time, .json.cpu), so that find_bench.py scores it, and
 scores it (RUN/bench_<part>_*.tsv, _summary.txt). A row's `points` (`propose.points_in`, which reads the frames and
 orders nothing) is the captured row's where a row of the same track, size and polarity was listed, else null, and the
-count of those is said. RUN/replay.tsv has each clip's ordering CPU seconds, made again. --check says, clip by clip,
+count of those is said. RUN/replay.tsv has each clip's ordering CPU seconds, made again. The development part's 441
+clips took 77 s in one process on arthur, 14 s with 8. --check says, clip by clip,
 whether the list made again is the captured one, every field of every row to the bit: on the code that captured it,
 it must be on every clip. --against BENCH compares results.proposals with BENCH/find/<clip>.json, a find_bench run's
 (look's own JSON), row by row: made from a capture of the same code, they must be equal.
@@ -110,9 +112,9 @@ def capture_one(c, cap):
     scr = fb.work_root() / "find-replay-work" / f"{c['clip']}-{os.environ.get('SLURM_JOB_ID', os.getpid())}-{os.environ.get('SLURM_ARRAY_TASK_ID', 0)}"
     scr.mkdir(parents=True, exist_ok=True)
     video = str(Path(c["video"]).resolve())                           # as find_bench gives it to `look`, which names it in to_accept
+    # Every process of the clip is counted by the cgroup. Find's pools end with it (`search` joins them); the fork server
+    # they were started from stays with this process, idle, for the next clip, so there is nothing to wait for.
     cg = fb.cgroup()
-    if cg:
-        fb.settle(cg)
     c0 = fb.cpu_used(cg) if cg else math.nan
     t0, r0 = time.time(), os.times()
     peak, done = [fb.anon_mb(cg) if cg else math.nan], threading.Event()
@@ -128,8 +130,6 @@ def capture_one(c, cap):
         clip.extract()
         k = capture(clip, video=video)
         r1 = os.times()
-        if cg:
-            fb.settle(cg, peak=peak)
         done.set()
         k.update(set=c["set"], clip=c["clip"], wall_s=time.time() - t0, cpu_main_s=(r1.user - r0.user) + (r1.system - r0.system),
                  cpu_s=(fb.cpu_used(cg) - c0) if cg else math.nan, cpu_how="cgroup" if cg else "process", peak_mb=peak[0])
@@ -229,6 +229,7 @@ def replay_one(job):
     took = time.process_time() - t0
     d = look_json(k, props)
     out = Path(run) / "find" / f"{name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(d, ensure_ascii=False))
     cpu_main = k.get("cpu_main_s", 0.0)
     out.with_suffix(".json.time").write_text(f"{k['wall_s']:.2f} {cpu_main:.2f} 0.00 0 0\n")

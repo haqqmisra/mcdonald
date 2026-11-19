@@ -71,6 +71,24 @@ a video named "PR 113.mp4" -- had none of that shape, so it was held to the lett
 whatever it looks like (`rerun.PATH_KEYS`); every other string, each sentence among them, is still held to the letter.
 On the fourteen reference cases nothing changes: their paths are all absolute (the comparison by the old and the new
 rule, 31 objects, the same differences).
+- **Find's list can be made again in seconds, to try a change to its order** (`tools/find_replay.py`; method section
+  83; IDEAS.md FT1). Find spends nearly all its time searching each frame for what moves, and under a second making
+  its list from what it found. The new tool runs Find once on each video of the benchmark and keeps what the list is
+  made from. A change to how the list is ordered can then be tried on all 441 development videos in a minute and a
+  half, instead of hours. On every one of them the list made again is Find's own, to the last digit. Since Find now
+  asks which object a spot belongs to only for spots it lists (FR2), the tool asks it for every spot on a path, so that
+  a changed order can use them too. The order is now one function, `propose.order`, which Find and the tool both call.
+  No number of the package changes.
+- **The Find benchmark tells a real moving thing with no label from output on nothing** (`tools/find_movers.py`,
+  `tools/find_bench_movers.tsv`; method section 83; IDEAS.md FT2). The benchmark's labels mark the object each video
+  was filmed for. A row on a second aircraft, a car on a road or a bird crossing the frame counted as a mistake. Every
+  such row a person would be shown, 472 on the development videos, was drawn and looked at. Each was judged a real
+  moving object, scenery, or can't tell, and the judgements are kept with the rule they followed. 60 rows are real
+  movers: birds, second drones and aircraft, cars and a tractor, two people walking. The benchmark now gives the output
+  on nothing both ways. In infrared, the first row's output on nothing is 0.0207 positions a frame, and 0.0147 without
+  what lies on a listed mover; in visible light it is 0.0245, and 0.0131 without them. A first row on a listed mover is
+  counted apart: 6 of the 35 infrared videos whose first row is on no labelled object, and 7 of 23 in visible light.
+  The rule a change to Find must meet is unchanged.
 
 ## 0.5.8 (2026-11-17)
 
