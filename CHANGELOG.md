@@ -35,6 +35,18 @@ Every version that went out, newest first. The version is written in one place,
   remake's own record, such as the time each list of objects was written. No conclusion, bottom line, grade, answer of the checklist, beat, count or verdict
   moves. The report lines that change are the tether finding on six objects, three lines of PR41 ("96%" becomes "97%"),
   and the shake test's line on five of PR135's objects. Each new file measures again to its own numbers.
+- **Find for a camera that follows its target, measured and left for the maintainer** (method sections 90 and 91;
+  IDEAS.md FR3, FK1, FC1 to FC4). A camera on a pan-tilt mount that follows a distant airplane or a hovering
+  helicopter keeps it almost still in the picture, and Find, which compares frames a few frames and half a second
+  apart, misses it. This round compared each frame with frames 2 seconds away as well, kept what that finds only where
+  it is a spot with clear sky or ground all round it, measured the camera's slow pan over those 4 seconds, and counted
+  a held object's motion once. The threshold for "a spot" was set so that 1 in 20 of the things the comparison finds on
+  no object pass. On the benchmark's development videos, the infrared first row is on 215 objects instead of 196, the
+  infrared videos whose first row is on nothing fall from 35 to 20, and the infrared first row is on nothing less often
+  than before. In the visible videos the first row is on one more object, but it is on nothing 12 % more often: a house
+  carried across the picture by a pan, the top of a pole, and a van that is real but has no label. By the benchmark's
+  rule that rise refuses the change. Find is unchanged; the change, with its tests, waits as a patch for the
+  maintainer's decision. No number of the package changes.
 - **A later window of a video is extracted sooner, with the same files** (`Clip.extract`, `Clip.extract_luma`;
   method sections 86 and 87; IDEAS.md SK1 to SK3). To take frames 7980 to 8400 of a video, ffmpeg decoded every frame
   from the first and threw away the 7,979 before the window: 6 of the 8 seconds the extraction took. Each extraction

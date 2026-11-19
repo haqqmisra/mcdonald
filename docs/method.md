@@ -11688,3 +11688,127 @@ frames by their count as well. Each could take the numbering (`clip.numbering`) 
 timed here; a case's and a batch's profiles (sections 76, 79) do not show them among the large shares.
 
 **The card's decoder** (NVDEC) was ruled out in section 76: not the CPU's bytes.
+
+## 90. Find for a camera that follows its target: a long still pass, the background measured again over it, and its rows held to a spot (follow-cam; ROADMAP 0.6; IDEAS.md FR3, FK1, FC1-FC4; added 2026-11-19)
+
+**What it answers.** The commonest object Find misses on the Find benchmark (section 72) is a distant airplane or a
+hovering helicopter that the camera follows: held near still on the image against bare sky, it moves 0.03 to 0.1 px a
+frame and leaves nothing in the residual at k or over half a second. find-reach's M3 and M4 (section 72, "Measured, not
+kept") reached most of them, infrared first row 196 to 217, but the first row's output on nothing rose in both sets.
+The maintainer's decisions 3 and 4 (2026-11-19): one more round aimed at those false rows, with FK1 (section 71), as
+one round for a camera that follows its target, held to **all** output on no labelled object, with the figure less
+the listed movers (section 83.2) beside it. **The answer: no form tried meets that gate in the visible set, so Find's
+default is unchanged.** The strongest form is kept as a patch for the maintainer's decision (below).
+
+**Rebuilt on dev-0.6.** M3 and M4 as find-reach made them, on dev-0.6 (c244387), give find-reach's JSON on 438 of the
+441 development clips and the flyers; the other three differ in a last digit (the same tracks and scores; one run on
+merlin, one on arthur), and every count is the same. One change: find-reach put M4 in `background_shift`'s left-out
+branch, which `forensics.defect_map` calls too (the sensor's defects, in every case report); it is now an argument
+(`own_peak`) that only `still_again` passes, and the list is the same. FK1 made again from dev-0.6's capture (section
+83.1) gives find-rank's numbers exactly. Beside dev-0.6, in one pair of runs on arthur, M3 and M4 cost Find 22 % more
+CPU on the infrared clips (4,163 to 5,090 CPU-s), 20 % on the visible ones (11,253 to 13,555), 24 % on the flyers.
+
+**What the long pass adds on nothing.** The rows M3 and M4 put first on nothing were drawn (`tools/find_movers.py
+--draw`) and looked at: a sea's surface (IR_HELICOPTER_047, 048), ground clutter (IR_BIRD_015), a treeline's edge
+(IR_AIRPLANE_042), a house, a shore and a treeline carried by a slow pan that no registration saw (V_AIRPLANE_059,
+V_HELICOPTER_057, 058), a broad patch of sky 104 px across beside the labelled birds (IR_BIRD_007), the top of a pole
+against the sky (V_BIRD_028), and a van crossing a field, a real mover (V_BIRD_027). Taken apart by the residual each row
+came from (`Proposal.residual`: 0 at k, 1 over half a second, 2 over 2 s), only five are rows of the long pass itself.
+The rest are rows of the still pass grown longer: M4 lets the still pass run where `still_again` had read a drift, and
+the long pass's pieces fold into still-pass rows and lend them frames.
+
+**What tells a held target from them.** Every thing `describe` made of the chains of M3 and M4 on the development part
+was tabled with its residual and what it is on (46,050 things; the strand's `described.py`). The long pass's things on a
+labelled object are spots: how much of the way round them the background is seen (`all_round`, section 5's measure,
+which the list's words already use: "a spot with background all round it" from 0.3) has a median of 0.77 on the infrared
+objects. Its things on nothing are edges and textures, median 0. A thing's scatter about its own straight line
+separates them less (median 0.4 against 1.5 px) and the long residual's crowding round a peak not at all in the visible
+set.
+
+**The threshold, from a null.** The null is the long pass's things on no labelled object and on no listed mover,
+development part, both sets: 544 things. The threshold was fixed before any score at the null's 95th percentile, a
+false-alarm rate of 5 %: `LONG_SPOT` = 0.44 (it is 0.24 on the 4-s-registration forms below, whose nulls are smaller;
+the package's own spot line, 0.3, passes 9.6 % of this null: 2.7 % of the infrared things and 14 % of the visible
+ones). It is the same for every form whose chains are M3 and M4's, since the background's velocity does not enter
+`all_round`.
+
+**The background over 4 s.** The house on V_AIRPLANE_059 is carried across the picture by a pan of 0.15 px a frame
+that `onto` at k frames leaves unshifted and that `still_again` over a second cannot tell from the sensor's own peak.
+A registration of the long pass's two frames (4 s apart; `still_again`'s, without its `below`, the shift a local
+maximum standing `CLEAR`) finds a clear drift on 24,274 frames of 337 of the 441 development clips: Svanström's
+camera follows its targets, and over 4 s its pan shows. Used as the background's velocity on those frames
+(`long_again`; every pass still runs), a row the pan carries moves with the background and a target the camera holds
+moves against it. Three uses of that registration were measured; this is the one that does not lose objects (section 91).
+
+**FK1, where it belongs.** FK1 counts a row's motion and path once where the screen is the background. Held to the long
+pass's rows over a background held still (the residual 2 and the background's median speed under `STILL_SHIFT / K`), it
+lifts the target the camera holds without lifting the slow scenery of the k and still passes that cost FK1 its visible
+objects in section 71.
+
+**What it did** (development part; first row / clips whose first row is on a labelled object / clips whose first row is
+on nothing; the first row's output on nothing, positions a frame, all of it and less the listed movers; the flyers
+keep the bird first in every row of the table):
+
+| form | infrared first row | clips on an object / on nothing | output on nothing (less movers) | visible first row | clips on an object / on nothing | output on nothing (less movers) |
+|---|---|---|---|---|---|---|
+| dev-0.6 | 196 of 294 | 194 / 35 | 0.0207 (0.0147) | 167 of 286 | 165 / 23 | 0.0245 (0.0131) |
+| M3 + M4 | 217 | 216 / 21 | 0.0292 (0.0254) | 167 | 165 / 23 | 0.0323 (0.0258) |
+| + the long pass held to a spot (0.44) | 214 | 213 / 20 | 0.0214 (0.0176) | 167 | 165 / 23 | 0.0313 (0.0226) |
+| + the background over 4 s | 213 | 211 / 22 | 0.0222 (0.0190) | 168 | 165 / 23 | 0.0274 (0.0184) |
+| **+ FK1 on the long pass's rows over a still background** | **215** | **213 / 20** | **0.0201 (0.0168)** | **168** | **165 / 23** | **0.0274 (0.0184)** |
+| the same without M4 | 199 | 197 / 31 | 0.0186 (0.0140) | 166 | 163 / 25 | 0.0264 (0.0154) |
+
+The strongest form (bold) gains 21 infrared objects at the top and loses two (IR_BIRD_004_o0, to its flock-mate o1, and
+IR_BIRD_052_o0), and 15 infrared clips leave "first row on nothing" with none joining; its infrared output on nothing
+falls below dev-0.6's (1,542 positions against 1,588), though three sea and shore clips rise (IR_HELICOPTER_046, 047,
+048: +412 together, still-pass rows that M4 lets run). By class the infrared first row is airplanes 31 to 36 of 56, birds 46 to 48 of 88, drones
+101 to 105 of 114, helicopters 18 to 26 of 36; by distance close 35 to 36 of 62, medium 105 to 114 of 133, distant 56 to
+65 of 99. In the visible set it gains V_AIRPLANE_048_o1, V_AIRPLANE_050, V_HELICOPTER_003 and V_HELICOPTER_005 and loses
+V_AIRPLANE_010, V_BIRD_028_o1 and V_HELICOPTER_055_o1 (three clips leave "first row on nothing" and those three join;
+by class airplanes 32 to 33, birds 29 to 28, helicopters 37 to 38), but its output on nothing rises 12 % (1,630
+positions against 1,460): the house under the pan, whose still-pass row M4 lengthened (V_AIRPLANE_059, +154), the pole top, which is a spot
+in the clear by every measure here (V_BIRD_028, +100), the van, real but not in the list of movers since its row is new
+(V_BIRD_027, +90), and smaller rises on V_HELICOPTER_057, 055 and V_DRONE_114. Without M4 the visible rise is smaller
+(+109) but the infrared gain is gone (199). By section 78's rule and the maintainer's decision 10 the visible rise refuses
+it.
+
+*The recorded cases* (`tools/find_rank.py --link`, merlin, 2026-11-19): every case first, with the same score, next row,
+marks and link as dev-0.6; PR142's list is 125 rows where it was 121. *Find's time*, A then B in one job, `look --propose
+--more --json` on four CPUs, every process counted by the cgroup, on eleven clips chosen where the long pass runs most
+(merlin): 784 to 1,237 CPU-s in all (1.58 times); IR_HELICOPTER_047 (a sea held still, every frame through the long
+pass) 2.95, IR_AIRPLANE_017 2.03, V_AIRPLANE_031 2.22, flyer 5 1.41, IR_AIRPLANE_052 0.96, V_DRONE_045 1.06. Over the
+whole development part M3 and M4 alone cost 20 to 24 % more (above); the find_rank cases' Find took 738 s where it took
+642 (twelve CPUs, the two runs an hour apart), the flyers 59 and 28 s where 36 and 16.
+
+## 91. For a camera that follows its target: what was measured and left (follow-cam; IDEAS.md FK1, FC2, FC3; added 2026-11-19)
+
+Each against the rows of section 90's table, on the development part, by replay of a capture (section 83.1; a change to
+the search was captured anew on merlin). Positions are the first row's output on nothing (dev-0.6: infrared 1,588,
+visible 1,460).
+
+- **FK1 everywhere** (every row over a still background, as in section 71), on M3 + M4 with the spot rule at 0.3:
+  infrared 217, 1,614 positions; visible 163, 2,277. **Over the still pass's rows too**: infrared 218, 1,554; visible
+  165, 2,249. Over the long pass's rows whatever the background: as the bold row on M3 + M4 (the pole top went first
+  where the pan carried it: its path, on the screen, rescued it).
+- **The spot rule on the still pass too** (its rows held to all_round 0.3): infrared 215, 891 positions; visible 161,
+  1,292. Below dev-0.6 in both sets, but six visible objects lose the first row, the same six as the rule costs dev-0.6
+  alone (visible 167 to 161): the still pass finds objects that are not spots (larger birds and aircraft near).
+- **The slow passes only where the scene held still over 4 s** (the registration above as a condition): the long pass
+  alone (`LONG_HELD`) loses the long pass's own targets, IR_AIRPLANE_017, IR_HELICOPTER_007, 008, 010, 011 and 050 (with
+  the spot rule: infrared 211, 1,831; visible 168, 1,596): there the following camera pans and the target stays still.
+  Both slow passes (`HELD_STILL`): ten objects lost in each set (with the spot rule: infrared 205, 1,439; visible 160,
+  1,583). **The still pass off where the 4-s drift is clear** (and the drift the background's velocity): infrared 213,
+  1,391; visible 159, 2,109, ten visible objects lost as with `HELD_STILL`. The still pass finds objects in slowly
+  panning scenes; only the velocity form keeps them.
+- **M3 without M4**: infrared 201, 1,842; visible 166, 1,797. M4 is what opens the long pass's infrared targets: on
+  IR_HELICOPTER_010 and 011 the "slope of the peak at zero" that M4 refuses as a drift is a pan of under a coarse pixel
+  a second merged with the sensor's peak, which the registration over 4 s then measures.
+- **A steadiness gate** (a long-pass chain's scatter about its line): the null's scatter (median 1.5 px) and the objects'
+  (0.4, but 2.5 at their 90th percentile) overlap too much for a 5 % threshold to keep the objects; not run.
+
+**For the maintainer.** The strongest form is a camera-that-follows-its-target Find: in infrared it finds 19 more objects
+first (21 gained, 2 lost) with less output on nothing; in the visible set it finds one more and puts 12 % more of its first row on nothing,
+half of it two rows, a house under a pan and a pole top. Three choices: leave it (section 78's rule as it stands, the
+recommendation of this strand); take it as Find's default and accept the visible rise for the infrared gain (judging,
+as in decision 2, by clips wrong at the top: infrared 35 to 20, visible 23 to 23); or offer it as an option for a camera
+that follows its target. The patch, with its tests, is `follow-cam.patch` in the strand's scratch folder.
