@@ -1,0 +1,89 @@
+# Handoff: development toward 0.6 on branch `dev-0.6` (from 2026-11-18)
+
+Jacob, 2026-11-18: "I'm going to focus on using the current frozen version of mcdonald to finalize the wind drift
+paper. In the meantime, move forward with GPU development and other improvements on the path to the next major
+version release, keeping things on a branch. Focus on technical improvements and also improving find (new benchmark
+test available in the RASTI paper). Use agents and any cluster resources via /slurm."
+
+- `main` is left at 0.5.8 for the paper (plus the paper sessions' own commits). Everything here is on the branch
+  `dev-0.6`, worktree `/hugespace/models/mcdonald-dev`, local and not pushed. Nothing goes to main without Jacob's word.
+- Each piece of work was a strand: an agent in its own worktree and branch, held to the rules in the coordination file
+  (`/scratch/mcdonald/dev-2026-11-18/COORDINATOR.md`), with its notes in `/scratch/mcdonald/dev-2026-11-18/<strand>/`.
+- This file is also ROADMAP decision 14's file of open questions for this branch: **the decisions are at the end.**
+
+## On `dev-0.6` now
+
+| what | where | held to |
+|---|---|---|
+| A third of Svanström's labelled clips held out from Find's development, before any change was tried (blocks of 4 neighbouring clips, fixed seed): infrared 246 clips to develop on, 119 held out; visible 190 and 95 | `tools/find_bench_split.py/.tsv` | `--check` |
+| The Find benchmark inside the package: Find run as a user runs it, scored by the RASTI paper's rule (first row, shortlist, any row, output on nothing, CPU by cgroup); `--compare` object by object | `tools/find_bench.py`, method §78, IDEAS FB1 | agrees with the paper's tables object by object (infrared 432/432, visible 405/405, flyers 5/5) |
+| **The case sooner, the same to the bit** (G13, G14): ffmpeg stops at the last frame wanted instead of decoding to the video's end; the whole-video frame list and the picture types read on the job's CPUs, once a video per process, begun with the case; integrity's object tests read their crops ahead | `clip`, `integrity`, `stages`; method §76 | every file of every case the same to the bit, CPU and card: 3 timed cases, all reference case files, a batch; frame lists on all 193 videos of the data folder. Three cases 205 -> 156 s on the card, 298 -> 261 s on 8 CPUs |
+| **Find keeps a small object's row on the object** (FR1, "M1"): a size step of `thing_at` counts only if the peak lies on its thing, so a large bright region beside a small object no longer takes the row | `propose.thing_at`; method §72 | dev part: infrared first row 190 -> 196, any row 243 -> 249, clips whose first row is on nothing 41 -> 35, output on nothing 0.0277 -> 0.0207 a frame; visible first row 163 -> 167, clips on nothing 27 -> 23, output on nothing 0.0228 -> 0.0245 (decision 2); flyers 5/5; find_rank all 11 first, PR055 90-350 now links 153 frames (none before) |
+| **Find takes less computer time, with the same list** (FR2): what the frame says about a peak is asked only of the peaks a listed thing is made of | `propose.search`; method §73 | the same list to the bit on all 441 dev clips and find_rank; busy infrared clips 40-60 % less CPU, 1080p about a tenth |
+| Why Find's first row is not on the object (FK1-FK4): measured, four order changes set aside | method §70-71 | notes only; no number changes |
+| `rerun` holds a path in a case's file lists as a path whatever its shape (G6; the core of G6 was already fixed in 0.5.8) | `rerun.PATH_KEYS` | the reference files: same 1,110 differences, no verdict changes |
+| **Find's order made again in seconds** (FT1): capture a clip's chains, peaks and background once, then make the list again with any change to `describe`/`score`/`distinct`; the whole dev part in 14 s on 8 processes | `tools/find_replay.py`, `propose.order`; method §83 | the captured list to the bit on 441 of 441 dev clips and the flyers; equal to `look`'s JSON |
+| **Real movers the labels leave out** (FT2): every first-row or shortlist row on no labelled object in dev-0.6's run, drawn and judged by eye (agents, two blind passes, 58 of 59 movers agreed): 60 movers (14 second fliers and 2 vehicles in infrared; cars, birds, walkers in visible), 359 scenery, 53 can't tell; the benchmark reports output on nothing both ways | `tools/find_movers.py`, `tools/find_bench_movers.tsv` (dev clips only) | first row's output on nothing less movers: infrared 0.0207 -> 0.0147, visible 0.0245 -> 0.0131 a frame |
+| PR089, the 15th reference case file (added by the PR135 paper session on Jacob's word; its test change is also on main as 8e8d789) | `tests/test_golden.py` | golden 266 |
+
+Every suite passed on the merged code (abdea63; jobs 11835 CPU and 11836 on the card, RTX 5070 Ti): 29 suites, gui 797
++ 1 skip, golden 266, 0 FAIL on both. Later commits add notes and G6 only.
+
+## Not on `dev-0.6`: waiting for a decision
+
+- **G9, the card and the CPU giving the same sentence** (branch `gpu-agree`, d7c3dd0; method §74). What was found: the
+  card and the CPU disagreed mostly not at a threshold but on *flat boxes*: placements whose picture is constant, where
+  the correlation is rounding noise divided by almost nothing, so its "best match" falls anywhere (14 % of PR49's
+  placements; PR097 3.3 %, PR41 0.1 %). The fix has two parts:
+  - `forensics.FLAT` (1e-3 grey levels, on CPU and card): a box flatter than that is not matched. The least picture
+    that has any change in it measures 1.0e-3 to 2.2e-3, so no box with a real change is dropped. **This moves the
+    CPU's numbers** (decision 5).
+  - `forensics.AGREE` (card only): a template whose card numbers fall within their measured rounding of a decision is
+    matched again the CPU's way. The card's matching takes 2.6 times as long; a whole case is no slower.
+  - Result on 15 files + PR49: no verdict, word or count differs between card and CPU (before: 11 of 31 objects
+    printed a different number; PR49 said 15 against 22 px/s, now 16 on both). Three objects differ in one printed digit
+    of the shake test's inverse slope (decision 7).
+
+## Running now (second round, from dev-0.6 121e304)
+
+- `gpu-speed2`: a case sooner with every file the same to the bit (flicker's encoding control beside the stage, the
+  frames' PNG compression, main-thread Python, stopping the frame list's ffprobe with the run).
+- `find-card`: Find's per-frame search on the card (G2), measured first, held to give the CPU's list; it stops before
+  building if that cannot be done or the gain is small.
+
+## Decisions for Jacob, each with a recommendation
+
+1. **The RASTI paper's CPU figure for Find is too low, roughly tenfold.** The study timed Find with `/usr/bin/time`,
+   which does not count the pool's workers under Python 3.14 (started from a fork server). IR_BIRD_005 on 4 CPUs:
+   4.2 CPU-s by `/usr/bin/time`, 49.9 by the job's cgroup (job 10801). The paper's "21 against 2 CPU-seconds a
+   minute of video" understates Find. *Recommendation:* recount all three tools' CPU by cgroup before the paper quotes a
+   cost (the timing only; the scores do not change). The study and the paper are yours; nothing there was touched.
+2. **FR1's visible output on nothing per frame rises 7 %** (0.0228 -> 0.0245) while fewer visible clips are wrong at the
+   top (27 -> 23, none newly). The rise is four clips whose first row was on nothing before and after, now longer.
+   *Recommendation:* accept (it is on dev-0.6); say if marks per frame, the paper's measure, should rule instead.
+3. **M3+M4, a long still pass at 2 s and a drift that must be a peak of its own** (IDEAS FR3; patch in
+   `/scratch/mcdonald/dev-2026-11-18/find-reach/m3m4.patch`). Infrared first row 196 -> 217, clips wrong at the top
+   35 -> 21; but output on nothing per frame rises in both sets (infrared 0.0207 -> 0.0292, visible 0.0245 -> 0.0323)
+   and visible gains nothing, with 2 clips newly wrong. *Recommendation:* not as it stands; it reaches the largest
+   class of misses (distant objects a following camera holds still), so worth another round aimed at its false rows.
+4. **FK1: in a scene held still, count a slow object's motion and its path once, not twice** (patch
+   `/scratch/mcdonald/dev-2026-11-18/find-rank/candidate_stillmax.patch`). Infrared +5 first, output on nothing -9 %;
+   visible 1 gained and 4 lost (a car, a mast tip, a road sign, an airliner outside its label's frames), output on
+   nothing +5 %. *Recommendation:* not the default; perhaps an option for a camera that follows its target, measured
+   again then.
+5. **G9's `FLAT` changes released sentences.** PR41 object 1: three lines "96%" -> "97%" (held still over those too;
+   the layers NO POWER's "even over 30 frames"; the sensor's fixed pattern held at no motion), 27 layers fields, no word
+   or verdict. PR079 object 1: one field (`ridge_share` 0.873729 -> 0.873518), no line. *Recommendation:* keep FLAT (a
+   flat box's correlation is noise on the CPU too) and remake or re-accept those two case files; without it the card
+   can agree on flat clips only by matching again every template near a flat box (43 % of PR49's).
+6. **G9's `AGREE` on by default on the card.** *Recommendation:* yes; a whole case is no slower.
+7. **The shake test's inverse slope is printed to 5-6 figures** from a near-zero correlation, and its last digit
+   differs between card and CPU on 3 objects. *Recommendation:* print it to 3 significant figures (a wording change in
+   every report that prints it), or accept the last digit.
+8. **The report's line about the card** says "11 of 31 showed a difference like this". With G9 it should give the new
+   census; the words are yours.
+9. **Later (G9.2):** exact double-precision values at the peak's 3x3, the runner-up and the norms, on card and CPU,
+   would make the two the same to the bit without matching again (about 0.9 ms a template on the CPU), but they move
+   every CPU number by about 1e-7, so every case file would be remade. *Recommendation:* not before a release that
+   remakes the case files anyway.
+10. **Should the benchmark's gate on output on nothing leave out rows on real movers with no label?** *Recommendation:* no; keep the gate on all output and report the second figure beside it (whether Find should put a car on a road first is a question of what Find is for). The 60 movers are agents' looks at still crops, not labels: drawings in `/scratch/mcdonald/dev-2026-11-18/find-tools/judge/`, verdicts in `tools/find_bench_movers.tsv` (column `by`).

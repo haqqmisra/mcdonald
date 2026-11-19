@@ -24,7 +24,12 @@ is, and what it must give, is `tests/golden/controls.csv`:
   of a second, 27 %, the stage finding no beat there). It is held here as a non-bird too;
 - **NO POWER stays NO POWER** where the stage could not decide.
 - **the Find benchmark's rule** (`tools/find_bench.py`, method section 78), on a drawn object: a row on it, a row off it,
-  the shortlist, the output on nothing, and the held-out third refused without its second flag.
+  the shortlist, the output on nothing (both ways: all of it, and less what is on a listed mover), and the held-out
+  third refused without its second flag; the list of judged rows (`tools/find_bench_movers.tsv`, method section 83)
+  holds development clips only;
+- **Find's list made again** (`tools/find_replay.py`, method section 83): Find run on a drawn clip and kept, its list
+  made again from what was kept is the list Find gave, every field of every row to the bit, and a change to the order
+  gives another.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -568,6 +573,146 @@ def test_find_bench():
     check(refused and fb.guard("dev", False) is None and fb.guard("holdout", True) is None,
           "the held-out third is refused without --holdout-once-at-release; the dev part needs nothing")
 
+    # a listed mover (a real moving thing the labels leave out, judged by looking: tools/find_movers.py) where the first
+    # row is: output on nothing is said both ways, and a first row on it is counted apart from one on nothing
+    judged = dict(set="infrared", clip="drawn", cls="BIRD", judged_on="drawn", rank=1, first=1, last=40, seen_in=36, size_px=4.0,
+                  verdict="mover", what="a drawn second bird", labelled=0, by="test", date="2026-11-18",
+                  track={f: (10.0, 10.0) for f in range(1, 41) if f not in (10, 20, 30)})     # 10, 20, 30 not seen: filled in
+    mover = fb.as_object(judged, "drawn_m0")
+    check(sorted(mover["track"]) == list(range(1, 41)) and mover["track"][20] == (10.0, 10.0, 3.0, 3.0),
+          "a judged row held as an object: its gaps filled along a line, a box of at least 3 px either side")
+    listed = dict(clip, movers=[mover])
+    objs, c = fb.score_clip(listed, [nothing, dim, onit, late], timing)
+    check(c["top_is"] == "nothing" and c["top_mover"] == "drawn_m0" and objs[0]["top_is_mover"] == "drawn_m0"
+          and c["top_off_marks"] == 34 and c["top_mover_marks"] == 34 and c["top_off_less_movers_per_frame"] == 0.0,
+          "a first row on a listed mover is still on no labelled object, and its 34 positions are on the mover",
+          f"{c['top_off_marks']} on nothing, {c['top_mover_marks']} of them on the mover")
+    check(c["short_off_marks"] == 37 and c["short_mover_marks"] == 34 and c["rows_off"] == 2 and c["rows_on_movers"] == 1
+          and c["short_rows_on_movers"] == 1,
+          "the shortlist's second row, elsewhere, stays output on nothing: 3 positions, one row")
+    beside = Row(rank=1, score=8.0, strength="fair", track={f: (17.01, 10.0) for f in range(1, 41)})
+    edge = Row(rank=1, score=8.0, strength="fair", track={f: (17.0, 10.0) for f in range(1, 41)})
+    _, cb = fb.score_clip(listed, [beside], timing)
+    _, ce = fb.score_clip(listed, [edge], timing)
+    check(cb["top_mover"] == "" and cb["top_mover_marks"] == 0 and ce["top_mover"] == "drawn_m0" and ce["top_mover_marks"] == 34,
+          "on the mover's box grown by 4 px (3 + 4 px off) a row is on it; a hundredth of a pixel further it is not")
+    _, c0 = fb.score_clip(clip, [nothing, dim, onit, late], timing)
+    check(c0["top_mover"] == "" and c0["top_mover_marks"] == 0 and c0["top_off_marks"] == 34,
+          "with no list, all output on no labelled object is output on nothing, as before")
+
+
+def test_find_movers_list():
+    """The judged rows of tools/find_bench_movers.tsv (tools/find_movers.py, method section 83): development clips only,
+    each with a verdict of the rule, who judged it, and a track the benchmark can hold."""
+    print("\nthe judged rows of Find's list on no labelled object (tools/find_bench_movers.tsv)")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    if not fb.MOVERS.exists():
+        check(False, "tools/find_bench_movers.tsv is there")
+        return
+    rows = fb.judged()
+    parts = fb.split()
+    off = [f"{r['set']} {r['clip']}" for r in rows if parts.get((r["set"], r["clip"])) != "dev"]
+    check(rows and not off, "every judged row is of a development clip: none of the held-out third was looked at",
+          f"{len(rows)} rows, {len({r['clip'] for r in rows})} clips" + (f"; NOT dev: {', '.join(off[:5])}" if off else ""))
+    bad = [f"{r['clip']} {r['rank']}" for r in rows
+           if r["verdict"] not in ("mover", "scenery", "cant_tell") or r["set"] not in fb.COMPLETE or r["labelled"] not in (0, 1)
+           or not r["by"].strip() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["date"]) or len(r["track"]) != r["seen_in"]
+           or min(r["track"]) != r["first"] or max(r["track"]) != r["last"] or (r["verdict"] == "mover" and not r["what"].strip())]
+    check(not bad, "each has a verdict of the rule (mover, scenery, cant_tell), who judged it and when, its track whole, and a "
+                   "mover says what it is", ", ".join(bad[:5]))
+    m = fb.movers()
+    check(sum(len(v) for v in m.values()) == sum(r["verdict"] == "mover" for r in rows),
+          "the movers are what the benchmark holds besides the labels", f"{sum(len(v) for v in m.values())} movers")
+
+
+class _Movers:
+    """A drawn clip for Find: two bright spots crossing a textured, noisy scene in straight lines, one slower and fainter,
+    and one that stands still. What `propose.find` asks of a clip: n0, n1, W, H, fps, grey(n), rgb(n)."""
+    W, H, n0, n1, fps = 192, 144, 1, 48, 30.0
+
+    def __init__(self):
+        import numpy as np
+        from scipy import ndimage
+        rng = np.random.default_rng(83)
+        self._scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 3.0) * 40 + 90
+        self._noise = rng.normal(0, 2.0, (self.n1 + 1, self.H, self.W)).astype(np.float32)
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def spots(self, n):
+        return [(40 + 2.0 * n, 50 + 0.5 * n, 60.0), (150 - 1.5 * n, 100 - 0.4 * n, 35.0), (100.0, 45.0, 50.0)]
+
+    def grey(self, n):
+        import numpy as np
+        yy, xx = self._yx
+        g = self._scene + self._noise[n]
+        for x, y, c in self.spots(n):
+            g = g + c * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 1.5 ** 2)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        import numpy as np
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def test_find_replay():
+    """Find's list made again from what it was made of (tools/find_replay.py, method section 83), on a drawn clip: the
+    capture keeps every raw chain with its peaks asked what their frame says of them, and the list made again is the
+    list Find gave, every field of every row to the bit, written as look's JSON and read by the benchmark; a change to
+    the order gives another list, and the check says so."""
+    print("\nFind's list made again from a capture (tools/find_replay.py), on a drawn clip")
+    import gzip
+    import json
+    import pickle
+    import tempfile
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    import find_replay as fr
+    from mcdonald import propose
+    clip = _Movers()
+    k = fr.capture(clip, procs=0, video="drawn.mkv")
+    rows = k["rows"]
+    check(len(rows) >= 2 and any(abs(r["velocity"][0] - 2.0) < 0.1 for r in rows) and any(abs(r["velocity"][0] + 1.5) < 0.1 for r in rows),
+          "Find lists both drawn movers", f"{len(rows)} rows")
+    asked = [p for _, pts in k["chains"] for p in pts]
+    check(len(k["chains"]) >= len(rows) and asked and all(p[5] is not None and p[8] is not None for p in asked),
+          "the capture keeps every raw chain, each peak asked what its frame says of it (none left unasked)",
+          f"{len(k['chains'])} chains, {len(asked)} peaks")
+    props, unknown = fr.remake(k)
+    check(fr.same_rows([dict(vars(p)) for p in props], rows) and unknown == 0,
+          "the list made again is Find's, every field of every row to the bit, its points borrowed from the capture",
+          f"{len(props)} rows")
+    k2 = fr.capture(clip, procs=2, video="drawn.mkv")
+    check(fr.same_rows(k2["rows"], rows) and fr.same_rows([dict(vars(p)) for p in fr.remake(k2)[0]], rows),
+          "with a pool of two the capture and the list made again are the same, to the bit")
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "drawn.pkl.gz"
+        with gzip.open(path, "wb") as f:
+            pickle.dump(dict(k, set="infrared", clip="drawn", wall_s=1.0, cpu_main_s=1.0, cpu_s=2.0, cpu_how="cgroup", peak_mb=100.0), f)
+        got = fr.replay_one((str(path), td, True, None))
+        d = json.loads((Path(td) / "find" / "drawn.json").read_text())
+        back = fb.read_find(Path(td) / "find" / "drawn.json")
+        check(got[4] is False and [r.track for r in back] == [{n: (round(x, 1), round(y, 1)) for n, (x, y) in sorted(r["track"].items())} for r in rows]
+              and d["results"]["proposals"][0]["to_accept"].startswith("mcdonald mark drawn.mkv --no-window --link --set object@"),
+              "written from a file as look's JSON, with what to type to take a row, and read back by the benchmark")
+        t = fb.read_time(Path(td) / "find" / "drawn.json.time")
+        check(t["cpu"] == 2.0 and t["cpu_how"] == "cgroup" and t["peak_mb"] == 100.0, "beside it the capture's Find time")
+    describe0 = propose.describe
+
+    def brighter(joined, found, vbg, still=None):              # a change to the order: the slower spot made to stand out
+        out = describe0(joined, found, vbg, still)
+        for p in out:
+            if p.velocity[0] < 0:
+                p.stands_out *= 4
+        return out
+    propose.describe = brighter
+    try:
+        changed, _ = fr.remake(k)
+    finally:
+        propose.describe = describe0
+    check(not fr.same_rows([dict(vars(p)) for p in changed], rows), "a change to the order gives another list, and the check says so",
+          f"first row's velocity {rows[0]['velocity'][0]:+.1f} -> {changed[0].velocity[0]:+.1f} px a frame" if changed else "no rows")
+
 
 def main():
     global ONLY
@@ -582,6 +727,8 @@ def main():
     test_exotica()
     test_holdout_ledger()
     test_find_bench()
+    test_find_movers_list()
+    test_find_replay()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")
