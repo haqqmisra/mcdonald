@@ -4695,6 +4695,15 @@ def test_the_object_is_proposed_with_no_marks_to_go_on():
     check(all(np.hypot(t[0] - 150, t[1] - 150) <= 4.0 and 0.7 * d <= t[2] <= 1.4 * d for d, t in sized.items()),
           "asked at the rim of a disc 8 to 72 px across, it answers with the centre and the width",
           ", ".join(f"{d}: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for d, t in sized.items()))
+    # A small faint spot 25-35 px above a large bright field (an airplane over an airfield, IR_AIRPLANE_044 of the Find
+    # benchmark): within reach of the largest rungs, whose response is the field's. Until 2026-11-18 the thing it
+    # "belonged to" was the field, 104 px across and 44 px off, and Find's row went there (method section 72).
+    beside = {(amp, gap): propose.thing_at(60.0 + 100.0 * (yy >= 150 + gap)
+                                           + amp * np.exp(-((xx - 150) ** 2 + (yy - 150) ** 2) / (2 * 1.2 ** 2)), 150.0, 150.0, 1)
+              for amp in (10.0, 20.0) for gap in (25, 35)}
+    check(all(np.hypot(t[0] - 150, t[1] - 150) <= 2.0 and t[2] <= 12.0 for t in beside.values()),
+          "asked at a faint spot beside a large bright field, it answers with the spot, not the field",
+          ", ".join(f"{a:g} grey {g} px: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for (a, g), t in beside.items()))
 
     # ... and where it ends. PR055's disc drifts into a dark gap between clouds and cannot be seen in it. The chain
     # ran on into the gap, and a later "piece" -- the gap itself, 104 px and still -- was joined on where the disc
@@ -4829,6 +4838,22 @@ def test_a_crawler_in_a_still_scene_is_proposed():
     check(abs(p.path_px - 89.7) < 0.1 and p.strength() == "strong",
           "scored, a row's path is end to end of all it was lent, and a third of a pixel a frame for 300 frames is motion against the background",
           f"{p.path_px:.1f} px, {p.score:.1f}")
+    # A list made once (`find`) asks what the frame says of a peak -- background all round, the thing it belongs to -- only
+    # of the peaks its things are made of, after the search (method section 73); a list made as it goes asks it of every
+    # peak. The same list to the bit; and the second crawler, 18 px from the top, is believed there only because the
+    # still pass looked at those frames (EDGE_STILL, where the k pass's border is 30 px), which the asking must know.
+    going = list(propose.search(clip, masks, procs=0, show=True))[-1][2]
+    check(bool(props) and props == going, "the list made once is the list made as it goes, to the bit",
+          f"{len(props)} rows and {len(going)}")
+    bad_still = propose.not_scene(clip, masks, propose.EDGE_STILL)
+    propose._init(clip, bad, propose.K, bad_still, later=True)
+    _, unasked, _, looked = propose._frame(n)
+    propose._init(clip, bad, propose.K, bad_still)
+    _, said, _, _ = propose._frame(n)
+    _, _, asked = propose._in_frame((n, tuple(unasked), looked))
+    check(looked and all(q[5] is None for q in unasked) and asked == said and any(q[11] for q in said),
+          "a frame's peaks asked afterwards are what the frame said of them as it was searched, the still pass's too",
+          f"{len(said)} peaks")
 
 def _pid(x):
     import os
