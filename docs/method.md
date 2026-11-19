@@ -10143,6 +10143,37 @@ the same checkout but for the rule; Find's first row / a shortlist row / any row
   176 (145 shared where 146, 1 off as before). The flyers: flyer 1 as before; flyer 5's row on 109 of the 123 recorded
   frames where 110. PR149's list is 154 rows where 155, PR055 1007-1418's 357 where 364.
 
+**Measured, not kept: three more changes, each against the rule above** (IDEAS.md FR3, FR4). Numbers against the rule
+of this section alone (`runs/m1`):
+
+- *A drift over a second must be a peak of its own* (M4, `background_shift`'s left-out branch, used only by
+  `still_again`). On seven of the 17 infrared videos with no row, `still_again` read a drift of exactly 0.133 px a
+  frame on most frames: 2 coarse pixels over 30 frames, the highest of what is left just outside the 3 x 3 it leaves
+  out, which on IR_HELICOPTER_010 is the slope of the peak at zero (1.0 at zero, 0.88 one row down, 0.25 two rows
+  down, `clear` 4.8). So the scene was called drifting, the still pass never ran, and every row's motion was measured
+  against that drift. The test added: the shift found must be a local maximum of the correlation surface (no number
+  to set). Alone: infrared first row 196 to 202, any row 249 to 255, clips whose first row is on nothing 35 to 28, but
+  the first row's positions on nothing 0.0207 to 0.0253 a frame; visible first row 167 to 168, positions on nothing
+  0.0245 to 0.0268; the flyers 5 of 5.
+- *A long still pass* (M3, with M4): where the scene holds still, a third residual against frames LONG = 4 times the
+  still pass's half second away (2 s), its peaks chained apart and held to `lasting` at that reach and at STILL_SPEED /
+  LONG (0.25 px a frame: what moves faster has moved its width in half a second, where the still pass has it). At 2 s
+  the residual in the box of IR_HELICOPTER_010 is five times the threshold on every frame tried, and the clutter off
+  the boxes stays near the floor (the strand's `longpass.py`, on 17 of the no-row videos: LONG was read off that
+  probe, one value, not tuned on the score). With M4 and the rule of this section: infrared first row 196 to 217 (16
+  objects from no row to first: IR_HELICOPTER_008, 010-013, 035-038; IR_AIRPLANE_017, 021, 030, 041; IR_DRONE_151,
+  152; IR_BIRD_010), shortlist 244 to 262, any row 249 to 270; clips whose first row is on nothing 35 to 21 (15 left
+  it, IR_BIRD_007 joined). But the first row's positions on nothing rose 0.0207 to 0.0292 a frame, most of it in
+  videos already wrong at the top whose wrong row is now longer (IR_HELICOPTER_047 and 048, 3 to 212 and 215;
+  IR_BIRD_015, 43 to 255), 97 in IR_BIRD_007. Visible: first row 167 to 167, positions on nothing 0.0245 to 0.0323, two clips newly
+  wrong at the top (V_BIRD_028, V_HELICOPTER_018) and two right. The flyers 5 of 5; `find_rank.py --link` the same on
+  every case but PR142's list length (121 to 127 rows). Run on merlin; the patch run on arthur gives the same JSON on
+  the seven videos checked.
+- *Still-pass chains bridged before `lasting`* (L1: the still pass's pieces joined as `things` joins them, then held
+  to the half second). Infrared first row 196 to 199, any row 249 to 257, visible 167 to 169, output on nothing down in
+  visible (0.0245 to 0.0160) and up in infrared (0.0207 to 0.0234); but flyer 5's first row became a bridged
+  still-pass row (frames 365-595), the bird second. Refused.
+
 ## 73. Where Find's time goes, and the frame asked only about what is listed (`propose.search`; ROADMAP 0.6; IDEAS.md FR2; added 2026-11-18)
 
 **Where it goes.** Find on one process under cProfile, on a 320 x 256 clip and a 1080p one, and the same clip on a pool
