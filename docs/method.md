@@ -10561,9 +10561,124 @@ following camera (a median step of 0.03 px a frame for the 17 in clips where Fin
   `svanstrom_labels.py`), so on a turning bird a row on the bird can fall outside the box: the 4-px margin and the 70 %
   allow for it, and a tighter rule would count it as a miss.
 - Output on nothing counts what the labels leave out as Find's error. The set's labels are complete for its four classes,
-  but a cloud edge, a distant second bird or a fence post that moves against the background is "nothing" here.
+  but a cloud edge, a distant second bird or a fence post that moves against the background is "nothing" here. Since
+  section 83 the output on nothing is also reported less what is on a real mover the labels leave out, judged by
+  looking (`tools/find_bench_movers.tsv`).
 - The first-row rate is a per-object rate with a ceiling of about one object a clip (above); a change that moves the
   first row from one bird of a flock to another changes nothing real and two objects' rows.
 - Find's CPU time depends on the machine's load (a task sharing a core with another runs slower per CPU-second); compare
   CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
 - It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
+
+## 83. Find's list made again from what it was made of, and the real movers the labels leave out (`tools/find_replay.py`, `tools/find_movers.py`; ROADMAP 0.6; IDEAS.md FT1, FT2; added 2026-11-18)
+
+**What it answers.** Two questions the Find benchmark (section 78) left to scratch scripts. Can a change to the order of
+Find's list be tried on every development clip in seconds, the same to the bit as Find would give? And how much of what
+the benchmark counts as output on nothing is on a real moving object that has no label?
+
+### 83.1 The replay (FT1)
+
+Find does two things. It searches every frame for what moves against the background and chains what it finds, which is
+nearly all of its time; then it makes its list from the chains: the things described, scored, folded and scored again
+(`propose.order`, now one function, which `search` calls and the replay calls). A change to the order -- `things`,
+`describe`, `score`, `distinct`, `is_tape`, the shortlist -- leaves the chains as they were. So Find is run once on each
+clip, keeping what the list is made of (a *capture*), and the list is made again from the capture by whatever
+`propose.py` is on the path. The find-rank strand built this as scratch scripts (section 70); it is now
+`tools/find_replay.py`, beside `tools/find_bench.py`, whose clips, split guard, dealing and score it shares.
+
+- **What a capture holds.** Find run in the capturing process as `look --propose --more --json` runs it (the clip's
+  frames, the static masks, `propose.find(clip, masks, keep=30)` with the pools it would have), and, as it makes its
+  list: the raw chains of both passes, every peak with what its frame says of it; every frame's peaks; the background's
+  velocity on every frame; the clip's size and frames; and the 30 rows Find listed, every field. 53 MB for the
+  development part.
+- **What section 73 changed.** Since FR2 a peak is asked what its frame says of it (the thing it belongs to, the
+  background all round it: `_in_frame`) only when a thing is made of it, so a raw chain's peaks carry six empty places
+  until the list is made. find-rank's capture kept the raw chains as `things` received them: on FR2's code all 5,792
+  peaks of a drawn clip's chains were unasked, and the list made again from them failed (`describe` compared `None`s).
+  The capture now asks it of the peaks of *every* raw chain, not only of the chains `things` kept, since a changed
+  `things` may keep others: it hands Find's own `asked` the raw chains as extra things after the real ones, so they are
+  asked on Find's pool by the same function of the same frame and peak, and takes them off before the list is made.
+  Find's list is its own (checked below).
+- **What it cannot replay.** A change to the chains (`chains`, `lasting`), to the search of a frame (`_frame`, `peaks`,
+  `onto`, `still_peaks`, `still_again`) or to what a peak is asked (`thing_at`, `all_round`) needs Find run again
+  (`find_bench.py`). A row's `points` (`points_in`) reads the frames: the replay borrows it from a captured row of the
+  same track, size and polarity, and says how many rows had none.
+- **Checked on dev-0.6 (FR1 + FR2).** `find_bench.py` run on the development part and the flyers (array 11857 on arthur)
+  gives find-reach's run of FR1 + FR2 to the bit, 441 of 441 clips (`--same`). Captured on the same code (array 11859)
+  and made again (job 12043): the list is the captured list on 441 of 441 clips, every field of every row compared bit
+  for bit (`--check`), and `results.proposals` is look's own JSON from the benchmark's run on 441 of 441 clips, every
+  row's every field, `to_accept` included (`--against`); no row lacked its `points`. Scored, it gives the benchmark's
+  numbers exactly.
+- **Cost.** The capture costs less than the benchmark's run of `look`, which also draws its sheet of strips and starts a
+  fork server for each clip: 10,600 CPU-s against 14,800 for the development part (88 tasks of one CPU, about 15
+  minutes on arthur). The replay of all 441 clips took 13.7 s with 8 processes, 94 CPU-s of ordering in all.
+- **Its test** (`tests/test_controls.py`, `test_find_replay`): Find on a drawn clip of two crossing spots and a still one,
+  captured, in this process and with a pool of two; the list made again is Find's to the bit; written as look's JSON
+  and read back by the benchmark with the capture's time beside it; and a changed `describe` gives another list, which
+  the check catches.
+
+### 83.2 What moves that is not labelled (FT2)
+
+The benchmark counts every position of a row on no labelled object as output on nothing (section 78). Svanström's labels
+mark the object each clip was filmed for, so a row on a second aircraft, a car on a road or a bird crossing the frame
+counts there as Find's error, and section 70 found five first rows of that kind among the 29 it looked at (FK4).
+`tools/find_movers.py` draws the rows a person would be shown -- the first row and the rest of the shortlist -- that are
+on no labelled object, the verdict on each is kept in `tools/find_bench_movers.tsv`, and `find_bench.py` reports the
+output on nothing both ways.
+
+- **The drawing.** For each row: the whole frame at its middle frame with its track and the labelled boxes; the row
+  followed, six crops centred on where it puts the thing (corner marks, the middle left clear); and one place on the
+  screen in eight frames from before the row begins to after it ends. Each crop's grey levels are stretched over its
+  own range, at least 40 levels. A crop is 2.5 of the row's sizes across, between 32 and 64 px (infrared) or 48 and 96
+  px (visible): a row's size is that of the thing its peaks belong to, up to 104 px, and at five sizes a crop was the
+  whole frame, where nothing at the row's place could be seen (99 of the 472 rows, drawn again). Find's score and words
+  are not drawn.
+- **The rule** (the tool's header; the same words were the judges' brief). `mover`: a real object that moves through
+  the scene -- an aircraft, drone, bird, vehicle, person, boat -- with the row at its middle on one and the same thing
+  in every frame drawn, its shape holding, changing place against the scenery round it (or a compact thing held in
+  clear sky). `scenery`: what does not move of itself (trees, poles, masts, roofs, lights on the ground, a ridge,
+  clouds, water, glare, text), the frame's noise, a row that hops from one such thing to another, or one that moves
+  only as the camera does. `cant_tell`: anything else. A row partly on a mover and partly on scenery is not a mover. A
+  row whose middle stays on the sky beside the clip's labelled object, the object at the edge of its marks, is not a
+  mover either but `cant_tell`, "beside the labelled object": how near a row must come to its object is the
+  benchmark's rule, not this list's (the first judges called 16 such rows movers, the labelled drone, airplane or
+  helicopter; the rule was then written to say so). `labelled` marks a mover that is the clip's labelled object where its label is not (one row:
+  V_BIRD_014's bird before its label begins).
+- **How it was judged** (2026-11-18, dev-0.6's run, development part only; no held-out clip was drawn). A first pass of
+  six Claude agents over all 472 rows (275 infrared, 197 visible), each from the drawing alone. A second pass of three
+  agents, blind to the first, over the 99 rows drawn again, the 77 other rows the first pass called mover or
+  can't-tell, and 24 of its scenery rows drawn at random. The two passes agreed on 58 of the 59 movers the first pass
+  called, on all 24 scenery rows of the sample, and on 9 of the 18 can't-tells; the 10 rows they disagreed on, and the
+  one mover the second pass found among the redrawn rows, were looked at by the strand's agent (2 movers, 9
+  can't-tell). The file says for each row which of these it went through (`by`).
+- **What the list holds.** 60 movers, 359 scenery, 53 can't-tell. By the clip's class (mover / scenery / can't tell):
+  infrared airplane 3 / 74 / 7, bird 1 / 57 / 3, drone 12 / 20 / 4, helicopter 0 / 87 / 7; visible airplane 8 / 33 / 5,
+  bird 8 / 21 / 2, drone 26 / 22 / 21, helicopter 2 / 45 / 4. Of the first rows on no labelled object, infrared 6 of 34
+  are movers (24 scenery), visible 7 of 17 (8 scenery). The infrared movers are second fliers in the sky (14 rows: drones,
+  birds, a second aircraft) and two vehicles on the ground; the visible ones are cars, vans and a tractor on the roads
+  and fields beside the drone and airplane sites (13), a vehicle, animal or person too far to say which (4), birds and
+  other fliers (17), small pale things moving along a treeline (8), two walkers on a shore, and the one labelled bird. All five of FK4's first rows are movers.
+- **How a row is held to it.** A mover is held as a labelled object is: its judged row's track, gaps of up to 15
+  frames filled along a line, a box max(3, size / 2) px either side, grown by 4 px; a row is on it by the benchmark's
+  rule. A row of a later run that is on a judged row of any verdict by that rule, with at least half its frames shared,
+  is the same row and is not drawn again (`--draw` draws only what is new: on dev-0.6's own run, nothing; on 0.5.8's,
+  121 rows, 11 of them first rows).
+
+**Output on nothing both ways, dev-0.6 (development part):**
+
+| set | first row: all | less listed movers | shortlist: all | less listed movers | first row on no labelled object: on a listed mover / on nothing else |
+|---|---|---|---|---|---|
+| infrared | 0.0207 | 0.0147 | 0.0938 | 0.0835 | 6 / 29 of 35 clips |
+| visible | 0.0245 | 0.0131 | 0.1640 | 0.1224 | 7 / 16 of 23 clips |
+
+(positions a frame). 0.5.8 on the same clips, whose rows were judged only where they are dev-0.6's: infrared 0.0277 and
+0.0221, visible 0.0228 and 0.0113; first row on a listed mover in 6 and 8 clips. A change to Find is still held to the
+first number (`top_off_per_frame`, all of it): the second says how much of it is not an error, and is as complete as
+the list. A row on a listed mover is as much Find's output as any: whether Find *should* put a car on a road first, in
+a clip filmed for a drone, is the question of what Find is for, not of the benchmark.
+
+**Traps.** The verdicts are an agent's look at still crops, not a label: a bird and a drone, or a far walker and a far
+car, are told apart only where the crops show it, and the words say "bird or drone" where they do not. A mover's box is
+the row's own track, so another run's row on the same mover is on it only within 4 px of the box; one that follows its
+other end, or a bigger thing round it, is new and goes to be judged. Rows below the shortlist are not judged, so the
+"rows on nothing" count (all 30 rows) is not reported less the list.

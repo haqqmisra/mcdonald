@@ -31,6 +31,15 @@ row's positions (one on each frame it was seen) that fall on no labelled object,
 the shortlist; and the rows on no labelled object, as the study counted them. Frames of a labelled object too short
 to have a track (under 60 frames) are left out of all of it. Find's wall and CPU seconds and peak memory per clip.
 
+**What moves that is not labelled.** The labels mark the object each clip was filmed for, so a row on a second
+aircraft, a car or a bird crossing the frame counts as output on nothing. tools/find_bench_movers.tsv
+(tools/find_movers.py, method section 83) holds rows of Find's list on no labelled object that were looked at and
+judged -- a real moving object (`mover`), scenery, or can't tell -- on the development part. Output on nothing is
+reported both ways: all of it, as the paper counted it (`top_off_marks`, `top_off_per_frame`, `short_*`, `rows_off`),
+and less the positions on a listed mover, held as a labelled object is (its judged track, a box max(3, size / 2) px
+either side, grown by 4 px): `top_mover_marks`, `top_off_less_movers_per_frame` and the shortlist's. A first row on a
+listed mover (`top_mover`; the objects' `top_is_mover`) is counted apart from one on nothing else.
+
 A change to Find is worth keeping when, on the dev part, the first row is on more objects WITHOUT more output on
 nothing (`top_off_per_frame` must not rise), the Galileo flyers keep the bird first, and tools/find_rank.py --link is
 no worse on any of its 11 cases. Each object is put in one of four places on the list (`place`): `top`, `shortlist`
@@ -89,6 +98,7 @@ sys.path.insert(0, str(REPO / "tests"))
 import reference_data  # noqa: E402  (tests/reference_data.py: where the footage is)
 
 SPLIT = HERE / "find_bench_split.tsv"
+MOVERS = HERE / "find_bench_movers.tsv"     # rows on no labelled object, looked at and judged (tools/find_movers.py)
 SETS = ("infrared", "visible", "galileo")
 INDEX = {"infrared": "tracks/index.tsv", "visible": "tracks_visible/index.tsv"}        # in svanstrom2021/
 PIXELS = {"infrared": 320 * 256, "visible": 640 * 512, "galileo": 640 * 512}
@@ -100,6 +110,7 @@ SHARED = 3        # frames a row must share with an object's track...
 SHARE = 0.7       # ...and more than this share of them on it
 UNSEAL = "holdout_once_at_release"
 PLACES = ("top", "shortlist", "below", "none")
+GAP = 15          # frames: a gap in a judged row's track filled along a line, up to this
 
 
 # ---- what is labelled ------------------------------------------------------------------------------------------------
@@ -156,6 +167,7 @@ def split():
 def chosen(sets, part, names=None):
     """The clips of `sets` in `part` ('dev', 'holdout' or 'all'), as truth dicts, in a fixed order."""
     parts = split()
+    listed = movers()
     out = []
     for s in sets:
         clips = galileo() if s == "galileo" else svanstrom(s)
@@ -164,7 +176,7 @@ def chosen(sets, part, names=None):
             if p is None:
                 raise SystemExit(f"{s} {name} is not in {SPLIT.name}: run tools/find_bench_split.py --check")
             if (part == "all" or p == part) and (not names or name in names):
-                out.append(dict(clips[name], part=p))
+                out.append(dict(clips[name], part=p, movers=listed.get(name, []) if s in COMPLETE else []))
     return out
 
 
@@ -172,6 +184,61 @@ def guard(part, unsealed):
     if part in ("holdout", "all") and not unsealed:
         raise SystemExit(f"--part {part} reads the held-out third, which is scored once, at a release (tools/find_bench_split.py). "
                          "Develop on --part dev. To score the holdout at a release, add --holdout-once-at-release.")
+
+
+# ---- what moves that is not labelled ---------------------------------------------------------------------------------
+def track_of(text):
+    """{frame: (x, y)} from the list's "n:x,y n:x,y ..." form."""
+    out = {}
+    for item in text.split():
+        n, xy = item.split(":")
+        x, y = xy.split(",")
+        out[int(n)] = (float(x), float(y))
+    return out
+
+
+def filled(track, gap=GAP):
+    """The track with each gap of up to `gap` frames between two frames it has filled along the line between them."""
+    ns = sorted(track)
+    out = dict(track)
+    for a, b in zip(ns, ns[1:]):
+        if 1 < b - a <= gap:
+            for n in range(a + 1, b):
+                t = (n - a) / (b - a)
+                out[n] = (track[a][0] + t * (track[b][0] - track[a][0]), track[a][1] + t * (track[b][1] - track[a][1]))
+    return out
+
+
+def judged(path=MOVERS):
+    """The judged rows of tools/find_bench_movers.tsv (tools/find_movers.py): dicts of its columns, the track as
+    {frame: (x, y)}; [] if there is no list."""
+    if not Path(path).exists():
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader((ln for ln in f if not ln.startswith("#")), delimiter="\t"))
+    for r in rows:
+        r["track"] = track_of(r["track"])
+        r["size_px"] = float(r["size_px"])
+        for k in ("rank", "first", "last", "seen_in", "labelled"):
+            r[k] = int(r[k])
+    return rows
+
+
+def as_object(r, oid=""):
+    """A judged row held as a labelled object is: {frame: (x, y, half width, half height)}, its gaps of up to GAP
+    frames filled, the box max(3, size / 2) px either side."""
+    h = max(3.0, r["size_px"] / 2)
+    return dict(id=oid, track={n: (x, y, h, h) for n, (x, y) in filled(r["track"]).items()})
+
+
+def movers(path=MOVERS):
+    """{clip: [the rows judged movers, as objects]}: ids <clip>_m<k>, with `what` and `labelled`."""
+    out = {}
+    for r in judged(path):
+        if r["verdict"] == "mover":
+            k = len(out.setdefault(r["clip"], []))
+            out[r["clip"]].append(dict(as_object(r, f"{r['clip']}_m{k}"), what=r["what"], labelled=r["labelled"]))
+    return out
 
 
 # ---- the rule --------------------------------------------------------------------------------------------------------
@@ -192,15 +259,16 @@ def on(obj, row):
     return good if len(shared) >= SHARED and len(good) > SHARE * len(shared) else None
 
 
-def off_marks(clip, row):
+def off_marks(clip, row, movers=False):
     """How many of the row's positions fall on no labelled object, and how many it has, frames of an unscored
-    (short, untracked) object left out."""
+    (short, untracked) object left out. With `movers`, how many fall on no labelled object and on no listed mover."""
     n = off = 0
+    held = clip["objects"] + (clip.get("movers", []) if movers else [])
     for f, (x, y) in row.track.items():
         if f in clip["unscored"]:
             continue
         n += 1
-        if not any(f in o["track"] and inside(o["track"][f], x, y) for o in clip["objects"]):
+        if not any(f in o["track"] and inside(o["track"][f], x, y) for o in held):
             off += 1
     return off, n
 
@@ -445,6 +513,8 @@ def score_clip(clip, rows, timing):
     n_short = shortlist_size(rows)
     on_map = {p.rank: [o["id"] for o in clip["objects"] if on(o, p) is not None] for p in rows}
     complete = clip["set"] in COMPLETE
+    listed = clip.get("movers", []) if complete else []
+    mover_map = {p.rank: [m["id"] for m in listed if on(m, p) is not None] if not on_map[p.rank] else [] for p in rows}
     top = rows[0] if rows else None
     objects = []
     for o in clip["objects"]:
@@ -465,6 +535,7 @@ def score_clip(clip, rows, timing):
                                                    for f in top_g)) if top_g else "",
                    top_score=top.score if top else "", top_strength=top.strength if top else "",
                    top_is="" if place == "top" or top is None else (" ".join(on_map[1]) or "nothing"),
+                   top_is_mover="" if place == "top" or top is None else " ".join(mover_map[1]),
                    first_score=next((p.score for p, _ in hits if p.rank == first), "") if first else "",
                    near_rank="", near_shared="", near_share_on="", near_px="", rows_in_time="")
         if place == "none":
@@ -477,6 +548,9 @@ def score_clip(clip, rows, timing):
     short = rows[:n_short]
     t_off, t_n = off_marks(clip, top) if top and complete else (0, 0)
     s_off = sum(off_marks(clip, p)[0] for p in short) if complete else 0
+    # the same, less what is on a listed mover (a real moving thing with no label: tools/find_movers.py)
+    t_less = off_marks(clip, top, movers=True)[0] if top and complete else 0
+    s_less = sum(off_marks(clip, p, movers=True)[0] for p in short) if complete else 0
     scored = clip["frames"] - len(clip["unscored"])
     nothing = [p for p in rows if not on_map[p.rank] and not set(p.track) <= clip["unscored"]] if complete else []
     c = dict(set=clip["set"], clip=clip["clip"], cls=clip["cls"], part=clip["part"], frames=clip["frames"],
@@ -486,6 +560,12 @@ def score_clip(clip, rows, timing):
              top_off_marks=t_off if complete else "", top_off_per_frame=r2(t_off / scored, 4) if complete and scored else "",
              short_off_marks=s_off if complete else "", short_off_per_frame=r2(s_off / scored, 4) if complete and scored else "",
              rows_off=len(nothing) if complete else "", short_rows_off=sum(1 for p in nothing if p.rank <= n_short) if complete else "",
+             top_mover=" ".join(mover_map[1]) if top else "",
+             top_mover_marks=t_off - t_less if complete else "", short_mover_marks=s_off - s_less if complete else "",
+             top_off_less_movers_per_frame=r2(t_less / scored, 4) if complete and scored else "",
+             short_off_less_movers_per_frame=r2(s_less / scored, 4) if complete and scored else "",
+             rows_on_movers=sum(1 for p in nothing if mover_map[p.rank]) if complete else "",
+             short_rows_on_movers=sum(1 for p in nothing if mover_map[p.rank] and p.rank <= n_short) if complete else "",
              wall_s=r2(timing["wall"]), cpu_s=r2(timing["cpu"]), cpu_how=timing["cpu_how"], cpu_look_s=r2(timing["cpu_main"]),
              peak_mb=r2(timing["peak_mb"], 0), rss_mb=r2(timing["rss_mb"], 0), exit=timing["exit"] if timing["exit"] is not None else "")
     return objects, c
@@ -534,10 +614,13 @@ def summary(objs, clips, missing):
         say("where on the list:     " + "   ".join(f"{p} {sum(o['place'] == p for o in O)}" for p in PLACES)
             + f"   (first row instead, for those not on it: on another labelled object "
               f"{sum(o['place'] != 'top' and o['top_is'] not in ('', 'nothing') for o in O)}, on nothing "
-              f"{sum(o['top_is'] == 'nothing' for o in O)}, no rows {sum(o['rows'] == 0 for o in O)})")
+              f"{sum(o['top_is'] == 'nothing' for o in O)}" + (f" (on a listed mover {sum(bool(o['top_is_mover']) for o in O)})" if s in COMPLETE else "")
+            + f", no rows {sum(o['rows'] == 0 for o in O)})")
         multi = [c for c in C if c["objects"] > 1]
         say(f"by clip:               first row on a labelled object in {sum(c['top_is'] not in ('', 'nothing') for c in C)} of {len(C)} "
-            f"clips (on nothing {sum(c['top_is'] == 'nothing' for c in C)}, no rows {sum(c['top_is'] == '' for c in C)}); "
+            f"clips (on nothing {sum(c['top_is'] == 'nothing' for c in C)}"
+            + (f", of which on a listed mover {sum(bool(c['top_mover']) for c in C)}" if s in COMPLETE else "")
+            + f", no rows {sum(c['top_is'] == '' for c in C)}); "
             f"{len(multi)} clips hold {sum(c['objects'] for c in multi)} of the {len(O)} objects, and one first row is on one of them")
         if s in COMPLETE:
             frames = sum(c["frames"] for c in C)
@@ -545,6 +628,12 @@ def summary(objs, clips, missing):
                 f"shortlist {sum(c['short_off_marks'] for c in C) / frames:.4f}; first row on no labelled object in "
                 f"{sum(c['top_is'] == 'nothing' for c in C)} of {len(C)} clips; rows on nothing {sum(c['rows_off'] for c in C)} "
                 f"({sum(c['short_rows_off'] for c in C)} in shortlists)")
+            tm, sm = sum(c["top_mover_marks"] for c in C), sum(c["short_mover_marks"] for c in C)
+            say(f"  less listed movers:  first row {(sum(c['top_off_marks'] for c in C) - tm) / frames:.4f} positions a frame "
+                f"({tm} positions on a listed mover), shortlist {(sum(c['short_off_marks'] for c in C) - sm) / frames:.4f} ({sm}); "
+                f"first row on a listed mover in {sum(bool(c['top_mover']) for c in C)} clips, on nothing else in "
+                f"{sum(c['top_is'] == 'nothing' and not c['top_mover'] for c in C)}; rows on a listed mover "
+                f"{sum(c['rows_on_movers'] for c in C)} ({sum(c['short_rows_on_movers'] for c in C)} in shortlists)")
         cpu = [c["cpu_s"] for c in C if c["cpu_s"] != ""]
         wall = [c["wall_s"] for c in C if c["wall_s"] != ""]
         peak = [c["peak_mb"] if c["peak_mb"] != "" else c["rss_mb"] for c in C if c["peak_mb"] != "" or c["rss_mb"] != ""]
@@ -609,6 +698,12 @@ def compare(a, b, clips):
             say(f"clips whose first row is on a labelled object: A {ka}  B {kb} of {len(C)}")
             say(f"output on nothing, first row: A {ta / frames:.4f}  B {tb / frames:.4f} positions a frame ({tb - ta:+d} positions); "
                 f"shortlist A {sa / frames:.4f}  B {sb / frames:.4f}; clips whose first row is on nothing A {na}  B {nb}")
+            la = ta - sum(ca[c]["top_mover_marks"] for c in C)
+            lb = tb - sum(cb[c]["top_mover_marks"] for c in C)
+            ma = sum(bool(ca[c]["top_mover"]) for c in C)
+            mb = sum(bool(cb[c]["top_mover"]) for c in C)
+            say(f"  less listed movers:  first row A {la / frames:.4f}  B {lb / frames:.4f} positions a frame ({lb - la:+d}); "
+                f"clips whose first row is on a listed mover A {ma}  B {mb}, on nothing else A {na - ma}  B {nb - mb}")
             up = sorted(((cb[c]["top_off_marks"] - ca[c]["top_off_marks"], c) for c in C), reverse=True)
             ups = [f"{c} {d:+d}" for d, c in up if d > 0]
             if ups:
