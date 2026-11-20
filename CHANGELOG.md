@@ -8,12 +8,12 @@ Every version that went out, newest first. The version is written in one place,
 - **Find under a slow pan, and the distant object a camera holds still** (`propose.long_again`, `long_peaks`,
   `order`'s `LONG_SPOT`; method sections 95 and 96; IDEAS.md FN1, FN2). A camera that follows a distant target often
   pans by a tenth of a pixel a frame. Find could not see so slow a pan, so it took the scene as still. It then counted
-  the houses, masts and treelines that the pan carried as things that move. Find now measures the background's motion
+  the houses, masts and trees that the pan carried as things that move. Find now measures the background's motion
   again over 4 seconds, where such a pan has moved several pixels. It uses that motion only where moving the picture by
-  it matches the later picture better than leaving it, so a lone target in a bare sky is not taken for the background.
+  it matches the later picture better than leaving it. So a lone target in a bare sky is not taken for the background.
   Where it is used, Find moves the frames it compares by it, and measures every row's motion against it. Find also
   compares frames 2 seconds apart, where a target the camera holds nearly still has moved clear of itself (section 90's
-  long pass). Such a row is listed only if it is a spot with background all round it; that line comes from the rows
+  long pass). Such a row is listed only if it is a spot with background all round it. That line was set from the rows
   this pass makes on nothing, at a false-alarm rate of 5 %. On the Find benchmark's development videos, the first row is
   on 212 of 294 infrared objects (from 196) and on 167 of 286 visible ones (as before). The first row's points on no
   labelled object fall in both sets: by a fifth in infrared and by a tenth in visible light. The five Galileo flyers
