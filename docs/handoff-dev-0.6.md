@@ -167,6 +167,8 @@ Nothing: every strand has reported (2026-11-19).
   Private kit and runs: `/scratch/mcdonald/dev-2026-11-18/tri-test/private/` (6.7 GB) and Cannon
   `GalileoProject/jacob/nevada/standing/`. A full run is about 85 CPU-hours on Cannon for both parts.
 
+- **The window's Find asks lazily, and the card's close calls settled sooner** (merged a6f52bc; method §93-94, IDEAS WS1-WS3). The window's Find now asks only of the peaks it lists, fed a few frames at a time (`progress.fed`): all 213 lists shown on 13 clips the same to the bit; IR_BIRD_005 at 4 workers 12.4 -> 4.8 s, PR135 42 -> 29 s; `card_faster` now picks the faster for the window too (51 of 54 cells, the 3 misses near even). G9's CPU re-match had become the card's largest share (PR44 20.6 of layers' 38.8 s): its summed-area tables are now made in place and beside the card, the same to the bit; four objects on the card 267 -> 236 s (PR44 102 -> 78). Left: WS3, pipelining layers' pairs (about 5 s of PR44).
+
 Decisions from it (with the strand's recommendations):
 
 15. **Which measures gate a release**: hard gates -- no aircraft called drifting, one camera never anything but "cannot
