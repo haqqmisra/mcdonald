@@ -32,8 +32,9 @@ is, and what it must give, is `tests/golden/controls.csv`:
   gives another;
 - **the standing test of known answers** (`tools/known_answers.py`, method sections 97-98), on a drawn kit: two cameras
   on the ground, a drifter and a flier run through `drift --rays` by the runner's own command line, made-up outputs of
-  `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part. The real
-  sample is private (the Galileo Project's data) and is never read here.
+  `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part; its measure G
+  (`rank`) on drawn batch objects against drawn classes, by the real `rank` command and the runner's own matching. The
+  real sample is private (the Galileo Project's data) and is never read here.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -856,6 +857,153 @@ def test_known_answers():
         check(dealt == [["a"], ["b", "c", "d"]], "objects dealt to tasks costliest first", str(dealt))
 
 
+def _drawn_class_axes(rng, mid, size, contrast, fps):
+    """A drawn object's axes for `rank` (rank.AXES): the scored ones about `mid`, its quality given."""
+    import math
+    from mcdonald import rank
+    ax = dict.fromkeys(rank.AXIS)
+    for k, v in mid.items():
+        ax[k] = float(v * math.exp(rng.normal(0, 0.3))) if rank.AXIS[k][4] == "log" else float(v + rng.normal(0, 0.1))
+    ax.update(size_px=size, contrast=contrast, fps=fps, frames=300.0, held=0.0)
+    return ax
+
+
+def _drawn_batch_record(folder, unit, k, ax, track, **kw):
+    """A batch record as `rank.extract` leaves it, whose axes are `ax`, with its case and followed track on disk (what
+    `rank.match` reads)."""
+    d = Path(folder) / unit / f"object-{k}"
+    d.mkdir(parents=True)
+    (d / f"{unit}_case.json").write_text("{}")
+    (d / f"{unit}_autotrack.csv").write_text("frame,x,y\n" + "".join(f"{n},{x},{y}\n" for n, (x, y) in track.items()))
+    row = dict(id=unit, unit=unit, folder=unit, file=f"{unit}.mp4", object=k, object_state="measured", release="", fps=str(ax["fps"]),
+               followed_frames=len(track), size_px=ax["size_px"], same_as=None, several="no", label="", grade="Low",
+               rate_is="against the background", rate_px_per_s=ax["rate_scene_w"] * ax["size_px"], checklist=dict(camera="No"))
+    r = dict(row=row, case=str(d / f"{unit}_case.json"), folder=str(d), video=f"{unit}.mp4", no_power={}, clip=dict(fps=ax["fps"]),
+             integrity={"cadence": "PASS"}, verify=dict(frames=len(track), detected=len(track), weak=0, contrast=ax["contrast"]),
+             layers=dict(all=dict(median=ax["rate_scene_w"] * ax["size_px"], p16=ax["rate_scene_w"] * ax["size_px"] * 0.8,
+                                  p84=ax["rate_scene_w"] * ax["size_px"] * 1.2)),
+             kinematics=dict(v=30.0, width=ax["size_px"], sagitta=1.0, length=100.0, resid_frac=0.05),
+             camera=dict(size_ratio=1.0), groups=dict(several=False), track=dict(n=len(track), fixed_share=0.0),
+             flicker=dict(extent=ax["size_px"], held=0.0, amp=ax["beat_amp"], hz=None, stands=1.0, cont_p=0.5, blend=False),
+             curves=dict(light_var=ax["light_var"], light_over_bg=ax["light_over_bg"], light_fast=0.01))
+    r.update(kw)
+    return r
+
+
+def test_known_answers_rank():
+    """Measure G of the standing test (tools/known_answers.py, method section 98): `rank` held against drawn classes at 30
+    frames a second, on drawn batch objects of three known objects (an aircraft seen by two cameras at 60 frames a second,
+    an aircraft at 30 drawn far from every class, a cloud at 30 drawn like the birds), each clip's known object matched
+    on its boxes by the runner's own snippet, the real `rank` command between; the scorecard counts what `rank` says,
+    NO POWER with its reason, and the frame rate let go apart."""
+    print("\nthe standing test's measure G: rank on the known objects (tools/known_answers.py), drawn")
+    import io
+    import json
+    import os
+    import subprocess
+    import tempfile
+    from contextlib import redirect_stdout
+    import numpy as np
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    from mcdonald import rank
+    rng = np.random.default_rng(20261120)
+    mids = {"airplane": dict(beat_amp=0.02, light_var=0.05, light_over_bg=2.0, rate_scene_w=5.0),
+            "bird": dict(beat_amp=0.10, light_var=0.30, light_over_bg=8.0, rate_scene_w=20.0)}
+    ctl = [dict(source="drawn", **{"class": c}, scored=True, video=f"{c}-v{i // 3}", key=f"{c}#{i}", truth="", on=0, shared=0,
+                defect="", axes=_drawn_class_axes(rng, m, float(rng.uniform(3, 9)), (40.0, 160.0)[i % 2], 30.0))
+           for c, m in mids.items() for i in range(80)]
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        rank.write_controls(td / "ctl.tsv", ctl)
+        kit, run = td / "kit", td / "run"
+        (kit / "clips").mkdir(parents=True)
+        (kit / "kit.json").write_text(json.dumps(dict(winds=[], ground_m=600.0)))
+        (kit / "objects.tsv").write_text("id\tgroup\tkind\tpart\tsession\n" + "".join(
+            f"{i}\t{g}\t{k}\tset\t2026-05-2{n}\n" for n, (i, g, k) in enumerate((("seen", "air", "flier"), ("far", "air", "flier"),
+                                                                                  ("cloud", "clouds", "drifter")))))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\n" + "".join(
+            f"{i}\t{c}.mp4\tclips/{i}/{c}.mp4\ttracks/{c}.csv\t300\n"
+            for i, c in (("seen", "cam-1_10"), ("seen", "cam-2_20"), ("far", "cam-3_30"), ("cloud", "cam-4_40"))))
+        path = {n: (100.0 + n, 200.0) for n in range(1, 301)}
+        beside = {n: (100.0 + n, 260.0) for n in range(1, 301)}
+        for i, c in (("seen", "cam-1_10"), ("seen", "cam-2_20"), ("far", "cam-3_30"), ("cloud", "cam-4_40")):
+            (kit / "clips" / i).mkdir(exist_ok=True)
+            (kit / "clips" / i / f"{c}_track.csv").write_text("frame,x,y,w,h,conf\n" + "".join(
+                f"{n},{x + 0.7},{y - 0.4},6.0,5.0,0.9\n" for n, (x, y) in path.items()))
+        on_air = _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 60.0)
+        far_out = _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 30.0)
+        far_out.update(light_over_bg=900.0, beat_amp=0.9)
+        recs = {"seen": [_drawn_batch_record(td / "b1", "cam-1_10", 1, on_air, path),
+                         _drawn_batch_record(td / "b1", "cam-1_10", 2, _drawn_class_axes(rng, mids["bird"], 5.0, 40.0, 60.0), beside),
+                         _drawn_batch_record(td / "b1", "cam-2_20", 1, _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 60.0), path,
+                                             integrity={"cadence": "PASS", "transient": "FLAG"})],
+                "far": [_drawn_batch_record(td / "b2", "cam-3_30", 1, far_out, path)],
+                "cloud": [_drawn_batch_record(td / "b3", "cam-4_40", 1, _drawn_class_axes(rng, mids["bird"], 6.0, 40.0, 30.0), path)]}
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), MCDONALD_GPU="none")
+        steps = []
+        for oid, rs in recs.items():
+            g = run / "obj" / oid / "g"
+            (g / "rank").mkdir(parents=True)
+            rank.write_json(g / "rank" / "rank_records.json.gz", dict(head={}, records=rs))
+            with redirect_stdout(io.StringIO()):
+                rc = rank.main(["--records", str(g / "rank" / "rank_records.json.gz"), "--controls", str(td / "ctl.tsv"),
+                                "--out", str(g / "rank")])
+            truths = [dict(clip=Path(c["video"]).stem, kind="x", half=ka.G_HALF,
+                           track=str(kit / Path(c["video"]).with_name(f"{Path(c['video']).stem}_track.csv")))
+                      for c in ka.kit(kit)[2][oid]]
+            (g / "truths.json").write_text(json.dumps(truths))
+            p = subprocess.run([sys.executable, "-c", ka.MATCH_SNIPPET, str(g / "rank"), str(g / "truths.json"), str(td / "ctl.tsv")],
+                               capture_output=True, text=True, env=env)
+            (g / "known.json").write_text(p.stdout)
+            steps.append((rc, p.returncode, p.stderr[-300:]))
+        check(all(s[:2] == (0, 0) for s in steps), "rank and the runner's matching snippet run on each object's drawn batch",
+              str([s for s in steps if s[:2] != (0, 0)]))
+        K = ka.kit(kit)
+        with redirect_stdout(io.StringIO()):
+            md, sc = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"], r["value"]) for r in sc}
+        seen = json.loads((run / "obj" / "seen" / "g" / "known.json").read_text())
+        a = seen["clips"][0]
+        check(a["matched"] == "cam-1_10#1" and a["on"] == 300 and len(a["others"]) == 1 and seen["clips"][1]["matched"] == "cam-2_20#1",
+              "each clip's known object is the batch object on the detector's boxes; the one beside it is another object",
+              f"{a['matched']}, on {a['on']}, others {len(a['others'])}")
+        why = [x["why"] for x in a["object"]["ps"].values()]
+        check(a["object"]["p_max"] is None and all("fps 60" in w for w in why),
+              "at 60 frames a second against classes filmed at 30, every class has NO POWER, for the frame rate", why[0])
+        check(a["letgo"]["classes_with_power"] == 2 and a["letgo"]["nearest"] == "airplane" and a["letgo"]["p_max"] > 0.05,
+              "with the frame rate let go (a reading, not rank's), the drawn aircraft is least unlike the airplanes", str(a["letgo"]["p_max"]))
+        check(got[("G rank", "air", "known object found and followed")][:2] == (3, 3) and got[("G rank", "air", "defect added")][:2] == (1, 3)
+              and got[("G rank", "air", "no power")][:2] == (1, 3) and got[("G rank", "air", "with power")][:2] == (1, 3),
+              "the aircraft's clips: three found, one a defect (added), one with no power, one with power")
+        check(got[("G rank", "air", "unlike every class at 0.05")][:2] == (1, 1) and got[("G rank", "air", "unlike airplanes at 0.05")][:2] == (1, 1),
+              "the aircraft drawn far out: unlike every class, and unlike the airplanes")
+        check(got[("G no power", "fliers", "airplane: frame rate")][:2] == (1, 2) and got[("G no power", "fliers", "bird: frame rate")][:2] == (1, 2)
+              and got[("G no power", "fliers", "airplane: power")][:2] == (1, 2) and got[("G no power", "fliers", "airplane: width")][:2] == (0, 2),
+              "NO POWER counted class by class with its reason: the 60-fps clip refused by each class for the frame rate, the 30-fps one not",
+              str(got[("G no power", "fliers", "airplane: frame rate")]))
+        check(got[("G let go", "fliers", "clips with power")][:2] == (2, 2) and got[("G let go", "fliers", "unlike every class at 0.05")][:2] == (1, 2),
+              "the frame rate let go: both aircraft clips with no defect have power, one unlike every class")
+        check(got[("G rank", "clouds", "with power")][:2] == (1, 1) and got[("G rank", "clouds", "unlike every class at 0.05")][:2] == (0, 1)
+              and got[("G let go", "drifters", "least unlike bird")][:2] == (1, 1),
+              "the cloud drawn like the birds: power, not unlike every class, least unlike the birds")
+        check("NOT what `rank` says" in md and "## G." in md, "the scorecard says the frame rate's reading is not rank's answer")
+        with redirect_stdout(io.StringIO()):
+            same = ka.compare(K, run, run, ka.chosen(K[1], "set"))
+        other = td / "other"
+        import shutil
+        shutil.copytree(run, other)
+        k2 = json.loads((other / "obj" / "far" / "g" / "known.json").read_text())
+        k2["clips"][0]["object"]["p_max"] = 0.5
+        (other / "obj" / "far" / "g" / "known.json").write_text(json.dumps(k2))
+        with redirect_stdout(io.StringIO()):
+            moved = ka.compare(K, run, other, ka.chosen(K[1], "set"))
+        check(same == 0 and moved == 1, "a run compared with itself moves nothing; a p-value changed is found", f"{same}, {moved}")
+        with redirect_stdout(io.StringIO()):
+            missing = ka.check(K, run, ka.chosen(K[1], "set"), {"batch", "rank"})
+        check(missing == [], "--check finds G's file for every object with a clip", str(missing))
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -872,6 +1020,7 @@ def main():
     test_find_movers_list()
     test_find_replay()
     test_known_answers()
+    test_known_answers_rank()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")
