@@ -292,6 +292,18 @@ print(json.dumps(dict(format="known-answers-g/1", controls=str(ctl), classes=cla
 """
 
 
+def there(path):
+    """A step's output is there: the file has content, and a JSON file parses. A node that dies can leave a file's name
+    with no data behind it (Cannon's Lustre, 2026-11-20: a step's .rc and its JSON written in the node's last seconds
+    were empty), and such a step is run again."""
+    try:
+        if Path(path).stat().st_size == 0:
+            return False
+    except OSError:
+        return False
+    return load_json(path) is not None if str(path).endswith(".json") else True
+
+
 def run_object(oid, K, args, run, cpus):
     """Every step of one object, in order: flicker and run on each clip, drift with every envelope, drift from one camera."""
     cfg, objs, clips = K
@@ -309,15 +321,15 @@ def run_object(oid, K, args, run, cpus):
             video, track = kitp / c["video"], kitp / c["track"]
             d = base / "flicker" / s
             out = d / "flicker.json"
-            if "flicker" in args.steps and (args.again or not out.exists()):
+            if "flicker" in args.steps and (args.again or not there(out)):
                 rc, w, u = step([py, "-m", "mcdonald", "flicker", video, "--track", track, "--json"], out, d, env, d / "flicker.log", alone=alone)
                 (d / "flicker.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
                 times[f"flicker {s}"] = (rc, w, u)
-            if out.exists():                      # T3 is given every envelope there, made now or by an earlier run
+            if there(out):                        # T3 is given every envelope there, made now or by an earlier run
                 envelopes.append(out)
             if "run" in args.steps and num(c.get("fov_deg")) is not None:      # no field of view: a lens the one model cannot take
                 d = base / "run" / s
-                if args.again or not (d / "size.json").exists():
+                if args.again or not there(d / "size.json"):
                     cmd = [py, "-m", "mcdonald", "run", video, "--track", track, "--fov", c["fov_deg"], "--only", STAGES, "--out", d / "case"]
                     for flag, key in (("--lens-k1", "lens_k1"), ("--lens-k2", "lens_k2"), ("--range", "range_m")):
                         if num(c.get(key)) is not None:
@@ -333,7 +345,7 @@ def run_object(oid, K, args, run, cpus):
                   "--ground-m", str(cfg.get("ground_m", 0)), "--pointing-err", str(cfg.get("pointing_err", "0.7,0.4")), "--json"]
         if "drift" in args.steps and rays.exists():
             d = base / "drift"
-            if args.again or not (d / "drift.json").exists():
+            if args.again or not there(d / "drift.json"):
                 cmd = [py, "-m", "mcdonald", "drift", "--rays", rays, *common, "--out", d / "drift"]
                 if envelopes:
                     cmd += ["--flicker", ",".join(str(e) for e in envelopes)]
@@ -342,7 +354,7 @@ def run_object(oid, K, args, run, cpus):
                 times["drift"] = (rc, w, u)
         if "one" in args.steps and rays.exists() and objs[oid]["kind"] in ("flier", "drifter"):   # one real object's camera
             d = base / "one"
-            if args.again or not (d / "drift.json").exists():
+            if args.again or not there(d / "drift.json"):
                 d.mkdir(parents=True, exist_ok=True)
                 cam, text = one_camera(rays.read_text())
                 (d / "rays_one.csv").write_text(text)
@@ -352,7 +364,7 @@ def run_object(oid, K, args, run, cpus):
                 times["one"] = (rc, w, u)
         cl = clips.get(oid, [])
         g = base / "g"
-        if "batch" in args.steps and cl and (args.again or not (g / "batch.rc").exists()):
+        if "batch" in args.steps and cl and (args.again or not there(g / "batch.rc")):
             g.mkdir(parents=True, exist_ok=True)
             cmd = [py, "-m", "mcdonald", "batch", *[kitp / c["video"] for c in cl], "--out", g / "batch", "--only", G_STAGES,
                    "--note", f"the standing test's measure G, object {oid}"]
@@ -361,7 +373,7 @@ def run_object(oid, K, args, run, cpus):
             rc, w, u = step(cmd, None, g, env, g / "batch.log", alone=alone)
             (g / "batch.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
             times["batch"] = (rc, w, u)
-        if "rank" in args.steps and cl and (g / "batch" / "batch.json").exists() and (args.again or not (g / "known.json").exists()):
+        if "rank" in args.steps and cl and there(g / "batch" / "batch.json") and (args.again or not there(g / "known.json")):
             ctl = Path(args.controls).resolve()
             rc, w, u = step([py, "-m", "mcdonald", "rank", g / "batch", "--controls", ctl, "--out", g / "rank", "--json"],
                             None, g, env, g / "rank.log", alone=alone)
@@ -379,8 +391,9 @@ def run_object(oid, K, args, run, cpus):
 
 
 def cost(oid, clips):
-    """Rough CPU seconds an object takes, to deal the objects out: 40 s of drift, 0.05 s a clip frame."""
-    return 40.0 + sum(0.05 * (num(c.get("frames")) or 3000) for c in clips.get(oid, []))
+    """Rough CPU seconds an object takes, to deal the objects out: 40 s of drift, 0.05 s a clip frame for flicker and
+    run, 0.9 s a clip frame for G's batch (the set part, 2026-11-20: 95.8 object-hours at 2 CPUs over 758,857 frames)."""
+    return 40.0 + sum(0.95 * (num(c.get("frames")) or 3000) for c in clips.get(oid, []))
 
 
 def deal(ids, clips, k, n):
@@ -504,7 +517,8 @@ def read_object(run, oid, clips):
         size = load_json(base / "run" / s / "size.json")
         case = next(iter(sorted((base / "run" / s / "case").glob("*_case.json"))), None)
         kf = (((load_json(case) or {}).get("stages") or {}).get("kinematics") or {}).get("fields") or {} if case else {}
-        got["clips"].append(dict(clip=s, row=c, flicker=fl is not None, flicker_rc=int(rc.read_text().split()[0]) if rc.exists() else None,
+        rcs = rc.read_text().split() if rc.exists() else []
+        got["clips"].append(dict(clip=s, row=c, flicker=fl is not None, flicker_rc=int(rcs[0]) if rcs else None,
                                  no_power=bool((fl or {}).get("no_power")) and not fr.get("beats"), beats=bool(fr.get("beats")),
                                  jittered=bool(fr.get("jittered")), speed=num(kf.get("lower_bound_m_per_s")),
                                  size=(size or {}).get("size_m"), how=(size or {}).get("how"), case=case is not None))
@@ -797,7 +811,8 @@ def score(K, run, ids):
             continue
         codes = {}
         for x in v:
-            codes[x[0]] = codes.get(x[0], 0) + 1
+            codes[x[0] if x else "unreadable"] = codes.get(x[0] if x else "unreadable", 0) + 1     # an empty file: a step cut off
+        v = [x for x in v if x]
         wall = sum(float(x[1]) for x in v if len(x) > 1)
         cpu = [float(x[2]) for x in v if len(x) > 2 and math.isfinite(float(x[2]))]
         md.append(f"- {name.split('.')[0]}: {len(v)} runs, exit codes {dict(sorted(codes.items()))}, {wall / 3600:.2f} hours of wall time"

@@ -1002,6 +1002,12 @@ def test_known_answers_rank():
         with redirect_stdout(io.StringIO()):
             missing = ka.check(K, run, ka.chosen(K[1], "set"), {"batch", "rank"})
         check(missing == [], "--check finds G's file for every object with a clip", str(missing))
+        (td / "empty.rc").write_text("")
+        (td / "cut.json").write_text('{"clips": [')
+        (td / "full.rc").write_text("0 1.0 nan\n")
+        check([ka.there(td / f) for f in ("empty.rc", "cut.json", "full.rc", "nowhere.json")] == [False, False, True, False]
+              and ka.there(run / "obj" / "seen" / "g" / "known.json"),
+              "a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)")
 
 
 def main():

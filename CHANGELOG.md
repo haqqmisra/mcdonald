@@ -5,6 +5,18 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **The standing test asks `rank` about its known objects** (`tools/known_answers.py`, measure G;
+  `tests/test_controls.py`; method sections 97 and 98; IDEAS.md KA2, KA6, KA7). The standing test now asks `rank` about
+  its known aircraft and clouds, and `rank` cannot answer for these cameras. `rank` orders the objects of a batch by how
+  unlike they are to labelled tracks of four kinds: airplanes, birds, drones and helicopters. A track is an object's
+  position in each frame, joined up. The test runs `mcdonald batch` on each camera's video of the known objects, then
+  `rank`, and counts what `rank` says of each. On the part kept for setting rules, Find and Follow found the aircraft in
+  79 % of the videos and the clouds in 19 %. `rank` could compare none of them with any kind. Every labelled track was
+  filmed at 30 frames a second, and these cameras run at 60. Most of the aircraft are also fainter than all but 13 of
+  the labelled airplanes. So `rank` raised no false alarm here, because it could not speak at all. The test's own
+  aircraft, held out one night at a time, would make a sound kind of their own. Whether to build that is the
+  maintainer's choice. The runner now runs a step again where a computer that failed left its output empty. No number
+  of the package changes.
 - **A standing test of known answers** (`tools/known_answers.py`, `tools/known_answers.sbatch`; method sections 97
   and 98; IDEAS.md KA1; ROADMAP 0.6, item 1). The Galileo Project runs three infrared sites near Las Vegas. Where two
   or three of its cameras see an object at once, the lines from the cameras cross, and that fixes where it is. Some of
