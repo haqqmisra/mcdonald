@@ -699,8 +699,8 @@ def test_find_replay():
         check(t["cpu"] == 2.0 and t["cpu_how"] == "cgroup" and t["peak_mb"] == 100.0, "beside it the capture's Find time")
     describe0 = propose.describe
 
-    def brighter(joined, found, vbg, still=None):              # a change to the order: the slower spot made to stand out
-        out = describe0(joined, found, vbg, still)
+    def brighter(joined, found, vbg, still=None, slow=None):   # a change to the order: the slower spot made to stand out
+        out = describe0(joined, found, vbg, still, slow)
         for p in out:
             if p.velocity[0] < 0:
                 p.stands_out *= 4

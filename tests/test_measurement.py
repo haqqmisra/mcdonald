@@ -4855,6 +4855,286 @@ def test_a_crawler_in_a_still_scene_is_proposed():
           "a frame's peaks asked afterwards are what the frame said of them as it was searched, the still pass's too",
           f"{len(said)} peaks")
 
+
+class SlowPan:
+    """A camera that follows its target pans under a coarse pixel a second (Svanstrom's, the Find benchmark: over 4 s the
+    pan shows on 337 of 441 development clips): a textured shore with sharp lights on it -- houses, a mast's tip --
+    carried 0.1 px a frame to the right, 30 frames a second, 320 x 256, on a sensor's faint pattern and new noise every
+    frame; and a bird that crosses it at 0.6 px a frame. `lights(n)` are where the lights are, `truth(n)` the bird."""
+    W, H, n0, n1, fps = 320, 256, 1, 240, 30.0
+    PAN = (0.1, 0.0)
+    LIGHTS = ((70.0, 70.0), (110.0, 180.0), (170.0, 125.0), (230.0, 60.0), (240.0, 200.0))
+    BIRD0, BIRDV = (60.0, 140.0), (0.6, -0.15)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(23)
+        H, W = self.H, self.W + 60
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 3.0) * 120 + 90
+        yy, xx = np.mgrid[0:H, 0:W]
+        for x, y in self.LIGHTS:
+            scene = scene + 200 * np.exp(-0.5 * ((xx - x - 30) ** 2 + (yy - y) ** 2) / 1.2 ** 2)
+        self._scene = scene
+        self._pattern = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 1.0) * 3
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def lights(self, n):
+        return [(x + self.PAN[0] * (n - 1), y + self.PAN[1] * (n - 1)) for x, y in self.LIGHTS]
+
+    def truth(self, n):
+        return self.BIRD0[0] + self.BIRDV[0] * (n - 1), self.BIRD0[1] + self.BIRDV[1] * (n - 1)
+
+    def grey(self, n):
+        from scipy import ndimage
+        moved = ndimage.shift(self._scene, (self.PAN[1] * (n - 1), self.PAN[0] * (n - 1)), order=3, mode="nearest")[:, 30:30 + self.W]
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = moved + self._pattern + np.random.default_rng(1000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 60 * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def test_scenery_a_slow_pan_carries_makes_no_row():
+    """A pan of a tenth of a pixel a frame is lost at k (`onto` leaves the neighbours where they were) and in the peak at
+    zero over a second (`still_again`), so the scene was taken as still, and the still pass compared each frame with the
+    frames half a second either side as they were: every sharp thing the pan carries had moved 1.5 px, and made a row
+    that moved against a background held still (the Find benchmark: a shore's houses, a mast's tip, things on the
+    ground that move only with the camera). Over the long reach, 4 s, the pan is 24 px and is measured (`long_again`);
+    the still pass's frames are brought onto the frame's background by it, and it is the background's motion there
+    (method section 95)."""
+    print("\npropose: scenery a slow pan carries makes no row")
+    from mcdonald import propose
+    clip = SlowPan()
+    masks = vf.static_masks(clip)
+    bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+    n = 120
+    check(propose.still_again(clip, n, bad, propose.K) is None, "over a second the pan is not found")
+    v = propose.long_again(clip, n, propose.K, bad)
+    check(v is not None and abs(v[0] - clip.PAN[0]) < 0.015 and abs(v[1] - clip.PAN[1]) < 0.015,
+          "over the long reach it is measured, at its speed",
+          f"({v[0]:+.3f}, {v[1]:+.3f}) px a frame for ({clip.PAN[0]:+.3f}, {clip.PAN[1]:+.3f})" if v else "nothing clear")
+    check(propose.long_again(clip, 10, propose.K, bad) is None, "and not where the clip is too short for the reach before it")
+
+    def on_lights(frames):
+        """Of `frames`, how many have a still-pass peak within 3 px of a light, and the background's speed said on those
+        the still pass looked at."""
+        propose._init(clip, bad, propose.K, bad_still)
+        hit, vbg = 0, []
+        for m in frames:
+            _, pk, vm, looked = propose._frame(m)
+            hit += any(p[11] == 1 and min(np.hypot(p[0] - x, p[1] - y) for x, y in clip.lights(m)) <= 3.0 for p in pk)
+            vbg += [vm] if looked else []
+        return hit, vbg
+
+    frames = list(range(40, 201, 10))
+    hit, vbg = on_lights(frames)
+    check(hit == 0, "the still pass, its frames brought onto the frame's background, has no peak on the lights",
+          f"on {hit} of {len(frames)} frames")
+    check(len(vbg) >= len(frames) // 2 and all(abs(w[0] - clip.PAN[0]) < 0.015 and abs(w[1]) < 0.015 for w in vbg),
+          "and on the frames it looked at, the background moves at the pan's speed",
+          f"{len(vbg)} of {len(frames)} frames, {min(w[0] for w in vbg):+.3f} to {max(w[0] for w in vbg):+.3f} px a frame" if vbg else "none")
+    near = lambda p, where: float(np.median([min(np.hypot(p.track[m][0] - x, p.track[m][1] - y) for x, y in where(m))
+                                             for m in p.frames])) < 3.0
+    props = propose.find(clip, masks, procs=0)
+    lit = [p for p in props if near(p, clip.lights)]
+    check(not lit, "no row is on a light", f"{len(props)} rows, {len(lit)} on a light")
+    check(bool(props) and near(props[0], lambda m: [clip.truth(m)]), "the bird is the first row",
+          f"first row frames {props[0].frames[0]}-{props[0].frames[-1]}" if props else "no rows")
+    # Taken back out (no pan measured: the still pass's frames as they were, and the background said still): the lights
+    # make rows.
+    long0 = propose.long_again
+    propose.long_again = lambda *a: None
+    try:
+        hit0, vbg0 = on_lights(frames)
+        lit0 = [p for p in propose.find(clip, masks, procs=0) if near(p, clip.lights)]
+    finally:
+        propose.long_again = long0
+    check(hit0 >= len(frames) // 2 and lit0, "without it the still pass has peaks on the lights, and they make rows",
+          f"peaks on {hit0} of {len(frames)} frames, {len(lit0)} rows on a light")
+
+
+class LoneTarget(SlowPan):
+    """A bare infrared sky held still, a sensor's pattern and new noise every frame, and one bright target that the camera
+    does not quite hold: it drifts 0.17 px a frame (Svanstrom's IR_HELICOPTER_039). Over 4 s it is the sharpest thing
+    that moved, 20 px."""
+    V = (0.17, 0.03)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(29)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 30.0) * 600 + 60
+        self._pattern = (rng.normal(0, 3.0, (self.H, self.W)) + ndimage.gaussian_filter(rng.normal(0, 1.0, (self.H, self.W)), 2.0) * 12.0
+                         + np.tile(rng.normal(0, 2.0, self.W), (self.H, 1)))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def truth(self, n):
+        return 120.0 + self.V[0] * (n - 1), 110.0 + self.V[1] * (n - 1)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = self._sky + self._pattern + np.random.default_rng(2000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 120 * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+
+def test_a_lone_target_is_not_the_background():
+    """Over 4 s the registration has no `below` (a scene's own texture, panning, peaks above the sensor's pattern), so in
+    a bare sky it can take the one bright thing that moved for the background: on the Find benchmark it read
+    IR_HELICOPTER_039's helicopter (0.171 px a frame) as a background moving 0.175, and the helicopter, measured against
+    itself and cancelled out of the still pass, went from first to eleventh. A pan is the background's only where it
+    moves the reach's first frame onto its last better than leaving it (`onto`'s test): the target moved 20 px moves the
+    whole frame's pattern with it, and fits no better (method section 95)."""
+    print("\npropose: a lone target is not the background")
+    from scipy import ndimage
+
+    from mcdonald import propose
+    clip = LoneTarget()
+    masks = vf.static_masks(clip)
+    bad = propose.not_scene(clip, masks)
+    n = 120
+    a, b = propose._long_frames(clip, n, propose.K)
+    dx, dy, clear, below, own = propose.background_shift(clip.grey(a), clip.grey(b), ~bad, down=2, zero=1, peak=True)
+    v = propose._long_speed((dx, dy, clear, below, own), a, b)
+    check(v is not None and abs(v[0] - clip.V[0]) < 0.03 and abs(v[1] - clip.V[1]) < 0.03,
+          "over 4 s the registration alone finds the target's motion, standing clear",
+          f"({v[0]:+.3f}, {v[1]:+.3f}) px a frame, clear {clear:.1f}" if v else f"nothing (clear {clear:.1f})")
+    moved = ndimage.shift(clip.grey(a), (dy, dx), order=1, mode="nearest")
+    check(not propose._fits(clip.grey(b), moved, clip.grey(a), ~bad), "the frame moved by it fits the other no better")
+    check(propose.long_again(clip, n, propose.K, bad) is None, "so it is not the background's motion")
+    props = propose.find(clip, masks, procs=0)
+    near = lambda p: float(np.median([np.hypot(p.track[m][0] - clip.truth(m)[0], p.track[m][1] - clip.truth(m)[1]) for m in p.frames])) < 3.0
+    check(bool(props) and near(props[0]) and props[0].against_background > 0.1,
+          "and the target is the first row, moving against a background held still",
+          f"{len(props)} rows; first moves {props[0].against_background:.2f} px a frame against it" if props else "no rows")
+    fits0 = propose._fits
+    propose._fits = lambda *a: True                     # the test taken out
+    try:
+        v0 = propose.long_again(clip, n, propose.K, bad)
+    finally:
+        propose._fits = fits0
+    check(v0 is not None, "without the test the target's motion is taken for the background's",
+          f"({v0[0]:+.3f}, {v0[1]:+.3f})" if v0 else "nothing")
+
+
+class Hoverer(PlantedClip):
+    """Svanström's situation (the Find benchmark, 2026-11-19): a camera that follows its target holds a distant aircraft
+    near still on the image, in a featureless sky. 30 frames a second, 320 x 256, a spot 5 px across, 80 grey levels at its peak, that moves
+    0.04 px a frame (1.2 px a second) for the whole clip, on a sensor's pattern and noise (as `Crawler`'s). Over 2k
+    frames and over half a second it has not moved clear of itself; over 2 s it has. `truth(n)` is its centre."""
+    W, H, n0, fps = 320, 256, 1, 30.0
+    P0, CONTRAST = (150.0, 110.0), 80
+
+    def __init__(self, v=(0.04, 0.015), n1=240):
+        super().__init__(v=v, n1=n1, seen=range(1, n1 + 1))
+        from scipy import ndimage
+        rng = np.random.default_rng(11)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 30.0) * 600 + 60       # a smooth gradient
+        self._pattern = (rng.normal(0, 3.0, (self.H, self.W)) + ndimage.gaussian_filter(rng.normal(0, 1.0, (self.H, self.W)), 2.0) * 12.0
+                         + np.tile(rng.normal(0, 2.0, self.W), (self.H, 1)))
+        self._noise = rng.normal(0, 2.0, (n1 + 1, self.H, self.W)).astype(np.float32)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = self._sky + self._pattern + self._noise[n] + self.CONTRAST * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2)
+        return g.astype(np.float32)
+
+
+def test_a_spot_the_camera_holds_still_is_proposed():
+    """The Find benchmark's largest class of misses (method sections 72 and 90): a distant airplane or a hovering
+    helicopter that a following camera holds still in a bare sky moves 0.03 to 0.1 px a frame. Neither the double
+    difference at k nor the still pass over half a second sees it; a third residual over 2 s (`long_peaks`) does, where
+    the scene holds still, and its rows are kept only where they are a spot with background all round them."""
+    print("\npropose: a spot a following camera holds still, seen over 2 s")
+    from mcdonald import propose
+    clip = Hoverer()
+    masks = vf.static_masks(clip)
+    near = {n: [p for p in propose._frame_peaks(clip, masks, n) if np.hypot(p[0] - clip.truth(n)[0], p[1] - clip.truth(n)[1]) <= 3.0]
+            for n in range(70, 171, 10)}
+    check(not any(p[11] < 2 for pk in near.values() for p in pk), "over 2 frames and over half a second either side, it leaves nothing above the floor",
+          f"on none of {len(near)} frames")
+    got = [max(p[2] for p in pk if p[11] == 2) for pk in near.values() if any(p[11] == 2 for p in pk)]
+    check(len(got) >= 0.7 * len(near) and min(got) > 6, "over 2 s either side, the long pass has it, and marks the peak as its own (2)",
+          f"on {len(got)} of {len(near)} frames, {min(got):.0f} to {max(got):.0f} grey levels" if got else "on none")
+    on = lambda p: p is not None and float(np.median([np.hypot(p.track[m][0] - clip.truth(m)[0], p.track[m][1] - clip.truth(m)[1])
+                                                      for m in p.frames])) < 2.0
+    props = propose.find(clip, masks, procs=0)
+    first = props[0] if props else None
+    if check(on(first), "it is the first row, on its path", f"{len(props)} rows"):
+        check(first.residual == 2 and first.frames[-1] - first.frames[0] >= 120 and first.all_round >= (propose.LONG_SPOT or 0.0),
+              "a row of the long pass, for most of the clip, and a spot with background all round it",
+              f"residual {first.residual}, frames {first.frames[0]}-{first.frames[-1]}, all round {first.all_round:.2f}")
+        check(abs(first.velocity[0] - clip.V[0]) < 0.03 and abs(first.velocity[1] - clip.V[1]) < 0.03, "at its velocity",
+              f"({first.velocity[0]:+.3f}, {first.velocity[1]:+.3f}) for ({clip.V[0]:+.3f}, {clip.V[1]:+.3f})")
+    long0 = propose.long_peaks
+    propose.long_peaks = lambda *a: []                  # the long pass taken out (in this process: procs=0)
+    try:
+        without = propose.find(clip, masks, procs=0)
+    finally:
+        propose.long_peaks = long0
+    check(not any(on(p) for p in without), "without the long pass it is on no row", f"{len(without)} rows")
+    # The long pass's rows are held to what it is for: a spot. Its residual over 2 s has a peak on every edge that drifts
+    # or flickers (a treeline, waves, a roofline under a slow pan); there all round is near 0 (method section 90).
+    kept = lambda all_round, residual: propose.order([[list(range(10, 140)), [
+        (100.0 + 0.02 * m, 80.0, 20.0, 5.0, 1, all_round, 100.0 + 0.02 * m, 80.0, 7.4, all_round, 9.0, residual) for m in range(10, 140)],
+        (0.02, 0.0), 1]], {m: [] for m in range(150)}, {m: (0.0, 0.0) for m in range(150)}, {}, {})
+    check(len(kept(0.6, 2)) == 1 and not kept(0.1, 2) and len(kept(0.1, 1)) == 1,
+          "a row of the long pass is listed when it is a spot, and not when it is an edge; a row of the still pass either way")
+
+
+def test_a_drift_read_off_the_slope_of_the_peak_at_zero_is_no_drift():
+    """`still_again` leaves out the shifts within a coarse pixel of none, where what stays on the sensor peaks, and
+    reads the background's drift from the highest of what is left. Where the peak at zero spreads past that pixel (a
+    real drift of a coarse pixel or less merged with the sensor's peak), the highest of what is left is its slope, not a
+    peak: on seven of the Find benchmark's infrared videos it was read as a drift of 2 coarse px a second on every frame
+    (IR_HELICOPTER_010: 1.0 at zero, 0.88 one row down, 0.25 two), the scene was called drifting, and the still passes
+    never ran. A shift is now a peak only where it is a local maximum of the correlation surface (method sections 72 and
+    95)."""
+    print("\npropose: the slope of the peak at zero is not a drift")
+    from scipy import ndimage
+
+    from mcdonald import propose
+    rng = np.random.default_rng(5)
+    H, W = 256, 320
+    scene = ndimage.gaussian_filter(rng.normal(0, 1, (H + 8, W + 8)), 2.0) * 40
+    pattern = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 1.0) * 60
+    a = scene[4:4 + H, 4:4 + W] + pattern + rng.normal(0, 1.0, (H, W))
+    b = scene[2:2 + H, 4:4 + W] + pattern + rng.normal(0, 1.0, (H, W))           # the scene 2 px down: one coarse pixel
+    ok = np.ones((H, W), bool)
+    found = propose.background_shift(a, b, ok, down=2, zero=1)
+    dx0, dy0, clear0, below0 = found
+    check(clear0 >= propose.CLEAR and abs(dy0) >= 3.0,
+          "the highest shift left is two coarse pixels down, on the slope of the peak at zero, and stands clear",
+          f"({dx0:+.1f}, {dy0:+.1f}) px, clear {clear0:.1f}")
+    found1 = propose.background_shift(a, b, ok, down=2, zero=1, peak=True)
+    check(found1[:4] == found and found1[4] is False, "asked whether it is a peak of its own: the same reading, and no",
+          f"{found1[4]}")
+    v0 = propose._still_speed(found, 0, 30)
+    again, sloped = propose._still_reading(found1, 0, 30)
+    check(v0 is not None and again is None and sloped,
+          "a drift the second would have read from it (over 30 frames) is no drift, and said to be the slope",
+          f"read as ({v0[0]:+.3f}, {v0[1]:+.3f}) px a frame" if v0 else "no drift read")
+
+    # Where that is so, the long pass looks and the still pass does not (method section 95): on frames M4 alone opened,
+    # the still pass's rows were scenery and raised the visible clips' output on nothing by a sixth.
+    clip = Hoverer()
+    masks = vf.static_masks(clip)
+    reading0, still0, called = propose._still_again2, propose.still_peaks, []
+    propose.still_peaks = lambda *args: called.append(args[1]) or still0(*args)
+    try:
+        for sloped in (True, False):
+            propose._still_again2 = lambda *args, s=sloped: (None, s)
+            called.clear()
+            pk = propose._frame_peaks(clip, masks, 120)
+            check(bool(called) is not sloped and any(p[11] == 2 for p in pk),
+                  "a frame whose drift was the slope: the long pass looks, the still pass does not" if sloped else
+                  "a frame held still: both slow passes look", f"still pass called {len(called)}, long-pass peaks {sum(p[11] == 2 for p in pk)}")
+    finally:
+        propose._still_again2, propose.still_peaks = reading0, still0
+
+
 def _pid(x):
     import os
     return os.getpid()
