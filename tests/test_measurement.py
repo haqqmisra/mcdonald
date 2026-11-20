@@ -4943,14 +4943,14 @@ def test_scenery_a_slow_pan_carries_makes_no_row():
     check(bool(props) and near(props[0], lambda m: [clip.truth(m)]), "the bird is the first row",
           f"first row frames {props[0].frames[0]}-{props[0].frames[-1]}" if props else "no rows")
     # Taken back out (no pan measured: the still pass's frames as they were, and the background said still): the lights
-    # make rows.
-    long0 = propose.long_again
-    propose.long_again = lambda *a: None
+    # make rows. On the CPU (`ON_CARD`): the card's search measures the pan with its own code, which this does not reach.
+    long0, card0 = propose.long_again, propose.ON_CARD
+    propose.long_again, propose.ON_CARD = (lambda *a: None), False
     try:
         hit0, vbg0 = on_lights(frames)
         lit0 = [p for p in propose.find(clip, masks, procs=0) if near(p, clip.lights)]
     finally:
-        propose.long_again = long0
+        propose.long_again, propose.ON_CARD = long0, card0
     check(hit0 >= len(frames) // 2 and lit0, "without it the still pass has peaks on the lights, and they make rows",
           f"peaks on {hit0} of {len(frames)} frames, {len(lit0)} rows on a light")
 
@@ -5068,12 +5068,13 @@ def test_a_spot_the_camera_holds_still_is_proposed():
               f"residual {first.residual}, frames {first.frames[0]}-{first.frames[-1]}, all round {first.all_round:.2f}")
         check(abs(first.velocity[0] - clip.V[0]) < 0.03 and abs(first.velocity[1] - clip.V[1]) < 0.03, "at its velocity",
               f"({first.velocity[0]:+.3f}, {first.velocity[1]:+.3f}) for ({clip.V[0]:+.3f}, {clip.V[1]:+.3f})")
-    long0 = propose.long_peaks
-    propose.long_peaks = lambda *a: []                  # the long pass taken out (in this process: procs=0)
+    long0, card0 = propose.long_peaks, propose.ON_CARD
+    # the long pass taken out (in this process, procs=0, on the CPU: the card's search has its own long pass)
+    propose.long_peaks, propose.ON_CARD = (lambda *a: []), False
     try:
         without = propose.find(clip, masks, procs=0)
     finally:
-        propose.long_peaks = long0
+        propose.long_peaks, propose.ON_CARD = long0, card0
     check(not any(on(p) for p in without), "without the long pass it is on no row", f"{len(without)} rows")
     # The long pass's rows are held to what it is for: a spot. Its residual over 2 s has a peak on every edge that drifts
     # or flickers (a treeline, waves, a roofline under a slow pan); there all round is near 0 (method section 90).
