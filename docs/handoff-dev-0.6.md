@@ -209,4 +209,26 @@ Decisions from it (with the strand's recommendations):
   pass (17268). Open for Jacob: refuse before the path's fit too (every one-camera run under a second, but the fitted
   path, range bound, model test and misfit reading would go; the strand recommends no); count several cameras at one
   place (one site's ring) the same way (safe, but changes a several-camera route; his word).
+- **`rank` on the standing test (KA2) built and merged** (rank-ka2; measure G; method §97-98): on the set part `rank` has
+  **NO POWER** on all 144 found aircraft clips and the 12 usable cloud clips -- its labelled classes are all 30 frames a
+  second and these cameras 60, and most aircraft are fainter than all but 13 labelled airplanes -- so it can neither
+  call an aircraft unlike the airplanes nor raise a false alarm. Find found and followed the known object on 79 % of the
+  aircraft clips and 19 % of the cloud clips. Cost: about 184 CPU-hours on Cannon's test partition (five times the
+  estimate: Find lists up to 12 objects a clip and each is measured by every stage at 60 fps). Found on the way
+  (KA6): after a Cannon node failure, a resumed `batch` took a Find window file left empty as already searched -- a
+  silent loss of that window's spots; an fsync before the rename, or reading each window back on resuming, would fix it.
+  Not done: the score part's one-object runner check (the permission check refused the agent's Cannon job; the script is
+  `/scratch/mcdonald/dev-2026-11-18/rank-ka2/cannon/ka_gcheck.sbatch`).
+
+Questions from these two (no hurry):
+
+20. **KA7: a private 60-frames-a-second aircraft class** built from the set part's matched aircraft (a controls table
+    outside the data folder, given with `--controls`; the score part checks it at a release). The set part's own aircraft
+    behave as a valid class (5 % of p-values at or under 0.05). *Recommendation:* build it, so `rank` has power on the
+    Galileo cameras.
+21. **KA6: make `batch` safe to resume after a crash** (fsync before rename; check each window on resuming). *Recommendation:*
+    yes, on dev-0.6; no number changes.
+22. **The score part's runner check for G** (one object, outcome not read): run it, or leave it for the release?
+23. **drift's one camera (KA3 follow-ups):** also skip the path's fit (recommended no); and count several cameras at one
+    place (one site's ring) the same way (his word).
 
