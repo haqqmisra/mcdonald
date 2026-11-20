@@ -1000,6 +1000,15 @@ def az_reference(fit, R, sig, plane, tm, scale, known=None):
     return dict(fitted_deg=float(g.x[6]), err_deg=float(sd), used_deg=float(used), part=pull * used, pull=pull)
 
 
+def counted_only(R, off):
+    """Whether `fit_track` draws and counts the bootstrap's resamples without fitting them: rays from one camera (with
+    a name, `sightlines.rays`) whose places leave one straight path by `off` m or less than the path gate asks, one
+    camera standing still above all. `unfixed` then refuses the path by the path gate's words whatever the resamples'
+    fits give, and only their count (against BOOT_MIN) is read before it. Rays from several cameras, and an aircraft's,
+    are resampled and fitted as ever (IDEAS.md KA3, N14; method section 99)."""
+    return "camera" in R and len(R["cameras"]) == 1 and not off > PATH_GATE * POSITION_ERR
+
+
 def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err=None, pointing_err=None):
     """The object's straight, steady path through the rays `R` (from `rays`): east, north and height at the readings'
     mean time on a map about the aircraft's mean position, and their rates; least squares in angle (azimuth weighted by
@@ -1020,7 +1029,13 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
     a constant in azimuth and one in elevation taken as known to `pointing_err` (az, el; deg; by default the errors
     given, `sig`), carried in place of the one azimuth reference (`sightlines.pointing`; `az_ref_err` is then not
     read). The fields then name the cameras (`cameras`, `places`, `baseline_m`, `los_cross_deg`), and `range_bound`
-    counts the pointing. Cameras that share one reference (`reference="shared"`) are fitted as an aircraft's rays."""
+    counts the pointing. Cameras that share one reference (`reference="shared"`) are fitted as an aircraft's rays.
+
+    One camera whose places the path gate refuses (one standing still; since 2026-11-20, IDEAS.md KA3, method section
+    99): `unfixed` refuses its path whatever the resamples' fits give, so they are drawn as the bootstrap draws them
+    and counted as it keeps them (BOOT_DISTINCT distinct readings, and residuals finite at the start, the one start
+    SciPy refuses), and none is fitted (`boots_fitted` False). `boots` and the random generator's state are then what
+    the bootstrap leaves; its fields are None and the errors the covariance's, as where too few resamples are kept."""
     rng = rng or np.random.default_rng(20261021)
     cams = "camera" in R and R.get("reference", "camera") != "shared"     # each camera its own pointing and scatter
     if "camera" in R:
@@ -1047,7 +1062,8 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
     off = path_off_line(R, plane)
     bound = range_bound(cov, p, R, plane, tm)
     mF, mp = model_test(fit, R, sig, plane, tm)
-    boots = []
+    counted = counted_only(R, off)          # one camera the path gate refuses: resamples drawn and counted, not fitted
+    boots, kept = [], 0
     for _ in range(nboot):
         i = sightlines.resample(R["camera"], rng) if cams else np.sort(rng.integers(0, n, n))
         if len(set(i.tolist())) < BOOT_DISTINCT:
@@ -1055,6 +1071,9 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
         S = {k: (v[i] if isinstance(v, np.ndarray) and len(v) == n else v) for k, v in R.items()}
         q = p.copy()
         q[:3] += p[3:] * (S["t"].mean() - tm)
+        if counted:            # kept where SciPy would fit from q: its one refusal is residuals not finite there
+            kept += bool(np.all(np.isfinite(_residuals(S, sig, plane, float(S["t"].mean()))(q))))
+            continue
         f, _ = _fit_track(S, sig, plane, start=q)
         if f is not None:
             boots.append(f.x)
@@ -1077,7 +1096,9 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
                depression_deg=float(np.mean(e)), los_turn_deg=float(np.degrees(turn.max() - turn.min())),
                path_off_line_m=off, path_gate=bool(off > PATH_GATE * POSITION_ERR), range_bound=bound,
                model_F=mF, model_p=mp,
-               readings=n, boots=len(B), boots_of=nboot, params=p.tolist(), map_origin=[lat0, lon0])
+               readings=n, boots=kept if counted else len(B), boots_of=nboot, params=p.tolist(), map_origin=[lat0, lon0])
+    if counted:
+        out["boots_fitted"] = False
     if len(B) >= BOOT_MIN:                         # the bootstrap's errors, where enough resamples were fitted
         btw = (np.degrees(np.arctan2(B[:, 3], B[:, 4])) - tw + 180) % 360 - 180 + tw
         bsp = np.hypot(B[:, 3], B[:, 4])

@@ -494,6 +494,9 @@ def said(g):
     apart = (f"; standing {g['baseline_m']:.0f} m apart at most, their lines of sight crossing at "
              f"{g['los_cross_deg']:.1f} deg" if g.get("places", 1) > 1 else "; all from one place")
     at = f", mean time {g['time_utc']} UTC" if g.get("time_utc") else ""
+    fitted = (f"{g['boots']} of {g['boots_of']:,} resamples fitted" if g.get("boots_fitted") is not False else
+              f"{g['boots']} of {g['boots_of']:,} resamples kept and none fitted, since lines of sight from "
+              f"{'one place' if g.get('places') == 1 else 'so nearly one place'} fix no path")
     L.append(f"\nthe path from {g['readings']} lines of sight of {len(cams)} camera{'s' if len(cams) != 1 else ''} "
              f"({names}{apart}{at}): "
              f"{g['speed_m_s']:.2f} m/s toward {g['toward_deg']:.1f} deg (two errors {2 * g['velocity_err_m_s']:.2f}), "
@@ -501,8 +504,7 @@ def said(g):
              f"reduced chi-square {g['chi2_dof']:.2f}, rms {g['rms_az_deg']:.2f} deg azimuth, {g['rms_dep_deg']:.2f} "
              f"elevation; {g['range_m'][0] / 1e3:.1f}-{g['range_m'][1] / 1e3:.1f} km from the cameras; the range's bound "
              f"{min(g['range_bound'], 1e6):.3f} (a factor of {math.exp(min(g['range_bound'], 20.0)):.2f}), an accelerating "
-             f"path over a straight one p {g['model_p'] if g['model_p'] is None else round(g['model_p'], 3)}; "
-             f"{g['boots']} of {g['boots_of']:,} resamples fitted")
+             f"path over a straight one p {g['model_p'] if g['model_p'] is None else round(g['model_p'], 3)}; {fitted}")
     if g.get("reference") != "camera":
         return L
     L.append("\n| camera | lines of sight | their errors, azimuth and elevation (deg) | from | one degree of its azimuth moves "

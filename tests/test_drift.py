@@ -1374,6 +1374,100 @@ def test_cameras_one_camera_cannot_range_what_it_sees():
           "the same pair with its pointing known a hundred times better: the range is fixed", f"bound {exact['range_bound']:.3f}")
 
 
+BOOTSTRAP_FIELDS = {"speed_sd_m_s", "toward_sd_deg", "speed_p05_p95", "height_err_m", "velocity_err_m_s", "climb_err_m_s",
+                    "height_err_rays_m", "velocity_err_rays_m_s", "climb_err_rays_m_s", "boots_fitted"}
+
+
+def test_cameras_one_camera_refused_before_its_resamples_are_fitted():
+    """One camera standing still is refused by the path gate whatever its resamples' fits give, and until 2026-11-20 its
+    2,000 resamples were fitted all the same: a median of 18 s a run and up to 697 s on the standing test's set part
+    (IDEAS.md KA3, N14; method section 99). They are now drawn and counted as the bootstrap keeps them, and none is
+    fitted. Held here against the full bootstrap on the same rays (`drift.counted_only` turned off): the tests, their
+    words and the verdict, the count of resamples kept, the random generator's state after, and every field of the path
+    but the bootstrap's own. Two cameras the gate refuses, one camera that moves, three cameras and an aircraft's rays
+    are resampled and fitted as before."""
+    print("\nT1/T2 from one camera: refused before its resamples are fitted, in the same words")
+    from mcdonald import sightlines
+    rd, truth = cameras_scene(seconds=15.0)                                # 31 readings a camera
+    winds = _soundings(truth["v"])
+    real_fit, real_only, fits = drift._fit_track, drift.counted_only, []
+
+    def counting(R, sig, plane, start=None):
+        fits.append(start is None)
+        return real_fit(R, sig, plane, start)
+
+    def run(R, full=False, nboot=24):
+        """fit_track (seeded) and measure on R, the resamples counted only (as built) or fitted (`full`): the path, the
+        generator's next draw after it, how many fits it made, and what measure found."""
+        drift._fit_track = counting
+        drift.counted_only = (lambda R, off: False) if full else real_only
+        try:
+            fits.clear()
+            rng = np.random.default_rng(5)
+            p = drift.fit_track(R, nboot=nboot, rng=rng)
+            made = len(fits)
+            with resamples(nboot):
+                found = drift.measure(None, sight=R, observed_winds=winds, ground_m=600.0)
+        finally:
+            drift._fit_track, drift.counted_only = real_fit, real_only
+        return p, float(rng.random()), made, found
+
+    def same(a, b, but=()):
+        return (json.dumps({k: v for k, v in a.items() if k not in but}, sort_keys=True, default=str)
+                == json.dumps({k: v for k, v in b.items() if k not in but}, sort_keys=True, default=str))
+
+    one = sightlines.rays([r for r in rd if r["camera"] == "camera A"])
+    p, after, made, found = run(one)
+    pf, after_f, made_f, found_f = run(one, full=True)
+    check(made == 1 and p["boots_fitted"] is False and p["boots"] == pf["boots"] == made_f - 1 == 24 and after == after_f,
+          "one camera standing still: only the path itself is fitted; the 24 resamples are drawn and counted as the full "
+          "bootstrap keeps them, and the random generator is left where the bootstrap leaves it",
+          f"{made} fit, {p['boots']} kept; the full bootstrap {made_f} fits, {pf['boots']} kept")
+    check(same(p, pf, BOOTSTRAP_FIELDS) and "boots_fitted" not in pf and pf["speed_sd_m_s"] is not None
+          and p["speed_sd_m_s"] is None and p["speed_p05_p95"] is None and p["toward_sd_deg"] is None,
+          "every field of the path is the full bootstrap's but the bootstrap's own spread, and the errors that take the "
+          "larger of it and the covariance's", f"two errors of the velocity {2 * p['velocity_err_m_s']:.1f} (with the "
+          f"bootstrap {2 * pf['velocity_err_m_s']:.1f}) m/s")
+    T, Tf = found.fields["tests"], found_f.fields["tests"]
+    check(json.dumps(T, sort_keys=True, default=str) == json.dumps(Tf, sort_keys=True, default=str)
+          and (found.fields["verdict"], found.fields["why"]) == (found_f.fields["verdict"], found_f.fields["why"])
+          and found.fields["verdict"] == "cannot say" and "all 31 lines of sight start from one place" in T[1]["reading"]
+          and same(found.fields["ground_path"], found_f.fields["ground_path"], BOOTSTRAP_FIELDS),
+          "measure: every test, its words and its fields, and the verdict, the same as with the full bootstrap",
+          T[1]["reading"][:110])
+    text, text_f = "\n".join(drift.said(found.fields)), "\n".join(drift.said(found_f.fields))
+    check("24 of 24 resamples kept and none fitted, since lines of sight from one place fix no path" in text
+          and "resamples fitted" not in text and "24 of 24 resamples fitted" in text_f,
+          "the printed path says its resamples were counted and not fitted, and why")
+    few = sightlines.rays([r for r in rd if r["camera"] == "camera A"][:9])
+    p, after, made, found = run(few, nboot=200)
+    pf, after_f, made_f, found_f = run(few, full=True, nboot=200)
+    g, gf = found.fields["ground_path"], found_f.fields["ground_path"]
+    check(made == 1 and p["boots"] == pf["boots"] < drift.BOOT_MIN and after == after_f
+          and g["boots"] == gf["boots"] < drift.BOOT_MIN
+          and found.fields["tests"][0]["reading"] == found_f.fields["tests"][0]["reading"]
+          and found.fields["tests"][1]["reading"] == found_f.fields["tests"][1]["reading"]
+          and f"kept {g['boots']} of 200 resamples" in found.fields["tests"][1]["reading"],
+          "9 readings of one camera keep fewer resamples than the errors are read from: counted as the full bootstrap "
+          "keeps them, and refused in the same words", found.fields["tests"][1]["reading"][:100])
+    # what is still resampled and fitted: rays from several cameras, one camera that moves, an aircraft's
+    near = sightlines.rays(cameras_scene(sites=((0.0, 0.0, 700.0), (25.0, 0.0, 700.0)), seconds=15.0)[0])
+    moves = sightlines.rays([dict(r, camera="camera A") for r in rd])      # one name, three places: a camera that moves
+    craft = {k: one[k] for k in ("frames", "t", "A", "az", "dep", "platform", "rot")}
+    for R, what in ((sightlines.rays(rd), "three cameras"), (near, "two cameras 25 m apart, refused by the path gate"),
+                    (moves, "one camera that moves between three places"),
+                    (craft, "an aircraft that flew straight, refused by the path gate")):
+        fits.clear()
+        drift._fit_track = counting
+        try:
+            p = drift.fit_track(R, nboot=drift.BOOT_MIN)
+        finally:
+            drift._fit_track = real_fit
+        check(len(fits) == 1 + p["boots"] and p["boots"] > 0 and "boots_fitted" not in p and p["speed_sd_m_s"] is not None,
+              f"{what}: every resample fitted, as before", f"{len(fits)} fits, {p['boots']} resamples kept; the path gate "
+              f"{'opens' if p['path_gate'] else 'refuses'}")
+
+
 def test_cameras_each_cameras_own_pointing_is_carried():
     """An aircraft's rays share one azimuth reference, and `az_reference` carries one constant. Calibrated cameras each
     have their own pointing error, in azimuth and in elevation, and two cameras' errors change the angle at which their
