@@ -17,6 +17,29 @@ Every version that went out, newest first. The version is written in one place,
   object) and the size the report prints against each aircraft's. The data belong to the Galileo Project and are
   unpublished. They stay in a private folder that the command is given, so no data are in the repository. The method
   notes quote only counts and rates. The score part is read only at a release. No number of the package changes.
+- **The window's Find makes its lists sooner, and the same lists** (`propose.search`, `progress.fed`; method section
+  93; IDEAS.md WS1). Find looks at each frame for spots that move. For each spot it can also ask what the picture says
+  about it: is there sky or ground all round it, and how large is the thing it belongs to. Most spots never join a
+  path, so `look`, `batch` and the benchmark have asked only about the spots of the things on the list since the last
+  round. The window's Find, which shows its list as it goes, still asked about every spot on the processors. Now it
+  asks as the others do, each list asking only about spots no list before it asked about. Its helper processes are
+  now given a few frames at a time, so that what a list asks is done at once and does not wait behind every frame
+  still to search, and after each part of the video it begins asking about the things found so far. Every list the
+  window can show is the same, to the last digit, as before: 213 lists on 13 videos, from 320 by 256 to 1080p, the
+  longest 1,705 frames, and the list after pressing Stop. On a video with many spots the window's Find takes 2.5 times
+  less time and a third of the computer time (an infrared bird video: 12 seconds on 4 cores became 5). On PR135 and
+  PR113 it takes a fifth to a third less; elsewhere it is as it was. On the graphics card it is as it was. The rule
+  that sends Find to the card where that is faster (25,000 pixels of a frame for each core) now also picks the faster
+  for the window, in 51 of 54 tests; before, on an infrared bird video with 4 cores, it kept the window on processors
+  that took 2.5 times as long as the card. No number of the package changes.
+- **A case on the graphics card is up to a quarter sooner where the card checks its close calls** (`forensics.integral`,
+  `forensics._settled`; method section 94; IDEAS.md WS2). Where the card's matching of two frames comes within its
+  rounding of a decision, the processors match those patches again, so that the card decides as the processors do.
+  That needs three tables of running sums over the frame, and making them took more time than the matching itself:
+  13 of the 21 seconds this checking took on PR44. The tables are now made in place, three at a time, and begun while
+  the card matches the frames, from the frame the card has already filtered. They are the same tables, to the last
+  digit. With the card, PR44's case took 78 seconds instead of 102, PR144's 79 instead of 86, PR113's 27.5 instead of
+  30. The processors' own matching uses the faster tables too. Every number, sentence, table and figure is the same.
 
 - **Every reading of the tether stage sees the picture as read** (`tether.ROUNDED = False`; method section 84; IDEAS.md
   TC1; the maintainer's decision of 2026-11-19). The tether stage reads each frame of the object's window two or three

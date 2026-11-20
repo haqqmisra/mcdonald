@@ -321,12 +321,26 @@ def zncc(tpl, img, norm=None):
     return num / (e * norm)
 
 
-def integral(a):
+def integral(a, square=False):
     """The padded summed-area table of `a`, in float64: box sums of any size come from it by
     four lookups (`box_of`). float64 because the ZNCC's window variance is a difference of two
     sums that nearly cancel on featureless sky, where float32 sums left rounding noise in
-    place of it (the audit of 2026-09-26, §4.5)."""
-    return np.cumsum(np.cumsum(np.pad(np.asarray(a, dtype=np.float64), ((1, 0), (1, 0))), 0), 1)
+    place of it (the audit of 2026-09-26, §4.5). With `square`, the table of `a` squared, each
+    square made in float64 (`a.astype(np.float64) ** 2`).
+
+    Made in one array, in place (2026-11-19, method section 94): the same sums added in the same
+    order as np.cumsum(np.cumsum(np.pad(a in float64, ((1, 0), (1, 0))), 0), 1), which made two
+    more arrays the size of the frame (and the square a third), so the same table to the last bit
+    in about two thirds of the time."""
+    a = np.asarray(a)
+    out = np.zeros((a.shape[0] + 1, a.shape[1] + 1))
+    if square:
+        np.multiply(a, a, out=out[1:, 1:], dtype=np.float64)
+    else:
+        out[1:, 1:] = a
+    np.cumsum(out, 0, out=out)
+    np.cumsum(out, 1, out=out)
+    return out
 
 
 def placed(S1, S2, SB, H, W, tpl):
@@ -627,9 +641,11 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     card = gpu.active()
     if card is not None:
         try:
+            begun = _tables_begun(card, hb, bad_b)     # the CPU's tables of frame b, made on threads while the card matches
             fields, near, filtered = card.run(_shift_field_on, card, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only)
+            _LAST_NEAR[0] = bool(near)
             if near:                                    # numbers within their rounding of a decision: the CPU's
-                fields = _settled(fields, near, ga, *filtered, bad_b, a, tpl, reach, zs)
+                fields = _settled(fields, near, ga, *filtered, bad_b, a, tpl, reach, zs, begun)
             return fields if zeros is not None else fields[0]
         except card.errors as e:
             gpu.gave_up(e, "matching two frames")
@@ -639,7 +655,7 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     # Every placement's normalisation and mask count, from three summed-area tables of the whole
     # frame b, once, in float64 -- not two box sums a template window in float32 (2026-09-26, §4.5:
     # the variance of a flat-sky window came out as rounding noise, and matched anything)
-    S1, S2, SB = integral(hb), integral(hb.astype(np.float64) ** 2), integral(bad_b)
+    S1, S2, SB = integral(hb), integral(hb, square=True), integral(bad_b)
     # ... and from them every placement's normalisation and mask count over the whole frame, once (`placed`), which
     # each template's search region then takes its part of: until 2026-11-14 each template read its own region's
     # box sums, and the regions overlap forty times over (a quarter of `layers`' time on a CPU, PR26 object 2). A
@@ -854,21 +870,45 @@ def _matcher():
     return _MATCHER[0]
 
 
-def _settled(fields, near, ga, ha, hb, bad_b, a, tpl, reach, zs):
+_LAST_NEAR = [True]     # whether the last pair the card matched in this process had a template near a decision
+
+
+def _tables_begun(c, hb, bad_b):
+    """(frame b as the card band-passed it, [the three summed-area tables `_settled` reads, being made]): the whole
+    frame's tables of `hb`, of its square and of the mask `bad_b`, begun on the matcher's threads before the card
+    matches the pair, so that they are made while it does; None where there is nothing to begin -- AGREE off, `hb` not
+    band-passed yet (the card does it inside the match), or the last pair matched had no template near a decision (on
+    most clips most pairs have one, or none: section 94). A whole frame's table holds the cut one's entries to the bit
+    (a cumulative sum's first entries are the same sums whatever follows), so `_settled` reads the same numbers from
+    it; where no template comes near, the tables are let go unread."""
+    if not AGREE or hb is None or not _LAST_NEAR[0]:
+        return None
+    h = c.run(c.down, hb)
+    pool = _matcher()
+    return h, [pool.submit(integral, h), pool.submit(integral, h, True), pool.submit(integral, bad_b)]
+
+
+def _settled(fields, near, ga, ha, hb, bad_b, a, tpl, reach, zs, begun=None):
     """The card's `fields` (a list, a zone each) with the templates `near` (their corners (y0, x0)) matched again by the
     CPU's arithmetic -- its summed-area tables, transforms and peak -- and their rows put in place of the card's, in
     `shift_field`'s order. `ha` and `hb` are the frames as the card band-passed them, which is the CPU's band-pass to
     the last bit in all but a few pixels of a million (`_gaussian_on`). Each template's search is its own on the CPU,
-    so its rows are the ones the CPU makes for it in the whole field."""
+    so its rows are the ones the CPU makes for it in the whole field. `begun` is `_tables_begun`'s, the tables made
+    while the card matched (None: made here)."""
     import time
     t0 = time.perf_counter()
     H, W = hb.shape
     regions = [_region(y0, x0, tpl, reach, H, W) for y0, x0 in near]
     ye, xe = max(r[1] for r in regions), max(r[3] for r in regions)
-    # the tables' corner that the regions reach: a cumulative sum's first entries are the same sums whatever follows
-    S1 = integral(hb[:ye, :xe])
-    S2 = integral(hb[:ye, :xe].astype(np.float64) ** 2)
-    SB = integral(bad_b[:ye, :xe])
+    if begun is not None and np.array_equal(begun[0], hb):
+        tables = begun[1]
+    else:
+        # the tables' corner that the regions reach: a cumulative sum's first entries are the same sums whatever follows.
+        # The three side by side on the matcher's threads (each the same table whichever thread makes it; NumPy's sums
+        # let go of the GIL): one after the other in this thread they were 13 of PR44's 21 s here (method section 94)
+        tables = [_matcher().submit(integral, x, sq) for x, sq in ((hb[:ye, :xe], False), (hb[:ye, :xe], True),
+                                                                   (bad_b[:ye, :xe], False))]
+    S1, S2, SB = (t.result() for t in tables)
     rows = [{(int(round(r[2] - tpl / 2)), int(round(r[1] - tpl / 2))): r for r in f} for f in fields]
 
     def one(at):

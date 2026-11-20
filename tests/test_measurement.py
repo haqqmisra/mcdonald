@@ -4839,8 +4839,9 @@ def test_a_crawler_in_a_still_scene_is_proposed():
           "scored, a row's path is end to end of all it was lent, and a third of a pixel a frame for 300 frames is motion against the background",
           f"{p.path_px:.1f} px, {p.score:.1f}")
     # A list made once (`find`) asks what the frame says of a peak -- background all round, the thing it belongs to -- only
-    # of the peaks its things are made of, after the search (method section 73); a list made as it goes asks it of every
-    # peak. The same list to the bit; and the second crawler, 18 px from the top, is believed there only because the
+    # of the peaks its things are made of, after the search (method section 73); a list made as it goes asks so too, as
+    # each list is made (section 93; held against every peak asked as its frame is searched in the test that sorts last).
+    # The same list to the bit; and the second crawler, 18 px from the top, is believed there only because the
     # still pass looked at those frames (EDGE_STILL, where the k pass's border is 30 px), which the asking must know.
     going = list(propose.search(clip, masks, procs=0, show=True))[-1][2]
     check(bool(props) and props == going, "the list made once is the list made as it goes, to the bit",
@@ -7131,6 +7132,99 @@ def test_the_glyphs_tried_cut_their_templates_from_the_first_frames_gradients():
         symbology.make_glyph_template = real
     check(new == old and len(new) >= 2, "the glyphs found, their radii, angles and frames solved are the old way's",
           f"{len(new)} glyphs: " + "; ".join(f"r {g['r_px']} th {g['theta_deg']} solved {g['solved']}" for g in new))
+
+
+def _slow_job(x):
+    import time
+    time.sleep(0.02 + 0.015 * ((7 * x) % 5))                # 0.02-0.08 s: the jobs finish out of order
+    return x, time.time()
+
+
+def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
+    """The window's Find (`propose.search` with `show`) makes its list as it goes. Until 2026-11-19, on the CPUs' pool, it
+    asked what the frame says of every peak -- background all round, the thing it belongs to -- as each frame was
+    searched, where `find` asks only of the peaks its things are made of (method section 73). Now every list asks so,
+    each of the peaks no list before it asked, on the pool while the pool still searches: the frames are given out a run
+    or two a worker ahead (`progress.fed`), so what a list asks is not queued behind every frame still to search. Every
+    list the same to the bit as the lists asked of every peak (ASK_LATER False), in this process and on a pool, and the
+    list at Stop too (method section 93). Named to sort last, so that `--part K/N` deals no other test elsewhere; it
+    draws nothing from the module's RNG."""
+    print("\npropose: the window's lists ask only of the peaks a thing is made of, the same lists to the bit")
+    from mcdonald import progress as pg
+    from mcdonald import propose
+    pool = pg.pool_of(2)
+    try:
+        out, other = [], None
+        for x in pg.fed(pool, _slow_job, range(24)):
+            out.append(x)
+            if len(out) == 4:                                 # asked of the pool while it works through the list
+                other = pool.apply_async(_slow_job, (99,))
+        _, at = other.get(timeout=60)
+        last = max(t for _, t in out)
+        check([x for x, _ in out] == list(range(24)) and at < last - 0.2,
+              "a pool fed a run or two ahead gives every result in order, and begins what else it is asked within a run "
+              "or two, not after the whole list", f"the other job done {last - at:.2f} s before the list's last")
+        heard, ended = [], False
+        try:
+            for _ in pg.fed(pool, _slow_job, range(24), progress=lambda *a: heard.append(a), stop=lambda: len(heard) > 5):
+                pass
+        except pg.Stopped:
+            ended = True
+        try:
+            after = pool.apply_async(_slow_job, (7,)).get(timeout=60)[0]
+        except ValueError:                                    # "Pool not running"
+            after = None
+        check(ended and after == 7, "stopped, it gives no more out and leaves the pool running, for what is asked of it next")
+    finally:
+        pool.terminate()
+        pool.join()
+    clip = Crawler(n1=100)
+    masks = vf.static_masks(clip)
+    used, real = [], propose.fed
+
+    def lists(procs, eager=False, stop_at=None, show=True):
+        """Every list a search with a list after every block yields (`show` True; 1e9: only the last, each block before
+        it asking ahead): (frames looked at, every field of every row). With `stop_at`, Stop is pressed as that many
+        frames have come back."""
+        heard, got, keep = [], [], propose.ASK_LATER
+        enough = None if stop_at is None else (lambda: sum(a[0] == "Motion search" for a in heard) > stop_at)
+        propose.ASK_LATER = not eager
+        try:
+            for d, _, props in propose.search(clip, masks, procs=procs, block=30, show=show, enough=enough,
+                                              progress=lambda *a: heard.append(a)):
+                got.append((d, [_fields(p) for p in props]))
+        except pg.Stopped:
+            pass
+        finally:
+            propose.ASK_LATER = keep
+        return got
+    propose.fed = lambda *a, **kw: (used.append(1), real(*a, **kw))[1]
+    on_card, propose.ON_CARD = propose.ON_CARD, False        # the CPUs' pool, where a card is in use too
+    try:
+        every = lists(0, eager=True)
+        here, pooled_ = lists(0), lists(2)
+        fed_once = bool(used)
+        once = [_fields(p) for p in propose.find(clip, masks, procs=2, block=30)]
+        fed_find = len(used) > 1
+        stops = lists(0, eager=True, stop_at=45), lists(2, stop_at=45)
+        made, real_things = [], propose.things
+        propose.things = lambda raw: (made.append(1), real_things(raw))[1]
+        rare, rare_stop = lists(2, show=1e9), lists(2, stop_at=45, show=1e9)
+    finally:
+        propose.fed, propose.ON_CARD = real, on_card
+        propose.things = real_things
+    check(len(every) >= 4 and every[-1][1] and here == every and pooled_ == every,
+          "every list made as it goes is the list asked of every peak as its frame was searched, to the bit, in this "
+          "process and on a pool", f"lists at {[d for d, _ in every]} frames, {len(every[-1][1])} rows at the last")
+    check(once == every[-1][1], "and the last is `find`'s list, to the bit")
+    check(fed_once and not fed_find, "on a pool, a list made as it goes has the frames given out a run or two ahead; a "
+          "list made once, every frame at once")
+    check([d for d, _ in stops[0]] == [30, 44] and stops[1] == stops[0],
+          "the list at Stop, of every frame looked at, is the one asked of every peak too",
+          f"lists at {[d for d, _ in stops[1]]} frames")
+    check(rare == every[-1:] and rare_stop == stops[0][-1:] and len(made) >= 4 + 2,
+          "with a list only at the end (or at Stop), each block before it asks ahead on the pool what the next list "
+          "would ask, and the list is the same to the bit", f"things made {len(made)} times over two searches")
 
 
 def main(argv=None):
