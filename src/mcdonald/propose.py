@@ -144,6 +144,9 @@ SLOW = 0.5                  # px/frame: a background slower than this over K fra
 EDGE_STILL = 12             # px: how far in from the frame's edge a residual is believed where the scene is still (`still_peaks`)
 STILL_SPEED = 1.0           # px/frame: what the still pass is for moves no faster (`lasting`)
 STILL_SHIFT = 0.25          # px: a registration shift over K frames under this is a fit to noise, not motion (`_frame`)
+LONG = 4                    # the long reach is this many times the still pass's half second (`long_reach`: 2 s)
+LONG_SPOT = 0.39            # all_round: a row of the long pass is listed from this up, a spot in the clear (`order`; the 95th
+                            # percentile of its things on nothing, the Find benchmark's development part: method section 95)
 VMAX = 220.0                # px/frame: nothing in the corpus is faster on screen (PR113 is 142)
 _G = {}
 
@@ -168,6 +171,7 @@ class Proposal:
     points: int = None                          # how many compact points it holds (`points_in`): 2 or more, a group
     tape: bool = False                          # one of a row of marks that slide together: a scrolling tape (`score`)
     seen: int = None                            # the chain's own points, the evidence `score` counts: frames lent by pieces folded into it are not
+    residual: int = 0                           # the residual its chain came from: 0 at k, 1 over half a second, 2 over the long reach
 
     @property
     def frames(self):
@@ -236,18 +240,20 @@ class Proposal:
 
 
 # ---- 1, 2: the residual of one frame, and its peaks -----------------------------------
-def background_shift(ga, gb, ok, down=4, zero=0):
+def background_shift(ga, gb, ok, down=4, zero=0, peak=False):
     """(dx, dy): where the content of a is found in b, as one global translation, by phase
     correlation at 1/down of the resolution, to a fraction of that pixel. With `zero`, the
     shifts within that many of its pixels of none are left out: what stays on the sensor peaks
     there whatever the scene does; then (dx, dy, clear, below): how far the peak found stands
-    above the next, and whether it stands below the peak at zero (`still_again`).
+    above the next, and whether it stands below the peak at zero (`still_again`). With `peak` too, a fifth: whether the
+    shift found is a peak of its own, a local maximum of the correlation surface (`still_again`, `long_again`; not
+    `forensics.defect_map`'s, whose answer is as it was).
 
     In two halves: each frame's own transform (`_spectrum`), then the two compared (`_shift_between`). The same
     arithmetic in the same order; Find on a graphics card makes each frame's transform once and compares it with each
     frame it is matched with (four times a frame), on the CPU (`_OnCard`)."""
     m = ok[::down, ::down]
-    return _shift_between(_spectrum(ga[::down, ::down], m), _spectrum(gb[::down, ::down], m), m.shape, down, zero)
+    return _shift_between(_spectrum(ga[::down, ::down], m), _spectrum(gb[::down, ::down], m), m.shape, down, zero, peak)
 
 
 def _spectrum(sub, m):
@@ -260,7 +266,7 @@ def _spectrum(sub, m):
     return np.fft.rfft2(im * w)
 
 
-def _shift_between(A, B, shape, down, zero):
+def _shift_between(A, B, shape, down, zero, peak=False):
     """`background_shift` of the frames whose transforms (`_spectrum`) are A and B: the phase correlation's peak."""
     R = A.conj() * B
     R /= np.abs(R) + 1e-6
@@ -274,13 +280,27 @@ def _shift_between(A, B, shape, down, zero):
         look[np.ix_(np.arange(py - 3, py + 4) % H, np.arange(px - 3, px + 4) % W)] = c.min()
         floor = float(np.median(c))
         clear = (float(c[py, px]) - floor) / max(float(look.max()) - floor, 1e-12)
+    dx, dy = _dx_dy(c, py, px, H, W, down)
+    if not zero:
+        return dx, dy
+    if not peak:
+        return dx, dy, clear, bool(c[py, px] < c[0, 0])
+    # A shift found just outside what was left out may be no peak of its own but the slope of the one at zero: the highest
+    # of what is left where the peak at zero spreads past its pixel (the sensor's pattern merged with a pan of under a
+    # coarse pixel; Svanstrom's IR_HELICOPTER_010, 2026-11-18: 1.0 at zero, 0.88 one row down, 0.25 two rows down, read as
+    # a drift of 2 coarse px over a second, every frame). A peak is a local maximum (method sections 72, 90 and 95).
+    own = not c[py, px] < c[np.ix_(np.arange(py - 1, py + 2) % H, np.arange(px - 1, px + 2) % W)].max()
+    return dx, dy, clear, bool(c[py, px] < c[0, 0]), own
 
+
+def _dx_dy(c, py, px, H, W, down):
+    """The shift at the correlation surface's peak (py, px), to a fraction of its pixel (`_shift_between`)."""
     def sub(m1, m0, p1):
         d = m1 - 2 * m0 + p1
         return 0.0 if d >= 0 else float(np.clip(0.5 * (m1 - p1) / d, -0.5, 0.5))
     dy = (py if py <= H // 2 else py - H) + sub(c[(py - 1) % H, px], c[py, px], c[(py + 1) % H, px])
     dx = (px if px <= W // 2 else px - W) + sub(c[py, (px - 1) % W], c[py, px], c[py, (px + 1) % W])
-    return (dx * down, dy * down, clear, bool(c[py, px] < c[0, 0])) if zero else (dx * down, dy * down)
+    return dx * down, dy * down
 
 
 def onto(g0, g, ok):
@@ -456,30 +476,53 @@ ASK_LATER = True            # False: a list made as it goes (the window's Find o
 def _frame(n):
     """(n, peaks, the background's px/frame, whether the still pass looked at it). A peak is (x, y, amplitude, width,
     polarity, background all round) of the residual, then (x, y, width, background all round, response) of the thing in
-    the frame it belongs to, and last whether it is the still pass's alone (`still_peaks`; 1) or the residual at k had it
-    (0). With `later` (`_init`; a search that makes its list once, at the end) the six places between are UNASKED: what
-    the frame says of a peak is asked only of the peaks a thing is made of (`_in_frame`), the same numbers."""
+    the frame it belongs to, and last the residual it came from: at k (0), the still pass's over half a second
+    (`still_peaks`; 1) or the long pass's over 2 s (`long_peaks`; 2). With `later` (`_init`; a search that makes its
+    list once, at the end) the six places between are UNASKED: what the frame says of a peak is asked only of the peaks
+    a thing is made of (`_in_frame`), the same numbers."""
     clip, bad, k = _G["clip"], _G["bad"], _G["k"]
     g0 = clip.grey(n)
     (ga, sa), (gb, sb) = onto(g0, clip.grey(n - k), ~bad), onto(g0, clip.grey(n + k), ~bad)
     found = [(*p, +1) for p in peaks(g0 - np.maximum(ga, gb), bad)] + [(*p, -1) for p in peaks(np.minimum(ga, gb) - g0, bad)]
     v = ((sb[0] - sa[0]) / (2 * k), (sb[1] - sa[1]) / (2 * k))
     edge, at_k = bad, len(found)
+    at_long = at_k
     if np.hypot(*v) < SLOW:                                     # held still, or nearly, over k frames: measured again over a second
-        again = still_again(clip, n, bad, k)
+        again, sloped = _still_again2(clip, n, bad, k)
         # A still scene: nothing found to move over a second, and over k frames no shift beyond what a sub-pixel fit to noise
         # gives (on flyer 1's still sky `onto` shifts one frame in three by 0.03-0.23 px, because a fraction of a pixel of
         # linear interpolation smooths the noise and "fits better"; asked for exactly none, the pass ran on a quarter of
         # the frames and its chains never lasted). Then it is looked at again over half a second either side.
         if again is None and max(np.hypot(*sa), np.hypot(*sb)) <= STILL_SHIFT:
             edge = _G["bad_still"]
-            found += still_peaks(clip, n, g0, k, edge)
+            # A camera that follows its target pans too slowly for k or a second to see; over the long reach, 2 s either
+            # side, it shows (`long_again`), and where it does it is the background's motion: the slow passes' frames are
+            # brought onto this one's background by it, and every row's motion is measured against it (method 95).
+            pan = long_again(clip, n, k, bad)
+            # Where a second's drift was refused only for being the slope of the peak at zero, the scene may drift under a
+            # coarse pixel a second: the long pass looks (its rows held to a spot, `order`), the still pass does not, as
+            # it did not before (there its rows were scenery: method section 95).
+            if not sloped:
+                found += still_peaks(clip, n, g0, k, edge, pan)
+            at_long = len(found)
+            found += long_peaks(clip, n, g0, k, edge, pan)
+            v = pan or v
         else:
             v = again or v
     looked = edge is not bad
     if _G.get("later"):
-        return n, [(*p, *UNASKED, int(i >= at_k)) for i, p in enumerate(found)], v, looked
-    return n, _said(g0, found, at_k, edge), v, looked
+        return n, [(*p, *UNASKED, int(i >= at_k) + int(i >= at_long)) for i, p in enumerate(found)], v, looked
+    return n, [(*q[:11], int(i >= at_k) + int(i >= at_long)) for i, q in enumerate(_said(g0, found, at_k, edge))], v, looked
+
+
+def _carried(g0, g, pan, m, ok):
+    """Frame g, m frames before frame n (m < 0: after it), brought onto g0's background where the background moves `pan`
+    px a frame: its content moved on by m x pan, as `onto` moves it (linear, the edge's own value beyond it) -- where that
+    fits g0 better than g left where it is, by `onto`'s test (`_fits`). Where what stays on the sensor (an infrared
+    camera's pattern) outweighs the scene the pan carries, the frame is left as it was: moved regardless, the pattern's
+    own residual took the dev part's first row from 196 to 188 infrared objects (method section 95)."""
+    moved = ndimage.shift(g, (m * pan[1], m * pan[0]), order=1, mode="nearest")
+    return moved if _fits(g0, moved, g, ok) else g
 
 
 def _said(g0, found, at_k, edge):
@@ -509,7 +552,7 @@ def _in_frame(job):
     return n, pks, [(*q[:11], p[11]) for p, q in zip(pks, out)]
 
 
-def still_peaks(clip, n, g0, k, bad):
+def still_peaks(clip, n, g0, k, bad, pan=None):
     """The peaks of a second residual, over about half a second either side (`still_again`'s h),
     in a scene that holds still: nothing was found to move over 2k frames (`onto` left both
     neighbours where they were) nor over a second (`still_again` found nothing clear). A thing
@@ -522,7 +565,8 @@ def still_peaks(clip, n, g0, k, bad):
     are kept apart from the residual's at k and chained apart (`search`): what the k pass finds,
     and what it says of each thing, is as it was without this pass. Not where the scene drifts,
     however slowly: over half a second a drift of a fifth of a pixel a frame is an edge's width
-    of residual on every edge. And a still camera over a sea sees the sea move: on PR149 these
+    of residual on every edge -- unless the drift is measured (`pan`, from `long_again`): then the
+    two frames are first brought onto frame n's background by it (`_carried`). And a still camera over a sea sees the sea move: on PR149 these
     peaks are ten a frame at 105-125 grey levels where the residual at k has them at 12-25, which
     is why they are chained apart and held to what the pass is for (`lasting`) -- mixed in, they
     halved the contact's score and put five of its link's frames off the recorded track."""
@@ -530,6 +574,79 @@ def still_peaks(clip, n, g0, k, bad):
     if ab is None:
         return []
     ga, gb = clip.grey(ab[0]), clip.grey(ab[1])
+    if pan is not None:                                         # a pan too slow for k and a second, measured over the long reach
+        ga, gb = _carried(g0, ga, pan, n - ab[0], ~bad), _carried(g0, gb, pan, n - ab[1], ~bad)
+    return [(*p, +1) for p in peaks(g0 - np.maximum(ga, gb), bad)] + [(*p, -1) for p in peaks(np.minimum(ga, gb) - g0, bad)]
+
+
+def long_reach(clip, k):
+    """Frames either side of n that `long_peaks` and `long_again` reach: LONG times the still pass's half second (2 s)."""
+    return LONG * half_second(clip, k)
+
+
+def _long_frames(clip, n, k):
+    """(a, b): the frames the long reach compares frame n with, as far as the clip goes either side; None where that is
+    no further than the still pass's half second on a side."""
+    h, L = half_second(clip, k), long_reach(clip, k)
+    a, b = max(clip.n0, n - L), min(clip.n1, n + L)
+    return None if n - a <= h or b - n <= h else (a, b)
+
+
+def long_again(clip, n, k, bad):
+    """The background's px/frame about frame n measured again over the long reach (`_long_frames`: 2 s either side, as
+    far as the clip goes), where k frames and a second saw it held still; None where nothing clear moved. `still_again`'s
+    registration (no shift within a coarse pixel of none; the shift a local maximum, standing CLEAR above the next),
+    without its `below`, and a speed of at most STILL_SPEED. A pan-tilt camera that follows a distant target moves
+    under a coarse pixel a second, which neither k nor a second can tell from none; over 4 s it is several (method
+    sections 90 and 95). Measured, it is the background's motion on that frame: a house the pan carries across the
+    picture no longer moves against it, and the target the camera holds does.
+
+    And it must be the background's: frame a moved by it must fit frame b better than a left where it is (`onto`'s test,
+    `_fits`). With no `below`, in a bare sky the sharpest thing that moves over 4 s is the target itself: on the Find
+    benchmark this read IR_HELICOPTER_039's helicopter (0.171 px a frame) as a background moving 0.175, and the
+    helicopter, measured against itself and cancelled out of the still pass, went from first to eleventh. Moved by the
+    target's motion, the whole frame's pattern moves with it and fits no better."""
+    ab = _long_frames(clip, n, k)
+    if ab is None:
+        return None
+    a, b = ab
+    ga, gb = clip.grey(a), clip.grey(b)
+    v = _long_speed(background_shift(ga, gb, ~bad, down=2, zero=1, peak=True), a, b)
+    if v is None or not _fits(gb, ndimage.shift(ga, ((b - a) * v[1], (b - a) * v[0]), order=1, mode="nearest"), ga, ~bad):
+        return None
+    return v
+
+
+def _fits(g0, moved, g, ok):
+    """`onto`'s test: whether `moved` fits g0 better than g does, by the median absolute difference at every fourth row
+    and column where ok is true (0.97 of it). A shift that one bright thing makes in a bare sky -- the target itself, the
+    sharpest thing there -- moves the whole frame's pattern with it and fits no better; a scene a pan carries does."""
+    sl = (slice(None, None, 4), slice(None, None, 4))
+    return bool(np.median(np.abs(g0[sl] - moved[sl])[ok[sl]]) < 0.97 * np.median(np.abs(g0[sl] - g[sl])[ok[sl]]))
+
+
+def _long_speed(found, a, b):
+    """`long_again`'s speed from `background_shift(a, b, down=2, zero=1, peak=True)` (`found`): the background's px/frame,
+    or None, before `long_again`'s test."""
+    dx, dy, clear, _, own = found
+    if clear < CLEAR or not own:
+        return None
+    v = (dx / (b - a), dy / (b - a))
+    return (float(v[0]), float(v[1])) if np.hypot(*v) <= STILL_SPEED else None
+
+
+def long_peaks(clip, n, g0, k, bad, pan=None):
+    """The peaks of a third residual, `still_peaks`' over the long reach (`_long_frames`), in a scene that holds still. A
+    thing that the camera holds still -- a distant airplane on approach, a helicopter that hovers -- moves 0.03 to 0.1 px
+    a frame: under a pixel in half a second, and the still pass is blind to it, where in 2 s it has moved clear of
+    itself (method section 72). Chained apart from the other two residuals and held to `lasting` at its own reach and
+    at STILL_SPEED / LONG. With `pan`, the two frames are brought onto n's background first, as the still pass's are."""
+    ab = _long_frames(clip, n, k)
+    if ab is None:
+        return []
+    ga, gb = clip.grey(ab[0]), clip.grey(ab[1])
+    if pan is not None:
+        ga, gb = _carried(g0, ga, pan, n - ab[0], ~bad), _carried(g0, gb, pan, n - ab[1], ~bad)
     return [(*p, +1) for p in peaks(g0 - np.maximum(ga, gb), bad)] + [(*p, -1) for p in peaks(np.minimum(ga, gb) - g0, bad)]
 
 
@@ -582,7 +699,25 @@ def still_again(clip, n, bad, k):
     if ab is None:
         return None
     a, b = ab
-    return _still_speed(background_shift(clip.grey(a), clip.grey(b), ~bad, down=2, zero=1), a, b)
+    return _still_again2(clip, n, bad, k)[0]
+
+
+def _still_again2(clip, n, bad, k):
+    """(`still_again`'s answer, whether a drift was refused only for being no peak of its own: the slope of the peak at
+    zero), from its one registration."""
+    ab = _still_frames(clip, n, k)
+    if ab is None:
+        return None, False
+    a, b = ab
+    return _still_reading(background_shift(clip.grey(a), clip.grey(b), ~bad, down=2, zero=1, peak=True), a, b)
+
+
+def _still_reading(found, a, b):
+    """`_still_again2`'s answer from `background_shift(a, b, down=2, zero=1, peak=True)` (`found`). A drift must be a peak
+    of its own (method sections 72 and 95): where the shift found is the slope of the peak at zero, the background is not
+    said to drift (None), and that is said (True)."""
+    v = _still_speed(found[:4], a, b)
+    return (v, False) if found[4] else (None, v is not None)
 
 
 def _still_frames(clip, n, k):
@@ -821,6 +956,15 @@ def _onto_on(c, g0, ga, gb, ok4, sa, sb):
     return (ma, sa) if m[0] < 0.97 * m[1] else (ga, (0.0, 0.0)), (mb, sb) if m[2] < 0.97 * m[3] else (gb, (0.0, 0.0))
 
 
+def _carried_on(c, g0, g, pan, m, ok4):
+    """`_carried(g0, g, pan, m, ok)` on the card: g moved on by m x pan (`_shift_on`), kept only where it fits g0 better
+    than g, by `onto`'s test (`ok4`: where ok is true at every fourth row and column, flat)."""
+    moved = _shift_on(c, g, -(m * pan[0]), -(m * pan[1]))
+    xp, z = c.xp, g0[::4, ::4]
+    d = _medians_on(c, xp.stack([xp.abs(z - x[::4, ::4]).ravel()[ok4] for x in (moved, g)]))
+    return moved if d[0] < 0.97 * d[1] else g
+
+
 def _at_least(thr):
     """The least single-precision number at or above `thr`: a frame's value v is at or above `thr`, as `peaks` asks it
     (`float(v) < thr`, in double), exactly when it is at or above this, asked in single precision."""
@@ -949,6 +1093,7 @@ class _OnCard:
         self.ok = ~bad
         self.m4, self.m2 = self.ok[::4, ::4], self.ok[::2, ::2]
         self.h = half_second(clip, k)
+        self.reach = long_reach(clip, k)                   # how far back and ahead a frame's passes read: the long reach
         self.bytes = callable(getattr(clip, "rgb8", None))
         self.threads = ThreadPoolExecutor(max(1, int(threads)), thread_name_prefix="mcdonald-find")
         self.read, self.wide, self.pairs = {}, {}, {}      # frame: future of (bytes, half-size grey, transform); of the
@@ -964,6 +1109,7 @@ class _OnCard:
         self.bad_still_c = self.card.up(self.bad_still)
         self.ok_still_c = self.card.up(np.flatnonzero(~self.bad_still.ravel()))
         self.ok4_c = self.card.up(np.flatnonzero(self.ok[::4, ::4].ravel()))
+        self.ok4_still_c = self.card.up(np.flatnonzero((~self.bad_still)[::4, ::4].ravel()))
         self.xp = xp
 
     def _put(self, rgbs):
@@ -977,9 +1123,24 @@ class _OnCard:
         (ga, sa), (gb, sb) = _onto_on(self.card, g0, self.dev[n - self.k], self.dev[n + self.k], self.ok4_c, sa, sb)
         return _residual_maxima_on(self.card, g0, ga, gb, self.bad_c, self.ok_c), sa, sb
 
-    def _still_pass(self, n, a, b, rgbs):
+    def _still_pass(self, n, a, b, rgbs, pan=None):
+        """The still pass's residual maxima of frame n against a and b (or the long pass's), on the card; with `pan`, the
+        two brought onto n's background first (`_carried`)."""
         self._put(rgbs)
-        return _residual_maxima_on(self.card, self.dev[n], self.dev[a], self.dev[b], self.bad_still_c, self.ok_still_c)
+        g0, ga, gb = self.dev[n], self.dev[a], self.dev[b]
+        if pan is not None:
+            ga, gb = (_carried_on(self.card, g0, ga, pan, n - a, self.ok4_still_c),
+                      _carried_on(self.card, g0, gb, pan, n - b, self.ok4_still_c))
+        return _residual_maxima_on(self.card, g0, ga, gb, self.bad_still_c, self.ok_still_c)
+
+    def _pan_fits(self, a, b, pan, rgbs):
+        """`long_again`'s test on the card: frame a moved by the pan over (b - a) frames fits b better than a does."""
+        self._put(rgbs)
+        ga, gb = self.dev[a], self.dev[b]
+        moved = _shift_on(self.card, ga, -((b - a) * pan[0]), -((b - a) * pan[1]))
+        xp, z = self.card.xp, gb[::4, ::4]
+        d = _medians_on(self.card, xp.stack([xp.abs(z - x[::4, ::4]).ravel()[self.ok4_c] for x in (moved, ga)]))
+        return bool(d[0] < 0.97 * d[1])
 
     def _drop(self, below):
         for m in [m for m in self.dev if m < below]:
@@ -1012,7 +1173,10 @@ class _OnCard:
         return _spectrum(self.read[m].result()[1], self.m2)
 
     def _again(self, a, b):
-        return _still_speed(_shift_between(self.wide[a].result(), self.wide[b].result(), self.m2.shape, 2, 1), a, b)
+        return _still_reading(_shift_between(self.wide[a].result(), self.wide[b].result(), self.m2.shape, 2, 1, True), a, b)
+
+    def _long(self, a, b):
+        return _long_speed(_shift_between(self.wide[a].result(), self.wide[b].result(), self.m2.shape, 2, 1, True), a, b)
 
     # -- in the stage's thread
     def _feed(self, upto, frames_left):
@@ -1039,25 +1203,36 @@ class _OnCard:
         """(n, peaks, the background's px/frame, whether the still pass looked) for each frame, in order: `_frame`'s."""
         from collections import deque
         k, h, clip, card = self.k, self.h, self.clip, self.card
-        left, ahead = set(frames), max(2 * self.threads._max_workers, k + h + 2)
+        left, ahead = set(frames), max(2 * self.threads._max_workers, k + self.reach + 2)
         waiting, done = deque(), 0
         if progress:
             progress(what, 0, len(frames))
 
         def finish(entry):
-            n, found, sa, sb, v, again = entry
+            n, found, sa, sb, v, again, longer = entry
             found = found.result()                                  # its maxima measured on a thread
             at_k, looked = len(found), False
+            at_long = at_k
             if again is not None:                                   # held still or nearly over k frames
-                again = again.result()
+                again, sloped = again.result() or (None, False)
                 if again is None and max(np.hypot(*sa), np.hypot(*sb)) <= STILL_SHIFT:
                     looked = True
-                    ab = _still_peak_frames(clip, n, k)
+                    pan = longer.result() if longer is not None else None
+                    if pan is not None:                         # `long_again`'s test, on the card
+                        a, b = _long_frames(clip, n, k)
+                        if not card.run(self._pan_fits, a, b, pan, self._uploads((a, b))):
+                            pan = None
+                    ab = None if sloped else _still_peak_frames(clip, n, k)
                     if ab is not None:
-                        found = found + _polar(card.run(self._still_pass, n, ab[0], ab[1], self._uploads(ab)))
+                        found = found + _polar(card.run(self._still_pass, n, ab[0], ab[1], self._uploads(ab), pan))
+                    at_long = len(found)
+                    ab = _long_frames(clip, n, k)
+                    if ab is not None:
+                        found = found + _polar(card.run(self._still_pass, n, ab[0], ab[1], self._uploads(ab), pan))
+                    v = pan or v
                 else:
                     v = again or v
-            return n, [(*p, *UNASKED, int(i >= at_k)) for i, p in enumerate(found)], v, looked
+            return n, [(*p, *UNASKED, int(i >= at_k) + int(i >= at_long)) for i, p in enumerate(found)], v, looked
 
         for n in frames:
             self._feed(n + ahead, left)
@@ -1065,7 +1240,7 @@ class _OnCard:
             maxima, sa, sb = card.run(self._k_pass, n, self._uploads((n - k, n, n + k)), sa, sb)
             found = self.threads.submit(_polar, maxima)          # measured on a thread while the card goes on
             v = ((sb[0] - sa[0]) / (2 * k), (sb[1] - sa[1]) / (2 * k))
-            again = None
+            again = longer = None
             if np.hypot(*v) < SLOW:
                 ab = _still_frames(clip, n, k)
                 if ab is None:
@@ -1076,7 +1251,16 @@ class _OnCard:
                         if m not in self.wide:
                             self.wide[m] = self.threads.submit(self._wide, m)
                     again = self.threads.submit(self._again, *ab)
-            waiting.append((n, found, sa, sb, v, again))
+                # The background over the long reach, asked ahead as `still_again` is (used only where the scene held
+                # still over k and a second: `finish`)
+                ab = _long_frames(clip, n, k)
+                if ab is not None:
+                    self._feed(ab[1], left)
+                    for m in ab:
+                        if m not in self.wide:
+                            self.wide[m] = self.threads.submit(self._wide, m)
+                    longer = self.threads.submit(self._long, *ab)
+            waiting.append((n, found, sa, sb, v, again, longer))
             while waiting and (waiting[0][5] is None or waiting[0][5].done() or len(waiting) > CARD_WAITING):
                 r = finish(waiting.popleft())
                 done += 1
@@ -1097,8 +1281,9 @@ class _OnCard:
 
     def _let_go(self, oldest, nxt):
         """What no frame still to come will ask for: the card's greys and the CPU's readings before both the oldest
-        frame waiting (its still pass reaches half a second back) and the next frame's k back."""
-        below = min(oldest - self.h, nxt - self.k)
+        frame waiting (its still pass reaches half a second back, its long pass and the long registration `reach`) and
+        the next frame's k back."""
+        below = min(oldest - self.reach, nxt - self.k)
         for d in (self.read, self.wide):
             for m in [m for m in d if m < below]:
                 del d[m]
@@ -1412,9 +1597,9 @@ def _own_centres(fr, pts, deg):
     return [fr[i] for i in k], [tuple(own[i]) for i in k], med, float(np.median([pts[i][9] for i in k])), [pts[i] for i in k]
 
 
-def describe(joined, found, vbg, still=None):
+def describe(joined, found, vbg, still=None, slow=None):
     out = []
-    still = still or {}
+    still, slow = still or {}, slow or {}
     for fr, pts, _, parts in joined:
         fr, pts = _on_the_path(fr, pts)
         deg = 1 if len(fr) < 8 else 2                       # a long track may curve; a short one is a line
@@ -1430,7 +1615,8 @@ def describe(joined, found, vbg, still=None):
         rx, ry = X - np.polyval(np.polyfit(t, X, d), t), Y - np.polyval(np.polyfit(t, Y, d), t)
         v = (float(np.polyfit(t, X, 1)[0]), float(np.polyfit(t, Y, 1)[0]))
         rel = np.array([(v[0] - vbg[n][0], v[1] - vbg[n][1]) for n in fr])
-        own = still if len(pts[0]) > 11 and pts[0][11] else found              # the residual this chain's peaks came from
+        flag = pts[0][11] if len(pts[0]) > 11 else 0
+        own = (found, still, slow)[flag]                                      # the residual this chain's peaks came from
 
         def typical(n, pol):
             """The frame's typical peak of that polarity, in the residual this chain came from -- the
@@ -1445,7 +1631,8 @@ def describe(joined, found, vbg, still=None):
                             against_background=float(np.median(np.hypot(rel[:, 0], rel[:, 1]))),
                             stands_out=min(float(np.median([p[2] / typical(n, p[4]) for n, p in zip(fr, pts)])), 5.0),
                             path_px=float(np.hypot(X[-1] - X[0], Y[-1] - Y[0])),
-                            resid_px=float(np.sqrt((rx ** 2 + ry ** 2).mean())), company=0, parts=parts, all_round=around, seen=len(fr)))
+                            resid_px=float(np.sqrt((rx ** 2 + ry ** 2).mean())), company=0, parts=parts, all_round=around, seen=len(fr),
+                            residual=flag))
     return out
 
 
@@ -1663,12 +1850,16 @@ def _fold(props, near):
     return out
 
 
-def order(joined, found, vbg, still):
+def order(joined, found, vbg, still, slow=None):
     """The list, best first, from the things (`things`, each of its peaks asked what its frame says of it): described,
     scored, folded, and scored again -- the fold needs the order, and a folded row's path is all it was lent. `search`
     makes every list it gives with this, and tools/find_replay.py makes a captured clip's list again with it, so the two
     cannot part."""
-    return score(distinct(score(describe(joined, found, vbg, still))), company=False)
+    props = describe(joined, found, vbg, still, slow)
+    # The long pass's residual over 4 s has a peak on every edge that drifts and every texture that changes (a treeline,
+    # waves, a roofline): its rows are listed only where they are a spot in the clear (method sections 90 and 95).
+    props = [p for p in props if p.residual != 2 or p.all_round >= LONG_SPOT]
+    return score(distinct(score(props)), company=False)
 
 
 # ---- the whole search ------------------------------------------------------------------------
@@ -1719,7 +1910,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         masks = vf.static_masks(clip, progress=progress)
     bad, bad_still = not_scene(clip, masks), not_scene(clip, masks, EDGE_STILL)
     frames = list(range(n_lo, n_hi + 1))
-    found, still, vbg, raw, back = {}, {}, {}, [], 40
+    found, still, slow, vbg, raw, back = {}, {}, {}, {}, [], 40
     every = None if isinstance(show, bool) else float(show)
 
     def chained(first):
@@ -1731,7 +1922,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         since = first - back
         return ([c for c in raw if c[0][0] < since]
                 + chains({n: pk for n, pk in found.items() if n >= since})
-                + lasting(chains({n: pk for n, pk in still.items() if n >= since}), half_second(clip, k)))
+                + lasting(chains({n: pk for n, pk in still.items() if n >= since}), half_second(clip, k))
+                + lasting(chains({n: pk for n, pk in slow.items() if n >= since}), long_reach(clip, k), STILL_SPEED / LONG))
 
     def unasked(joined, begun=()):
         """`_in_frame`'s jobs, a frame each, for the peaks of `joined`'s things that are not answered (`told`) nor
@@ -1785,7 +1977,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         many seconds (PR051's at 3,000 frames, about 20 s): `progress` says so."""
         if progress:
             progress(LISTING, got, len(frames))
-        props = order(asked(things(raw)), found, vbg, still)[:keep]
+        props = order(asked(things(raw)), found, vbg, still, slow)[:keep]
         # Each row's points (`points_in`), on the pool where it has nothing else to do -- every frame searched, or the card
         # searching them -- or where it is fed a run or two ahead (`fed`: what is asked of it is begun at once), a row a
         # job: the same function of the same row and frames. In this process they were a second or more of every 1080p
@@ -1838,7 +2030,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             part = frames[i:i + block]
             with gpu.on(card) if card is not None else contextlib.nullcontext(), gpu.exactly():
                 for n, pk, v, lk in itertools.islice(each, len(part)):
-                    found[n], still[n], vbg[n], looked[n] = [p for p in pk if not p[11]], [p for p in pk if p[11]], v, lk
+                    found[n], still[n], slow[n], vbg[n], looked[n] = ([p for p in pk if not p[11]], [p for p in pk if p[11] == 1],
+                                                                      [p for p in pk if p[11] == 2], v, lk)
                     got += 1
             raw = chained(part[0])
             if i + block < len(frames) and (show is False or (every is not None

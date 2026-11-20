@@ -87,10 +87,10 @@ def capture(clip, masks=None, procs=None, keep=KEEP, video=""):
         kept.update(n=len(joined))
         return joined + [[list(fr), list(pts), (0.0, 0.0), 0] for fr, pts in raw]
 
-    def order(joined, found, vbg, still):
+    def order(joined, found, vbg, still, slow=None):
         n = kept["n"]
-        kept.update(chains=[(fr, pts) for fr, pts, _, _ in joined[n:]], found=found, vbg=vbg, still=still)
-        return order0(joined[:n], found, vbg, still)
+        kept.update(chains=[(fr, pts) for fr, pts, _, _ in joined[n:]], found=found, vbg=vbg, still=still, slow=slow)
+        return order0(joined[:n], found, vbg, still, slow)
 
     propose.things, propose.order = things, order
     try:
@@ -98,7 +98,7 @@ def capture(clip, masks=None, procs=None, keep=KEEP, video=""):
     finally:
         propose.things, propose.order = things0, order0
     return dict(chains=kept.get("chains", []), found=kept.get("found", {}), still=kept.get("still", {}), vbg=kept.get("vbg", {}),
-                W=clip.W, H=clip.H, fps=clip.fps, n0=clip.n0, n1=clip.n1, keep=keep, video=str(video),
+                slow=kept.get("slow"), W=clip.W, H=clip.H, fps=clip.fps, n0=clip.n0, n1=clip.n1, keep=keep, video=str(video),
                 rows=[dict(vars(p)) for p in props])
 
 
@@ -174,7 +174,8 @@ def remake(k, keep=None):
     """The list made again from capture `k` by the propose.py on the path: [Proposal], best first, and how many rows'
     `points` were not captured (a track Find did not list)."""
     from mcdonald import propose
-    props = propose.order(propose.things(k["chains"]), k["found"], k["vbg"], k["still"])[:keep or k["keep"]] if k["chains"] else []
+    props = (propose.order(propose.things(k["chains"]), k["found"], k["vbg"], k["still"], k.get("slow"))[:keep or k["keep"]]
+             if k["chains"] else [])
     points = {_key(r): r["points"] for r in k["rows"]}
     unknown = 0
     for p in props:
