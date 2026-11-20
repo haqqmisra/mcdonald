@@ -197,3 +197,16 @@ Decisions from it (with the strand's recommendations):
 
 **Before any push of dev-0.6:** method sections 97-98 and the CHANGELOG's standing-test entry carry aggregate numbers from the Galileo Project's unpublished data; they need the team's agreement or must come out first.
 
+## After the third set (2026-11-20)
+
+- **KA3 built and merged** (drift-onecam; method §99): rays from one camera standing still are refused before their
+  resamples are fitted -- the resamples are still drawn and counted (the generator ends where it did), the path is still
+  fitted (T2's range bound, model test and the misfit reading stay). Same verdict and test words on all 128 one-camera
+  runs of the standing test's set part; median 19.6 -> 2.1 s, slowest 789 -> 11.8 s (all 128: 4.4 h -> 6.6 min). On this
+  route only: the bootstrap's spread fields are None, the errors are the covariance's alone, `boots_fitted` is False,
+  and the printed path line says why none was fitted. No released output goes through it (the paper's three videos,
+  PR051, section 34's known answers and the goldens never use one camera's `--rays`); the 239 objects identical. Suites
+  pass (17268). Open for Jacob: refuse before the path's fit too (every one-camera run under a second, but the fitted
+  path, range bound, model test and misfit reading would go; the strand recommends no); count several cameras at one
+  place (one site's ring) the same way (safe, but changes a several-camera route; his word).
+
