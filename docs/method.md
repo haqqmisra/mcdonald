@@ -9293,7 +9293,8 @@ same selection of rays, the same winds and flicker envelopes):
   one size of pointing error reaches 95, the sizes' tail again.
 - *One camera.* The site with most rays alone, on the first 121 of the 239 objects (a run takes up to 460 s, the
   bootstrap fitting a flat cost): T1 and T2 cannot say on 121 of 121, each reading "all N lines of sight start from
-  one place. One camera standing still cannot range what it sees".
+  one place. One camera standing still cannot range what it sees". Since 2026-11-20 the resamples of such a run are
+  drawn and counted, not fitted, with the same words (section 99).
 - *T2's gate, measured and not changed.* T2 cannot say wherever two errors of the velocity exceed 5 m/s
   (`VELOCITY_FIX`), before it asks whether the body is a flier's 10 m/s beyond the whole tolerance, which already
   holds those two errors. Asked in the other order, as the far-wind rule already is, T2 fails 80 of the 80 aircraft
@@ -12493,3 +12494,105 @@ minutes.
   verdicts on clouds and on made mismatches, the beat's false alarms per clip and per object, the speed's median and
   the share within 20 %, the size's median and the share within a factor of 1.5;
 - *read once at a release*: the score part, by whoever cuts it, its aggregate numbers added here.
+
+## 99. One camera's lines of sight refused before its resamples are fitted (`drift.counted_only`; IDEAS.md KA3, N14; added 2026-11-20)
+
+**What it answers.** Lines of sight from one camera standing still fix no path: any path scaled along the rays fits
+as well (section 66). The path gate refuses them, "all 100 lines of sight start from one place. One camera standing
+still cannot range what it sees", and T1 and T2 cannot say. Until now `fit_track` fitted the bootstrap's 2,000
+resamples first, each fit wandering along a range nothing fixes, and only then did `unfixed` refuse the path. On the
+drift paper's 239 objects that took 160 s a run (mean; worst 882 s; IDEAS.md N14, 2026-11-17), and on the standing
+test's set part (section 98) a median of 18 s, with 17 of 128 runs over 300 s and the longest 697 s (Cannon; KA3),
+where the same objects from every camera take 13 s.
+
+**Where the case is known.** `unfixed` reads four things, in order: whether the bootstrap kept BOOT_MIN resamples,
+the path gate, the misfit gate (section 92), the range's bound. The path gate reads the cameras' places and times
+alone (`path_off_line`), and its words (`sightlines.one_place`) read the number of readings, of places and of
+cameras, and how far the line of sight turned: none of them comes from a fit. The one thing read from the bootstrap
+before the path gate is how many resamples it kept, and that needs no fit either. A resample is kept where it holds
+BOOT_DISTINCT distinct readings and its fit starts: unbounded, SciPy's `least_squares` refuses a start only where the
+residuals there are not finite. So the case is decided before the path's own fit. What the output holds besides the
+verdict and the words is not: the fitted path, its errors from the covariance, the pointing carried, the range's
+bound and the model test that T2 quotes, and the misfit reading.
+
+**Where the time went** (cProfile on arthur at 267c9eb, four objects of the set part; one CPU): the path's own fit, 28
+starts, 0.5-1.1 s on three objects and 8 s on the slowest; the misfit gate's fit, the model test and the pointing
+under 0.2 s together on the three and 1.3 s on the slowest; the 2,000 resample fits all the rest: 9.9 s, 20.6 s, 279 s
+and about 890 s.
+
+**What is done.** After the path's fit and its gates' readings, `fit_track` asks `counted_only`: rays from one camera
+with a name (`sightlines.rays`, either reference) whose places leave one straight path by no more than the path gate's
+20 m. There the resamples are drawn exactly as before, so the random generator is left where the bootstrap leaves
+it, and each is counted where the bootstrap would keep it (the distinct readings, and residuals finite at its start),
+and none is fitted. `boots` is that count and `boots_fitted` is False. Everything else is computed as before. Rays
+from several cameras, even two the path gate refuses, one camera that moves off a straight line, and an aircraft's
+own track are resampled and fitted as before, by design: nothing of theirs moves. The same shortcut for several
+cameras at one place is a question for the maintainer (below).
+
+**What the output says and holds, before and after**, on one camera the path gate refuses:
+
+| | before | after |
+|---|---|---|
+| the verdict and why | cannot say: no strong test passed | the same |
+| T1 and T2: outcome, words | cannot say, the path gate's words (the bootstrap's, where too few resamples are kept) | the same |
+| T2's fields (`los_turn_deg`, `path_off_line_m`, `range_bound`, `model_p`) | from the path's fit | the same |
+| T3, T4 | | the same |
+| the path: its point, velocity, climb and height; `v_err_m_s`; the scatter, pointing, range's bound, model test, misfit reading, geometry, cameras | from the path's fit and its covariance | the same |
+| `boots` | the resamples kept and fitted | the same count, kept and not fitted |
+| `boots_fitted` | not there | False |
+| `speed_sd_m_s`, `toward_sd_deg`, `speed_p05_p95` | the bootstrap's spread | None, as where too few resamples are kept |
+| `height_err_m`, `velocity_err_m_s`, `climb_err_m_s`, and their `_rays` copies | the larger of the covariance's and the bootstrap's | the covariance's |
+| the printed path line | "...; 2000 of 2,000 resamples fitted" | "...; 2000 of 2,000 resamples kept and none fitted, since lines of sight from one place fix no path"; its errors as above |
+| the printed line on each camera's pointing (or the shared reference's), "from the lines of sight's scatter alone, two errors of the velocity are ..." | the larger of the covariance's and the bootstrap's | the covariance's |
+
+**Held.**
+- *tests/test_drift.py, `test_cameras_one_camera_refused_before_its_resamples_are_fitted`* (9 checks), against the
+  full bootstrap on the same drawn rays (`counted_only` turned off): one fit where the full bootstrap makes 25, the
+  same count kept, the generator's next draw the same, every field of the path the same but those of the table's last
+  four rows, every test with its words and fields and the verdict the same through `measure`, the printed line; nine
+  readings, which keep 6 of 200 resamples, refused in the bootstrap's words both ways; three cameras, two cameras 25 m
+  apart, one camera that moves and an aircraft that flew straight still fit every resample. 5.3 s on arthur. Ten
+  deliberate breaks of the code (arthur job 17214): nine fail it, among them counting the resamples of two cameras, of
+  one camera the gate lets through, or of an aircraft; a count not drawn, or drawn without the generator, or without
+  the distinct readings; `boots_fitted` left out; the printed line unchanged; the change undone. The tenth drops the
+  finiteness rule and passes: a start whose residuals are not finite comes only from a path fit that is not finite,
+  which `least_squares` does not return.
+- *One camera with one shared reference, planted fliers asked for* (`--reference shared --plant`; drawn, against the
+  full bootstrap): the same tests, verdict and planted fliers (none: "the lines of sight fix no path to plant them
+  on"); the same fields move, and the printed line on the shared reference's errors from the scatter alone.
+- *The standing test's measure B on the set part* (section 98; the runner's own `--steps one` on the kit, the before
+  at 267c9eb and the after at 32023c3 on one machine, arthur, one CPU a step; jobs 17239 and 17240). All 128 aircraft
+  and clouds are "cannot say" both ways, T1 and T2 in the path gate's words, 2,000 resamples kept. Every test with its
+  words and fields, the verdict, its reason, what had no power, and every field of the path but those of the table's
+  last four rows are the same on 128 of 128 (`private/cmp_one_arthur.txt` in the strand's folder). The spread is gone
+  on 128; two errors of the velocity are the same on 56 and smaller on 72 (0.965 of the before at the median, 0.27 at
+  the least), the height's error smaller on 73 and the climb's on 72; the printed path line differs on 128 and the
+  pointing line on 77. A run's wall time, one CPU:
+
+| | median | 90th percentile | longest | over 300 s | all 128 |
+|---|---|---|---|---|---|
+| before (267c9eb) | 19.6 s | 444 s | 789 s | 20 | 4.41 h |
+| after | 2.1 s | 6.7 s | 11.8 s | 0 | 6.6 min |
+
+  The object slowest before is slowest after (789 s to 11.8 s): its path's own fit. On merlin, the first 36 objects
+  both ways (jobs 17181, 17182) give the same: nothing differs outside those fields and lines.
+- *The drift paper's 239 objects* (the kit of section 98 with the paper's envelopes; `--steps drift`, before and after
+  on arthur, jobs 17241 and 17242): each has two to seven cameras, none is counted, and the envelope and the drift
+  file are the same on 239 of 239, the run folder's paths apart. Both give table F's verdict, T1, T2 and T3 on 238 of
+  239: the other is the cloud of two things that the misfit gate refuses since 0.5.9 (section 92). The after's drift
+  files are those of 0.5.9's own run of the 239 (the release's check, arthur) on 239 of 239, every field. A run took
+  13.7 s at the median both ways.
+- *What was released*: the drift paper's three videos and PR051 come from the ranges, an aircraft's own track or the
+  beat alone, and section 34's four known answers likewise; the goldens run `drift` on aircraft tracks only. None of
+  them gives `--rays`, so none can reach the change; test_drift's known answers and the golden suite hold them
+  (arthur job 17268).
+
+**What is left.**
+- The path's own fit is now most of a one-camera run: 28 starts along a range nothing fixes, 8 s of the slowest
+  object's 10 s (cProfile, arthur). Refusing before that fit would take a run under a second, but the output would
+  lose the fitted path, T2's `range_bound` and `model_p`, and the misfit reading, each read from a fit that nothing
+  fixes. Not done: every field that could be computed cheaply in the same way was kept.
+- The path printed for one camera is still the fit's, numbers that mean nothing where nothing fixes the range, as
+  section 66 and N14 noted.
+- Several cameras at one place, as one site's ring alone, are refused by the same gate in its own words ("N cameras
+  standing at one place"), and their resamples are still fitted.

@@ -5,6 +5,17 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
+  IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
+  `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the
+  path again to 2,000 copies of the lines of sight, each drawn from the readings at random, to measure how much the
+  fit could vary. Each of those fits was slow, because nothing fixes the distance. On the standing test's 128 objects
+  seen by one camera, a run took 20 seconds at the median and up to 13 minutes. Now the copies are drawn and counted
+  as before, but not fitted. A run takes 2 seconds at the median and 12 seconds at most. The verdict, each test's
+  words and the fitted path are the same. The output no longer gives how much those fits varied, and the path's
+  errors come from the one fit alone. Lines of sight from several cameras, and from an aircraft's own flight, are
+  handled as before. So the drift paper's three videos, its 239 Galileo objects and the results the tests hold give
+  the same answers, to the last digit.
 - **A standing test of known answers** (`tools/known_answers.py`, `tools/known_answers.sbatch`; method sections 97
   and 98; IDEAS.md KA1; ROADMAP 0.6, item 1). The Galileo Project runs three infrared sites near Las Vegas. Where two
   or three of its cameras see an object at once, the lines from the cameras cross, and that fixes where it is. Some of
