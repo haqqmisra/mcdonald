@@ -1388,7 +1388,7 @@ def test_cameras_one_camera_refused_before_its_resamples_are_fitted():
     are resampled and fitted as before."""
     print("\nT1/T2 from one camera: refused before its resamples are fitted, in the same words")
     from mcdonald import sightlines
-    rd, truth = cameras_scene(seconds=15.0)                                # 31 readings a camera
+    rd, truth = cameras_scene()                                            # 121 readings a camera
     winds = _soundings(truth["v"])
     real_fit, real_only, fits = drift._fit_track, drift.counted_only, []
 
@@ -1419,7 +1419,7 @@ def test_cameras_one_camera_refused_before_its_resamples_are_fitted():
     one = sightlines.rays([r for r in rd if r["camera"] == "camera A"])
     p, after, made, found = run(one)
     pf, after_f, made_f, found_f = run(one, full=True)
-    check(made == 1 and p["boots_fitted"] is False and p["boots"] == pf["boots"] == made_f - 1 == 24 and after == after_f,
+    check(made == 1 and p.get("boots_fitted") is False and p["boots"] == pf["boots"] == made_f - 1 == 24 and after == after_f,
           "one camera standing still: only the path itself is fitted; the 24 resamples are drawn and counted as the full "
           "bootstrap keeps them, and the random generator is left where the bootstrap leaves it",
           f"{made} fit, {p['boots']} kept; the full bootstrap {made_f} fits, {pf['boots']} kept")
@@ -1431,7 +1431,7 @@ def test_cameras_one_camera_refused_before_its_resamples_are_fitted():
     T, Tf = found.fields["tests"], found_f.fields["tests"]
     check(json.dumps(T, sort_keys=True, default=str) == json.dumps(Tf, sort_keys=True, default=str)
           and (found.fields["verdict"], found.fields["why"]) == (found_f.fields["verdict"], found_f.fields["why"])
-          and found.fields["verdict"] == "cannot say" and "all 31 lines of sight start from one place" in T[1]["reading"]
+          and found.fields["verdict"] == "cannot say" and "all 121 lines of sight start from one place" in T[1]["reading"]
           and same(found.fields["ground_path"], found_f.fields["ground_path"], BOOTSTRAP_FIELDS),
           "measure: every test, its words and its fields, and the verdict, the same as with the full bootstrap",
           T[1]["reading"][:110])
@@ -1451,7 +1451,7 @@ def test_cameras_one_camera_refused_before_its_resamples_are_fitted():
           "9 readings of one camera keep fewer resamples than the errors are read from: counted as the full bootstrap "
           "keeps them, and refused in the same words", found.fields["tests"][1]["reading"][:100])
     # what is still resampled and fitted: rays from several cameras, one camera that moves, an aircraft's
-    near = sightlines.rays(cameras_scene(sites=((0.0, 0.0, 700.0), (25.0, 0.0, 700.0)), seconds=15.0)[0])
+    near = sightlines.rays(cameras_scene(sites=((0.0, 0.0, 700.0), (25.0, 0.0, 700.0)))[0])
     moves = sightlines.rays([dict(r, camera="camera A") for r in rd])      # one name, three places: a camera that moves
     craft = {k: one[k] for k in ("frames", "t", "A", "az", "dep", "platform", "rot")}
     for R, what in ((sightlines.rays(rd), "three cameras"), (near, "two cameras 25 m apart, refused by the path gate"),
