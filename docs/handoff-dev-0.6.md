@@ -184,3 +184,16 @@ Decisions from it (with the strand's recommendations):
     score part and more three-site clouds.
 19. **`rank` on the sample (KA2)** is not built: about 40 CPU-hours a part through `batch`.
 
+## Jacob's answers, third set (2026-11-20, multiple choice)
+
+| decision | answer |
+|---|---|
+| 15, what of the standing test gates a release | the three hard gates: no aircraft called drifting; one camera alone never anything but "cannot say"; every step runs. Everything else listed before and after; the score part read once at each release |
+| 16, where the private kit lives | `/models/data/galileo_project/nevada/standing/` on arthur (done 2026-11-20, with a README) plus Cannon's `GalileoProject/jacob/nevada/standing/`; the draw's scripts in uap `galileo/nevada/standing/` (ab925fd, local) |
+| 18 and 16's second half, asks of the Galileo team | **nothing for now**: the aggregate numbers in method sections 97-98 stay on this unpushed branch until he decides |
+| 17, the one-camera refusal (KA3) | **do it on dev-0.6** (not handed to the paper session) |
+| 19, `rank` on the sample (KA2) | build it now, **at a low priority** (other, more urgent analyses are running) |
+| next | **pause after these two**, so he can read the branch |
+
+**Before any push of dev-0.6:** method sections 97-98 and the CHANGELOG's standing-test entry carry aggregate numbers from the Galileo Project's unpublished data; they need the team's agreement or must come out first.
+
