@@ -1760,7 +1760,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         on the pool, a frame a job, each peak asked once. Until 2026-11-18 `_frame` asked it of every peak as it searched
         the frame -- `thing_at`'s eight rungs and `all_round` twice, 79 % of Find's CPU on IR_BIRD_005 -- and most peaks
         are in no thing (method section 73). A list made as it goes asks so too (since 2026-11-19, method section 93):
-        each list asks only of the peaks nothing before it asked (`ask_ahead` has asked most of them already), and while
+        each list asks only of the peaks nothing before it asked (on the CPUs' pool `ask_ahead` has asked most), and while
         the pool still searches the frames, what it asks is begun within a run or two of each worker's (`progress.fed`)."""
         if not later:
             return joined

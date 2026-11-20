@@ -11814,3 +11814,210 @@ half of it two rows, a house under a pan and a pole top. Three choices: leave it
 recommendation of this strand); take it as Find's default and accept the visible rise for the infrared gain (judging,
 as in decision 2, by clips wrong at the top: infrared 35 to 20, visible 23 to 23); or offer it as an option for a camera
 that follows its target. The patch, with its tests, is `follow-cam.patch` in the strand's scratch folder.
+
+## 93. The window's Find asks only of the peaks a thing is made of, and where its card line falls (`propose.search` with `show`, `progress.fed`; IDEAS.md WS1; added 2026-11-19)
+
+**What it answers.** Section 73 asks what the frame says of a peak -- the background all round it and the thing it
+belongs to (`all_round`, `thing_at`) -- only of the peaks a listed thing is made of, after the search: so `find`, and
+`look`, `batch` and the benchmark. The window's Find makes its list as it goes (at most every `SHOW_EVERY` = 3 s,
+`show_now`), and on the CPUs' pool it still asked of every peak of every frame as the frame was searched, since its
+pool had every frame still to search queued ahead of anything a list would ask of it. On the card the window's Find
+already asked as `find` does (section 81). So on a clip with many peaks the window's Find on the CPUs did up to five
+times `find`'s work, and much of the card's lead there (section 82.1: IR_BIRD_005 at four workers, 12.7 s on the pool
+against 5.0 on the card) was this, not the card. Can every list the window shows stay the same to the bit and be asked
+as `find` asks; and then does `card_faster`'s line (25,000 pixels a worker) choose the faster for the window too?
+
+**What changed.** A list made as it goes now asks as `find` does. `_frame` leaves a peak's six places UNASKED
+(`ASK_LATER = True`; False is the old way, kept as the reference the tests hold the lists to), and each list asks
+`_in_frame` only of the peaks of its things that nothing before it asked (`told`, kept for the search). For that to be
+prompt, three things:
+- the pool is fed differently (`progress.fed`): at most twice its workers runs of two frames are given out at a time,
+  and as each comes back the pool's own result thread gives out the next, so the workers are kept busy whatever this
+  process does, and what a list asks waits behind a run or two a worker, not behind every frame still to search. The
+  results come back in the frames' order, as `streamed` gives them;
+- after each block that shows no list, what the frame says of the peaks of the things so far is begun on the pool and
+  not waited for (`ask_ahead`): what the next list would ask, asked while the pool searches, which the list then takes
+  in (`asked`). Without it, a 1080p list asked while the main thread waited -- each frame decoded again by a worker --
+  and PR144 at 16 workers took 9.6 -> 11.6 s (job 15850);
+- each row's points (`points_in`) are counted on the fed pool, as they already were where the pool had nothing else to
+  do.
+At Stop (`enough`) `fed` gives no more out and leaves the pool running (`progress.running`), so the Stop list asks and
+counts there; `streamed` ends its pool, as before. A card that stops part-way hands the rest of its frames to a pool fed
+the same way. The card's own window Find does not ask ahead: there the pool's CPUs are those the card's frame readers and
+background transforms need, and asking ahead beside the card slowed PR144's search at 8 CPUs from 2.8 to 6.4 s (job
+16434), so on the card each list asks as it did, on the idle pool. `find` is unchanged: every frame given at once, its
+list made once.
+
+What the window shows of a row is the row: `search` yields only the list, whose things have all been asked before
+`describe` reads them, and nothing else the window draws reads a peak's places. The answers are the same functions of
+the same frame and peak (section 73), so every list is the same to the bit. Which of the block lists the clock lets
+the window show (`show_now`) can differ, as it could between any two runs.
+
+**Held.**
+- *Every list the window could show*, before (dev-0.6 fb24e83) and after, on 13 clips at 8 CPUs (the strand's `win.py`
+  and `compare.py`; jobs 15466, 15981, 16404): the list after every block of 90 frames (`show=True`; the window shows
+  those the clock chooses), the list at Stop pressed a third and two thirds of the way through, `find`'s list, every
+  list `show=3` showed in each run, and the one list of a search showing only at its end (every block before it asking
+  ahead). The clips: IR_BIRD_005, IR_BIRD_004 and IR_DRONE_001 (320 x 256), V_AIRPLANE_031, V_BIRD_028 and flyer 5
+  1-400 (640 x 512), PR135 200-500 and PR051 1-300 (1280 x 720), PR113 348-471, PR144 300-500 and PR149 1-120 (1080p),
+  and two long ones, flyer 1 whole (1,705 frames, 19 block lists) and PR113 108-708. On all 13, all 213 lists are the
+  same to the bit, every field of every row (892 rows in the block lists alone), and the last is always `find`'s.
+- *tests/test_measurement.py* (the test that sorts last): `fed` gives every result in order, begins another job asked
+  of its pool within a run or two and not after the whole list, and at Stop gives no more out and leaves the pool
+  running; on the drawn crawler every block's list asked lazily, in this process and on a pool, is the list asked of
+  every peak as its frame was searched, the last is `find`'s, a list as it goes is fed and a list made once is not, the
+  Stop list is the same, and a search showing only its last list (or Stop's) asks ahead after each block and gives the
+  same list. Six mutants each fail it (jobs 15874, 16403): everything given out at once, results in the order they come
+  back, Stop ending the pool, ASK_LATER not read, the k pass's edge where the still pass looked, no asking ahead.
+- *`find` unchanged*: the development part and the flyers through `look --propose --more --json` (job 16300): the same
+  JSON as dev-0.6's on the CPUs (find-card-auto's run) on 441 of 441 clips (`find_bench.py --same`), and so the same
+  scores, infrared first row 196 of 294, visible 167 of 286, the flyers 5 of 5.
+- *The suites* on the CPUs (jobs 16411-16421, at the branch's code before the card's asking ahead was taken out, which no
+  CPU run takes; test_gpu again at the last change, job 16928; test_reduction on these notes, job 16939): every suite
+  passes, test_measurement 771, test_gui 803 and its one skip (the window's Find: its boxes, bars and Stop), test_gpu 193
+  and its skip with NumPy standing in, test_golden 266, test_reduction 734. With the card, at the last change (jobs
+  16919-16927): test_gpu 258 on the card, test_measurement 771, test_gui 803 and its skip, test_golden 266, all passing.
+
+**Sooner on the CPUs** (the strand's `wintime.sbatch`: `search(show=3)` as the window runs it, keep 30, the code
+before and after in turn, before-after-after-before for each clip, each a process of its own with the pool's fork
+server started by a short search first; a step of the job for each count of CPUs; job 16405, arthur shared with other
+jobs; seconds to the last list, the mean of two runs, and every process's CPU-seconds by the step's cgroup):
+
+| clip | 4 workers | 16 workers | 30-32 workers |
+|---|---:|---:|---:|
+| IR_BIRD_005, 320 x 256 | 12.4 -> 4.8 s (CPU-s 49 -> 17) | 4.0 -> 1.6 (52 -> 19) | 2.2 -> 1.3 (50 -> 18) |
+| IR_DRONE_001, 320 x 256 | 2.2 -> 2.3 (8 -> 9) | 0.8 -> 0.8 (9 -> 10) | 0.6 -> 0.7 (10 -> 10) |
+| V_AIRPLANE_031, 640 x 512 | 7.5 -> 7.3 (29 -> 29) | 2.4 -> 2.3 (33 -> 31) | 1.5 -> 1.4 (33 -> 33) |
+| flyer 5 1-400, 640 x 512 | 11.0 -> 10.7 (43 -> 42) | 3.2 -> 3.2 (45 -> 45) | 1.8 -> 1.8 (45 -> 45) |
+| PR135 200-500, 1280 x 720 | 42.0 -> 29.3 (161 -> 114) | 11.7 -> 9.5 (169 -> 131) | 7.2 -> 5.5 (153 -> 120) |
+| PR113 348-471, 1080p | 29.8 -> 23.7 (114 -> 92) | 9.9 -> 8.2 (123 -> 105) | 6.3 -> 4.2 (109 -> 88) |
+| PR144 300-500, 1080p | 33.4 -> 31.6 (129 -> 122) | 9.9 -> 10.7 (134 -> 127) | 7.9 -> 6.6 (122 -> 117) |
+
+The last list the same in every run. Where most peaks are in no thing (IR_BIRD_005, 78 %), the window's Find takes 2.5
+times less time and a third of the CPU-seconds; PR135 and PR113 a fifth to a third less; on IR_DRONE_001,
+V_AIRPLANE_031 and flyer 5 it is as it was, within the runs' scatter. The one cell slower, PR144 at 16 workers (+8 %), is
+which lists the clock chose: there the search reached 90 frames inside the 3 s, so the window made its first list at
+180 frames of 197 and its last soon after, where before it made one at 90; each list on 1080p asks of frames a worker
+must decode again. (Before the asking ahead and the points on the pool, the same cell was 9.6 -> 11.6 s, job 15850.)
+
+**On the card** the window's Find is as it was: the same jobs' code on the card at 8 CPUs, before and after in turn
+(job 16916), 1.00 to 1.01 of before on all seven clips (IR_BIRD_005 3.4 s, PR144 6.9, PR113 4.5-4.6).
+
+**Where the card's line falls for the window.** The window's Find on the CPUs' pool and on the card, CPU, card, card,
+CPU in one job step of 4, 8, 12, 16, 24 and 32 CPUs, on the nine clips of section 82.1's grid (`grid.py` with
+`search(show=3)`; jobs 16917 and 16918, the workstation nearly idle). The list was the same in all 216 runs. Each
+cell is the pool's whole time over the card's (above 1: the card is faster):
+
+| frame \ pool's workers | 4 | 8 | 12 | 16 | 24 | 32 |
+|---|---:|---:|---:|---:|---:|---:|
+| 320 x 256 (IR_BIRD_005, IR_DRONE_001) | 0.97-1.02 | 0.61-0.65 | 0.46-0.53 | 0.39-0.45 | 0.33-0.40 | 0.33-0.37 |
+| 640 x 512 (V_AIRPLANE_031, flyer 5) | 2.50-3.09 | 1.40-1.68 | 1.11-1.25 | 0.86-0.96 | 0.66-0.72 | 0.57-0.60 |
+| 1280 x 720 (PR051, PR135) | 1.98-2.29 | 1.71-1.76 | 1.44-1.48 | 1.26-1.31 | 1.05-1.23 | 0.90-0.95 |
+| 1080p (PR113, PR144, PR149) | 2.14-2.86 | 1.75-2.37 | 1.71-1.97 | 1.64-1.76 | 1.31-1.42 | 1.22-1.38 |
+
+`card_faster` (25,000 pixels a worker) chooses the faster on 51 of these 54 cells. The three it misses are near even:
+IR_DRONE_001 at 4 workers (the card 2 % faster) and 1280 x 720 at 32 (the pool 6 % faster on PR051, 11 % on PR135) --
+the cell section 82.1 names as the line's known miss for `find`. Before this section the window's Find on the pool asked
+of every peak, and the line was 2.5 times wrong for IR_BIRD_005 at 4 workers (12.7 s on the pool, 5.0 on the card; job
+12949); now the pool takes 4.3 s and the card 4.4. So the window's crossings now lie where `find`'s do (320 x 256 near
+4 workers, 640 x 512 between 12 and 16, 1280 x 720 near 30), and the same line serves both: no line of its own is
+needed for the window, and the one change that would mend the 720p miss is the one section 82.1 set aside (a line that
+rises with the frame's size, fitted to two clips).
+
+## 94. The card's close calls settled sooner: the summed-area tables made in place, beside the card (`forensics.integral`, `forensics._settled`, `forensics._tables_begun`; IDEAS.md WS2, WS3; added 2026-11-19)
+
+**What it answers.** Where a case's time goes on dev-0.6 now, on the card and on 8 CPUs, and what of it the card or
+threads can cut without moving a number: the rule of sections 76 and 79, every change giving the same bytes or arrays
+as what it replaced, held by equality.
+
+**Measured first** (dev-0.6 fb24e83; four reference objects by the commands their staged dev-0.6 case files record,
+fresh frames each; 8 CPUs, with the card and without; py-spy 20 times a second on every thread; jobs 15846 and 15847):
+
+| s (py-spy running) | PR113 card | PR135 object 2 card | PR144 card | PR44 card | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR44 CPUs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `layers` | 6.4 | 13.2 | 15.3 | 38.8 | 10.8 | 38.3 | 50.9 | 73.8 |
+| `integrity` | 6.2 | 10.6 | 28.2 | -- | 10.2 | 16.0 | 43.0 | -- |
+| `flicker` | 0.6 | 6.8 | 4.1 | 15.1 | 0.6 | 13.1 | 4.1 | 33.5 |
+| `tether` | -- | 5.3 | 7.8 | 14.9 | -- | 5.1 | 9.7 | 15.8 |
+| the whole case | 27.3 | 50.3 | 75.6 | 95.2 | 34.5 | 87.5 | 126.8 | 148.5 |
+
+The largest new share on the card is section 74's: where the card's numbers for a template come within their rounding
+of a decision, the CPU matches it again (`_settled`), so that the card decides as the CPU does. On PR44 that was 20.6 s
+of `layers`' 38.8 -- three times the card's own matching (6.6 s) -- on PR144 6.3 s, on PR113 4.7 and on PR135 object 2
+0.6 (most of its pairs have no template near a decision). Two thirds of those seconds were not the templates matched
+again (5.2 s on PR44, on the matcher's threads) but the three summed-area tables the CPU reads each placement's
+normalisation and mask count from: `integral` of frame b as the card band-passed it, of its square, and of its mask,
+from the corner to as far as the templates' regions reach. On PR44 13.3 s of the 20.6, made one after the other in the
+main thread while the card and the matcher's threads waited: about 32 ms a 1080p pair.
+
+**The tables made in place** (`integral(a, square=False)`). `integral` was
+`np.cumsum(np.cumsum(np.pad(a in float64, ((1, 0), (1, 0))), 0), 1)`: a padded copy, then two more arrays the size of
+the frame (and for the square a third, `a.astype(np.float64) ** 2`). It is now one array of zeros with `a` (or its
+square, multiplied in double straight into it) set inside its border, and the two cumulative sums taken in place
+(`out=`): the same additions in the same order, so the same table to the last bit, in two thirds of the time (1080p:
+10.0, 11.4 and 9.6 ms for the frame, its square and the mask, against 14.1, 15.3 and 13.6; the strand's
+`integral_bench.py`, job 15878). The CPU's `shift_field` uses it for every pair too, where the tables are a small part
+of a pair (30 PR144 pairs in one process, under load: 80-90 ms -> 49-62 ms of 1.3-2.5 s a pair, every field the same,
+job 16298).
+
+**The three side by side, begun while the card matches** (`_settled`, `_tables_begun`). NumPy's cumulative sums let go
+of the interpreter's lock, so the three tables are made on the matcher's threads at once (11.7 ms the three at 1080p,
+against 44.3 one after the other). And they need not wait for the card: they depend only on frame b as the card
+band-passed it and on its mask, which are there before the card matches the pair. So, before `shift_field` hands the
+pair to the card, it brings the band-passed frame back (`c.down`, about a millisecond) and begins its whole-frame tables
+on the matcher's threads (`_tables_begun`); `_settled` reads them where the frame the card hands back after matching is
+that frame to the bit (`np.array_equal`), and makes its own otherwise. A whole frame's table holds the cut one's
+entries to the bit -- a cumulative sum's first entries are the same sums whatever follows -- so every box sum read from
+it is the one read before. Tables are begun only with AGREE on, where the frame was band-passed before the match
+(`layers` filters each frame once, `_filtered`) and where the last pair this process matched had a template near a
+decision (`_LAST_NEAR`): most of PR135's pairs have none, and their tables would be made for nothing.
+
+**How it is held.**
+- tests/test_gpu.py (`test_zz_the_settled_tables_are_made_sooner_and_are_the_same`): a table made in place is the plain
+  one to the last bit on a 1080p frame, large values in double, a mask, bytes, a row and a column, and each one's square;
+  with every template near a decision (ROUNDING 1e9) on a drawn pair with masks, the field with the tables begun beside
+  the card and with them made after is the CPU's to the bit, on the stand-in and on the card. Each mutant fails a check
+  (job 16043): the two cumulative sums in the other order, the square in single precision, the begun tables' mask left
+  empty (which `test_templates_matched_again_are_the_cpus_to_the_bit` catches too).
+- the four objects measured by the code before, with the tables in place and on threads (C1), and with them begun
+  beside the card too (C2), in one job, in rotating order, fresh frames each: every file of every case, every figure's
+  pixels and every line said the same before and after (`same.py`, `pngsame.py`, `logsame.py`; job 15976 on the card),
+  and on the CPUs before and after (job 15977).
+- the fifteen reference case files as staged for dev-0.6 (/hugespace/local/mcdonald-cases-dev06), measured again by the
+  code before and after in one job each (the strand's `case_ab.sbatch`; "after" is the branch's code but for the window's
+  asking ahead, which no case, batch or `find` takes): on the CPUs with `tools/rerun_cases.py
+  --strict`, all 30 runs rerun to their files' numbers, and the 32 objects are the same to the bit before and after,
+  field by field and line by line, and all 508 figures the same pixels (job 16044; 4,156 s before, 4,073 after, the
+  workstation shared); on the card (`share rerun` with the card's arithmetic, the strand's `oncard.py`; job 16045), the
+  objects the same to the bit before and after, all their figures the same pixels, and each file's verdict against its
+  CPU-made numbers the same before and after: all 32 objects, 508 figures; PR079, PR085, PR113, PR144, PR149, PR41,
+  PR43 and PR44 rerun within the card's tolerance and the other seven not, both before and after (2,377 s before,
+  2,267 after);
+- the short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the audit's own
+  time of making, Find's JSON the same bytes, all 38 figures the same pixels, on the CPUs (job 16046; 252 -> 225 s)
+  and on the card (job 16047; 111.6 -> 111.8 s: PR135's pairs seldom have a template near a decision);
+- the suites: see section 93.
+
+**What it gained** (job 15976, the card, 8 CPUs; each cell before / C1 / C2; the workstation was shared, so a stage
+nothing here touches moves by up to 10 % between runs):
+
+| s, card | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `layers` | 7.4 / 6.1 / 5.4 | 13.5 / 13.2 / 14.1 | 17.1 / 14.3 / 13.5 | 40.9 / 30.8 / 26.6 |
+| the whole case | 29.8 / 27.9 / 27.5 | 49.9 / 50.1 / 51.7 | 85.9 / 79.9 / 79.3 | 101.8 / 85.2 / 77.7 |
+
+The four together 267.4 -> 236.2 s on the card, 12 % less; PR44, where most pairs have a template near a decision, 24 %
+less. On the CPUs the only change is the tables made in place, about 2 % of a pair: within the noise of a whole case
+(job 15977, the workstation loaded by other jobs).
+
+**What is left, measured** (the branch on the card, py-spy, job 16113, the workstation nearly idle: PR144 65.2 s, PR44
+71.7). In PR44's `layers` (23.6 s) the card matches for 6.5 s and the CPU settles for 6.0, of which 4.2 is the templates
+matched again on the matcher's threads and 0.6 the tables (13.3 before); bringing frame b back and beginning its tables
+is 1.4. The card and the settling still take turns: pair n + 1 could be on the card while pair n is settled on the
+CPU, which would hide up to the smaller of the two, about 5 s of PR44 and 1.5 of PR144 (WS3, measured and left: two pairs
+in flight need the frame readers (`progress.Ahead`) and the band-passed frames kept between pairs (`layers._filtered`)
+shared by two threads, which they are not, and every routine still handed to the card's one thread in an order that
+does not change what it computes). Then `integrity` on PR144 (24.8 s: the static pattern on a pool 6.3, the background's
+motion 4.0, the object's tests 5.2, the luma levels 3.2), `tether` (7.3 and 11.9 s), `flicker` on PR44 (12.7), each
+window's extraction (5-6 s) and the track sheet's tiles (3-4 s, mostly PIL's Lanczos resize of each whole frame, whose
+pixels a crop first would change).
