@@ -1744,10 +1744,12 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
         return [(n, tuple(need[n]), looked[n]) for n in sorted(need)]
 
     def ask_ahead():
-        """A list made as it goes, on a fed pool: after each block that shows no list, what the frame says of the peaks
-        of the things so far is begun on the pool and not waited for (the next list takes the answers in, `asked`).
+        """A list made as it goes, on the CPUs' fed pool: after each block that shows no list, what the frame says of the
+        peaks of the things so far is begun on the pool and not waited for (the next list takes the answers in, `asked`).
         That is what the next list would ask of them, asked while the pool still searches: on 1080p, where a list's
-        asking decodes each frame again, a list made after a block then waited seconds for it (PR144 at 16 workers)."""
+        asking decodes each frame again, a list made after a block then waited seconds for it (PR144 at 16 workers).
+        Not where the card searches: there the pool's CPUs are those the card's frame readers need, and asking ahead
+        slowed PR144's search at 8 CPUs from 2.8 to 6.4 s (method section 93)."""
         jobs = unasked(things(raw), begun)
         if jobs:
             begun.update((n, p) for n, pks, _ in jobs for p in pks)
@@ -1841,8 +1843,8 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
             raw = chained(part[0])
             if i + block < len(frames) and (show is False or (every is not None
                                                               and not show_now(time.monotonic() - since_shown, took, every))):
-                if feeding and pool is not None:
-                    ask_ahead()
+                if feeding and pool is not None and card is None:      # (on the card the pool's CPUs are the card's
+                    ask_ahead()                                        # readers' too: PR144's search slowed 2.8 -> 6.4 s)
                 continue
             began = time.monotonic()
             props = listed()
