@@ -15,6 +15,11 @@ and split by observing night into a part to set rules on and a part to score the
     D  two cameras at once         T3 given every camera's envelope against the longest track's camera alone
     E  speed across the line of sight   `mcdonald run ... --range R`: kinematics' least speed / the truth's
     F  size against ADS-B          the same case: the size the report prints (`Case.extent()` x R / k) / the aircraft's
+    G  rank                        `mcdonald batch` on each camera's clip (Find on every frame, Follow, the stages
+                                   `rank` reads: G_STAGES), then `mcdonald rank` against the controls' table: the batch
+                                   object on the known object's boxes, its defect, or its p-value against each class,
+                                   or NO POWER and why (method section 64); beside it, the same with the frame rate's
+                                   range let go (a reading of the axes, not what `rank` says)
 
 The data are not in the repository. The Galileo Project's are theirs and unpublished, so the inputs live in a private
 folder (the KIT) given by path, and the run and its scorecard are written outside the repository (RUN). Only
@@ -27,6 +32,8 @@ aggregate numbers (counts, medians, rates) go into the method notes. The kit:
     KIT/clips.tsv     id, clip, video, track, camera, frames, fov_deg, lens_k1, lens_k2, range_m, range_steady,
                       vperp_true_m_s, size_true_m        (video and track relative to KIT; the first clip of an object
                                                           is the one T3 quotes: the longest track first)
+                      G reads the detector's boxes from `<video stem>_track.csv` beside the video (frame, x, y, w, h:
+                      the box's centre and size) where it is there, else the track with a half-width of G_HALF px
     KIT/rays/<id>.csv the lines of sight `drift --rays` reads (time, camera, azimuth, elevation, place)
 
 Running (everything that imports the package goes through Slurm where there is a queue):
@@ -53,6 +60,13 @@ Each step's output is kept (RUN/obj/<id>/...), and a step whose output is there 
 - mismatch (two objects' rays mixed): any claim of drift is a claim about a point that is not there; refused or
   "cannot say" is right;
 - unknown: reported, never scored.
+
+What `rank` should say (G): an aircraft is held against the labelled airplanes, birds, drones and helicopters; were it
+drawn as the airplanes were, its p-value against them is uniform, so "unlike airplanes at 0.05" should come about 5 %
+of the time, and "unlike every class that could tell" is the list putting an ordinary object at its top (a false
+alarm). No class holds clouds: a cloud unlike every class is the list's false alarm on a kind the classes do not hold,
+as AARO's balloons are in method section 64. A defect said of a known object is listed by rule. NO POWER is counted
+with its reasons: the classes' range of width, contrast and frame rate (E5) decides whether `rank` can speak at all.
 """
 import argparse
 import csv
@@ -80,6 +94,14 @@ WITHIN = (0.05, 0.20)         # the speed's ratio within 5 % and 20 % of the tru
 SIZE_FACTOR = 1.5             # a size within this factor of the aircraft's (either way)
 UNSEAL = "release"
 LEVEL = 0.95                  # the exact (Clopper-Pearson) interval's level
+# G: the stages of `run` that `mcdonald rank` reads (rank.extract, rank.defects, rank.axes_of: survey, verify, layers,
+# kinematics, camera, groups, flicker, integrity and the report's checklist), with the track and scale they stand on.
+# Left out: symbology (the overlay's boresight and north pointer) and tether (rank keeps its two fields but no rule
+# or axis reads them). Held on the pilot: the same records, axes, defects and p-values as every stage (NOTES.md).
+G_STAGES = "ingest,survey,track,verify,layers,scale,kinematics,camera,groups,flicker,integrity,report"
+G_HALF = 3.0                  # px: a box's half-size where the kit has the track's centres alone (rank_controls' FLYER_HALF)
+G_AT = 0.05                   # the level `rank`'s list counts at (rank.LEVEL)
+STEPS = "flicker,run,drift,one,batch,rank"
 
 
 # ---- the kit ---------------------------------------------------------------------------------------------------------
@@ -208,6 +230,79 @@ size = p * R / k if (p and k and R and how != default) else None
 print(json.dumps(dict(p_px=p, how=how, k_px_per_rad=k, range_m=R, size_m=size, default=how == default)))
 """
 
+# G, run with the code under test where the batch's files are: each clip's known object matched to the batch object on
+# its boxes (`rank.match`, the rule the controls were matched by), what `rank` said of that object, and the same
+# p-values with the frame rate left out of E5's range (rank.RANGE): a reading of the axes, labelled as such.
+MATCH_SNIPPET = r"""
+import csv, json, sys
+from pathlib import Path
+from mcdonald import rank as R
+ranked, truths_json, ctl = (Path(a) for a in sys.argv[1:4])
+T = json.loads(truths_json.read_text())
+recs = (R.read_json(ranked / "rank_records.json.gz") or {}).get("records") or []      # what rank read of the batch
+rk = R.read_json(ranked / "rank.json") or {}
+objs = {o["key"]: o for o in rk.get("objects") or []}
+host = {k: o["key"] for o in objs.values() for k in o.get("also") or []}
+good = R.usable(R.read_controls(ctl))
+scored = [c for c in good if c["scored"]]
+classes = sorted({c["class"] for c in scored})
+edges = R.strata_edges(scored)
+truths = []
+for t in T:
+    tr = {}
+    with open(t["track"], newline="") as f:
+        for r in csv.DictReader(ln for ln in f if not ln.startswith("#")):
+            w, h = r.get("w"), r.get("h")
+            tr[int(float(r["frame"]))] = (float(r["x"]), float(r["y"]), float(w) / 2 if w else t["half"], float(h) / 2 if h else t["half"])
+    truths.append(dict(video=t["clip"], name=t["clip"], cls=t["kind"], track=tr))
+matched, left = R.match(recs, truths)
+on = {t["name"]: (R.key_of(r), n, sh) for t, r, n, sh in matched}
+keep = R.RANGE
+def short(o):
+    if o is None:
+        return None
+    d = o.get("defects") or []
+    return dict(key=o["key"], defect=d[0][0] if d else "", defect_why=d[0][1] if d else "", kind=o.get("kind"),
+                stratum=o.get("stratum"), p_max=o.get("p_max"), nearest=o.get("nearest"),
+                classes_with_power=o.get("classes_with_power", 0),
+                ps={c: {k: v for k, v in (x or {}).items() if k in ("p", "why", "axis", "z", "n")} for c, x in (o.get("ps") or {}).items()})
+def letgo(o):
+    if o is None or o.get("defects") or o.get("kind") == "group" or not classes:
+        return None
+    R.RANGE = tuple(a for a in keep if a != "fps")
+    try:
+        ps = R.pvalues(o["axes"], scored, classes, edges)
+    finally:
+        R.RANGE = keep
+    p, near, k = R.least_unlike(ps)
+    return dict(p_max=p, nearest=near, classes_with_power=k,
+                ps={c: {k_: v for k_, v in x.items() if k_ in ("p", "why", "axis", "z", "n")} for c, x in ps.items()})
+out = []
+for t in T:
+    key, n, sh = on.get(t["clip"], (None, 0, 0))
+    k = host.get(key, key)
+    o = objs.get(k) if k else None
+    mine = [x for x in objs.values() if x.get("video") == t["clip"]]
+    out.append(dict(clip=t["clip"], truth_frames=len(next(x["track"] for x in truths if x["name"] == t["clip"])),
+                    batch_objects=len(mine), matched=k, folded=bool(key and k != key), on=n, shared=sh,
+                    object=short(o), axes=(o or {}).get("axes"), letgo=letgo(o),
+                    others=[short(x) for x in mine if x["key"] != k]))
+print(json.dumps(dict(format="known-answers-g/1", controls=str(ctl), classes=classes, edges=edges, range=list(keep),
+                      n_class={c: sum(x["class"] == c for x in scored) for c in classes}, clips=out)))
+"""
+
+
+def there(path):
+    """A step's output is there: the file has content, and a JSON file parses. A node that dies can leave a file's name
+    with no data behind it (Cannon's Lustre, 2026-11-20: a step's .rc and its JSON written in the node's last seconds
+    were empty), and such a step is run again."""
+    try:
+        if Path(path).stat().st_size == 0:
+            return False
+    except OSError:
+        return False
+    return load_json(path) is not None if str(path).endswith(".json") else True
+
 
 def run_object(oid, K, args, run, cpus):
     """Every step of one object, in order: flicker and run on each clip, drift with every envelope, drift from one camera."""
@@ -226,15 +321,15 @@ def run_object(oid, K, args, run, cpus):
             video, track = kitp / c["video"], kitp / c["track"]
             d = base / "flicker" / s
             out = d / "flicker.json"
-            if "flicker" in args.steps and (args.again or not out.exists()):
+            if "flicker" in args.steps and (args.again or not there(out)):
                 rc, w, u = step([py, "-m", "mcdonald", "flicker", video, "--track", track, "--json"], out, d, env, d / "flicker.log", alone=alone)
                 (d / "flicker.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
                 times[f"flicker {s}"] = (rc, w, u)
-            if out.exists():                      # T3 is given every envelope there, made now or by an earlier run
+            if there(out):                        # T3 is given every envelope there, made now or by an earlier run
                 envelopes.append(out)
             if "run" in args.steps and num(c.get("fov_deg")) is not None:      # no field of view: a lens the one model cannot take
                 d = base / "run" / s
-                if args.again or not (d / "size.json").exists():
+                if args.again or not there(d / "size.json"):
                     cmd = [py, "-m", "mcdonald", "run", video, "--track", track, "--fov", c["fov_deg"], "--only", STAGES, "--out", d / "case"]
                     for flag, key in (("--lens-k1", "lens_k1"), ("--lens-k2", "lens_k2"), ("--range", "range_m")):
                         if num(c.get(key)) is not None:
@@ -250,7 +345,7 @@ def run_object(oid, K, args, run, cpus):
                   "--ground-m", str(cfg.get("ground_m", 0)), "--pointing-err", str(cfg.get("pointing_err", "0.7,0.4")), "--json"]
         if "drift" in args.steps and rays.exists():
             d = base / "drift"
-            if args.again or not (d / "drift.json").exists():
+            if args.again or not there(d / "drift.json"):
                 cmd = [py, "-m", "mcdonald", "drift", "--rays", rays, *common, "--out", d / "drift"]
                 if envelopes:
                     cmd += ["--flicker", ",".join(str(e) for e in envelopes)]
@@ -259,7 +354,7 @@ def run_object(oid, K, args, run, cpus):
                 times["drift"] = (rc, w, u)
         if "one" in args.steps and rays.exists() and objs[oid]["kind"] in ("flier", "drifter"):   # one real object's camera
             d = base / "one"
-            if args.again or not (d / "drift.json").exists():
+            if args.again or not there(d / "drift.json"):
                 d.mkdir(parents=True, exist_ok=True)
                 cam, text = one_camera(rays.read_text())
                 (d / "rays_one.csv").write_text(text)
@@ -267,12 +362,38 @@ def run_object(oid, K, args, run, cpus):
                                 d / "drift.json", d, env, d / "drift.log", alone=alone)
                 (d / "drift.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
                 times["one"] = (rc, w, u)
+        cl = clips.get(oid, [])
+        g = base / "g"
+        if "batch" in args.steps and cl and (args.again or not there(g / "batch.rc")):
+            g.mkdir(parents=True, exist_ok=True)
+            cmd = [py, "-m", "mcdonald", "batch", *[kitp / c["video"] for c in cl], "--out", g / "batch", "--only", G_STAGES,
+                   "--note", f"the standing test's measure G, object {oid}"]
+            if args.again and (g / "batch").exists():
+                cmd += ["--again"]
+            rc, w, u = step(cmd, None, g, env, g / "batch.log", alone=alone)
+            (g / "batch.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
+            times["batch"] = (rc, w, u)
+        if "rank" in args.steps and cl and there(g / "batch" / "batch.json") and (args.again or not there(g / "known.json")):
+            ctl = Path(args.controls).resolve()
+            rc, w, u = step([py, "-m", "mcdonald", "rank", g / "batch", "--controls", ctl, "--out", g / "rank", "--json"],
+                            None, g, env, g / "rank.log", alone=alone)
+            truths = []
+            for c in cl:
+                box = (kitp / c["video"]).with_name(f"{stem(c)}_track.csv")
+                truths.append(dict(clip=Path(c["video"]).stem, kind=objs[oid]["kind"], half=G_HALF,
+                                   track=str(box if box.exists() else kitp / c["track"])))
+            (g / "truths.json").write_text(json.dumps(truths, indent=1) + "\n")
+            if rc == 0:
+                step([py, "-c", MATCH_SNIPPET, g / "rank", g / "truths.json", ctl], g / "known.json", g, env, g / "match.log", alone=alone)
+            (g / "rank.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
+            times["rank"] = (rc, w, u)
     return times
 
 
 def cost(oid, clips):
-    """Rough CPU seconds an object takes, to deal the objects out: 40 s of drift, 0.05 s a clip frame."""
-    return 40.0 + sum(0.05 * (num(c.get("frames")) or 3000) for c in clips.get(oid, []))
+    """Rough CPU seconds an object takes, to deal the objects out: 40 s of drift, 0.05 s a clip frame for flicker and
+    run, 0.9 s a clip frame for G's batch (the set part, 2026-11-20: 95.8 object-hours at 2 CPUs over 758,857 frames)."""
+    return 40.0 + sum(0.95 * (num(c.get("frames")) or 3000) for c in clips.get(oid, []))
 
 
 def deal(ids, clips, k, n):
@@ -329,8 +450,8 @@ def run_all(args, K, ids):
         bad = [k for k, v in times.items() if v[0] not in (0, 5)]          # 5: NO POWER, a finding, not a failure
         return oid, times, bad, time.time() - t0
 
-    with ThreadPoolExecutor(max_workers=max(1, args.parallel)) as ex:
-        for oid, times, bad, secs in ex.map(one, mine):
+    with ThreadPoolExecutor(max_workers=max(1, args.parallel)) as ex:          # costliest first, so none is left to the end
+        for oid, times, bad, secs in ex.map(one, sorted(mine, key=lambda i: (-cost(i, clips), i))):
             print(f"{oid}: {len(times)} steps run ({secs:.0f} s)" + (f"; exit not 0 in {', '.join(bad)}" if bad else ""), flush=True)
 
 
@@ -384,7 +505,7 @@ def read_object(run, oid, clips):
     one = load_json(base / "one" / "drift.json")
     gp = path_of(run, oid)
     got = dict(verdict=verdict_of(env), tests=tests_of(env), one=verdict_of(one), one_tests=tests_of(one),
-               one_gate=path_of(run, oid, "one").get("path_gate"), path=gp, clips=[])
+               one_gate=path_of(run, oid, "one").get("path_gate"), path=gp, clips=[], g=load_json(base / "g" / "known.json"))
     for t in ((env or {}).get("results") or {}).get("tests") or []:
         if t.get("test") == "T3":
             got["t3"] = t
@@ -396,7 +517,8 @@ def read_object(run, oid, clips):
         size = load_json(base / "run" / s / "size.json")
         case = next(iter(sorted((base / "run" / s / "case").glob("*_case.json"))), None)
         kf = (((load_json(case) or {}).get("stages") or {}).get("kinematics") or {}).get("fields") or {} if case else {}
-        got["clips"].append(dict(clip=s, row=c, flicker=fl is not None, flicker_rc=int(rc.read_text().split()[0]) if rc.exists() else None,
+        rcs = rc.read_text().split() if rc.exists() else []
+        got["clips"].append(dict(clip=s, row=c, flicker=fl is not None, flicker_rc=int(rcs[0]) if rcs else None,
                                  no_power=bool((fl or {}).get("no_power")) and not fr.get("beats"), beats=bool(fr.get("beats")),
                                  jittered=bool(fr.get("jittered")), speed=num(kf.get("lower_bound_m_per_s")),
                                  size=(size or {}).get("size_m"), how=(size or {}).get("how"), case=case is not None))
@@ -665,11 +787,16 @@ def score(K, run, ids):
     add("F size", "fliers", "ratio 90th percentile", value=None if not ratio else round(pct(ratio, 0.9), 4))
     add("F size", "fliers", f"within a factor of {SIZE_FACTOR:g}", inside, len(ratio))
 
+    md += score_g(got, objs, ids, groups, by_group, by_kind, add)
+
     # the run's health
     md.append("## The run\n")
-    health = {"drift.rc": [], "one": [], "flicker.rc": [], "run.rc": []}
+    health = {"drift.rc": [], "one": [], "flicker.rc": [], "run.rc": [], "batch.rc": [], "rank.rc": []}
     for i in ids:
         b = Path(run) / "obj" / i
+        for f in ("batch.rc", "rank.rc"):
+            if (b / "g" / f).exists():
+                health[f].append((b / "g" / f).read_text().split())
         for f in (b / "drift" / "drift.rc",):
             if f.exists():
                 health["drift.rc"].append(f.read_text().split())
@@ -684,7 +811,8 @@ def score(K, run, ids):
             continue
         codes = {}
         for x in v:
-            codes[x[0]] = codes.get(x[0], 0) + 1
+            codes[x[0] if x else "unreadable"] = codes.get(x[0] if x else "unreadable", 0) + 1     # an empty file: a step cut off
+        v = [x for x in v if x]
         wall = sum(float(x[1]) for x in v if len(x) > 1)
         cpu = [float(x[2]) for x in v if len(x) > 2 and math.isfinite(float(x[2]))]
         md.append(f"- {name.split('.')[0]}: {len(v)} runs, exit codes {dict(sorted(codes.items()))}, {wall / 3600:.2f} hours of wall time"
@@ -695,6 +823,167 @@ def score(K, run, ids):
             add("run", name.split(".")[0], "CPU-hours", value=round(sum(cpu) / 3600, 3))
     md.append("")
     return "\n".join(md) + "\n", rows
+
+
+# ---- G: rank ---------------------------------------------------------------------------------------------------------
+NO_POWER_WHY = (("frame rate", lambda w: w.startswith("outside the class's range") and "fps " in w),
+                ("width", lambda w: w.startswith("outside the class's range") and "size_px " in w),
+                ("contrast", lambda w: w.startswith("outside the class's range") and "; contrast " in "; " + w.split(": ", 1)[-1]),
+                ("too few of the class at its contrast", lambda w: f"under the" in w and "needs" in w),
+                ("no stratum (no contrast read)", lambda w: "no stratum" in w),
+                ("no shared measurement", lambda w: "share a measurement" in w or "none of the scored" in w))
+
+
+def g_state(c):
+    """What `rank` said of one clip's known object: 'no batch', 'not found', 'defect', 'group', 'no power', 'power'."""
+    if c is None:
+        return "no batch"
+    o = c.get("object")
+    if not c.get("matched") or o is None:
+        return "not found"
+    if o.get("defect"):
+        return "defect"
+    if o.get("kind") == "group":
+        return "group"
+    return "power" if o.get("p_max") is not None else "no power"
+
+
+def g_clips(got, mem):
+    """[(object id, clip entry of known.json or None)] of the members' clips that G was run on, and how many clips."""
+    out, n = [], 0
+    for i in mem:
+        n += len(got[i]["clips"])
+        for c in ((got[i].get("g") or {}).get("clips") or []):
+            out.append((i, c))
+    return out, n
+
+
+def unlike(r, cls=None, at=G_AT):
+    """Whether a rank reading (`object` or `letgo`) is unlike every class with power at `at` (or unlike `cls`)."""
+    if not r:
+        return None
+    if cls is None:
+        return None if r.get("p_max") is None else r["p_max"] <= at
+    p = ((r.get("ps") or {}).get(cls) or {}).get("p")
+    return None if p is None else p <= at
+
+
+def score_g(got, objs, ids, groups, by_group, by_kind, add):
+    """Section G of the scorecard: what `rank` said of each clip's known object."""
+    md = ["## G. `rank`: the batch object on the known object, held against the labelled classes (method section 64)\n"]
+    head = next((got[i]["g"] for i in ids if got[i].get("g")), None)
+    if head is None:
+        md += ["Not run (`--steps batch,rank`).", ""]
+        return md
+    nc = head.get("n_class") or {}
+    md.append(f"Controls: `{Path(head.get('controls') or '').name}`, the classes and their usable objects: "
+              + ", ".join(f"{c} {nc.get(c)}" for c in head.get("classes") or []) + f"; strata cut at {head.get('edges')}; "
+              f"E5's range on {', '.join(head.get('range') or [])}. A clip's known object is the batch object on the "
+              "detector's boxes (`rank.match`: on 10 frames or more and half the shared frames, the box plus 2 px).\n")
+    md.append("| who | clips | G run | the known object found and followed | a defect (first rule) | a group | no power | "
+              "with power | unlike every class at 0.05 | unlike airplanes at 0.05 | other batch objects in the clips |")
+    md.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    whos = [(g, by_group[g]) for g in groups] + [(f"all {PLURAL[k]}", by_kind[k]) for k in ("flier", "drifter", "unknown") if by_kind[k]]
+    for who, mem in whos:
+        cl, n = g_clips(got, mem)
+        if not n:
+            continue
+        st = [g_state(c) for _, c in cl]
+        found = [c for (_, c), s in zip(cl, st) if s not in ("no batch", "not found")]
+        dfx = {}
+        for c in found:
+            d = c["object"].get("defect")
+            if d:
+                dfx[d] = dfx.get(d, 0) + 1
+        pw = [c for (_, c), s in zip(cl, st) if s == "power"]
+        every = sum(bool(unlike(c["object"])) for c in pw)
+        air = [unlike(c["object"], "airplane") for c in pw]
+        air = [x for x in air if x is not None]
+        others = [o for _, c in cl for o in c.get("others") or []]
+        md.append(f"| {who} | {n} | {len(cl)} | {rate_said(len(found), len(cl))} | "
+                  + (", ".join(f"{k} {v}" for k, v in sorted(dfx.items(), key=lambda kv: -kv[1])) or "0") + " | "
+                  f"{st.count('group')} | {st.count('no power')} | {len(pw)} | {rate_said(every, len(pw))} | "
+                  f"{rate_said(sum(air), len(air))} | {len(others)} |")
+        add("G rank", who, "clips", len(cl), n)
+        add("G rank", who, "known object found and followed", len(found), len(cl))
+        for k, v in dfx.items():
+            add("G rank", who, f"defect {k}", v, len(found))
+        add("G rank", who, "group", st.count("group"), len(found))
+        add("G rank", who, "no power", st.count("no power"), len(found))
+        add("G rank", who, "with power", len(pw), len(found))
+        add("G rank", who, "unlike every class at 0.05", every, len(pw))
+        add("G rank", who, "unlike airplanes at 0.05", sum(air), len(air))
+        add("G rank", who, "other batch objects", len(others), len(cl))
+    md.append("")
+    key = []
+    for kind in ("flier", "drifter"):
+        cl, _ = g_clips(got, by_kind[kind])
+        if not cl:
+            continue
+        # class by class: how often each class could tell, and why not (a clip's reasons for one class may be several)
+        sing = [c for _, c in cl if g_state(c) in ("no power", "power")]
+        table = {}
+        for c in sing:
+            for cls, x in (c["object"].get("ps") or {}).items():
+                t = table.setdefault(cls, dict(power=0, **{name: 0 for name, _ in NO_POWER_WHY}))
+                if x.get("p") is not None:
+                    t["power"] += 1
+                for name, test in NO_POWER_WHY:
+                    t[name] += bool(test(x.get("why") or ""))
+        if sing:
+            key.append(f"- {PLURAL[kind]}' clips of a single object with no defect ({len(sing)}), class by class: "
+                       + "; ".join(f"{cls} could tell on {t['power']}, not for " + (", ".join(f"{k} {v}" for k, v in t.items()
+                                                                                         if k != "power" and v) or "no reason")
+                                   for cls, t in sorted(table.items())))
+        for cls, t in table.items():
+            for k, v in t.items():
+                add("G no power", PLURAL[kind], f"{cls}: {k}", v, len(sing))
+        objs_found = sum(any(g_state(c) not in ("no batch", "not found") for c in ((got[i].get("g") or {}).get("clips") or []))
+                         for i in by_kind[kind] if got[i].get("g"))
+        objs_every = sum(any(g_state(c) == "power" and unlike(c["object"]) for c in ((got[i].get("g") or {}).get("clips") or []))
+                         for i in by_kind[kind] if got[i].get("g"))
+        n_obj = sum(bool(got[i].get("g")) for i in by_kind[kind])
+        key.append(f"- {PLURAL[kind]} found and followed on at least one clip: {rate_said(objs_found, n_obj)}; unlike every class "
+                   f"at 0.05 on at least one clip: {objs_every} of {n_obj}"
+                   + boot_said(by_session([i for i in by_kind[kind] if got[i].get("g")], objs,
+                                          lambda i: any(g_state(c) not in ("no batch", "not found") for c in got[i]["g"]["clips"]))))
+        add("G key", PLURAL[kind], "objects found on a clip", objs_found, n_obj)
+        add("G key", PLURAL[kind], "objects unlike every class on a clip", objs_every, n_obj)
+        # the labelled reading: the frame rate let go from E5's range
+        lg = [c["letgo"] for _, c in cl if c.get("letgo")]
+        lp = [r for r in lg if r.get("p_max") is not None]
+        near = {}
+        for r in lp:
+            near[r["nearest"]] = near.get(r["nearest"], 0) + 1
+        ev = sum(bool(unlike(r)) for r in lp)
+        air = [x for x in (unlike(r, "airplane") for r in lp) if x is not None]
+        could = {}
+        for r in lg:
+            for cls, x in (r.get("ps") or {}).items():
+                could[cls] = could.get(cls, 0) + (x.get("p") is not None)
+        key.append(f"- {PLURAL[kind]}, the frame rate's range let go (a reading of the axes, NOT what `rank` says): "
+                   f"{len(lp)} of {len(lg)} clips with a class able to tell (" + ", ".join(f"{k} on {v}" for k, v in sorted(could.items()))
+                   + "); least unlike "
+                   + (", ".join(f"{k} {v}" for k, v in sorted(near.items(), key=lambda kv: -kv[1])) or "none")
+                   + f"; unlike every class at 0.05: {rate_said(ev, len(lp))}"
+                   + (f"; unlike airplanes at 0.05: {rate_said(sum(air), len(air))}" if kind == "flier" else ""))
+        add("G let go", PLURAL[kind], "clips with power", len(lp), len(lg))
+        for k, v in could.items():
+            add("G let go", PLURAL[kind], f"{k} could tell", v, len(lg))
+        for k, v in near.items():
+            add("G let go", PLURAL[kind], f"least unlike {k}", v, len(lp))
+        add("G let go", PLURAL[kind], "unlike every class at 0.05", ev, len(lp))
+        if kind == "flier":
+            add("G let go", PLURAL[kind], "unlike airplanes at 0.05", sum(air), len(air))
+    others = [o for i in ids for c in ((got[i].get("g") or {}).get("clips") or []) for o in c.get("others") or []]
+    od = {}
+    for o in others:
+        k = o.get("defect") or ("group" if o.get("kind") == "group" else "with power" if o.get("p_max") is not None else "no power")
+        od[k] = od.get(k, 0) + 1
+    key.append(f"- other batch objects in the clips (not on the known object; what they are is not known): {len(others)}: "
+               + ", ".join(f"{k} {v}" for k, v in sorted(od.items(), key=lambda kv: -kv[1])))
+    md += key + [""]
+    return md
 
 
 def write_score(K, run, ids, part):
@@ -709,16 +998,21 @@ def write_score(K, run, ids, part):
     print(f"written: {out} and {out.with_suffix('.tsv')}")
 
 
-def check(K, run, ids):
-    """Whether every step left its files, object by object: no outcome is read."""
+def check(K, run, ids, steps=frozenset(STEPS.split(","))):
+    """Whether every step of `steps` left its files, object by object: no outcome is read."""
     cfg, objs, clips = K
     missing = []
     for i in ids:
         b = Path(run) / "obj" / i
-        want = [b / "drift" / "drift.json"] + ([b / "one" / "drift.json"] if objs[i]["kind"] in ("flier", "drifter") else [])
+        want = [b / "drift" / "drift.json"] if "drift" in steps else []
+        if "one" in steps and objs[i]["kind"] in ("flier", "drifter"):
+            want.append(b / "one" / "drift.json")
+        if clips.get(i) and steps & {"batch", "rank"}:
+            want.append(b / "g" / "known.json")
         for c in clips.get(i, []):
-            want.append(b / "flicker" / stem(c) / "flicker.rc")
-            if num(c.get("fov_deg")) is not None:
+            if "flicker" in steps:
+                want.append(b / "flicker" / stem(c) / "flicker.rc")
+            if "run" in steps and num(c.get("fov_deg")) is not None:
                 want += [b / "run" / stem(c) / "run.rc", b / "run" / stem(c) / "size.json"]
         gone = [str(p.relative_to(Path(run))) for p in want if not p.exists()]
         print(f"{i}: {len(want) - len(gone)} of {len(want)} files" + (f"; missing {', '.join(gone)}" if gone else ""))
@@ -747,6 +1041,23 @@ def compare(K, run_a, run_b, ids):
                 x, y = ca[k], cb[k]
                 if (x is None) != (y is None) or (x is not None and abs(x - y) > 1e-9 * max(1.0, abs(x))):
                     diffs.append(f"{ca['clip']} {k} {x} -> {y}")
+        ga = {c["clip"]: c for c in ((a.get("g") or {}).get("clips") or [])}
+        gb = {c["clip"]: c for c in ((b.get("g") or {}).get("clips") or [])}
+        for clip in sorted(set(ga) & set(gb)):
+            x, y = ga[clip], gb[clip]
+            if g_state(x) != g_state(y):
+                diffs.append(f"{clip} rank {g_state(x)} -> {g_state(y)}")
+            ox, oy = x.get("object") or {}, y.get("object") or {}
+            for k in ("defect", "nearest", "classes_with_power"):
+                if ox.get(k) != oy.get(k):
+                    diffs.append(f"{clip} rank {k} {ox.get(k)} -> {oy.get(k)}")
+            px, py_ = num(ox.get("p_max")), num(oy.get("p_max"))
+            if (px is None) != (py_ is None) or (px is not None and abs(px - py_) > 1e-12):
+                diffs.append(f"{clip} rank p {px} -> {py_}")
+            if len(x.get("others") or []) != len(y.get("others") or []):
+                diffs.append(f"{clip} batch objects {x.get('batch_objects')} -> {y.get('batch_objects')}")
+        if set(ga) != set(gb) and ga and gb:
+            diffs.append(f"rank run on {len(ga)} -> {len(gb)} clips")
         for k in ("height_m", "speed_m_s"):
             x, y = num(a["path"].get(k)), num(b["path"].get(k))
             if (x is None) != (y is None) or (x is not None and abs(x - y) > 1e-9 * max(1.0, abs(x))):
@@ -769,7 +1080,9 @@ def main(argv=None):
     ap.add_argument("--score", action="store_true", help="write the scorecard")
     ap.add_argument("--check", action="store_true", help="say whether every step left its files (no outcomes)")
     ap.add_argument("--compare", nargs=2, metavar=("RUN_A", "RUN_B"))
-    ap.add_argument("--steps", default="flicker,run,drift,one", help="which steps --run takes (flicker,run,drift,one)")
+    ap.add_argument("--steps", default=STEPS, help=f"which steps --run takes ({STEPS})")
+    ap.add_argument("--controls", default=str(Path(os.environ.get("MCDONALD_DATA", "")) / "controls" / "rank_controls.tsv"),
+                    help="the controls' table `rank` is given (G; default the data folder's controls/rank_controls.tsv)")
     ap.add_argument("--src", default=str(REPO / "src"), help="the code under test: a src folder, or none (the interpreter's own)")
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--cpus", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", "4")), help="CPUs a step may use")
@@ -792,10 +1105,12 @@ def main(argv=None):
     ids = chosen(objs, args.part, args.only)
     if args.do_run:
         guard(objs, ids, getattr(args, UNSEAL), one_ok=True)
+        if args.steps & {"rank"} and not Path(args.controls).is_file():
+            ap.error(f"--controls {args.controls}: no such file (G needs the controls' table `rank` is held against)")
         run_all(args, K, ids)
     if args.check:
         guard(objs, ids, getattr(args, UNSEAL), one_ok=True)
-        return 1 if check(K, args.run, ids) else 0
+        return 1 if check(K, args.run, ids, args.steps) else 0
     if args.score:
         guard(objs, ids, getattr(args, UNSEAL))
         write_score(K, args.run, ids, args.part if not args.only else "only")

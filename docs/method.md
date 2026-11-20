@@ -12377,21 +12377,32 @@ nights mostly already seen.
   is the tracker's default), against the larger of the aircraft's span and length projected across the line of sight
   (types in the study's table of 34, frozen; 234 of the 608 clips have one).
 
-`rank` is not here yet: its axes come from `batch` (Find, Follow, every stage) on each clip, about 40 CPU-hours a part
-more, and its control classes from the labelled infrared set. It is the next measure (IDEAS.md KA2).
+- *G, `rank`* (added 2026-11-20, IDEAS.md KA2): `mcdonald batch` on each camera's clip, one batch an object (Find on
+  every frame, the 40-frame rule, Follow from Find's marks, then the stages `rank` reads: every stage of `run` but the
+  overlay's symbology and `tether`, of which `rank` reads nothing), then `mcdonald rank` against the controls' table
+  (section 64). Each clip's known object is the batch object on the detector's boxes (`rank.match`, the rule the
+  controls were matched by: on 10 frames or more and on half the frames both have, within the box plus 2 px). What
+  `rank` says of it is counted: a defect by its rule, a group, NO POWER with each class's reason, or a p-value against
+  each class. "Unlike every class that could tell" at 0.05 is the list's false alarm on an ordinary object; an
+  aircraft unlike the airplanes is a miss of its own class (about 5 % if it were drawn as they were); no class holds
+  clouds, so a cloud is a check of the kind AARO's balloons are. Beside it, apart and labelled, the same p-values with
+  the frame rate let go from E5's range: a reading of the axes, never `rank`'s answer.
 
 **How to run it after a change.**
 
 ```bash
-sbatch --array=0-21 --nice=1000 --constraint=avx2 tools/known_answers.sbatch KIT RUN --run   # the set part, 22 x 4 CPUs
+sbatch --array=0-21 --nice=1000 --constraint=avx2 tools/known_answers.sbatch KIT RUN --run   # the set part, 22 x 4 CPUs (A-G)
 sbatch --dependency=afterany:<array> tools/known_answers.sbatch KIT RUN --score              # RUN/scorecard_set.md
 python3 tools/known_answers.py KIT --compare RUN_BEFORE RUN_AFTER                              # object by object
 python3 tools/known_answers.py KIT RUN_REL --run --score --part score --release                # at a release, once
 ```
 
 The code under test is the checkout's `src/`, a snapshot's (`--src`), or an installed release (`--src none --python`).
-A step whose output is there is not run again, so a change to `drift` alone is run with `--steps drift,one` on a copy
-of the last run's folder: its envelopes are the ones T3 is given. CPU only (`MCDONALD_GPU=none`).
+A step whose output is there is not run again (there: with content, and a JSON file that parses; a node that
+dies can leave names with no data, IDEAS.md KA6), so a change to `drift` alone is run with `--steps drift,one` on a
+copy of the last run's folder: its envelopes are the ones T3 is given. A change to `rank` alone (its rules, its axes' reading
+of a case, the controls' table) is `--steps rank --again` on a copy: `rank` reads the batches again, in seconds an
+object; a change to Find or a stage needs `--steps batch,rank --again`. CPU only (`MCDONALD_GPU=none`).
 
 ## 98. The first scorecard: the set part on dev-0.6, 0.5.8 and 0.5.9, and what a release could be held to (tri-test; added 2026-11-19)
 
@@ -12494,6 +12505,75 @@ minutes.
   verdicts on clouds and on made mismatches, the beat's false alarms per clip and per object, the speed's median and
   the share within 20 %, the size's median and the share within a factor of 1.5;
 - *read once at a release*: the score part, by whoever cuts it, its aggregate numbers added here.
+
+**Measure G: `rank` on the known objects** (rank-ka2; added 2026-11-20; IDEAS.md KA2). The set part's aircraft and
+clouds have 321 clips (the made mismatches and the low near-still objects have none). Each object's clips went through
+`mcdonald batch` (dev-0.6 267c9eb; every stage but the overlay's symbology and `tether`), then `mcdonald rank` against
+the reference controls' table (`controls/rank_controls.tsv`: airplanes 45, birds 68, drones 144, helicopters 30 usable;
+strata cut at 157 grey levels of contrast). Leaving out the two stages changes nothing `rank` reads: batch with every
+stage gave the same 18 batch objects of three objects' 9 clips, every axis, defect, p-value and reason to the bit
+(Cannon job 62346888). The detector's x and y are its box's centre: `batch`'s tracks lie a median of -0.5 and -0.4 px
+from them, and on the box on every shared frame of every matched clip.
+
+| | aircraft (70 objects) | clouds (58 objects) |
+|---|---|---|
+| clips | 190 | 131 |
+| the known object found and followed (`rank.match` on the boxes) | 151 (79 %; 73-85 %) | 25 (19 %) |
+| objects found on at least one camera | 69 of 70 | 17 of 58 |
+| a defect, the first rule | added 6, lost 1 | scene 5 |
+| a group | 0 | 8 |
+| a single object with no defect: NO POWER against every class | 144 of 144 | 12 of 12 |
+| a p-value against any class | 0 | 0 |
+| other batch objects in the same clips (unknown) | 311 | 349 |
+
+**What it shows.**
+- *`rank` places none of them.* Every aircraft and every cloud that Find found and Follow followed is NO POWER
+  against every class, so the questions G asks (is an aircraft unlike the airplanes? does the list put an ordinary
+  aircraft or a cloud at its top?) cannot be asked of these cameras. No false alarm is possible, and none is claimed.
+- *Why, class by class.* Every scored control was filmed at 30 frames a second, and these cameras run at 60: birds and
+  drones are refused for the frame rate on every clip (drones for the contrast too, on 76). Airplanes and
+  helicopters fail earlier: 128 of the 144 aircraft clips have a contrast under the strata's cut of 157 grey levels,
+  where the labelled set has 13 airplanes and 8 helicopters, under the 19 a p-value of 0.05 needs; the 16 brighter
+  ones are refused for the frame rate. The 12 clouds found as single objects are all faint. E5's range is right to
+  refuse: the line's frequency and the frame-to-frame spread over the background's are read per frame, and mean other
+  things at twice the rate.
+- *Find on known objects.* Find and Follow put a batch object on the aircraft in 79 % of clips, and on 69 of the 70
+  aircraft on at least one camera; on the clouds in 19 % of clips (17 of 58 clouds on some camera).
+  A cloud is an extended, slow patch, and Find lists spots that move against the background: what it lists in the
+  cloud clips is mostly other things (349 batch objects; across all 321 clips 660 others, 95 of them groups).
+- *The defect rules on ordinary objects.* `integrity` flags 6 of the 151 aircraft clips found (4.0 %) as "added" (the
+  labelled set's rate was 3.9 %, section 64); "lost" once. Five clouds do not move against the background ("scene"):
+  a cloud carried with the cloud field round it, which the rule reads rightly.
+- *The frame rate let go* (a reading of the axes, not `rank`'s answer). With E5's range on width and contrast alone,
+  the birds can tell on 133 of the 144 single aircraft clips and the airplanes on 12 (the bright ones); the
+  aircraft are least unlike the birds on 111, the drones on 19; 4 of 133 (3 %; 1-8 % by the exact interval) are unlike
+  every class that could tell at 0.05, and none of the 12 unlike the airplanes. The clouds: birds on 12 of 12, 3 unlike
+  every class. So "unlike every class that could tell" would mostly be "unlike the labelled birds", as section 64 found
+  for the corpus.
+- *The set part's own aircraft as a class* (a reading in scratch, `rank.calibrate` on G's matched clips, each held out
+  with every object of its night): 144 single aircraft clips, 72 in each contrast stratum (cut at the class's own
+  median, 97 grey levels): held out against their own class, 5 % at or under 0.05, 8 % at or under 0.10,
+  51 % at or under 0.50: uniform, as a valid class's must be. Only 12 cloud clips are usable (too few in a stratum for
+  a class); held against the aircraft, 3 of 12 are unlike them at 0.05.
+
+**What it suggests for `rank`.** Its classes cannot speak to a camera at 60 frames a second, nor to faint aircraft at
+any rate: the labelled set has 13 airplanes under 157 grey levels. The standing test's own aircraft could give it the
+class it lacks: matched by G, calibrated when held out by night, from the cameras whose objects the drift paper and the
+standing test read. Their data are the Galileo Project's, so such a class would live in a private controls table given
+with `--controls`, never in the data folder, and the score part would check it at a release. Clouds would need a Find
+that follows extended patches, or a class made from the detector's own tracks rather than Find's. Whether to build
+either is the maintainer's. Until then G's counts are *tracked* at a release (found and followed, each defect, NO
+POWER, a p-value), every move listed with its before and after; none gates.
+
+**What it costs.** Cannon's `test` partition (Xeon Platinum 8480CL), CPU only, 32 objects at a time on 2 CPUs each:
+184 CPU-hours recorded by the scheduler for the set part's
+128 objects (job 62346909's second attempt 179.1, the four objects run again 4.7, the last 0.2), and the share of a
+first attempt lost with its node (at most 55, not recorded); 95.8 object-hours of `batch` at 2 CPUs. The pilot and
+the stages' A/B took 3.5 and 3.1. A process held 1.3 GB at most (the pilot), and 32 objects at once 22 GB. That is
+about five times tri-test's estimate: Find lists up to 12 objects in a clip (`batch`'s MOST; 660 others beside the
+known objects in 321 clips), and each is measured by every stage over thousands of frames at 60 a second. `rank`
+itself takes seconds an object. The score part is about the same again; on arthur's faster cores a part would be some
+120 CPU-hours.
 
 ## 99. One camera's lines of sight refused before its resamples are fitted (`drift.counted_only`; IDEAS.md KA3, N14; added 2026-11-20)
 
