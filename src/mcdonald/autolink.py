@@ -163,6 +163,11 @@ class Link:
     defects: list = None                            # forensics.defect_map's, over the frames linked, once asked for
     defects_from: object = field(default=None, repr=False)     # how to make them: only a command's concerns ask (15 s or so)
     done: bool = False
+    follow: str = None                              # "template": followed by its own picture (`follow_by_template`); else None
+    boxes: dict = field(default_factory=dict)       # a template link's {frame: (w, h)}, the object's box in px
+    scores: dict = field(default_factory=dict)      # ... {frame: how well the template matched there}
+    scales: dict = field(default_factory=dict)      # ... {frame: the box's width over its width at the first mark}
+    template: dict = None                           # ... its floor and that floor's null, its boxes at the marks, its level
 
     def worst(self):
         """The largest distance from a hand mark, or None if any mark has no link under it."""
@@ -186,6 +191,10 @@ class Link:
         for n, d in self.residuals.items():
             if d is None:
                 out.append(f"the mark on frame {n} has no link under it")
+            elif self.follow == "template" and n in self.boxes:   # a mark anywhere on the object's box is on it
+                (x, y), (w, h) = self.track[n], self.boxes[n]
+                if abs(self.marks[n][0] - x) > w / 2 + 1 or abs(self.marks[n][1] - y) > h / 2 + 1:
+                    out.append(f"the mark on frame {n} is outside the object's box there ({w:.0f} by {h:.0f} pixels)")
             elif d > tol:
                 out.append(f"the track is {d:.1f} px from the mark on frame {n}")
         for n, d in self.arrivals.items():
@@ -197,7 +206,10 @@ class Link:
             out.append(f"the forward and backward links disagree on frames {', '.join(map(str, self.disputed()))}")
             out += self.crossings()
         gaps = [n for n in range(min(self.track), max(self.track) + 1) if n not in self.track]
-        if gaps:
+        if gaps and self.follow == "template":
+            out.append(f"{len(gaps)} frames between {min(self.track)} and {max(self.track)} have no link. There the template "
+                       "matched less well than the object had just before, or no better than it matches the background")
+        elif gaps:
             out.append(f"{len(gaps)} frames between {min(self.track)} and {max(self.track)} have no link: the object was not "
                        f"seen there, and the link takes no spot more than {HOLD_MAX:g} px from where the object should be")
         if self.stopped:
@@ -242,9 +254,16 @@ class Link:
 
     def to_dict(self):
         """For --json: everything the CSV's header says, as fields."""
+        if self.follow == "template":
+            sc = list(self.scales.values())
+            how = {"follow": "template", "size_px": self.size, "dark": self.dark,
+                   **{k: v for k, v in (self.template or {}).items()},
+                   "scale_range": [round(min(sc), 3), round(max(sc), 3)] if sc else None}
+        else:
+            how = {"size_px": self.size, "dark": self.dark, "min_resp": MIN_RESP,
+                   "object_response_at_marks": self.object_response, "like": LIKE, "floor": self.floor}
         return {"frames_linked": len(self.track), "first": min(self.track, default=None), "last": max(self.track, default=None),
-                "detector": {"size_px": self.size, "dark": self.dark, "min_resp": MIN_RESP,
-                             "object_response_at_marks": self.object_response, "like": LIKE, "floor": self.floor},
+                "detector": how,
                 "marks": {str(n): list(xy) for n, xy in sorted(self.marks.items())},
                 "px_from_each_mark": {str(n): d for n, d in self.residuals.items()},
                 "px_at_which_the_link_from_the_mark_before_arrives": {str(n): d for n, d in self.arrivals.items()},
@@ -604,6 +623,431 @@ def follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep
     return None
 
 
+# ---- an object wider than a spot, held by the camera over a moving scene: follow its own picture -------------------
+# clip D (seven phone clips sent to the maintainer, 2026-11-20; IDEAS AM14, the beginning of S2): filmed from a car, a
+# dark lens-shaped object some 115 x 35 px that the phone keeps near the middle of an overcast sky while walls, lamp poles
+# and lorries sweep across, and that grows about 5.5 times as the phone zooms. It moves WITH the clouds round it, so no
+# motion-based search lists it, and the spot link has no spot to hold. What does hold it is its own picture: the pixels
+# under a mark, matched frame by frame (normalised cross-correlation) over a window round where it should be, at a few
+# scales round the last (the zoom). Method section 108. Tried only when asked for (`follow="template"`, `mark --link
+# --follow template`, `run --follow template`), or with follow="auto" where the spot and motion links both decline:
+# every other link is as it was.
+TEMPLATE_WINDOW = (24, 0.45)    # the sky round a mark: a square of this half-side, doubled while the object fills it or
+                                # reaches its edge, up to this share of the frame's smaller side
+TEMPLATE_REACH = 6.0            # px round a mark where the object's strongest point is looked for (a click beside it)
+TEMPLATE_HALF = 0.5             # the object's outline: where it stands out of that sky by half as much as at that point
+TEMPLATE_STANDS = 5.0           # ... and which must stand out of the sky right round the outline by this many times that
+                                # sky's own scatter (1.4826 MAD) ...
+TEMPLATE_RING = (0.5, 1.0)      # ... the sky in a ring from 3 px and this share of the outline's smaller side outside it to
+                                # this share (4 px wide at the least): past its own soft edge
+TEMPLATE_PAD = 0.25             # the template is the outline's box grown by this share of its size on every side:
+                                # its edges and the sky by them
+TEMPLATE_MOST = 128             # the template's longer side in its own pixels at most: a larger object's is sampled coarser
+TEMPLATE_STEP = 1.03            # the scales searched on each frame: the last one times this to the power -K..K ...
+TEMPLATE_STEPS = 2              # ... with K = TEMPLATE_STEPS (a zoom of up to 6 % a frame), wider after a lost frame
+TEMPLATE_SEARCH = (12.0, 0.5)   # px beyond where it should be that the search reaches: this many, or this share of its width
+TEMPLATE_NULL_Q = 0.99          # the floor: this quantile of the best scores the template reaches on background
+TEMPLATE_FIRST = 5              # frames held from a mark before the object's own level is known
+TEMPLATE_KEEP = 30              # the object's own level: the median score of its last this many held frames ...
+TEMPLATE_DROP = 3.0             # ... and a frame is held only within this many spreads of it (1.4826 MAD of those) ...
+TEMPLATE_SPREAD = 0.01          # ... the spread taken as at least this (a drawn clip's scores can agree to the third decimal)
+TEMPLATE_REFRESH = 0.1          # the share of a confident match (at or over the object's level) blended into the template
+TEMPLATE_AGREE = (2.0, 0.1)     # two passes agree on a frame within this many px, or this share of the box's smaller side
+FOLLOW = (None, "spot", "template", "auto")     # the ways `link_from_marks` may follow (its `follow`); None and "spot" are one
+
+
+def object_box(g, xy, dark=None):
+    """The object under a mark, as the outline the template follower takes it from: (box, None) or (None, why not).
+
+    The sky round the mark is the median of a square about it (TEMPLATE_WINDOW), the object's strongest point the
+    farthest from that within TEMPLATE_REACH px of the mark (darker or brighter: `dark`, or whichever stands out more), and
+    the outline the connected region about it standing out by TEMPLATE_HALF of that; the sky is then taken again without
+    the object in it. The square is doubled while the outline reaches its edge (a mark in the middle of a large object).
+    The object must stand out of the sky right round its outline (a ring, TEMPLATE_RING) by TEMPLATE_STANDS times that
+    sky's own scatter: a patch of texture does not. `box`: cx, cy (the outline's centroid, each pixel weighted by how
+    much it stands out), w, h (its box), dark, contrast and scatter (DN, against the ring), half (the square's
+    half-side)."""
+    H, W = g.shape
+    s = ndimage.gaussian_filter(np.asarray(g, np.float64), 1.0)
+    x, y = int(round(xy[0])), int(round(xy[1]))
+    if not (0 <= x < W and 0 <= y < H):
+        return None, "the mark is outside the picture"
+    most = max(TEMPLATE_WINDOW[0], int(TEMPLATE_WINDOW[1] * min(H, W)))
+    r = int(np.ceil(TEMPLATE_REACH))
+    why, half, last = "nothing at the mark stands out of the sky round it", TEMPLATE_WINDOW[0], None
+    while True:
+        x0, x1, y0, y1 = max(x - half, 0), min(x + half + 1, W), max(y - half, 0), min(y + half + 1, H)
+        if (x0, x1, y0, y1) == last:                  # the square is the frame: no larger one to try
+            break
+        last = (x0, x1, y0, y1)
+        win, comp = s[y0:y1, x0:x1], None
+        for _ in range(2):                            # the sky with all of the window, then without the object in it
+            sky = win[~ndimage.binary_dilation(comp, iterations=3)] if comp is not None else win.ravel()
+            if sky.size < 16:
+                break
+            bg = float(np.median(sky))
+            ys, xs = slice(max(y - r, 0) - y0, min(y + r + 1, H) - y0), slice(max(x - r, 0) - x0, min(x + r + 1, W) - x0)
+            near = win[ys, xs] - bg
+            sign = (-1.0 if dark else 1.0) if dark is not None else (-1.0 if -near.min() > near.max() else 1.0)
+            k = int(np.argmax(sign * near))
+            py, px = ys.start + k // near.shape[1], xs.start + k % near.shape[1]
+            c = float(sign * near.flat[k])
+            lab, _ = ndimage.label(sign * (win - bg) >= TEMPLATE_HALF * c)
+            comp = lab == lab[py, px]
+        if comp is not None:
+            edge = ((comp[0].any() and y0 > 0) or (comp[-1].any() and y1 < H) or (comp[:, 0].any() and x0 > 0)
+                    or (comp[:, -1].any() and x1 < W))
+            if edge:
+                why = (f"what stands out at the mark runs on past a square {2 * half + 1} pixels across, so it has no outline "
+                       "to follow (a cloud bank, the ground or the frame's edge?)")
+            else:
+                yy, xx = np.nonzero(comp)
+                bx0, bx1, by0, by1 = x0 + xx.min(), x0 + xx.max(), y0 + yy.min(), y0 + yy.max()
+                if bx1 - bx0 < 2 or by1 - by0 < 2:
+                    return None, (f"the object at the mark is a point, {bx1 - bx0 + 1} by {by1 - by0 + 1} pixels. The spot "
+                                  "link is the way to follow a thing that small")
+                # does it stand out of the sky right round it? A ring just past its own soft edge (TEMPLATE_RING): the
+                # sky's own texture there, not the square's slopes, poles and cloud banks
+                d = ndimage.distance_transform_edt(~comp)
+                m = float(min(bx1 - bx0 + 1, by1 - by0 + 1))
+                inner = 3.0 + TEMPLATE_RING[0] * m
+                ring = win[(d > inner) & (d <= max(inner + 4.0, 3.0 + TEMPLATE_RING[1] * m))]
+                rb = float(np.median(ring)) if ring.size else bg
+                rs = max(1.4826 * float(np.median(np.abs(ring - rb))), 1e-3) if ring.size else np.inf
+                cr = float(sign * (win[py, px] - rb))
+                if ring.size >= 16 and cr >= TEMPLATE_STANDS * rs:
+                    wt = sign * (win[yy, xx] - bg)               # its centre: the outline's centroid, weighted by contrast
+                    return dict(cx=x0 + float((xx * wt).sum() / wt.sum()), cy=y0 + float((yy * wt).sum() / wt.sum()),
+                                w=float(bx1 - bx0 + 1), h=float(by1 - by0 + 1),
+                                dark=sign < 0, contrast=cr, scatter=rs, half=half), None
+                why = (f"nothing at the mark stands out of the sky right round it by {TEMPLATE_STANDS:g} times that sky's own "
+                       f"scatter (at most {max(cr, 0.0) / rs:.1f} times)")
+        if half >= most:
+            break
+        half = min(2 * half, most)
+    return None, why
+
+
+def _sample(g, cx, cy, w, h, step):
+    """The frame `g` on a grid of w x h points `step` px apart centred on (cx, cy), bilinear, the frame's edges held;
+    smoothed first where the grid is coarser than the frame's pixels, so that a template matched against a zoomed-in
+    object sees what a smaller copy of it would show."""
+    W, H = g.shape[1], g.shape[0]
+    hx, hy = (w - 1) / 2.0 * step, (h - 1) / 2.0 * step
+    m = 3 + int(np.ceil(2 * step))
+    x0, x1 = max(int(np.floor(cx - hx)) - m, 0), min(int(np.ceil(cx + hx)) + m + 1, W)
+    y0, y1 = max(int(np.floor(cy - hy)) - m, 0), min(int(np.ceil(cy + hy)) + m + 1, H)
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        x0, x1, y0, y1 = 0, W, 0, H
+    crop = np.asarray(g[y0:y1, x0:x1], np.float64)
+    if step > 1.0:
+        crop = ndimage.gaussian_filter(crop, 0.5 * np.sqrt(step * step - 1.0))
+    xs = cx - x0 + (np.arange(w) - (w - 1) / 2.0) * step
+    ys = cy - y0 + (np.arange(h) - (h - 1) / 2.0) * step
+    yy, xx = np.meshgrid(ys, xs, indexing="ij")
+    return ndimage.map_coordinates(crop, [yy, xx], order=1, mode="nearest")
+
+
+def _template_of(g, box):
+    """(template, q): the frame on the outline's box grown by TEMPLATE_PAD each side, on a grid q px apart: the frame's
+    own pixels (q = 1) up to TEMPLATE_MOST of them on its longer side, and coarser for a larger object, so that matching
+    a zoomed-in object costs what matching a small one does."""
+    tw0, th0 = box["w"] * (1 + 2 * TEMPLATE_PAD), box["h"] * (1 + 2 * TEMPLATE_PAD)
+    q = max(1.0, max(tw0, th0) / TEMPLATE_MOST)
+    return _sample(g, box["cx"], box["cy"], max(int(round(tw0 / q)), 3), max(int(round(th0 / q)), 3), q), q
+
+
+def _search_px(width):
+    return max(TEMPLATE_SEARCH[0], TEMPLATE_SEARCH[1] * width)
+
+
+def template_null(g, tpl, box, q=1.0):
+    """The best score the template reaches on search windows of background: the frame it was taken from (on the
+    template's grid, q px apart), every placement of the template that does not touch the object's box, cut into squares
+    of the search's size (`_search_px`), the best of each. Returns the list of those bests (empty where no square of
+    background fits beside the object)."""
+    th, tw = tpl.shape
+    H, W = g.shape
+    Hq, Wq = int(round(H / q)), int(round(W / q))
+    gq = np.asarray(g, np.float64) if q == 1.0 else _sample(g, (W - 1) / 2.0, (H - 1) / 2.0, Wq, Hq, q)
+    m = vf.zncc(tpl, gq)
+    if m.size == 0:
+        return []
+    R = int(np.ceil(_search_px(box["w"]) / q))
+    cx, cy = (box["cx"] - (W - 1) / 2.0) / q + (gq.shape[1] - 1) / 2.0, (box["cy"] - (H - 1) / 2.0) / q + (gq.shape[0] - 1) / 2.0
+    ii, jj = np.mgrid[0:m.shape[0], 0:m.shape[1]]
+    bx0, bx1 = cx - box["w"] / 2.0 / q, cx + box["w"] / 2.0 / q
+    by0, by1 = cy - box["h"] / 2.0 / q, cy + box["h"] / 2.0 / q
+    clear = (jj + tw <= bx0) | (jj >= bx1) | (ii + th <= by0) | (ii >= by1)
+    side, best = 2 * R + 1, []
+    for i in range(0, m.shape[0], side):
+        for j in range(0, m.shape[1], side):
+            ok = clear[i:i + side, j:j + side]
+            if ok.mean() >= 0.5:
+                best.append(float(m[i:i + side, j:j + side][ok].max()))
+    return best
+
+
+def _floor_of(nulls):
+    """The floor from the null's bests: their TEMPLATE_NULL_Q quantile, or their largest where there are too few of them
+    to have one. (floor, how many)."""
+    if not nulls:
+        return None, 0
+    q = TEMPLATE_NULL_Q if len(nulls) >= 1.0 / (1.0 - TEMPLATE_NULL_Q) else 1.0
+    return float(np.quantile(nulls, q, method="higher")), len(nulls)
+
+
+def _match(g, tpl, pred, s, width, gap, q=1.0):
+    """The best place and scale for the template on frame g round `pred`: (x, y, scale, score). Scales s times
+    TEMPLATE_STEP to the power -K..K, K wider after lost frames, the frame sampled s q px apart (q, the template's own
+    grid: `_template_of`); the place to a fraction of a grid step (`forensics._par`), and the scale between the best and
+    its neighbours the same way, on its logarithm."""
+    th, tw = tpl.shape
+    reach = min(_search_px(width) * (1 + min(gap - 1, 3)), 0.5 * max(g.shape))     # wider after a loss; not past the frame
+    K = TEMPLATE_STEPS * (1 + min(gap - 1, 3))
+    tried = []
+    for k in range(-K, K + 1):
+        sk = s * TEMPLATE_STEP ** k
+        R = int(np.ceil(reach / (sk * q)))
+        win = _sample(g, pred[0], pred[1], tw + 2 * R, th + 2 * R, sk * q)
+        m = vf.zncc(tpl, win)
+        i, j = np.unravel_index(int(np.argmax(m)), m.shape)
+        di = vf._par(m[i - 1, j], m[i, j], m[i + 1, j]) if 0 < i < m.shape[0] - 1 else 0.0
+        dj = vf._par(m[i, j - 1], m[i, j], m[i, j + 1]) if 0 < j < m.shape[1] - 1 else 0.0
+        tried.append((float(m[i, j]), pred[0] + (j + dj - R) * sk * q, pred[1] + (i + di - R) * sk * q, sk, k))
+    best = max(range(len(tried)), key=lambda q: tried[q][0])
+    score, x, y, sk, _ = tried[best]
+    if 0 < best < len(tried) - 1:
+        sk = sk * TEMPLATE_STEP ** float(np.clip(vf._par(tried[best - 1][0], score, tried[best + 1][0]), -0.5, 0.5))
+    return x, y, sk, score
+
+
+def _template_pass(clip, start, box, tpl, to, floor, wait, v0, stop, q=1.0):
+    """The template from the mark on frame `start` followed toward frame `to`, whichever way that is. Each frame's best
+    match (`_match`) is held where it scores at least the floor and, once TEMPLATE_FIRST frames have been held, within
+    TEMPLATE_DROP spreads of the object's own recent level; anything else is a lost frame -- the object hidden, or gone --
+    and the search widens round where it should be. It is taken up again only where it matches as well as before. A
+    confident match (at or over that level) refreshes the template by TEMPLATE_REFRESH. The pass ends `wait` lost frames
+    in a row after the last it held. Returns ({frame: (x, y, w, h, scale, score)}, frames looked at, stopped)."""
+    step = 1 if to >= start else -1
+    held = {start: (box["cx"], box["cy"], box["w"], box["h"], 1.0, 1.0)}
+    pos, s, last = np.array([box["cx"], box["cy"]]), 1.0, start
+    v0 = np.array(v0 if v0 is not None else (0.0, 0.0), float) * step
+    vel, level, looked = v0.copy(), [], [start]
+    tpl = tpl.copy()
+    n = start
+    while n != to:
+        n += step
+        if stop():
+            return held, looked, True
+        looked.append(n)
+        gap = abs(n - last)
+        pred = pos + (vel if gap == 1 else v0) * gap
+        g = clip.grey(n)
+        x, y, sk, score = _match(g, tpl, pred, s, box["w"] * s, gap, q)
+        lvl = None
+        if len(level) >= TEMPLATE_FIRST:
+            recent = np.array(level[-TEMPLATE_KEEP:])
+            mid = float(np.median(recent))
+            lvl = (mid, mid - TEMPLATE_DROP * max(1.4826 * float(np.median(np.abs(recent - mid))), TEMPLATE_SPREAD))
+        if score >= floor and (lvl is None or score >= lvl[1]):
+            new = np.array([x, y])
+            vel = 0.5 * vel + 0.5 * (new - pos) / gap if gap == 1 else v0.copy()
+            pos, s, last = new, sk, n
+            held[n] = (x, y, box["w"] * sk, box["h"] * sk, sk, score)
+            level.append(score)
+            if lvl is not None and score >= lvl[0]:
+                th, tw = tpl.shape
+                tpl = (1 - TEMPLATE_REFRESH) * tpl + TEMPLATE_REFRESH * _sample(g, x, y, tw, th, sk * q)
+        elif abs(n - last) >= wait:
+            break
+    return held, looked, False
+
+
+def _tie(passes, marks_at):
+    """Each mark's outline is its own: its centroid and its box sit a little differently on the object from another
+    mark's (a soft edge at another zoom, against another sky: on clip D the pass from one mark arrived 6 px from the
+    next mark's centroid on a box 198 px wide). Where the forward pass from mark a and the backward pass from the next
+    mark b hold frames in common, b's reference is tied to a's: the median offset between the two passes, in b's box
+    widths, and the median ratio of their box widths. Chained from the first mark, every mark tied to it gives positions
+    and boxes in the first mark's terms. Returns ({mark: (dx, dy, ratio)}, {mark: frames shared with the pass before,
+    0 where none: that mark keeps its own reference, and so do the marks after it, tied to it})."""
+    ns = sorted(marks_at)
+    tie, shared_n = {ns[0]: (0.0, 0.0, 1.0)}, {}
+    for a, b in zip(ns, ns[1:]):
+        fwd, back = passes.get((a, b), {}), passes.get((b, a), {})
+        shared = [n for n in fwd if n in back and a < n < b]
+        shared_n[b] = len(shared)
+        if not shared:
+            tie[b] = (0.0, 0.0, 1.0)
+            continue
+        dx = float(np.median([(fwd[n][0] - back[n][0]) / back[n][2] for n in shared]))
+        dy = float(np.median([(fwd[n][1] - back[n][1]) / back[n][2] for n in shared]))
+        r = float(np.median([fwd[n][2] / back[n][2] for n in shared]))
+        ca = tie[a]
+        tie[b] = (dx + ca[0] * r, dy + ca[1] * r, r * ca[2])
+    return tie, shared_n
+
+
+def _merge_template(passes, marks_at, n_lo, n_hi):
+    """(track, source, boxes, arrivals, tied) from the passes, as `assemble` joins the spot link's: between two marks the
+    forward pass from the earlier and the backward from the later; where both hold a frame and agree (TEMPLATE_AGREE)
+    it is "template", where they do not, "disputed", and the nearer mark's is kept; before the first mark the backward
+    pass from it, after the last the forward one. Every pass's positions and boxes are first put in the first mark's
+    terms where its mark is tied to it (`_tie`). `arrivals` are as the passes found them: how far the forward pass from
+    one mark lands from the next mark's own centroid."""
+    ns = sorted(marks_at)
+    tie, tied = _tie(passes, marks_at)
+    w_first = marks_at[ns[0]]["w"]
+
+    def conv(m, rec):
+        dx, dy, r = tie[m]
+        return (rec[0] + dx * rec[2], rec[1] + dy * rec[2], rec[2] * r, rec[3] * r, rec[2] * r / w_first, rec[5])
+    track, source, boxes = {}, {}, {}
+    arrivals = {}
+
+    def put(n, rec, how):
+        if n_lo <= n <= n_hi and source.get(n) != "disputed":
+            track[n], boxes[n], source[n] = (rec[0], rec[1]), rec, how
+
+    for a, b in zip(ns, ns[1:]):
+        fwd, back = passes[(a, b)], passes[(b, a)]
+        arrivals[b] = (float(np.hypot(fwd[b][0] - marks_at[b]["cx"], fwd[b][1] - marks_at[b]["cy"])) if b in fwd else None)
+        for n in range(a, b + 1):
+            f, k = fwd.get(n), back.get(n)
+            f, k = f and conv(a, f), k and conv(b, k)
+            if f and k:
+                tol = max(TEMPLATE_AGREE[0], TEMPLATE_AGREE[1] * min(f[2], f[3]))
+                same = np.hypot(f[0] - k[0], f[1] - k[1]) <= tol
+                put(n, f if n - a <= b - n else k, "template" if same else "disputed")
+            elif f or k:
+                put(n, f or k, "template")
+    for n, rec in passes.get((ns[0], None), {}).items():
+        if n not in track:
+            put(n, conv(ns[0], rec), "template")
+    for n, rec in passes.get((ns[-1], None, "on"), {}).items():
+        if n not in track:
+            put(n, conv(ns[-1], rec), "template")
+    for n in ns:                                   # a mark's own frame is its own box (in the first mark's terms, where tied)
+        b = marks_at[n]
+        if n_lo <= n <= n_hi:
+            rec = conv(n, (b["cx"], b["cy"], b["w"], b["h"], 1.0, 1.0))
+            track[n], source[n], boxes[n] = (rec[0], rec[1]), "template", rec
+    return track, source, boxes, arrivals, tied
+
+
+def follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap=40, dark=None):
+    """The link's third way: each mark's own picture followed frame by frame, for an object wider than a spot that the
+    camera holds while the scene sweeps past it (method section 108). A generator of `Link`s like `link_from_marks`, whose
+    last has `.done`; it yields nothing, and returns why, where a mark has no outline under it (`object_box`) or no
+    square of background is left to measure the floor on.
+
+    From each mark: its outline's box (`object_box`) and the frame under it grown by TEMPLATE_PAD (`_template_of`);
+    the floor, from the null (`template_null` on every marked frame, `_floor_of`); then passes both ways between
+    neighbouring marks, back from the first and on from the last (`_template_pass`, the velocity the marks give), joined
+    as the spot link's are (`_merge_template`). Every mark is a seed: an object lost behind something is taken up again
+    by the pass from the next mark, back toward the loss. Each frame's box and score go with the track."""
+    ns = sorted(n for n in marks if lo_end <= n <= hi_end)
+    if not ns:
+        return f"no mark lies on frames {lo_end}-{hi_end}"
+    at, tpls, nulls = {}, {}, []
+    for n in ns:
+        g = clip.grey(n)
+        box, why = object_box(g, marks[n], dark)
+        if box is None:
+            return f"on frame {n}, {why}"
+        at[n], tpls[n] = box, _template_of(g, box)
+        nulls += template_null(g, tpls[n][0], box, tpls[n][1])
+    darks = {b["dark"] for b in at.values()}
+    if len(darks) > 1:
+        return ("the marks are on things of opposite shade, darker than the sky round them on some frames and brighter on "
+                "others. Are they on the same object?")
+    floor, n_null = _floor_of(nulls)
+    if floor is None:
+        return ("the object fills the marked frames. No background is left beside it to measure how well the template "
+                "matches nothing")
+    dark = darks.pop()
+    yield Link("template", f"Following its own picture from {len(ns)} mark{'s' if len(ns) != 1 else ''}…", n_lo=ns[0],
+               n_hi=ns[0], **base)
+    v = {(a, b): ((at[b]["cx"] - at[a]["cx"]) / (b - a), (at[b]["cy"] - at[a]["cy"]) / (b - a)) for a, b in zip(ns, ns[1:])}
+    passes, looked, stopped = {}, set(ns), False
+    plan = [((a, b), a, b, v[(a, b)]) for a, b in zip(ns, ns[1:])] + [((b, a), b, a, v[(a, b)]) for a, b in zip(ns, ns[1:])]
+    plan += [((ns[0], None), ns[0], lo_end, v[(ns[0], ns[1])] if len(ns) > 1 else None),
+             ((ns[-1], None, "on"), ns[-1], hi_end, v[(ns[-2], ns[-1])] if len(ns) > 1 else None)]
+    for key, start, to, vel in plan:
+        tpl, q = tpls[start]
+        held, seen, stopped = _template_pass(clip, start, at[start], tpl, to, floor, max_gap, vel, stop, q)
+        passes[key] = held
+        looked.update(seen)
+        if stopped:
+            break
+        yield Link("template", f"Following its own picture: {len(set().union(*passes.values()))} frames so far",
+                   n_lo=min(looked), n_hi=max(looked), **base)
+    for key, *_ in plan:
+        passes.setdefault(key, {})
+    track, source, boxes, arrivals, tied = _merge_template(passes, at, lo_end, hi_end)
+    res = _residuals(track, {n: marks[n] for n in ns})
+    a, b = min(track), max(track)
+    on, back = passes[(ns[-1], None, "on")], passes[(ns[0], None)]
+    lost_at = max(on) if on and not stopped and max(on) < hi_end else None
+    lost_before = min(back) if back and not stopped and min(back) > lo_end else None
+    scores = {n: rec[5] for n, rec in boxes.items()}
+    size = float(np.median([np.sqrt(rec[2] * rec[3]) for rec in boxes.values()]))
+    link = Link("done", "", track=track, source=source, arrivals=arrivals, residuals=res, n_lo=min(looked), n_hi=max(looked),
+                lost_at=lost_at, lost_before=lost_before, stopped=stopped, size=round(size, 1), dark=dark, done=True,
+                follow="template", boxes={n: (rec[2], rec[3]) for n, rec in boxes.items()}, scores=scores,
+                scales={n: rec[4] for n, rec in boxes.items()},
+                template=dict(floor=floor, null_windows=n_null,
+                              null_quantile=TEMPLATE_NULL_Q if n_null >= 1.0 / (1.0 - TEMPLATE_NULL_Q) else 1.0,
+                              boxes_at_marks={n: [round(at[n]["w"], 1), round(at[n]["h"], 1)] for n in ns},
+                              tied=tied,
+                              level=(float(np.median([sc for n, sc in scores.items() if n not in at]))
+                                     if len(scores) > len(at) else None)),
+                floor=floor, **base)
+    link.say = _template_summary(link, a, b)
+    yield link
+    return None
+
+
+def _template_summary(link, a, b):
+    """The template link in a few short sentences, for a status line or a terminal, as `_summary` says the spot link's."""
+    k = len(link.residuals)
+    lost = [n for n in range(a, b + 1) if n not in link.track]
+    runs = []
+    for n in lost:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    sc = [link.scales[n] for n in sorted(link.scales)]
+    w0, h0 = link.template["boxes_at_marks"][min(link.marks)]
+    said = [f"Followed by its own picture, not as a spot: {len(link.track)} of {b - a + 1} frames linked, {a}–{b}",
+            f"The object is {'dark' if link.dark else 'bright'}, {w0:.0f} by {h0:.0f} pixels at the first mark",
+            (f"Its size in the picture changes from {min(sc):.2f} to {max(sc):.2f} times that" if max(sc) / min(sc) > 1.05 else
+             "Its size in the picture holds")]
+    if lost:
+        said.append(f"It is hidden or gone on {len(lost)} frame{'s' if len(lost) != 1 else ''}, in {len(runs)} "
+                    f"stretch{'es' if len(runs) != 1 else ''}; the longest is {max(r[1] - r[0] + 1 for r in runs)}")
+    said.append(f"The track passes within {max(v for v in link.residuals.values() if v is not None):.1f} pixels of "
+                + ("the mark" if k == 1 else f"all {k} marks"))
+    if link.arrivals:
+        missed = [n for n, d in link.arrivals.items() if d is None]
+        said.append(f"Followed on from the mark before, it does not reach the mark on frame {', '.join(map(str, missed))}" if missed else
+                    f"Followed on from each mark, it comes within {max(link.arrivals.values()):.1f} pixels of the next")
+    d = link.disputed()
+    if d:
+        said.append(f"On {len(d)} frame{'s' if len(d) != 1 else ''} ({d[0]}–{d[-1]}) the passes from two marks do not agree: "
+                    "look at those")
+    if link.stopped:
+        said.append("It was stopped before it had finished")
+    else:
+        said.append((f"Going back, it was lost before frame {link.lost_before}" if link.lost_before is not None else
+                     f"It looked back as far as frame {link.n_lo}")
+                    + (f"; going on, it was lost after frame {link.lost_at}" if link.lost_at is not None else
+                       f"; it looked on as far as frame {link.n_hi}"))
+    return ". ".join(said) + "."
+
+
 # ---- the link ---------------------------------------------------------------------------
 def _dist(p, q):
     return float(np.hypot(p[0] - q[0], p[1] - q[1]))
@@ -836,7 +1280,7 @@ def _summary(link, kind, max_gap):
 
 
 def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, size=None, dark=None,
-                    sizes=SIZES, tol=6.0, procs=None, max_gap=40, stop=None, cache=None):
+                    sizes=SIZES, tol=6.0, procs=None, max_gap=40, stop=None, cache=None, follow=None):
     """Hand marks {frame: (x, y)} -> an automatic track through all of them, and beyond both ends.
 
     A generator of `Link`s; the last has `.done`. Give `size` to skip the
@@ -844,7 +1288,14 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
     between frames. `procs=0` runs the detector inline. `cache` is a dict the
     candidates are kept in, {(frame, size, dark): [...]}: hand the same one back
     and linking again after another mark runs the detector on new frames only.
-    n_lo and n_hi bound the search; the clip's window by default."""
+    n_lo and n_hi bound the search; the clip's window by default.
+
+    `follow` chooses the way: None (or "spot") as always, a spot size from the
+    marks and else the marks' motion; "template", the object's own picture
+    (`follow_by_template`) and nothing else; "auto", the spot and the motion
+    first and the object's own picture where both of them decline."""
+    if follow not in FOLLOW:
+        raise ValueError(f"follow={follow!r}: it is one of {', '.join(str(f) for f in FOLLOW)}")
     stop = stop or (lambda: False)
     ns = sorted(marks)
     if not ns:
@@ -858,6 +1309,13 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
         yield Link("masks", MASKS, **base)
         masks = vf.static_masks(clip)
     base["masks"] = masks
+
+    if follow == "template":
+        why_not = yield from follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap, dark)
+        if why_not is not None:
+            yield Link("done", f"It could not be followed by its own picture. {why_not[:1].upper() + why_not[1:]}. Nothing was "
+                       "linked.", done=True, **base)
+        return
 
     nprocs = default_procs() if procs is None else procs
     workers = _Workers(clip, masks, rows, nprocs)
@@ -880,6 +1338,11 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
                 why_not = yield from follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep)
                 if why_not is None:
                     return
+                why_tpl = None
+                if follow == "auto":                    # the spot and the motion both decline: its own picture
+                    why_tpl = yield from follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap, dark)
+                    if why_tpl is None:
+                        return
                 d, s, dist = min(sweep, key=lambda r: max(r[2]))
                 # Which mark? The spot size is chosen at the first mark and the last, and one of them with nothing under
                 # it is enough to link nothing (PR055: a last mark where the disc had gone into a dark gap between clouds,
@@ -894,7 +1357,9 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
                 yield Link("done", f"No spot size from {sizes[0]} to {sizes[-1]} pixels puts a spot within {tol:g} pixels of "
                            f"the marks, or a fifth of the size for the large sizes ({mark_gate(sizes[-1], tol):g} at {sizes[-1]}) "
                            f"(the closest was {max(dist):.0f} pixels away, at {s} pixels, {'dark' if d else 'bright'})."
-                           + where + f" Nor could its motion be followed: {why_not}. Nothing was linked.", sweep=sweep, done=True, **base)
+                           + where + f" Nor could its motion be followed: {why_not}."
+                           + (f" Nor could it be followed by its own picture. {why_tpl[:1].upper() + why_tpl[1:]}." if why_tpl else "")
+                           + " Nothing was linked.", sweep=sweep, done=True, **base)
                 return
         size, dark = float(size), bool(dark)
         at_marks = {n: c for n, _, _, c in workers.imap([(n, size, dark) for n in ns if lo_end <= n <= hi_end], cache)}
@@ -1051,7 +1516,24 @@ def detector_of(track_csv):
         m = re.search(r"followed by its motion .*; (dark|bright), about ([0-9.]+) px wide", ln)
         if m:
             return float(m.group(2)), m.group(1) == "dark"
+        m = re.search(r"followed by its own picture .*; (dark|bright), its box about ([0-9.]+) px on the median frame", ln)
+        if m:
+            return float(m.group(2)), m.group(1) == "dark"
     return None
+
+
+def boxes_of(track_csv):
+    """{frame: (w, h)}, the object's box on each frame, where the track file has one (a template link's `w_px` and
+    `h_px` columns, `write_track_csv`); None for any other track."""
+    import csv
+    try:
+        with open(track_csv, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(ln for ln in f if ln.strip() and not ln.startswith("#")))
+    except (OSError, TypeError):
+        return None
+    if not rows or "w_px" not in rows[0] or "h_px" not in rows[0]:
+        return None
+    return {int(float(r["frame"])): (float(r["w_px"]), float(r["h_px"])) for r in rows if r["w_px"] not in ("", "nan")}
 
 
 def detector_at_marks(clip, marks_json, masks, rows=None, cls="object", procs=None):
@@ -1082,7 +1564,12 @@ def save_track(clip, link, out_prefix, cls="object", how=None, video=None):
     only for n0, n1, W, H, fps, rgb and grey), so the MarkSet's is passed where there is one."""
     stem = f"{out_prefix}_autotrack" + ("" if cls == "object" else f"_{cls}")
     path = write_track_csv(f"{stem}.csv", link, video or getattr(clip, "video", "the clip"), clip.fps, how=how)
-    vf.track_strip(clip, link.track, f"{stem}_strip.png")
+    if link.follow == "template" and link.boxes:       # crops wide enough for the object's box, each about 240 px on the page
+        half = int(np.ceil(0.6 * max(max(w, h) for w, h in link.boxes.values())))
+        half = max(24, half)
+        vf.track_strip(clip, link.track, f"{stem}_strip.png", box=half, zoom=max(1, int(round(120 / half))))
+    else:
+        vf.track_strip(clip, link.track, f"{stem}_strip.png")
     return path, f"{stem}_strip.png"
 
 
@@ -1106,7 +1593,23 @@ def write_track_csv(path, link, video, fps, how=None):
         for h, ns in said.items():
             f.write(f"# the mark{'s' if len(ns) > 1 else ''} on frame{'s' if len(ns) > 1 else ''} {', '.join(map(str, ns))} "
                     f"{'were' if len(ns) > 1 else 'was'} NOT placed by a hand on the frame -- {h}\n")
-        if link.source and all(v == "motion" for v in link.source.values()):
+        tpl = link.follow == "template"
+        if tpl:
+            t = link.template or {}
+            f.write(f"# followed by its own picture (autolink.follow_by_template), not as a spot: each mark's outline (where the "
+                    f"object stands out of the sky round it by {TEMPLATE_HALF:g} of its most) grown by {TEMPLATE_PAD:g} on every side "
+                    f"is the template, matched by normalised cross-correlation round where the object should be at "
+                    f"{TEMPLATE_STEP:g}^-{TEMPLATE_STEPS}..{TEMPLATE_STEPS} times the last scale, refreshed {TEMPLATE_REFRESH:g} from "
+                    f"confident matches; a frame is held at a score of at least {t.get('floor', float('nan')):.3f} (the "
+                    f"{t.get('null_quantile', 1.0):g} quantile of the best scores on {t.get('null_windows', 0)} search windows of "
+                    f"background on the marked frames) and within {TEMPLATE_DROP:g} spreads of the object's own recent level; "
+                    f"{'dark' if link.dark else 'bright'}, its box about {link.size:g} px on the median frame (the square root of "
+                    f"width times height; w_px and h_px give each frame's); marks: {marks}\n")
+            if t.get("tied"):
+                f.write("# each mark's centroid and box in the first mark's terms, from the frames the passes on either side of "
+                        "it share -- " + ", ".join(f"{n}: {k} frames" if k else f"{n}: none, its own"
+                                                    for n, k in sorted(t["tied"].items())) + "\n")
+        elif link.source and all(v == "motion" for v in link.source.values()):
             f.write(f"# followed by its motion (autolink.follow_by_motion), no spot size having held the marks: each frame less "
                     f"the median of its four neighbours brought onto its background, a peak at least {MOTION_MIN:g} x the noise "
                     f"and {MOTION_LIKE:g} of the object's own, from each mark both ways; {'dark' if link.dark else 'bright'}, "
@@ -1126,8 +1629,12 @@ def write_track_csv(path, link, video, fps, how=None):
                 f"lost after frame {link.lost_at}" if link.lost_at is not None else f"searched on to frame {link.n_hi}"]
         f.write(f"# {'; '.join(ends)}{'; stopped before it had finished' if link.stopped else ''}\n")
         f.write("# CHECK the track strip before building anything on this\n")
-        f.write("frame,t_s,x_px,y_px,source\n")
+        f.write("frame,t_s,x_px,y_px,source" + (",w_px,h_px,scale,score" if tpl else "") + "\n")
         for n in sorted(link.track):
             x, y = link.track[n]
-            f.write(f"{n},{round((n - 1) / fps, 4)},{round(x, 2)},{round(y, 2)},{link.source.get(n, '')}\n")
+            more = ""
+            if tpl:
+                w, h = link.boxes[n]
+                more = f",{round(w, 2)},{round(h, 2)},{round(link.scales[n], 4)},{round(link.scores[n], 4)}"
+            f.write(f"{n},{round((n - 1) / fps, 4)},{round(x, 2)},{round(y, 2)},{link.source.get(n, '')}{more}\n")
     return path

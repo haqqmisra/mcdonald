@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcdonald import forensics as vf  # noqa: E402
 from mcdonald import look, mark  # noqa: E402
-from test_measurement import PlantedClip, TwoPlanted  # noqa: E402
+from test_measurement import HeldLens, PlantedClip, TwoPlanted  # noqa: E402
 
 FAIL = []
 TMP = []                                          # the run's own temporary directory, once there is one
@@ -740,6 +740,47 @@ def test_the_whole_job_from_the_command_line():
             drive_the_other_commands(video, td, case, ran)
             drive_known_afterwards(video, td, case)
         drive_failing(video, td)
+
+
+
+def test_an_object_followed_by_its_own_picture_from_the_command_line():
+    """`mark --no-window --link --follow template` (IDEAS AM14): an object the camera holds while the scene sweeps past
+    it, followed by its own picture from two marks set by an agent; the envelope says how it was followed, and the track
+    file carries the object's box on every frame. --follow without --link, or on `run` without marks, is a usage error,
+    said in a sentence."""
+    print("\nmark --link --follow template: the object as its own template, from the command line")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        lens = HeldLens()
+        video, _ = lens.write(td, n1=30)
+        sets = [f"object@{n}={lens.truth(n)[0]:.1f},{lens.truth(n)[1]:.1f}" for n in (8, 26)]
+        rc, out, err = mcdonald("mark", video, "--no-window", "--link", "--follow", "template", "--json", "--n0", 1, "--n1", 30,
+                                "--out", Path(td) / "case", "--workdir", Path(td) / "frames", "--set", sets[0], "--set", sets[1],
+                                "--why", "the dark lens the camera holds")
+        d = as_json(out)
+        ok = check(rc == 0 and d is not None and set(d) == ENVELOPE and d["exit"] == 0,
+                   "it exits 0 with the envelope", f"exit {rc}")
+        if not ok:
+            said_instead("mark --link --follow template --json", rc, out, err)
+            return
+        link = d["results"]["link"]["object"]
+        track = Path(td) / "case" / "lens_autotrack.csv"
+        head = track.read_text(encoding="utf-8").splitlines() if track.exists() else []
+        check(link["detector"]["follow"] == "template" and link["detector"]["dark"] is True and link["frames_linked"] >= 20
+              and "own picture" in link["summary"],
+              "the envelope says it was followed by its own picture, dark, and how many frames", link["summary"][:150])
+        check(any(ln.startswith("frame,t_s,x_px,y_px,source,w_px,h_px,scale,score") for ln in head)
+              and str(track) in d["files"], "the track file gives the object's box, scale and score on each frame",
+              next((ln for ln in head if ln.startswith("frame")), "no header"))
+        rc, out, err = mcdonald("mark", video, "--no-window", "--follow", "template", "--out", Path(td) / "case")
+        check(rc == 2 and "--follow goes with --no-window --link" in err, "--follow without --link: a usage error, said",
+              err.strip().splitlines()[-1][:120] if err.strip() else f"exit {rc}")
+        rc, out, err = mcdonald("run", video, "--follow", "template", "--track", track)
+        check(rc == 2 and "--follow goes with --marks or --each" in err, "and on `run` with a track and no marks",
+              err.strip().splitlines()[-1][:120] if err.strip() else f"exit {rc}")
 
 
 def test_a_folder_for_each_segment():
