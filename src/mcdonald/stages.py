@@ -1478,6 +1478,19 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             say(f"  repeats {f.fields['repeated_frames']}, transients {len(f.fields['transients'])}")
         except Exception as e:
             failed("survey", e)
+        # the video's edit (`mcdonald edits`, 2026-11-20, IDEAS AM2): only where the frames measured cross a join of it
+        # or lie in a replay, a slowed stretch or a held picture does the case hear of it -- any other case is as it was
+        try:
+            from . import edits
+            frames = (min(trk), max(trk)) if trk else (clip.n0, clip.n1)
+            got = edits.guarded(video, *frames, progress=at("survey"), stop=stop)
+            if got is not None:
+                got.into(case, command=f"mcdonald edits {shlex.quote(video_arg)}")
+                say("  " + got.result["pieces"])
+        except Stopped:                              # asked to stop: the rest are left out, as after any stage
+            want.stopped = True
+        except Exception as e:                       # a help to the case, never a reason for it to stop
+            say(f"  ! the video's edit was not read: {type(e).__name__}: {e}")
 
     # ---- 1b the overlay ---------------------------------------------------------------
     # The north pointer, the boresight and the corner brackets: `mcdonald symbology`, which was not a stage of a
