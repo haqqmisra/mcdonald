@@ -481,12 +481,13 @@ def runs(flags):
     return list(zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0] - 1))
 
 
-def holds(sc, same=None):
+def holds(sc, same=None, static=None):
     """The pictures held HOLD_S or longer, each a dict: frames (first, last, from 1), seconds, and what it is --
     'card' (plain over CARD_PLAIN of it, with strokes over CARD_STROKES of it that the pictures either side do not
     have where it has them: title text), 'blank' (plain, no strokes, or only the strokes the pictures either side
     have: a sensor's blank under its own overlay), or 'held' (a picture with detail, frozen)."""
     same = same_picture(sc) if same is None else same
+    static = static_mask(sc) if static is None else static
     t, out = sc.t, []
     spans = []
     for a, b in runs(same):                         # the picture is shown from the frame before the first repeat
@@ -521,7 +522,7 @@ def holds(sc, same=None):
         if plain >= CARD_PLAIN:
             kind = "blank"
             if CARD_STROKES[0] <= strokes <= CARD_STROKES[1]:
-                new = _new_strokes(sc, first, last)
+                new = _new_strokes(sc, first, last, static)
                 kind = "card" if new is None or new >= 1 - CARD_NEW else "blank"
         out.append(dict(frames=[int(first) + 1, int(last) + 1], t_s=[float(t[first]), float(t[last])],
                         seconds=float(t[last] - t[first] + _frame_s(sc)), kind=kind, plain=plain, strokes=strokes,
@@ -546,17 +547,24 @@ def _frame_s(sc):
     return float(np.median(d)) if len(d) else 1.0 / sc.meta["fps"]
 
 
-def _strokes_of(th):
-    return np.abs(th.astype(np.float32) - np.median(th)) >= 40.0
+def _strokes_of(th, static=None):
+    """A thumbnail's strokes: pixels 40 grey levels or more from its median, less the video's own marks (an overlay that
+    stays on a sensor's blank) and its redaction boxes (`_boxes`), which are no title's text."""
+    s = np.abs(th.astype(np.float32) - np.median(th)) >= 40.0
+    s &= ~_boxes(th)
+    if static is not None:
+        s &= ~static
+    return s
 
 
-def _new_strokes(sc, first, last):
+def _new_strokes(sc, first, last, static=None):
     """The share of a held picture's strokes (thumbnail pixels 40 grey levels or more from its median) that the pictures
     HOLD_SIDE_S beyond it do not have at the same place, on the side that shares the fewest (a card fades in from black,
-    or out to the footage, and the pictures just next to it may carry its text); None where neither side has a picture."""
-    s = _strokes_of(thumb_at(sc, (first + last) // 2))
-    if not s.any():
-        return None
+    or out to the footage, and the pictures just next to it may carry its text); 0 where it has no strokes of its own
+    (the video's marks and redaction boxes left out); None where neither side has a picture."""
+    s = _strokes_of(thumb_at(sc, (first + last) // 2), static)
+    if s.sum() < 0.0005 * s.size:
+        return 0.0
     k = max(1, int(round(HOLD_SIDE_S * sc.meta["fps"])))
     sides = [i for i in (first - k, last + k) if 0 <= i < sc.frames]
     if not sides:
@@ -1116,6 +1124,7 @@ ANNOT_EXTENT = 8       # ... its box this many blocks long or longer ...
 ANNOT_FILL = 0.5       # ... and its strokes fill at most this share of its box: a stroke, not a filled shape ...
 ANNOT_HALF = 2.5       # ... nor thicker than this many blocks from its middle to its edge
 ANNOT_END = 2          # frames: strokes that go within this of each other belong to one annotation
+ANNOT_STAND = 30.0     # grey levels: a white or grey annotation stands this far above the picture round it, at least
 ANNOT_ONCE = 0.9       # this share of its blocks, at least, hold ink nowhere else in the clip for long
 
 
@@ -1194,6 +1203,10 @@ def annotations(sc, same=None, starts=(), rejected=None):
             if float(np.mean(same[first:last + 1])) >= 0.5:
                 no("the picture under it is held", first, last, box)
                 continue
+            stand = _stands_out(sc, ys, xs, (first + last) // 2)
+            if not colourful and stand < ANNOT_STAND:       # (a sticker among stickers has its fellows round it)
+                no(f"it does not stand out from the picture round it ({stand:.0f} grey levels over it)", first, last, box)
+                continue
             if not colourful and _own_disc(sc, box, first, last):
                 no("a bright point's own blur disc, held still: as wide as the stroke's box", first, last, box)
                 continue
@@ -1214,6 +1227,21 @@ def annotations(sc, same=None, starts=(), rejected=None):
                             blocks=int(len(mine)), fill=float(fill), half_blocks=half, once=once,
                             marks=_marked(sc, box, first, last)))
     return sorted(out, key=lambda a: a["frames"][0])
+
+
+def _stands_out(sc, ys, xs, i):
+    """How far an annotation's strokes stand above the picture round them on frame i: the median of its thumbnail pixels
+    less the 90th percentile of a ring of pixels one to three away (on a dark picture each thumbnail pixel is its
+    block's brightest, so a thin stroke keeps its brightness). Ink drawn on a picture stands far above it; a feature of
+    the scene held still -- a cloud's edge under a camera at rest -- does not."""
+    th = thumb_at(sc, i).astype(np.float32)
+    k = sc.meta.get("thumb_block", THUMB) / float(BLOCK)
+    S = np.zeros(th.shape, bool)
+    S[np.minimum((ys / k).astype(int), th.shape[0] - 1), np.minimum((xs / k).astype(int), th.shape[1] - 1)] = True
+    ring = ndimage.binary_dilation(S, iterations=3) & ~ndimage.binary_dilation(S, iterations=1)
+    if not ring.any():
+        return 0.0
+    return float(np.median(th[S]) - np.percentile(th[ring], 90))
 
 
 def _own_disc(sc, box, first, last):
@@ -1422,7 +1450,7 @@ def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figur
     n, fps = sc.frames, sc.meta["fps"]
     same = same_picture(sc)
     static = static_mask(sc)
-    held = holds(sc, same)
+    held = holds(sc, same, static)
     cut_rows = cuts(sc, same, static, held)
     # annotations first, against the held pictures' edges alone: a change where an annotation appears or goes is the
     # annotation, and one at a held picture's edge is the held picture's join -- neither is a cut of its own; then an

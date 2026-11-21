@@ -1484,8 +1484,8 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             from . import edits
             frames = (min(trk), max(trk)) if trk else (clip.n0, clip.n1)
             got = edits.guarded(video, *frames, progress=at("survey"), stop=stop)
-            if got is not None:
-                got.into(case, command=f"mcdonald edits {shlex.quote(video_arg)}")
+            if got is not None:                       # no command of its own: `run` itself reads it, at this step
+                got.into(case)
                 say("  " + got.result["pieces"])
         except Stopped:                              # asked to stop: the rest are left out, as after any stage
             want.stopped = True
