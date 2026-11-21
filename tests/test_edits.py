@@ -91,8 +91,9 @@ def dot_frames(track, seed=0, m=1.0, centre=None):
     return out
 
 
-def card(n, seed=50):
-    """A black title card with white strokes of text on it, held n frames (the same picture, each frame)."""
+def card(n, seed=50, flicker=()):
+    """A black title card with white strokes of text on it, held n frames (the same picture, each frame), but for the
+    frames `flicker`, where its level flickers by 6 grey levels (a slate's own flicker, as AARO's)."""
     f = np.full((H, W), 4.0)
     rng = np.random.default_rng(seed)
     for row in (60, 95):
@@ -103,7 +104,7 @@ def card(n, seed=50):
             f[row:row + 2, x:x + w] = 235.0
             f[row + 16:row + 18, x:x + w] = 235.0
             x += w + 6
-    return [f.copy() for _ in range(n)]
+    return [f + (6.0 if i in flicker else 0.0) for i in range(n)]
 
 
 def texture(size=900, seed=7):
@@ -192,9 +193,9 @@ def test_zoom_burst(td):
 
 # ---------------------------------------------------------------- the edits
 def test_card(td):
-    print("\na title card between two stretches of footage")
+    print("\na title card between two stretches of footage, its level flickering for three frames in its middle")
     a, b = path_of(100, seed=5), path_of(100, seed=6)
-    frames = dot_frames(a, seed=2) + card(30) + dot_frames(b, seed=3)
+    frames = dot_frames(a, seed=2) + card(30, flicker=(14, 15, 16)) + dot_frames(b, seed=3)
     f, _ = measured(td, "card", frames)
     cards = [h for h in f["held"] if h["kind"] == "card"]
     check(len(cards) == 1 and abs(cards[0]["frames"][0] - 101) <= 1 and abs(cards[0]["frames"][1] - 130) <= 1,

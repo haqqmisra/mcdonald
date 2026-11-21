@@ -1,30 +1,32 @@
-"""A clip's pieces, before anything is measured: cuts, held pictures and title cards, slowed stretches, replays, and
+"""A video's pieces, before anything is measured: cuts, held pictures and title cards, slowed stretches, replays, and
 annotations drawn in editing.
 
-  mcdonald edits VIDEO [--out DIR] [--json]
+  mcdonald edits VIDEO [--out DIR] [--no-figure] [--json]
 
 Most UAP videos that reach a person have been through an editing app: a phone's clip with a title card, the same
 footage again enlarged or slowed, an arrow or a circle drawn on it. Measured as one piece, a replay's start reads as a
-jump of the object and its enlargement as a growth; a slowed stretch halves every rate. This reads the whole clip in
-one pass (`scan`: every frame at most WORK_W pixels wide, with its presentation time from the file) and says which
-frames are which:
+jump of the object and its enlargement as growth; a slowed stretch divides every rate. This reads the whole video in
+one pass (`scan`: every frame, its longer side at most WORK_W pixels, with its presentation time from the file) and
+says which frames are which:
 
-- **cuts**: the whole picture changes in one frame, and no pan or zoom of the frame before gives it (`cuts`);
-- **held pictures and cards**: one picture held HOLD_S or longer; a card is a held picture that is mostly plain, with
-  strokes on it that the pictures either side do not have (title text) (`holds`);
-- **slowed stretches**: each picture shown k times in a regular rhythm, k = 2 or more times the clip's own (`slowed`).
-  One picture in 25 repeated is a 24-to-25 conversion, not a slow-down: it is far below that;
-- **replays**: a later stretch that shows earlier footage again, enlarged, slowed or shifted (`replays`): found from the
-  path of a bright point on a dark sky (a time stretch and a scale, turn and shift of the picture fitted between two
-  stretches of its path), and, after a cut or a card, from the picture itself (a later frame shrunk by m and found in
-  an earlier one);
-- **annotations**: strokes in a bright or strong colour that stay put on the screen for ANNOT_S[0]-ANNOT_S[1] s, once,
-  while the picture under them changes; often drawn on over a few frames (`annotations`). One drawn round a place or
+- **held pictures and cards** (`holds`): one picture held HOLD_S or longer; a card is a held picture that is mostly
+  plain, with strokes on it that the pictures either side do not have (title text); a blank is plain;
+- **cuts** (`cuts`): the whole picture changes in one frame between two steady shots, and no pan or zoom of the frame
+  before gives it; never across blank frames, where a sensor changes its field;
+- **slowed stretches** (`cadence`, `slowed`): each picture shown k = 2-4 times as many frames as the video's own, read
+  from the rhythm of the change (a re-encoded repeat is no exact repeat); one beside a replay or just after a card is
+  an editor's, one with neither may be the camera's pictures coming slower;
+- **replays** (`replays_by_point`): a later stretch that shows earlier footage again, enlarged, slowed or shifted,
+  found along the path of a bright point on a dark sky (a time stretch and a scale, turn and shift fitted between two
+  stretches of its path, then followed frame by frame);
+- **annotations** (`annotations`): ink that stays put on the screen for ANNOT_S once while the picture under it changes
+  -- a thin stroke, or a sticker of a strong colour -- often drawn on over a few frames. One drawn round a place or
   pointing at it says which object the sender means.
 
-The pieces (`pieces`) are then the clip's original footage, its cards and held pictures, its replays and its slowed
-stretches, in order; `run` reads them (`guard`) and names the original piece where a run's frames cross a join or lie
-in a replay. Method: docs/method.md sections 102-103.
+The pieces (`pieces`) are then the video's original footage, its cards and held pictures, its replays and its slowed
+stretches, in order; `run` reads them (`guarded`, `guard`) and names the original footage where the frames it measures
+cross a cut or the edge of a card, a replay or an editor's slowed stretch, or lie in one. What it cannot find: a replay
+of daytime footage, a slow-down made by blending, a cut across blank frames. Method: docs/method.md sections 102-103.
 """
 import json
 import math
@@ -486,12 +488,25 @@ def holds(sc, same=None):
     spans = []
     for a, b in runs(same):                         # the picture is shown from the frame before the first repeat
         first, last = int(a) - 1, int(b)
-        gap = np.asarray(sc.diff[spans[-1][1] + 1:first + 1], float) if spans else None
-        if (spans and first - spans[-1][1] <= HOLD_GAP + 1 and np.all(gap < 2 * HELD_DN)
-                and _alike(sc, spans[-1][1], first)):
-            spans[-1][1] = last                     # a frame or two of codec refresh inside a card: one picture
-        else:
-            spans.append([first, last])
+        if spans:
+            quiet = np.all(np.asarray(sc.diff[spans[-1][1] + 1:first + 1], float) < 2 * HELD_DN)
+            if first - spans[-1][1] <= HOLD_GAP + 1 and quiet and _alike(sc, spans[-1][1], first):
+                spans[-1][1] = last                 # a frame or two of codec refresh inside a card: one picture
+                continue
+        spans.append([first, last])
+    # two long holds of one picture a few frames apart are one: a slate's own flicker between them (AARO's slates)
+    long_ = max(2, int(round(0.5 * HOLD_S * sc.meta["fps"])))
+    near = max(2, int(round(HOLD_FLICKER_S * sc.meta["fps"])))
+    merged = []
+    for sp in spans:
+        if sp[1] - sp[0] + 1 >= long_:
+            j = next((j for j in range(len(merged) - 1, -1, -1) if merged[j][1] - merged[j][0] + 1 >= long_), None)
+            if j is not None and sp[0] - merged[j][1] - 1 <= near and _alike(sc, merged[j][1], sp[0], 0.3):
+                merged[j][1] = sp[1]
+                del merged[j + 1:]
+                continue
+        merged.append(sp)
+    spans = merged
     for first, last in spans:
         if t[last] - t[first] + _frame_s(sc) < HOLD_S:
             continue
@@ -513,12 +528,13 @@ def holds(sc, same=None):
 
 HOLD_GAP = 2           # frames: two held runs this close, of one picture, are one held picture
 HOLD_SIDE_S = 0.5      # s: a card's strokes are looked for this far beyond it, either side
+HOLD_FLICKER_S = 0.2   # s: two holds of one picture, each half HOLD_S or longer, this close are one held picture
 
 
-def _alike(sc, i, j):
-    """Whether frames i and j show one picture: their thumbnails within a grey level of each other on average."""
+def _alike(sc, i, j, tol=1.0):
+    """Whether frames i and j show one picture: their thumbnails within `tol` grey levels of each other on average."""
     a, b = thumb_at(sc, i).astype(np.float32), thumb_at(sc, j).astype(np.float32)
-    return float(np.abs(a - b).mean()) < 1.0
+    return float(np.abs(a - b).mean()) < tol
 
 
 def _frame_s(sc):
