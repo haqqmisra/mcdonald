@@ -65,6 +65,7 @@ SHIFT_SHARE = 0.15      # the largest shift between two frames looked for, as a 
 MIN_FIT = 3             # points to fit a frame's shift, turn and zoom
 CHANCE_STEP = 1e-3      # a step is taken where random points give as many pairs at most this often (1 in 1,000)
 BACK = 6                # frames back a frame that pairs with nothing is tried against
+STEPS_TRIED = 2         # each frame is paired with this many frames before it, and the step holding most light is taken
 STAR_TOL = 2.5          # px: a point that misses the star map by more than this (or 4 times the frame's typical miss)
 MAP_FRAMES = 5          # frames a piece is seen on to enter the star map
 ROUNDS = 3              # the map and the frames' fits, made again from each other, choosing the points kept
@@ -199,6 +200,14 @@ def _weights(P):
     return np.sqrt(np.minimum(L, cap) if cap > 0 else L) + 1e-6       # a point of no light still votes, a little
 
 
+def support(P, Q, pairs):
+    """How much light a step's pairs hold: the sum of each pair's weight in the vote (`_weights`)."""
+    if not pairs:
+        return 0.0
+    wp, wq = _weights(P), _weights(Q)
+    return float(sum(wp[a] * wq[b] for a, b in pairs))
+
+
 def pair(P, Q, reach, tol=PAIR_TOL):
     """The points of frame P paired with those of frame Q under one common motion: (pairs [(i, j)], q, c, rms) with
     Q[j] ~ q P[i] + c. A vote over every pair's offset (2-px bins, within `reach` either way), each pair voting with
@@ -312,9 +321,12 @@ class Field:
 
 
 def _chain(F, say=lambda *a: None):
-    """Step 2: each frame paired with the one before (or up to BACK before), its motion chained onto the segment's
-    first frame, and the pieces of track linked through the pairs. A frame that pairs with none of them starts a
-    segment of its own."""
+    """Step 2: each frame paired with the one before and the one before that (or up to BACK before, where those pair
+    with nothing), its motion chained onto the segment's first frame, and the pieces of track linked through the pairs.
+    Of the steps that pass the chance of random points, the one whose pairs hold the most light (`support`) is taken:
+    through x264 at CRF 28, two drawn steps paired the codec's faint ripples, which stay put on the screen, at almost no
+    shift (35 pairs, against 25 pairs of stars a frame further back), and every star's track broke there (method
+    section 104). A frame that pairs with none of them starts a segment of its own."""
     reach = max(64.0, SHIFT_SHARE * F.W)
     nseg = 0
     for i in range(len(F.ns)):
@@ -325,8 +337,11 @@ def _chain(F, say=lambda *a: None):
             F.steps_tried += 1
             pairs, q, c, _ = pair(F.dets[i], F.dets[m], reach * min(i - m, 3))
             if len(pairs) >= chance_pairs(len(F.dets[i]), len(F.dets[m]), F.W, F.H, reach * min(i - m, 3)):
-                got = (m, pairs, q, c)
-                break
+                held = support(F.dets[i], F.dets[m], pairs)
+                if got is None or held > got[4]:
+                    got = (m, pairs, q, c, held)
+                if i - m >= STEPS_TRIED:
+                    break                             # the strongest of the frames tried
         if got is None:
             F.seg[i] = nseg
             nseg += 1
@@ -335,7 +350,7 @@ def _chain(F, say=lambda *a: None):
                 F.piece_of[i][a] = len(F.pieces)
                 F.pieces.append({i: a})
             continue
-        m, pairs, q, c = got
+        m, pairs, q, c, _ = got
         F.steps += 1
         F.seg[i] = F.seg[m]
         F.q[i], F.c[i] = F.q[m] * q, F.q[m] * c + F.c[m]          # frame i -> frame m -> the segment's first frame
