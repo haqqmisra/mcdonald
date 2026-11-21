@@ -396,6 +396,7 @@ USUAL_S = 2.0          # s: the usual change about a frame is taken over this fa
 BLANK_SD = 2.0         # grey levels: a frame whose thumbnail varies less than this, its static pixels left out, is blank
 CARD_PLAIN = 0.6       # a card is plain over this share of it at least ...
 CARD_STROKES = (0.0005, 0.35)   # ... with strokes far from its level over this share of it
+CARD_TEXT = 0.003      # ... over this share of its thumbnail at least, its own (a sensor's mode symbol is smaller) ...
 CARD_NEW = 0.5         # ... and fewer than this share of its strokes are where the pictures either side have strokes too
 STATIC_SD = 2.0        # grey levels: a thumbnail pixel that varies less than this over the clip, and lies STATIC_DN or
 STATIC_DN = 20.0       # more from the clip's usual level, is the clip's own (an overlay, a logo, a black bar): left out
@@ -560,10 +561,10 @@ def _strokes_of(th, static=None):
 def _new_strokes(sc, first, last, static=None):
     """The share of a held picture's strokes (thumbnail pixels 40 grey levels or more from its median) that the pictures
     HOLD_SIDE_S beyond it do not have at the same place, on the side that shares the fewest (a card fades in from black,
-    or out to the footage, and the pictures just next to it may carry its text); 0 where it has no strokes of its own
-    (the video's marks and redaction boxes left out); None where neither side has a picture."""
+    or out to the footage, and the pictures just next to it may carry its text); 0 where it has under CARD_TEXT of
+    strokes of its own (the video's marks and redaction boxes left out); None where neither side has a picture."""
     s = _strokes_of(thumb_at(sc, (first + last) // 2), static)
-    if s.sum() < 0.0005 * s.size:
+    if s.sum() < CARD_TEXT * s.size:                 # a mode symbol on a sensor's blank is no title
         return 0.0
     k = max(1, int(round(HOLD_SIDE_S * sc.meta["fps"])))
     sides = [i for i in (first - k, last + k) if 0 <= i < sc.frames]
@@ -1204,7 +1205,8 @@ def annotations(sc, same=None, starts=(), rejected=None):
                 no("the picture under it is held", first, last, box)
                 continue
             stand = _stands_out(sc, ys, xs, (first + last) // 2)
-            if not colourful and stand < ANNOT_STAND:       # (a sticker among stickers has its fellows round it)
+            skyish = colour_name(col) in ("blue", "cyan")    # the sky's and the sea's colours, held to it as white is
+            if (not colourful or skyish) and stand < ANNOT_STAND:   # (a sticker among stickers has its fellows round it)
                 no(f"it does not stand out from the picture round it ({stand:.0f} grey levels over it)", first, last, box)
                 continue
             if not colourful and _own_disc(sc, box, first, last):
