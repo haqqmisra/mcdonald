@@ -647,7 +647,8 @@ TEMPLATE_STEP = 1.03            # the scales searched on each frame: the last on
 TEMPLATE_STEPS = 2              # ... with K = TEMPLATE_STEPS (a zoom of up to 6 % a frame), wider after a lost frame
 TEMPLATE_SEARCH = (12.0, 0.5)   # px beyond where it should be that the search reaches: this many, or this share of its width
 TEMPLATE_NULL_Q = 0.99          # the floor: this quantile of the best scores the template reaches on background
-TEMPLATE_FIRST = 5              # frames held from a mark before the object's own level is known
+TEMPLATE_FIRST = 5              # frames held from a mark before the object's own level is fully trusted (until then, twice
+                                # the spreads below it are allowed) and the template refreshed
 TEMPLATE_KEEP = 30              # the object's own level: the median score of its last this many held frames ...
 TEMPLATE_DROP = 3.0             # ... and a frame is held only within this many spreads of it (1.4826 MAD of those) ...
 TEMPLATE_SPREAD = 0.01          # ... the spread taken as at least this (a drawn clip's scores can agree to the third decimal)
@@ -824,11 +825,13 @@ def _match(g, tpl, pred, s, width, gap, q=1.0):
 
 def _template_pass(clip, start, box, tpl, to, floor, wait, v0, stop, q=1.0):
     """The template from the mark on frame `start` followed toward frame `to`, whichever way that is. Each frame's best
-    match (`_match`) is held where it scores at least the floor and, once TEMPLATE_FIRST frames have been held, within
-    TEMPLATE_DROP spreads of the object's own recent level; anything else is a lost frame -- the object hidden, or gone --
-    and the search widens round where it should be. It is taken up again only where it matches as well as before. A
-    confident match (at or over that level) refreshes the template by TEMPLATE_REFRESH. The pass ends `wait` lost frames
-    in a row after the last it held. Returns ({frame: (x, y, w, h, scale, score)}, frames looked at, stopped)."""
+    match (`_match`) is held where it scores at least the floor and within TEMPLATE_DROP spreads of the object's own
+    recent level (twice as many until TEMPLATE_FIRST frames have been held: clip D's frame 703, three frames from a
+    mark, a lamp head over the object, slipped 31 px at 0.77 where the object had scored 0.99 and 1.00); anything else
+    is a lost frame -- the object hidden, or gone -- and the search widens round where it should be. It is taken up
+    again only where it matches as well as before. A confident match (at or over that level) refreshes the template by
+    TEMPLATE_REFRESH. The pass ends `wait` lost frames in a row after the last it held. Returns ({frame: (x, y, w, h,
+    scale, score)}, frames looked at, stopped)."""
     step = 1 if to >= start else -1
     held = {start: (box["cx"], box["cy"], box["w"], box["h"], 1.0, 1.0)}
     pos, s, last = np.array([box["cx"], box["cy"]]), 1.0, start
@@ -846,17 +849,18 @@ def _template_pass(clip, start, box, tpl, to, floor, wait, v0, stop, q=1.0):
         g = clip.grey(n)
         x, y, sk, score = _match(g, tpl, pred, s, box["w"] * s, gap, q)
         lvl = None
-        if len(level) >= TEMPLATE_FIRST:
+        if level:                                     # twice as wide until TEMPLATE_FIRST frames have set the level
             recent = np.array(level[-TEMPLATE_KEEP:])
             mid = float(np.median(recent))
-            lvl = (mid, mid - TEMPLATE_DROP * max(1.4826 * float(np.median(np.abs(recent - mid))), TEMPLATE_SPREAD))
+            k = TEMPLATE_DROP * (1 if len(level) >= TEMPLATE_FIRST else 2)
+            lvl = (mid, mid - k * max(1.4826 * float(np.median(np.abs(recent - mid))), TEMPLATE_SPREAD))
         if score >= floor and (lvl is None or score >= lvl[1]):
             new = np.array([x, y])
             vel = 0.5 * vel + 0.5 * (new - pos) / gap if gap == 1 else v0.copy()
             pos, s, last = new, sk, n
             held[n] = (x, y, box["w"] * sk, box["h"] * sk, sk, score)
             level.append(score)
-            if lvl is not None and score >= lvl[0]:
+            if len(level) > TEMPLATE_FIRST and score >= lvl[0]:
                 th, tw = tpl.shape
                 tpl = (1 - TEMPLATE_REFRESH) * tpl + TEMPLATE_REFRESH * _sample(g, x, y, tw, th, sk * q)
         elif abs(n - last) >= wait:
