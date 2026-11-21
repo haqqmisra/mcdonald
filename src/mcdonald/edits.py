@@ -599,14 +599,40 @@ def coherence(sc, static=None):
     return out_k[idx]
 
 
+BOX_DN = 8             # grey level: a solid area this dark, on a picture that is not, is a redaction box
+LAYOUT = 0.8           # a candidate whose smooth parts (the layout of the picture) correlate this well, unmoved, is a
+                       # change of the detail alone, not a cut
+
+
+def _boxes(th):
+    """A thumbnail's solid black areas -- redaction boxes -- on a picture that is not dark: pixels at BOX_DN or under whose
+    neighbours are too, grown by one pixel. PURSUE's redactions change shape inside a stretch of footage (PR057a's at
+    17.6 and 22.5 s, PR113's at 114.5 s); on a night picture the sky would be taken for one, so none is."""
+    if float(np.median(th)) < POINT_DARK:
+        return np.zeros(th.shape, bool)
+    return ndimage.binary_dilation(ndimage.maximum_filter(th, 3) <= BOX_DN)
+
+
+def layout(a, b, static=None):
+    """How well two thumbnails' smooth parts -- the picture's layout, a Gaussian of 3 thumbnail pixels -- correlate where
+    they lie, the video's own marks left out: 1 where only the fine detail changed."""
+    sa = ndimage.gaussian_filter(a.astype(np.float32), 3.0, mode="nearest")
+    sb = ndimage.gaussian_filter(b.astype(np.float32), 3.0, mode="nearest")
+    live = ~static if static is not None else np.ones(sa.shape, bool)
+    za, zb = sa[live] - sa[live].mean(), sb[live] - sb[live].mean()
+    den = math.sqrt(float((za * za).sum()) * float((zb * zb).sum()))
+    return float((za * zb).sum() / den) if den > 1e-9 else 1.0
+
+
 def cuts(sc, same=None, static=None, held=(), cohere=None):
     """Where the whole picture changes in one frame and no pan or zoom of the picture before gives it. Candidates are
     frames whose change is CUT_X times the usual about them (their median USUAL_S either side, held pictures left
     out), and frames whose detail matches the frame before's under COHERE where it usually matches over COHERE_USUAL
     (`coherence`: a scene that pans fast changes every block as much as a cut does); across a run of blank frames
     under BLANK_GAP_S the pictures either side are compared instead. Each candidate is a dict: frame (the first of the
-    new picture, from 1), t_s, ncc (the best pan and zoom's, `best_view`), s and shift, and kind -- 'cut' (ncc under
-    EXPLAIN), 'camera' (a pan or zoom gives it), 'untested' (a side has too little detail: DETAIL_DN), 'burst' (one of
+    new picture, from 1), t_s, ncc (the best pan and zoom's, `best_view`), s, shift and layout (`layout`), and kind --
+    'cut' (ncc under EXPLAIN, the layout under LAYOUT), 'camera' (a pan or zoom gives it), 'detail' (the layout held:
+    only the detail changed), 'untested' (a side has too little detail: DETAIL_DN), 'burst' (one of
     CUT_BURST or more candidates within CUT_SIDE_S: a whip of the camera, something passing close) or 'unsteady' (the
     pictures either side do not hold together over CUT_SIDE_S)."""
     same = same_picture(sc) if same is None else same
@@ -637,8 +663,10 @@ def cuts(sc, same=None, static=None, held=(), cohere=None):
             across.add(int(b) + 1)
     out = []
     for before, after in sorted(set(cand)):
-        da, sa = detail(thumb_at(sc, before), static)
-        db, sb = detail(thumb_at(sc, after), static)
+        ta, tb = thumb_at(sc, before), thumb_at(sc, after)
+        mask = static | _boxes(ta) | _boxes(tb)     # a redaction box that appears, grows or goes is no change of scene
+        da, sa = detail(ta, mask)
+        db, sb = detail(tb, mask)
         row = dict(frame=after + 1, t_s=float(sc.t[after]), before=before + 1,
                    change=float(d[after]) if np.isfinite(d[after]) else None)
         if min(sa, sb) < DETAIL_DN:
@@ -646,9 +674,11 @@ def cuts(sc, same=None, static=None, held=(), cohere=None):
         else:
             v, s, sh = best_view(da, db)
             # across blank frames a sensor changes its field, by more than the zooms tested at times: unexplained is
-            # unknown there, never a cut
-            row.update(kind="camera" if v >= EXPLAIN else ("untested" if after in across else "cut"), ncc=v, s=s,
-                       shift=list(sh))
+            # unknown there, never a cut; and where the picture's layout holds while only its detail changed (a
+            # sensor's flat-field correction, a screen's moire under a phone) it is no cut either
+            lay = layout(ta, tb, mask)
+            kind = "camera" if v >= EXPLAIN else ("untested" if after in across else ("detail" if lay >= LAYOUT else "cut"))
+            row.update(kind=kind, ncc=v, s=s, shift=list(sh), layout=lay)
         out.append(row)
     # a cut joins two steady shots: a burst of changes (a whip of the camera, a lorry passing close) is not one, and
     # neither is a change between pictures that are not steady themselves
@@ -1440,8 +1470,9 @@ def said(f):
     for p in f["pieces"]:
         L.append(f"  {p['t_s'][0]:7.2f}-{p['t_s'][1]:7.2f} s  {describe(p)}")
     for c in f["cuts"]:
-        L.append(f"cut at frame {c['frame']} ({c['t_s']:.2f} s): no pan or zoom of the picture before gives the next "
-                 f"(best match {c['ncc']:.2f})")
+        L.append(f"a cut at frame {c['frame']} ({c['t_s']:.2f} s): the whole picture changes, and no pan or zoom of the "
+                 f"picture before gives the next (best match {c['ncc']:.2f}). An edit, or the camera switching between "
+                 "its own cameras")
     for a in f["annotations"]:
         L.append("annotation: " + annotation_said(a))
     if f["annotations"]:
