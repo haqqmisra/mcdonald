@@ -320,10 +320,13 @@ DETAIL_DN = 1.5       # grey levels: a thumbnail with less detail than this (aft
 
 
 def detail(th, static=None):
-    """A thumbnail's detail: itself less its smooth part (a Gaussian of 3 thumbnail pixels), with the clip's static
-    pixels (an overlay, a logo, black bars) set to 0. Returns (detail, its standard deviation over the live pixels)."""
+    """A thumbnail's detail: itself less its smooth part (a Gaussian of 3 thumbnail pixels), with the video's marks
+    (`static`: an overlay, a logo, black bars, redaction boxes) filled with the picture's level first and set to 0
+    after. Returns (detail, its standard deviation over the live pixels)."""
     a = th.astype(np.float32)
-    d = a - ndimage.gaussian_filter(a, 3.0, mode="nearest")
+    if static is not None and static.any() and (~static).any():
+        a = np.where(static, float(a[~static].mean()), a)     # the marks filled with the level, so their edges leave
+    d = a - ndimage.gaussian_filter(a, 3.0, mode="nearest")    # no detail beside them
     if static is not None:
         d[static] = 0.0
         live = ~static
@@ -569,8 +572,8 @@ EXPLAIN = 0.5          # ... and a cut where no pan or zoom of the picture befor
                        # correlation of their detail (`best_view`) under this
 BLANK_GAP_S = 2.0      # s: across a run of blank frames this short, the pictures either side are compared
 CUT_SIDE_S = 0.5       # s: a cut's pictures either side are steady over this long (their coherence, `coherence`, over
-                       # COHERE_USUAL), and fewer than CUT_BURST candidates lie within it of each other
-CUT_BURST = 3
+                       # COHERE_USUAL), and fewer than CUT_BURST changes no pan or zoom gives lie within it of each other
+CUT_BURST = 2          # (two such changes 5 frames apart bracket a sensor's change of field, PURSUE's PR144 at 5.8 s)
 
 
 PAN = 0.06             # of the thumbnail's width: the shift between two frames a pan is looked for over
@@ -599,29 +602,66 @@ def coherence(sc, static=None):
     return out_k[idx]
 
 
-BOX_DN = 8             # grey level: a solid area this dark, on a picture that is not, is a redaction box
+BOX_DN = 8             # grey level: a flat area this dark ...
+BOX_SHARE = 0.01       # ... in a piece this share of the picture or larger is a redaction box
+LIVE_MIN = 0.1         # where less than this share of two pictures is left to compare, a change is not tested
 LAYOUT = 0.8           # a candidate whose smooth parts (the layout of the picture) correlate this well, unmoved, is a
                        # change of the detail alone, not a cut
 
 
 def _boxes(th):
-    """A thumbnail's solid black areas -- redaction boxes -- on a picture that is not dark: pixels at BOX_DN or under whose
-    neighbours are too, grown by one pixel. PURSUE's redactions change shape inside a stretch of footage (PR057a's at
-    17.6 and 22.5 s, PR113's at 114.5 s); on a night picture the sky would be taken for one, so none is."""
-    if float(np.median(th)) < POINT_DARK:
-        return np.zeros(th.shape, bool)
-    return ndimage.binary_dilation(ndimage.maximum_filter(th, 3) <= BOX_DN)
+    """A thumbnail's redaction boxes: areas at BOX_DN or under that are flat to a grey level over 3 x 3 pixels, in pieces
+    of BOX_SHARE of the picture or more, grown by two pixels. PURSUE's redactions change shape inside a stretch of footage
+    (PR057a's grows over most of the picture at 17.6 s and shrinks at 22.5 s); a night sky is not flat, a box is."""
+    t = th.astype(np.int16)
+    flat = (ndimage.maximum_filter(t, 3) - ndimage.minimum_filter(t, 3) <= 1) & (ndimage.maximum_filter(t, 3) <= BOX_DN)
+    lab, n = ndimage.label(flat)
+    if not n:
+        return flat
+    sizes = np.bincount(lab.ravel())
+    big = sizes >= BOX_SHARE * th.size
+    big[0] = False
+    return ndimage.binary_dilation(big[lab], iterations=2)
 
 
 def layout(a, b, static=None):
     """How well two thumbnails' smooth parts -- the picture's layout, a Gaussian of 3 thumbnail pixels -- correlate where
     they lie, the video's own marks left out: 1 where only the fine detail changed."""
-    sa = ndimage.gaussian_filter(a.astype(np.float32), 3.0, mode="nearest")
-    sb = ndimage.gaussian_filter(b.astype(np.float32), 3.0, mode="nearest")
-    live = ~static if static is not None else np.ones(sa.shape, bool)
+    live = ~static if static is not None else np.ones(a.shape, bool)
+    if not live.any():
+        return 1.0
+    fa = np.where(live, a.astype(np.float32), float(a[live].mean()))     # the marks filled with the level
+    fb = np.where(live, b.astype(np.float32), float(b[live].mean()))
+    sa = ndimage.gaussian_filter(fa, 3.0, mode="nearest")
+    sb = ndimage.gaussian_filter(fb, 3.0, mode="nearest")
     za, zb = sa[live] - sa[live].mean(), sb[live] - sb[live].mean()
     den = math.sqrt(float((za * za).sum()) * float((zb * zb).sum()))
     return float((za * zb).sum() / den) if den > 1e-9 else 1.0
+
+
+LOCAL = 0.5            # a candidate where this share of the picture's tiles, or more, keep their detail unmoved is a
+                       # change of a part of the picture (an inset drawn, a letterbox gone), not a cut of the whole
+
+
+def _unchanged(da, db, mask, n=4):
+    """The share of an n x n grid of tiles, of those with detail on both sides and a third of them live, whose detail
+    correlates 0.5 or more unmoved: 0 where fewer than four tiles can be read."""
+    H, W = da.shape
+    live = ~mask
+    good = held = 0
+    for i in range(n):
+        for j in range(n):
+            sl = (slice(i * H // n, (i + 1) * H // n), slice(j * W // n, (j + 1) * W // n))
+            m = live[sl]
+            if m.mean() < 1 / 3:
+                continue
+            x, y = da[sl][m], db[sl][m]
+            if x.std() < DETAIL_DN or y.std() < DETAIL_DN:
+                continue
+            good += 1
+            x, y = x - x.mean(), y - y.mean()
+            held += float((x * y).sum() / math.sqrt(float((x * x).sum()) * float((y * y).sum()))) >= 0.5
+    return held / good if good >= 4 else 0.0
 
 
 def cuts(sc, same=None, static=None, held=(), cohere=None):
@@ -631,8 +671,9 @@ def cuts(sc, same=None, static=None, held=(), cohere=None):
     (`coherence`: a scene that pans fast changes every block as much as a cut does); across a run of blank frames
     under BLANK_GAP_S the pictures either side are compared instead. Each candidate is a dict: frame (the first of the
     new picture, from 1), t_s, ncc (the best pan and zoom's, `best_view`), s, shift and layout (`layout`), and kind --
-    'cut' (ncc under EXPLAIN, the layout under LAYOUT), 'camera' (a pan or zoom gives it), 'detail' (the layout held:
-    only the detail changed), 'untested' (a side has too little detail: DETAIL_DN), 'burst' (one of
+    'cut' (ncc under EXPLAIN, the layout under LAYOUT, and under LOCAL of its tiles unchanged), 'camera' (a pan or zoom
+    gives it), 'detail' (the layout held: only the detail changed), 'local' (most of the picture held: a part of it
+    changed), 'untested' (a side has too little detail: DETAIL_DN), 'burst' (one of
     CUT_BURST or more candidates within CUT_SIDE_S: a whip of the camera, something passing close) or 'unsteady' (the
     pictures either side do not hold together over CUT_SIDE_S)."""
     same = same_picture(sc) if same is None else same
@@ -669,7 +710,7 @@ def cuts(sc, same=None, static=None, held=(), cohere=None):
         db, sb = detail(tb, mask)
         row = dict(frame=after + 1, t_s=float(sc.t[after]), before=before + 1,
                    change=float(d[after]) if np.isfinite(d[after]) else None)
-        if min(sa, sb) < DETAIL_DN:
+        if min(sa, sb) < DETAIL_DN or float(np.mean(~mask)) < LIVE_MIN:
             row.update(kind="untested", ncc=None)
         else:
             v, s, sh = best_view(da, db)
@@ -677,13 +718,15 @@ def cuts(sc, same=None, static=None, held=(), cohere=None):
             # unknown there, never a cut; and where the picture's layout holds while only its detail changed (a
             # sensor's flat-field correction, a screen's moire under a phone) it is no cut either
             lay = layout(ta, tb, mask)
-            kind = "camera" if v >= EXPLAIN else ("untested" if after in across else ("detail" if lay >= LAYOUT else "cut"))
-            row.update(kind=kind, ncc=v, s=s, shift=list(sh), layout=lay)
+            held_share = _unchanged(da, db, mask)
+            kind = ("camera" if v >= EXPLAIN else "untested" if after in across else "detail" if lay >= LAYOUT
+                    else "local" if held_share >= LOCAL else "cut")
+            row.update(kind=kind, ncc=v, s=s, shift=list(sh), layout=lay, unchanged=held_share)
         out.append(row)
     # a cut joins two steady shots: a burst of changes (a whip of the camera, a lorry passing close) is not one, and
     # neither is a change between pictures that are not steady themselves
     side = max(2, int(round(CUT_SIDE_S * fps)))
-    at = np.array([r["frame"] for r in out])
+    at = np.array([r["frame"] for r in out if r["kind"] != "camera"])     # the changes no pan or zoom gave
     for r in out:
         if r["kind"] != "cut":
             continue
@@ -1535,10 +1578,13 @@ def guard(fields, n0, n1):
     footage (`footage`: original, or slowed with no sign of an editor; a held picture or a blank inside it is the
     survey's, which reads repeated frames) with no cut among them, else (a result line, [needs]): where they cross a
     cut or the edge of a card, a replay or an editor's slowed stretch, or lie in one of those (a replay's original
-    named; a slowed stretch's k)."""
+    named; a slowed stretch's k). A cut counts only in a video that shows an editor's hand somewhere."""
     pcs = [p for p in fields["pieces"] if p["frames"][1] >= n0 and p["frames"][0] <= n1]
-    edited = [p for p in pcs if p["kind"] in ("card", "replay") or (p["kind"] == "slowed" and p.get("edited"))]
-    cut = [p for p in pcs[1:] if p.get("cut_before")]
+    editor = lambda p: p["kind"] in ("card", "replay") or (p["kind"] == "slowed" and p.get("edited"))   # noqa: E731
+    edited = [p for p in pcs if editor(p)]
+    # a cut counts where the video shows an editor's hand somewhere (a card, a replay, an editor's slowed stretch): in
+    # a sensor's own video a change no pan or zoom gives is more often its camera jumping or switching
+    cut = [p for p in pcs[1:] if p.get("cut_before")] if any(editor(p) for p in fields["pieces"]) else []
     if not pcs or (not edited and not cut):
         return None
     orig = [p for p in fields["pieces"] if p["kind"] == "original"]

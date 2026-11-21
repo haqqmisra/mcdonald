@@ -218,8 +218,13 @@ def test_cut(td):
     check(f["original"] == [[1, 80], [81, 160]], "two pieces of original footage", f"{f['original']}")
     pans = [c for c in f["changes"] if c["kind"] == "camera"]
     check(not f["held"] and not f["replays"], "nothing else called", f"{len(pans)} pans explained")
+    check(edits.guard(f, 60, 100) is None, "with no editor's hand elsewhere in the video, `run` is not told of it (a "
+          "sensor switching between its cameras looks the same)")
+    frames += card(25, seed=54)
+    f, _ = measured(td, "cutcard", frames)
     g = edits.guard(f, 60, 100)
-    check(g is not None and "frame 81" in g[1][0], "a run across it names the join", g[1][0] if g else "")
+    check(g is not None and "frame 81" in g[1][0], "with a title card in the video too, a run across the cut names it",
+          g[1][0] if g else "")
 
 
 def test_replays(td):
