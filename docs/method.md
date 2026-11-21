@@ -12676,3 +12676,215 @@ cameras at one place is a question for the maintainer (below).
   section 66 and N14 noted.
 - Several cameras at one place, as one site's ring alone, are refused by the same gate in its own words ("N cameras
   standing at one place"), and their resamples are still fitted.
+
+## 106. A phone's video with nothing behind the object: the hand-held guard, and the thermal set it is not drawn from (`report.Case.consumer`, `Case.nothing_behind`; IDEAS.md AM4, AM5; added 2026-11-20)
+
+**What it answers.** Seven phone clips sent to the maintainer (2026-11-20) were run through 0.5.9. Two of them,
+clip A and clip C, are one bright point on a black night sky, filmed hand-held at high zoom. With no stars and
+no lit ground in the picture, `layers` had nothing to follow: on clip C "the scene is held still on screen even over
+30 frames in 94% of pairs" and "no one-second window had enough frame pairs with a consensus background motion"; on
+clip A the pairs held still in 100 % of the pairs and 3 of 7 blocks of frames read a motion of about 2.4 px a frame
+(method 41). The report then read the hand's shake as the object's flight. The checklist said "Does the object move
+against the background? **Yes** -- about 21 pixels a second across the picture, which held still" (clip C) and "Did
+the camera move? **Yes**" from 3 of 7 blocks (clip A). The bottom line said "a turn whose radius is about 23 times
+the object's width ... a pigeon turning at twice the pull of gravity turns on about 33 of its widths", "a straight
+flight toward or away from the camera predicts it best (90 % confidence)" and "its velocity changed suddenly at 4.9 s".
+Each carried its caveat ("unless the camera moved"), but the sentences a reader quotes are about a manoeuvre.
+
+**The population** (`Case.consumer`). A phone's or a consumer camera's video: the container says a phone made it (an
+iPhone's maker or model tag, or a timed-metadata track: `phone.is_phones`, and the ingest step then keeps a phone row);
+or nothing is drawn on its frames (the symbology step's own "no overlay" gate of 0.4.1: under `symbology.OVERLAY_MIN`,
+0.1 %, of the picture stays drawn across the clip, where a military sensor's burned-in display holds a few percent)
+AND a phone or consumer software wrote the file (`phone.history`'s `consumer`, section 107: a camera's own tags,
+Apple's Core Media, or an ffmpeg-based app that left its blank credits list). The second half was added after
+measuring the first alone on PURSUE: on a window of 301 frames at the middle of each of the 144 videos of the data
+folder (scratch scan, job 17637), 30 have nothing drawn on them there: video released by the FBI and by local
+police, clips cropped to the picture, and parts of videos that draw a display elsewhere (PR051's, PR113's). "No
+overlay" alone would have put a run on such a window in the population, and no PURSUE report is to change. Every PURSUE video is written by DVIDS' transcoder
+("Elemental H.264"), which is not consumer software. Every PURSUE reference object reads its display's pointer by
+chroma or by hue (32 of 32, in the data folder's case files and in their reruns before and after). A case file from
+before has no history, and is read as outside the population.
+
+**The guard** (`Case.nothing_behind`): such a video, where the layers step ran and measured no motion of the
+background to set the object's against -- the rate is not "against the background" (`Case.rate`) -- except where the
+blocks of frames read the background moving across most of the track (`moved_under`'s `most`): that is a reading of
+the camera's motion, and the case is as before. Where it holds:
+
+- the checklist's camera row answers **Can't tell**. Where the picture held still, its words are as before. Where blocks
+  of frames read a motion on part of the track only, they are: "the frame pairs found nothing behind the object to
+  follow, and only 3 of 7 blocks of frames read a motion (about 71 pixels a second): on a phone's or a consumer
+  camera's video, too little to say the camera moved". The block reading looks for a scene moving under a pattern fixed
+  on the sensor (method 41); a phone's frame pairs held at zero by a black sky are not that, and nothing has checked
+  the block reading on such video;
+- the row of the object's motion answers **Can't tell**: "about 21 pixels a second across the picture, but nothing
+  behind it could be measured against: that is the camera's motion and the object's together". The two rows agree;
+- the straight-line row keeps its answer and adds "(in the picture: the camera's motion and the object's together)";
+- the headline adds one sentence after the rate: "Nothing behind it could be measured against, so that is the
+  camera's motion and the object's together." (in place of the held-still sentence where the rate is AS_HELD);
+- the bottom line puts two sentences in place of the turn and its comparisons, the straight-line and constant-speed
+  tests, the lens, the admissible region, the class envelopes, the comparison of ways of moving (E22) and the sudden
+  change of velocity (method 51): "With nothing behind the object to measure against, its motion in the picture is the
+  camera's and the object's together, and nothing here separates them. So the bends, the sudden changes and the ways of
+  moving its track shows are not read as the object's." What its size says (a looming time to contact) is kept
+  (`track_said(motion=False)`);
+- the summary's load-factor row keeps its NO POWER, worded "its motion in the picture is the camera's and the object's
+  together" where it said "the camera moved".
+
+Every number stays in the case's fields and its tables (the turn's radius, the break's date, the models' set): only
+the words a reader quotes change. A threshold is not involved: the gate is the symbology step's, set from IMG_5611 and
+PR44 / PR113 (0.4.1), and the layers step's own no-power.
+
+**AM5: the thermal set on a consumer camera's video** (`Case.reasons`, `Case.grade`, the labelled set's figure). clip A's
+conclusion rested partly on "On 432 labelled tracks of thermal infrared video, it was about 2.7 times as common on
+aircraft, drones and helicopters as on birds" (clip C's: "such answers were about 4.5 times as common on birds"). A
+point of light at night through a phone is not that set's population: band, sensor, range and faintness all differ.
+On a video in the population above the beat's reason carries no weight and says why in one sentence: "The labelled
+tracks that would weigh it are thermal infrared video from other cameras, not a phone's or a consumer camera's. So it
+carries no weight here." Its numbers (`lr`, `lo`, `hi`) are kept. The figure of the labelled set says the same under
+it, and a bird named on such a video has the grade's indirectness ("the labelled tracks it is weighed on are thermal
+infrared video from other cameras"). The condition is the consumer camera, not colour: several reference cases are
+colour video from military sensors with displays, and a phone's night video holds almost no colour in its pixels (a
+black sky), yet it is visible-light video.
+
+**What it was held to.** `tests/test_reduction.py`: `test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_its_own`
+(14 checks: the population; both rows; the sensor's rows word for word; the bottom line's sentences in and the turn,
+pigeon, break and models out, and the sensor's kept; the headline; the fields; clip A's shape, Can't tell, against
+PR44's pan, Yes; blocks across most of the track, as before; a phone's record; a measured background; no layers step;
+the glossary) and `test_the_thermal_set_does_not_weigh_a_phone_clip` (5 checks), on drawn cases. The reference cases:
+section 107's last part.
+
+## 107. Focus hunting, a copy's history, a dark overview and comotion's names; the guards held on the reference cases (`focus.hunting`, `phone.history`, `look.overview`, `comotion.csv_name`; IDEAS.md AM6-AM9; added 2026-11-20)
+
+**AM6, focus hunting** (`focus.hunting`, `hunting_frames`, `hunting_said`; `camera.shape`'s `flat`; `camera.measure`;
+`report.Case.focus_runs`, `focus_said`, `tau`). On clip A the night point's blur disc grows from about 80 to 360 px
+in area between 5 and 7 s and is back by 10 s, its core near saturation; on clip C the same on a smaller scale. The
+camera step listed "size steps ... not taken as zooms: its position holds" at clip C's frames 118, 141, 184, 205 and
+259, and named nothing, so a reader sees "it pulsed and grew".
+
+*What was measured first* (scratch, the two clips' shapes frame by frame, `camera.shape`): clip A's frames 145-213,
+length 8 -> 34 -> 8 px, width with it (round, median 0.94), the peak near saturation throughout; clip C's 183-205,
+8 -> 26 px, round 0.79. The light in a ring of 40 px held 15 and 10 times its in-focus light there: a core clipped in
+focus (on a colour video, one channel can clip under a grey peak of 150) hides its light, and a phone's exposure moves
+with the scene. So "light kept" cannot be asked of these clips. Nor can a flat top: clip A's disc has 0.44 of itself
+near its top (a pillbox 0.6 or more, a Gaussian 0.20), clip C's 0.1-0.2, a phone's processing drawing a point a
+little out of focus as a peaked blob.
+
+*The rule*, a lens's geometry and nothing fitted: a run of FOCUS_HOLD (4) or more tracked frames (gaps of FOCUS_GAP, 2,
+or less inside it) where the object's length at half its peak is at least FOCUS_GROW (2) times its in-focus length
+(the 25th percentile over the track: four times its area), that begins and ends inside the track (it grows and comes
+back), round (the median width over length FOCUS_ROUND, 0.7, or more: a lens's disc is as round as its aperture; a
+streak, a smear and a blob that takes in a neighbour are long), with no zoom the camera step took inside it, and its
+position held (its offset from the frame's centre does not scale by half the size's ratio in log or more, as a zoom
+about the centre would scale it; not asked within 5 % of the frame's side of the centre). The share near its top
+(`flat`) is said, not asked. The words say "most likely the camera's focus changing": a round body that came near and
+went in a few frames would read the same.
+
+*What follows from it*: the camera step's fields get `focus` (only where found: every other case's fields are as they
+were) and a line beside the size steps ("Once its image swells into a round disc and shrinks back, its position held:
+frames 145-213, from about 8 to 34 pixels long (x4.1). That is how a lens draws a point out of focus: most likely the
+camera's focus changing. Those frames are left out of its size"); a size step inside a run says "the camera's focus:
+see below" for "its position holds"; `size_trend` leaves the run's frames out, and so does `Case.extent`'s measured
+length, which reads it; a looming time to contact (method 33) is not taken (`Case.tau`), and the checklist's closing
+row answers Can't tell, "its image swelled and shrank back, most likely as the camera's focus changed, so its size says
+nothing of an approach or a retreat"; the bottom line says it in two sentences. `flicker`'s own size series is not
+changed (its tau is refused in the report instead), nor is the size the track was followed at.
+
+*Held to*: `tests/test_focus.py`, `test_focus_hunting_on_a_point` (drawn: a point that swells into a pillbox and back,
+its light kept and its core clipped; a peaked round blob; each one run, inside the frames drawn; the camera step's
+line, the size steps' words, the size trend without them; and no run for a streak, a zoom about the centre, a swelling
+that does not come back, one of two frames, a size that holds) and `test_the_report_keeps_focus_out_of_size_and_approach`.
+On the reference cases (scratch probe over the 32 objects' tracks, job 17399, then the reruns below): runs of four
+frames or more that swell twofold and come back exist on PR088's object 2 (frames 5922-5975, a bright feature passed:
+round 0.35-0.54), PR089's object 1 (0.27, 0.39) and PR135's objects 2-6 (birds' blobs taking in a neighbour: 0.39-0.50);
+none is as round as 0.7, and none fires.
+
+**AM7, a copy's history** (`phone.history`, `history_into`, `ASK`; `phone.measure`, `said`; `stages.run_case` after the
+symbology step; `report.Case.copy_said`). `mcdonald phone` exited 5 on all seven ("no timed-metadata track ..."), and
+said nothing else. The containers said a lot: the 720p files have the handler "Core Media Video", brands mp42/isom
+and none of the maker, model and creation tags an iPhone's camera writes into its originals (an Apple export); the
+1080p files the video track's vendor mark FFMP, an `encoder` tag "h264", H.264's Baseline profile and an iTunMOVI
+credits list whose values are its own field names ("studio", "codirector"): an ffmpeg-based editing app; two have no
+sound track; and every `creation_time` is when the copy was made (clip F's copy 3 minutes after clip B).
+
+`history` reads, from ffprobe's tags and the file's own `mdta` keys: `writer` -- "camera" (an iPhone's maker, model or
+creation date, Android's version tag, or a timed-metadata track), "apple" (Core Media without them), "ffmpeg" (FFMP, or
+an encoder tag of ffmpeg's libraries), "encoder" (another that names itself: DVIDS' "Elemental H.264"), or None --;
+`copy` (any writer but a camera); the brand, handler, vendor, encoder, profile; the credits list's placeholders (a
+value equal to its field's name or its singular); whether there is a sound track; the creation time; `said` (the
+sentences); `line` (the report's); and `ask`, the one request, for a phone's file or an app's copy: "The one request
+that would change this most is the original file from the phone's photo library. Ask for it with the date, time and
+place of filming, and the direction the camera faced. From an iPhone, it comes by AirDrop with All Photos Data turned
+on (under Options), or by Export Unmodified Original in Photos on a Mac." `history`'s `consumer` says the file was
+written by a phone or consumer software: a camera's own tags, Apple's Core Media, or an ffmpeg-based app that left its
+blank credits list; not a broadcaster's or a library's transcoder (DVIDS' "Elemental H.264" on every PURSUE video), nor
+ffmpeg alone (a pipeline's). `phone` keeps exit 5 for no record, and prints the history and the ask after its no-power
+line; with a record nothing is added. `run` keeps the history in the ingest step's fields and result only where the
+symbology step found no overlay, there is no record, and the file is a consumer's (`history_into`, called after that
+step), so every case with a display, and every PURSUE video, is as it was; the report then gives one line above the
+conclusion: "This file is a copy, not the camera's original: Apple's own software wrote it without the camera's tags,
+as an export or a share does. Its time, 2026-06-01 16:54 UTC (universal time), is when the copy was made. The original
+from the phone's photo library, with the date, time, place and direction of filming, would let much more be measured."
+Held to: `tests/test_phone.py`, `test_a_copy_with_no_record_says_how_it_was_written` (each writer from drawn tags, the
+CLI's lines with no record and none added with one, `run_case` on a drawn clip with nothing drawn on it), and
+`test_reduction`'s `test_a_copy_with_no_record_says_what_to_ask_for`. `tests/test_phone.py` is not in
+`tools/suites.sbatch`'s list (nor `test_breaks.py`); it was run on its own (all pass).
+
+**AM8, a dark video's overview** (`look.overview`, `level`, `stretch_frame`, `stretched`; `--stretch` / `--no-stretch`).
+The overview shrank each frame by averaging (ffmpeg's scale, or LANCZOS from extracted frames), so a star of a few
+pixels or the night point vanished, and showed the levels as recorded (clip E's sky, at about 2 of 255, is black). The rule
+is set from the frames' own levels: the median, over the tiles shown, of each tile's median grey level, under
+DARK_LEVEL = 16 of 255 (a level an sRGB screen draws at under 0.5 % of white). On the 144 PURSUE videos of the data
+folder (scratch scan, job 17408, the default overview of each) the levels are 0.00-10.50 on 21 and 39.33 or more on the
+rest: the rule falls in a gap no PURSUE video is near. The 21 whose overview is now stretched: DOW-UAP-PR024, PR49,
+PR072, PR073, PR084, PR111, PR114, PR123, PR124, PR125, PR126, PR127, PR159; FBI-UAP-PR001-PR004; LLE-UAP-PR001-PR004
+(night video, or a small picture in a black frame). None is a reference case's video, and no case report shows an
+overview. Of the seven phone clips, six are dark (0.0-3.0); clip D, by day, is 137.5. A dark sheet's tiles are
+stretched from each frame's median to its 99.97th percentile (at least 8 levels apart), raised to the power 0.6, and
+shrunk by the brightest pixel of each block (the block the width over the tile's, rounded up), then resized to the tile;
+a bar of words above the tiles says so and gives the level. The tiles of a sheet that is not dark are made exactly as
+before (the level is read from them), and the JSON's keys `stretched` and `level` are there only where it was
+stretched. A prototype written for those clips gave the idea, not the code. Held to:
+`tests/test_cli.py`, `test_a_dark_clip_has_a_stretched_overview` (a drawn sky at 2 of 255 with a star of one pixel: the
+star at full brightness on the stretched sheet, averaged away with --no-stretch; a clip that is not dark gets the sheet
+it had; the clip not extracted).
+
+**AM9, comotion's names** (`comotion.csv_name`, `measure(name=)`). It wrote `<tag>_comotion.csv` into `--out` whatever
+the frames and baseline, so two calls into one folder overwrote each other (one clip's long baselines had to go to a
+folder of their own). The default call -- the whole clip or `run`'s window, baseline 5, every pair -- keeps its name, so
+no report's link changes; else the frames, `_b` the baseline, `_s` the step and `_r` the annulus are named:
+`<tag>_comotion_256-556_b30.csv`. Nothing else reads the file (grep of src, tests, tools). Held to: `tests/test_cli.py`,
+`test_comotion_names_its_table_by_its_frames_and_baseline` (three calls into one folder on a drawn drifting sky, three
+tables).
+
+**The amateur clips before and after** (scratch only; 7531ede against this branch, the same marks, `run` on four CPUs). Every number in the kinematics, layers, flicker and integrity fields is the same; what changed
+is the camera step's `focus` and `size_trend` (clip A's trend over 221 frames for 289, its stretches 9.5-10.1 px where
+one was 27.4; clip C's over 175 for 198) and the ingest's `history`. In the report: the copy's line above the
+conclusion; the headline's guard sentence; the beat's reason (AM5); the camera row of clip A (Yes to Can't tell) and
+the moves row of clip C (Yes to Can't tell) and of clip A (Can't tell, its words); the straight-line row's addition;
+the closing row (focus); the bottom line (the turn, the comparison, the models and the break out, the guard's and the
+focus's sentences in); the summary's load-factor row (clip A: its NO POWER in the guard's words); the figure's
+caption; the ingest's history line; the camera step's size trend, size steps and focus lines (jobs 17365 and 17816,
+the final code). The strand's notes list every sentence.
+
+**The reference cases before and after.** The 15 staged reference case files (dev-0.6's, 32 objects) rerun by
+`tools/rerun_cases.py --strict` on four CPUs with 7531ede (jobs 17364) and with this branch's code (17575): every object
+reruns to its stored numbers both ways (0 differences), and between the two every report is the same line for line,
+every case JSON field for field, every CSV cell and every picture (scratch `compare.py`: 32 objects, 0 lines, 0
+fields, 0 tables, 0 pictures). Every object's symbology step reads its display (chroma or hue), so `consumer`,
+`nothing_behind`, `copy_said` and AM5's condition are false on all 32, and no focus run is found on any. The code after
+those reruns changed only in words the guard alone prints and in the population's container check; every case JSON of
+both reruns rendered again by the final code gives the same report and the same checklist, reasons, grade and bottom
+line as by the code that ran (scratch `render.py`, job 17817).
+
+**What is left.**
+- The open design point of the phone work (docs/handoff-phone.md): on a sensor's video whose picture held still on
+  screen, the camera row says Can't tell and the moves row "Yes -- about N pixels a second across the picture, which
+  held still". The guard settles it for phones and consumer cameras only. On the reference cases the pair stands as it
+  was, on 8 of the 32 objects (PR097's objects 1-5 and 8, "about 24 pixels a second across the picture"; PR141's two,
+  "... which held still"). Answering Can't tell there too, in the guard's words less its "phone" (a following camera
+  over an empty sky and a still camera over a slow scene both give it), would make the two rows agree everywhere; it
+  changes those 8 rows and nothing else, and is the maintainer's to decide.
+- The kinematics stage's own result lines (the turn with its comparisons, the models, the break) are in the
+  stage-by-stage section unchanged under the guard: they are the stage's record, and quote numbers the fields keep.
+- `flicker`'s size series and its looming reading are not given the focus runs' frames; the report refuses the reading
+  instead. A run that begins before the track does, or is still swelling at its end, is not named.

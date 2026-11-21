@@ -4531,7 +4531,10 @@ def test_house_figure_style():
     check(not letters, "and no figure letters its panels (a), (b), (c): Jacob's text names a panel by its place", str(letters))
 
 
-def _phone_case(overlay=False, phone=None, held=True, under=None, beat_kind="none", history=None, rate=21.0):
+APPLE_COPY = dict(writer="apple", consumer=True)    # the ingest's history of an Apple export (`phone.history`), its line aside
+
+
+def _phone_case(overlay=False, phone=None, held=True, under=None, beat_kind="none", history=APPLE_COPY, rate=21.0):
     """A drawn case in the shape of a lone point at night filmed hand-held on a phone (IDEAS AM4, AM5, AM7): the symbology
     step found no overlay (or, `overlay`, read a pointer by chroma as a military sensor's display has one), the layers
     step's frame pairs held the picture still on screen (`held`) or its blocks read the background moving (`under`:
@@ -4603,8 +4606,16 @@ def test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_i
     rows = lambda c: {r["key"]: r for r in c.checklist()}
     phone_ = _phone_case()
     sensor = _phone_case(overlay=True)
-    check(phone_.consumer() and phone_.nothing_behind() and not sensor.consumer() and not sensor.nothing_behind(),
-          "the guard's population: a clip with no overlay drawn is a consumer camera's; one whose display draws a pointer is not")
+    transcoded = _phone_case(history=dict(writer="encoder", consumer=False))
+    before = _phone_case(history=None)
+    check(phone_.consumer() and phone_.nothing_behind() and not sensor.consumer() and not sensor.nothing_behind()
+          and not transcoded.consumer() and not before.consumer(),
+          "the guard's population: nothing drawn on the frames of a file a phone or consumer software wrote; not a display that "
+          "draws a pointer, not a file a broadcaster's transcoder wrote with nothing drawn on it (every PURSUE video is DVIDS'), "
+          "and not a case file from before, which has no history")
+    check(rows(transcoded) == rows(sensor) and transcoded.bottom_line() == sensor.bottom_line()
+          and transcoded.conclusion() == sensor.conclusion(),
+          "a transcoded file with nothing drawn on it keeps its rows and bottom line word for word")
     got, was = rows(phone_), rows(sensor)
     check(got["camera"]["answer"] == CANT and got["moves"]["answer"] == CANT
           and got["moves"]["said"] == "about 21 pixels a second across the picture, but nothing behind it could be measured "
@@ -4716,7 +4727,7 @@ def test_a_copy_with_no_record_says_what_to_ask_for():
           and md.index(f"> {line}") < md.index("## Conclusion"),
           "a phone's copy with no record: one line above the conclusion, the program, the copy's time and what to ask for", line)
     check(_phone_case(overlay=True, history=h).copy_said() is None and _phone_case(history=h, phone=dict(found=True)).copy_said() is None
-          and _phone_case().copy_said() is None,
+          and _phone_case(history=None).copy_said() is None,
           "no line for a sensor with an overlay, for a clip with a record, or for a case file from before")
 
 

@@ -465,6 +465,10 @@ def test_a_copy_with_no_record_says_how_it_was_written(tmp):
     check(h["camera"]["writer"] == "camera" and not h["camera"]["copy"] and h["camera"]["line"] is None
           and h["camera"]["said"] == ["Its creation time is 2026-01-02 17:00 UTC."],
           "a camera's own tags: not called a copy, its time said as it is", str(h["camera"]["said"]))
+    check([h[k]["consumer"] for k in ("apple", "app", "other", "camera")] == [True, True, False, True]
+          and not phone.history(none_, dict(app, format=dict(tags=dict(major_brand="qt  "))))["consumer"],
+          "written by a phone or consumer software: a camera's tags, Apple's Core Media, an editing app's blank credits list; "
+          "not a transcoder's, nor ffmpeg alone (a pipeline's)")
     plain = tmp / "plain8.mov"
     make_clip(plain, tags=False)
     f = phone.measure(plain, probe(plain))
@@ -482,14 +486,23 @@ def test_a_copy_with_no_record_says_how_it_was_written(tmp):
     true = {n: draw(n)[1] for n in range(1, N + 1)}
     trk = tmp / "track8.csv"
     trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.3f},{y:.3f}\n" for n, (x, y) in true.items()))
+    only = ["ingest", "survey", "symbology", "track"]
     case, _, _ = stages.run_case(str(plain), track=str(trk), workdir=str(tmp / "frames8"), out=str(tmp / "case8"),
-                                 only=["ingest", "survey", "symbology", "track"], size=SIZE0, say=lambda *a: None)
+                                 only=only, size=SIZE0, say=lambda *a: None)
+    ing, sy = case.stages["ingest"]["fields"], case.stages["symbology"]["fields"]
+    check(sy.get("method") == "none" and "history" not in ing and "history" not in case.stages["ingest"]["result"]
+          and "phone" not in ing and case.copy_said() is None and not case.consumer(),
+          "run on a drawn clip with nothing drawn on it, written by ffmpeg alone: no history kept, its case as it was")
+    apple = tmp / "apple8.mov"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0", "handler_name=Core Media Video",
+                    str(apple)], check=True)
+    case, _, _ = stages.run_case(str(apple), track=str(trk), workdir=str(tmp / "frames8a"), out=str(tmp / "case8a"),
+                                 only=only, size=SIZE0, say=lambda *a: None)
     ing = case.stages["ingest"]["fields"]
-    sy = case.stages["symbology"]["fields"]
-    check(sy.get("method") == "none" and ing.get("history", {}).get("writer") == "ffmpeg" and "phone" not in ing
-          and case.copy_said() and case.copy_said() in case.markdown(),
-          "run on a drawn clip with nothing drawn on it and no record: the history kept at ingest, and its line in the report",
-          str(case.copy_said())[:100])
+    check(case.stages["symbology"]["fields"].get("method") == "none" and ing.get("history", {}).get("writer") == "apple"
+          and case.consumer() and case.copy_said() and case.copy_said() in case.markdown(),
+          "the same written by Apple's Core Media: the history kept at ingest, the video a consumer camera's, and the copy's line in "
+          "the report", str(case.copy_said())[:100])
 
 
 def main():

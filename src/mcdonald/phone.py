@@ -543,7 +543,11 @@ def history(path, info=None):
     file shows it was written again (any writer but a camera), so its `created` time is the copy's, not the filming's.
     `said` is the sentences `mcdonald phone` prints and the ingest step records, `line` the report's one line for a clip
     with no record, and `ask` the one request that would change the most (ASK) where the file is a phone's or a copy an
-    app made, else None."""
+    app made, else None. `consumer`: the file was written by a phone or by consumer software -- a camera's own tags,
+    Apple's Core Media, or an ffmpeg-based app that left its blank credits list -- which `report.Case.consumer` asks of a
+    video with nothing drawn on it. A broadcaster's or a library's transcoder is not (every PURSUE video is DVIDS'
+    "Elemental H.264", and some have no display drawn on them), nor is ffmpeg alone (a pipeline's, as the Galileo
+    Project's cameras write)."""
     if info is None:
         from .clip import probe
         info = probe(path)
@@ -593,15 +597,19 @@ def history(path, info=None):
                 + " The original from the phone's photo library, with the date, time, place and direction of filming, "
                   "would let much more be measured.")
     ask = ASK if writer in ("camera", "apple", "ffmpeg") else None
-    return dict(writer=writer, copy=copy, created=created, sound=sound, brand=fmt.get("major_brand"), handler=handler,
-                vendor=vendor, encoder=encoder, profile=video.get("profile"), placeholders=holes, said=said, line=line, ask=ask)
+    consumer = writer in ("camera", "apple") or (writer == "ffmpeg" and bool(holes))
+    return dict(writer=writer, copy=copy, consumer=consumer, created=created, sound=sound, brand=fmt.get("major_brand"),
+                handler=handler, vendor=vendor, encoder=encoder, profile=video.get("profile"), placeholders=holes, said=said,
+                line=line, ask=ask)
 
 
 def history_into(case, video, info):
-    """The ingest step's history of a clip with no camera record (IDEAS AM7), set where `run` finds the clip a consumer
-    camera's -- no overlay drawn on its frames (`stages`, after the symbology step) -- and the phone step read none:
-    the ingest's fields get `history` and its result the sentences. Returns the history, or None where the case has a
-    record, has one already, or has no ingest step. Every case with an overlay is as it was."""
+    """The ingest step's history of a clip with no camera record (IDEAS AM7), set where `run` finds nothing drawn on its
+    frames (`stages`, after the symbology step), the phone step read no record, and the file was written by a phone or
+    consumer software (`history`'s `consumer`): the ingest's fields get `history` and its result the sentences. Returns
+    the history, or None where it is not kept: the case has a record, has one already, has no ingest step, or its file
+    was written by anything else (a broadcaster's transcoder: every PURSUE video). Every case with an overlay, and every
+    PURSUE video, is as it was."""
     ing = case.stages.get("ingest")
     if not ing:
         return None
@@ -609,6 +617,8 @@ def history_into(case, video, info):
     if phone.get("found") or phone.get("history") or ing["fields"].get("history"):
         return None
     h = history(video, info)
+    if not h["consumer"]:
+        return None
     ing["fields"]["history"] = h
     if h["said"]:
         ing["result"]["history"] = " ".join(h["said"])

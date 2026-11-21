@@ -883,7 +883,12 @@ class Case:
         if kf.get("body_lengths") is not None:
             rows.append(("speed in body lengths", "v / L") + envelopes.lengths_said(self.body_lengths()))
         if kf.get("load_curve") is not None:
-            rows.append(("turn as a load factor", "n = √(1 + (ΩV/g)²)") + envelopes.load_said(kf["load_curve"]))
+            lc = kf["load_curve"]
+            if not lc.get("power") and (lc.get("platform") or {}).get("moving") and self.nothing_behind():
+                # the hand-held guard (AM4): not "the camera moved", which the checklist then could not say; the same NO POWER
+                lc = dict(lc, why="its motion in the picture is the camera's and the object's together, and a camera's own turn "
+                                  "bends the track as the object's does")
+            rows.append(("turn as a load factor", "n = √(1 + (ΩV/g)²)") + envelopes.load_said(lc))
         return rows
 
     # what the first line and the bottom line say of a rate read over a picture that held still on screen
@@ -921,14 +926,18 @@ class Case:
     def consumer(self):
         """Whether the clip is a phone's or a consumer camera's (IDEAS AM4, AM5; method section 106): the container says a
         phone made it (an iPhone's maker or model tag, or a timed-metadata track: `phone.is_phones`, and the ingest step
-        then keeps a phone row), or nothing is drawn on its frames (the symbology step's "no overlay": under
+        then keeps a phone row); or nothing is drawn on its frames (the symbology step's "no overlay": under
         `symbology.OVERLAY_MIN` of the picture stays drawn across the clip, where a military sensor's burned-in display
-        holds a few percent). Every PURSUE reference case reads its overlay's pointer by chroma or by hue, so none is
-        either. Read from the stages' fields, so a case file from before is read the same way."""
-        if ((self.stages.get("ingest") or {}).get("fields") or {}).get("phone"):
+        holds a few percent) and its file was written by a phone or consumer software (the ingest's history,
+        `phone.history`'s `consumer`: a camera's tags, Apple's Core Media, an editing app's blank credits list). The
+        second half is asked because "no overlay" alone is found on some PURSUE videos (a middle window of 301 frames
+        drew nothing on 15 or more of the 144), all of them written by DVIDS' transcoder. Every PURSUE reference case
+        reads its display's pointer by chroma or by hue. A case file from before has no history, and is read as not."""
+        ing = (self.stages.get("ingest") or {}).get("fields") or {}
+        if ing.get("phone"):
             return True
         sy = (self.stages.get("symbology") or {}).get("fields") or {}
-        return sy.get("method") == "none" and bool(sy.get("overlay"))
+        return sy.get("method") == "none" and bool(sy.get("overlay")) and bool((ing.get("history") or {}).get("consumer"))
 
     def copy_said(self):
         """The report's one line near its top for a phone's or a consumer camera's clip (`consumer`) with no camera record
