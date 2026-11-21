@@ -5,6 +5,41 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Amateur clips: a hand-held phone's shake is not read as the object's flight** (`report.Case.nothing_behind`,
+  `Case.consumer`; method section 106; IDEAS.md AM4). Seven phone clips sent to the maintainer showed a lone light on a
+  black sky. With nothing behind the light, `layers` had nothing to measure the object's motion against. Yet the
+  checklist said the object moved against the background, and the reasoning read a curve, a pigeon's turn, a sudden
+  change of velocity and a straight flight toward the camera into the hand's shake. Now, on a phone's or a consumer
+  camera's video, the checklist answers "Can't tell" both to whether the camera moved and to whether the object moves
+  against the background. A video is a phone's or a consumer camera's when the phone left its own tags, or when
+  nothing is drawn on its frames. The reasoning puts one sentence in place of the turn, the comparison, the change and
+  the ways of moving: the object's motion in the picture is the camera's and the object's together, and nothing here
+  separates them. The case keeps every number. Every PURSUE reference case reads its sensor's display, so none changes.
+- **Amateur clips: the thermal set does not weigh a phone's video** (`report.Case.reasons`, `Case.grade`; method
+  section 106; IDEAS.md AM5). The beat's reason weighed a phone's clip against 432 labelled tracks of thermal infrared
+  video. Those tracks come from other cameras, so on a phone's or a consumer camera's video the reason now carries no
+  weight and says why. The figure of the labelled set says so under it, and a bird named on such a video is marked as
+  indirect evidence in how sure the conclusion is.
+- **Amateur clips: focus hunting is named** (`focus.hunting`, `camera.measure`, `report.Case.focus_runs`; method section
+  107; IDEAS.md AM6). A phone's autofocus breathes on a point of light at night. The point swells into a round disc and
+  shrinks back while its position goes on as before. The camera step names that as the camera's focus changing, where
+  it lists the steps in the object's size. Those frames are left out of the object's size and of any reading of an
+  approach. Nothing of the kind is found on the reference cases.
+- **Amateur clips: `phone` says what a copy says of itself** (`phone.history`, `phone.history_into`; method section
+  107; IDEAS.md AM7). A video sent on by an app or a messenger has no frame-by-frame record, and `phone` still exits 5.
+  It now says which kind of program wrote the file (Apple's own software, or one built on ffmpeg, as many editing apps
+  are), whether the sound was dropped, and that the file's time is when the copy was made. It also names the one
+  request that would change the most: the original from the phone's photo library, with the date, time, place and
+  direction of filming. `run` keeps the same in its first step where the video has no record and nothing drawn on it,
+  and the report says it in one line above the conclusion.
+- **Amateur clips: `look` shows a dark video** (`look.overview`, `--stretch` / `--no-stretch`; method section 107;
+  IDEAS.md AM8). The overview shrank each frame by averaging, so a star or a faint point vanished, and a night sky
+  recorded at 2 of 255 showed black. On a dark video, one whose median level is under 16 of 255, each tile is now shrunk
+  by the brightest pixel of each block and stretched from its median level to its brightest few, and the sheet says so.
+- **Amateur clips: `comotion` keeps a table for each call** (`comotion.csv_name`; method section 107; IDEAS.md AM9).
+  Two calls into one folder wrote the same file, so the second replaced the first. Another window of frames, baseline,
+  step or ring is now named in the file's name, as `<tag>_comotion_256-556_b30.csv`. The default call keeps its name, so
+  no report's link changes.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the

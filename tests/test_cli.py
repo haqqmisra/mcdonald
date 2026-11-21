@@ -742,6 +742,97 @@ def test_the_whole_job_from_the_command_line():
         drive_failing(video, td)
 
 
+class Drifting(PlantedClip):
+    """PlantedClip's sky, on a frame large enough for `comotion`'s ring of 128-px patches round an object 60 px across,
+    drifting 2 px a frame to the right under a disc moving 1 px a frame the other way, and no decoy."""
+    W, H = 960, 540
+    V, DECOY = (-1.0, 0.5), (-1000.0, -1000.0)
+    P0 = (480.0, 270.0)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        return (np.roll(self._sky, 2 * (n - 1), axis=1) + self.CONTRAST * (np.hypot(xx - x, yy - y) <= self.RADIUS)).astype(np.float32)
+
+
+def test_comotion_names_its_table_by_its_frames_and_baseline():
+    """IDEAS AM9: `comotion` wrote <tag>_comotion.csv into --out whatever its frames and baseline, so two calls into one
+    folder overwrote each other (seven phone clips sent to the maintainer, 2026-11-20: the long baselines had to go to a
+    folder of their own). The default call keeps its name, so no report's link changes; another frame window, baseline,
+    step or annulus is named in the file's name, and each call keeps its own."""
+    print("\ncomotion: a table named by its frames and baseline")
+    from mcdonald import comotion
+    check(comotion.csv_name() == "" and comotion.csv_name((256, 556), 30) == "_256-556_b30" and comotion.csv_name(None, 5, 2) == "_s2"
+          and comotion.csv_name(None, 5, 1, 20.0, 60.0) == "_r20-60",
+          "the default call keeps its name; frames, baseline, step and annulus are named where they are not the default")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        clip, video = planted_video(td, Drifting(n1=30, seen=range(1, 31)), name="drift")
+        track = Path(td) / "drift_track.csv"
+        track.write_text("frame,x,y\n" + "".join(f"{n},{clip.truth(n)[0]:.2f},{clip.truth(n)[1]:.2f}\n" for n in range(1, 31)))
+        out, work = Path(td) / "case", Path(td) / "frames"
+        made = {}
+        for extra, name in (((), "drift_comotion.csv"), (("--baseline", 3), "drift_comotion_b3.csv"),
+                            (("--n0", 1, "--n1", 20), "drift_comotion_1-20.csv")):
+            rc, o, err = mcdonald("comotion", video, "--track", track, "--diameter", 60, *extra, "--out", out, "--workdir", work, "--json")
+            d = as_json(o) or {}
+            made[name] = (rc, [Path(f).name for f in d.get("files") or []], (out / name).exists())
+        check(all(rc == 0 and files == [name] and there for name, (rc, files, there) in made.items())
+              and sorted(f.name for f in out.glob("*_comotion*.csv")) == sorted(made),
+              "three calls into one folder -- the default, another baseline, other frames -- keep three tables, each named "
+              "by what made it", str(made))
+
+
+def test_a_dark_clip_has_a_stretched_overview():
+    """IDEAS AM8: `look`'s overview averages each frame down, so a 3-px star or a night point vanishes, and shows the
+    levels as recorded, so a sky at 2 of 255 is black. On a dark clip (its median level under look.DARK_LEVEL) the sheet
+    is shrunk by each block's brightest pixel and stretched, and says so above its tiles; --no-stretch shows the levels
+    as recorded, and --stretch asks for it on any clip. A clip that is not dark gets the sheet it always had."""
+    print("\nlook: a dark clip's overview is stretched, and says so")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    from PIL import Image
+
+    class Night(PlantedClip):
+        """A sky at 2 of 255 with one star of a pixel at 60, and a faint disc moving across it."""
+        CONTRAST = 20
+
+        def grey(self, n):
+            yy, xx = self._yx
+            g = np.full((self.H, self.W), 2.0) + 58.0 * ((xx == 400) & (yy == 200))
+            x, y = self.truth(n)
+            return (g + self.CONTRAST * (np.hypot(xx - x, yy - y) <= 1.5)).astype(np.float32)
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        clip, video = planted_video(td, Night(n1=12, seen=range(1, 13)), name="night")
+        out, work = Path(td) / "case", Path(td) / "frames"
+        rc, o, err = mcdonald("look", video, "--out", out, "--workdir", work, "--tiles", 6, "--json")
+        d = as_json(o) or {}
+        sheet = Path((d.get("files") or [""])[0])
+        r = d.get("results") or {}
+        ok = check(rc == 0 and r.get("stretched") is True and r.get("level", 99) < look.DARK_LEVEL and sheet.exists()
+                   and look.STRETCHED.split(":")[0] in err and not any(work.glob("*.png")),
+                   "a dark clip: stretched by its own levels, said on stderr and in the fields, the clip not extracted",
+                   f"exit {rc}; {r.get('level')}")
+        if ok:
+            img = np.asarray(Image.open(sheet).convert("L"), float)
+            rc2, o2, _ = mcdonald("look", video, "--out", Path(td) / "plain", "--workdir", work, "--tiles", 6, "--no-stretch", "--json")
+            plain = np.asarray(Image.open((as_json(o2) or {})["files"][0]).convert("L"), float)
+            th = plain.shape[0] - 26                     # one row of six tiles and its label bar
+            star_stretched = img[img.shape[0] - plain.shape[0]:, :][:th].max()
+            check(rc2 == 0 and "stretched" not in (as_json(o2) or {}).get("results", {}) and img.shape[0] > plain.shape[0]
+                  and star_stretched > 200 and plain[:th].max() < 45,
+                  "the star of a pixel shows at full brightness on the stretched sheet, under its bar of words; with --no-stretch "
+                  "the sheet is the old one, the star averaged away", f"{star_stretched:.0f} against {plain[:th].max():.0f}")
+        rc, o, err = mcdonald("look", planted_video(td)[1], "--out", Path(td) / "day", "--workdir", work, "--tiles", 6, "--json")
+        check(rc == 0 and "stretched" not in ((as_json(o) or {}).get("results") or {}) and look.STRETCHED.split(":")[0] not in err,
+              "a clip that is not dark (PlantedClip's sky near 60 of 255): the sheet it always had")
+
+
 def test_a_folder_for_each_segment():
     """A segment of a video has a folder of its own, on the command line as in the window (a tester on a Mac,
     2026-10-26, for a list of segments and their reports; Jacob: "go ahead and update the command line too"): a command

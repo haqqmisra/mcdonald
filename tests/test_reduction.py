@@ -4531,6 +4531,195 @@ def test_house_figure_style():
     check(not letters, "and no figure letters its panels (a), (b), (c): Jacob's text names a panel by its place", str(letters))
 
 
+def _phone_case(overlay=False, phone=None, held=True, under=None, beat_kind="none", history=None, rate=21.0):
+    """A drawn case in the shape of a lone point at night filmed hand-held on a phone (IDEAS AM4, AM5, AM7): the symbology
+    step found no overlay (or, `overlay`, read a pointer by chroma as a military sensor's display has one), the layers
+    step's frame pairs held the picture still on screen (`held`) or its blocks read the background moving (`under`:
+    (read, blocks, most)), and the kinematics stage read a bend, a change of velocity and the ways of moving from the
+    track, as it did on clip C (one of seven phone clips sent to the maintainer, 2026-11-20). Numbers are drawn, not the
+    clip's."""
+    c = report.Case("t", "/tmp/x.mov")
+    c.clip = dict(width=1280, height=720, fps=30.0, fps_exact="30", n0=1, n1=200)
+    ing = dict(n0=1, n1=200, width=1280, height=720)
+    if phone is not None:
+        ing["phone"] = phone
+    if history is not None:
+        ing["history"] = history
+    report.Found("ingest", {}, fields=ing).into(c)
+    report.Found("survey", {}, fields=dict(repeated_frames=0, transients=[])).into(c)
+    sym = (dict(method="chroma", boresight=dict(x=640.0, y=360.0, how="coloured reticle")) if overlay else
+           dict(method="none", boresight=dict(x=640.0, y=360.0, how="frame centre"), overlay=dict(drawn_share=0.0, least=0.001)))
+    report.Found("symbology", {}, fields=sym).into(c)
+    report.Found("track", {"frames": 200}, fields=dict(frames=200, first=1, last=200, object_size_px=9.0, placed_by="hand")).into(c)
+    npw = []
+    sc = None
+    if under:
+        read, blocks, most = under
+        sc = dict(blocks=blocks, read=read, speed_px_frame=dict(median=2.4, min=2.1, max=2.9), velocity_px_frame=[1.2, -2.0], block_frames=60)
+        npw = [("layers", "the templates found no motion of the scene even over 30 frames in 100% of pairs, but the scene moved under a "
+                          f"pattern fixed on the sensor: whole blocks of frames read it at about 2 px a frame on {read} of {blocks} blocks "
+                          "(method 41). A background rate from the pairs is the pattern's, not the scene's, so the object's rate "
+                          "against the background is not measured")]
+    elif held:
+        npw = [("layers", "the scene is held still on screen even over 30 frames in 94% of pairs: a background rate there is an upper "
+                          "limit, not a measurement (a pattern on the sensor can hold it at zero)")]
+    still = 1.0 if under else 0.94
+    report.Found("layers", {}, fields=dict(tracked=True, px_per_s={}, over_track={},
+                                           held_still=dict(over_frames=5, share_of_pairs=1.0, again_over_frames=30,
+                                                           still_again_share=still, unmoved_share=0.0), scene=sc),
+                 no_power=npw + [("layers", "no one-second window had enough frame pairs with a consensus background motion")]).into(c)
+    band = dict(constant=False, v_min=(8.5, 5.0), v_max=(4.9, 505.0), v_start=(3.0, 29.0), v_end=(10.0, 153.0), band_err_px_per_s=24.0,
+                v_path_px_per_s=81.6, v_path_err_px_per_s=1.8, v_mean_px_per_s=19.7, v_mean_err_px_per_s=0.2, dv_px_per_s=124.0,
+                dv_err_px_per_s=43.0, turn_deg=10.0)
+    pj = dict(closing=None, fits=False, misfit=5.0, jitter_px=0.5, rms=35.2, rms_const=47.4, rms_quad=24.4, straight_rms=20.4,
+              straight_max=69.6, T=0.8, t_z=5.8, t_z_err=0.1, t_z_band=None, psi_deg=None, depth=None, depth_none=None, n=200,
+              t_first=0.0, t_last=7.0)
+    kf = dict(v_px_per_s=rate, uniform=False, fit=dict(n=200, held=False), fps=30.0, band=band, missing=["k (angular scale)", "R (range)"],
+              turn=dict(how="sagitta", turned=True, bent=True, r_turn_over_D=23.0, r_turn_over_D_low=20.0, width_px=9.0, sagitta_px=24.9,
+                        sagitta_err_px=4.4, length_px=201.0, pi_L=0.044, swings=None, ellipse=None, rms_quad_px=24.4),
+              projective=pj, models=dict(models=["line", "projective", "turn"], kept=["projective"], alpha=0.1, power=True, range_s=1.33),
+              breaks=dict(found=True, t_s=4.93, interval_s=[4.57, 6.44], frames_interval=[138, 194], dv_px_per_s=158.0, draws=400,
+                          p=0.0025, scene=dict(power=False, why="the scene is held still on screen even over a second in 94% of its frame "
+                                                                "pairs: the background's motion is an upper limit there, not a measurement")))
+    report.Found("kinematics", {"v_px": f"{rate:.0f} px/s"}, fields=kf).into(c)
+    report.Found("flicker", {}, fields=dict(beats=False, beat={}, blink={"object": dict(train=False, shared=False)},
+                                            tau={"object": dict(route=None, why="its size held, 8.0 px in radius: no trend in it stands out")},
+                                            analytic={"object": dict(amplitude=0.03, with_floor=0.05 if beat_kind == "none" else 0.12)})).into(c)
+    return c
+
+
+def test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_its_own():
+    """The hand-held guard (IDEAS AM4, method section 106). Seven phone clips sent to the maintainer (2026-11-20): on a lone
+    point at night the checklist said "Does the object move against the background? Yes -- about 21 pixels a second across
+    the picture, which held still" while the layers step had no power, and the bottom line read the hand's shake as the
+    object's flight ("a pigeon turning at twice the pull of gravity", "its velocity changed suddenly at 4.9 s", "a straight
+    flight toward or away from the camera predicts it best"). On a phone's or a consumer camera's clip (no overlay drawn, or
+    a phone's record) with no motion of the background to set the object's against, both rows answer Can't tell and the
+    bottom line says, in place of the turn, the comparison, the change of velocity and the ways of moving, that its motion
+    in the picture is the camera's and the object's together. The case's numbers are kept; a sensor with an overlay, and a
+    phone's clip whose background was read, are as they were."""
+    print("\nreport: a phone's clip with nothing behind the object -- its motion is the camera's and its own")
+    from mcdonald.report import CANT, NOTHING_BEHIND, NOTHING_BEHIND_HEAD, NOT_READ, YES
+    rows = lambda c: {r["key"]: r for r in c.checklist()}
+    phone_ = _phone_case()
+    sensor = _phone_case(overlay=True)
+    check(phone_.consumer() and phone_.nothing_behind() and not sensor.consumer() and not sensor.nothing_behind(),
+          "the guard's population: a clip with no overlay drawn is a consumer camera's; one whose display draws a pointer is not")
+    got, was = rows(phone_), rows(sensor)
+    check(got["camera"]["answer"] == CANT and got["moves"]["answer"] == CANT
+          and got["moves"]["said"] == "about 21 pixels a second across the picture, but nothing behind it could be measured "
+                                      "against: that is the camera's motion and the object's together"
+          and got["straight"]["said"].endswith("(in the picture: the camera's motion and the object's together)"),
+          "the checklist: Can't tell whether the camera moved, and Can't tell whether the object moves against the background -- "
+          "the two rows agree, and the bend is said to be the picture's", f"{got['camera']['answer']}; {got['moves']['said'][:60]}")
+    check(was["camera"]["answer"] == CANT and was["moves"]["answer"] == YES
+          and was["moves"]["said"] == "about 21 pixels a second across the picture, which held still"
+          and not was["straight"]["said"].endswith("together)"),
+          "a sensor with an overlay keeps its rows word for word (the reference cases' shape)", was["moves"]["said"])
+    bottom, old = phone_.bottom_line(), sensor.bottom_line()
+    check(NOTHING_BEHIND in bottom and NOT_READ in bottom
+          and not any(w in bottom for w in ("pigeon", "quadcopter", "turn whose radius", "velocity changed suddenly", "predicts it best",
+                                             "Three simple ways", "The track still says something"))
+          and "The object's speed across the picture changed." in bottom and "Its velocity changed by 124 ± 43" in bottom,
+          "the bottom line: one plain sentence in place of the turn, the pigeon, the change of velocity and the ways of moving; the "
+          "speed across the picture is still said", bottom[:120])
+    check(all(w in old for w in ("pigeon", "velocity changed suddenly", "predicts it best", "The track still says something"))
+          and NOTHING_BEHIND not in old,
+          "and the sensor's bottom line is as it was: the turn, the comparison, the change and the ways of moving", old[-120:])
+    head, head_old = phone_.conclusion()[1], sensor.conclusion()[1]
+    check(head == ("The object moved about 21 pixels a second across the picture. " + NOTHING_BEHIND_HEAD
+                   + " Its real speed and size cannot be found from this video alone.")
+          and NOTHING_BEHIND_HEAD not in head_old and phone_.conclusion()[0] == sensor.conclusion()[0] == "No physical conclusion",
+          "the first line says so too; the label is as before", head)
+    kf = phone_.stages["kinematics"]["fields"]
+    check(kf["turn"]["r_turn_over_D"] == 23.0 and kf["breaks"]["t_s"] == 4.93 and kf["models"]["kept"] == ["projective"]
+          and "**about 23**" in phone_.markdown(),
+          "every number stays in the case's fields and its table: only the words change")
+    # clip A's shape: the pairs held still and 3 of 7 blocks read a motion -- on a phone's clip that is Can't tell, not Yes
+    part, part_s = _phone_case(under=(3, 7, False)), _phone_case(overlay=True, under=(3, 7, False))
+    pr, ps = rows(part), rows(part_s)
+    check(part.nothing_behind() and pr["camera"]["answer"] == CANT
+          and pr["camera"]["said"].startswith("the frame pairs found nothing behind the object to follow, and only 3 of 7 blocks of frames")
+          and pr["moves"]["answer"] == CANT and NOTHING_BEHIND in part.bottom_line()
+          and ps["camera"]["answer"] == YES and "for at least part of the track: 3 of 7 blocks" in ps["camera"]["said"],
+          "blocks of frames that read the background on part of the track only: Can't tell on a phone's clip, Yes as before on a "
+          "sensor's (PR44's pan)", pr["camera"]["said"][:90])
+    most = _phone_case(under=(7, 7, True))
+    mr = rows(most)
+    check(not most.nothing_behind() and mr["camera"]["answer"] == YES and NOTHING_BEHIND not in most.bottom_line(),
+          "blocks that read the background moving across most of the track: the camera's motion is read, and the case is as before")
+    rec = _phone_case(overlay=True, phone=dict(found=True))
+    check(rec.consumer() and rec.nothing_behind(), "a phone's record makes it a phone's clip, whatever the symbology read")
+    against = _phone_case()
+    against.stages["layers"]["fields"].update(px_per_s={"all": dict(median=40.0)}, over_track={"all": dict(median=40.0)})
+    against.stages["layers"]["no_power"] = []
+    check(not against.nothing_behind() and rows(against)["moves"]["answer"] == YES and "against the background" in rows(against)["moves"]["said"],
+          "a phone's clip whose background was measured: the rate against it is the object's, as before")
+    gone = _phone_case()
+    del gone.stages["layers"]
+    check(not gone.nothing_behind(), "no layers step: the guard is not asked (nothing was measured to say it had no power)")
+    words = " ".join([NOTHING_BEHIND, NOT_READ, NOTHING_BEHIND_HEAD, got["moves"]["said"], pr["camera"]["said"], got["straight"]["said"]])
+    check(not any(f" {w} " in f" {words} " for w in ("px", "clip", "thing", "rms", "detector")),
+          "in plain words (sciencespeak's glossary: the object, a feature, the video, never a thing or a clip)", words[:80])
+
+
+def test_the_thermal_set_does_not_weigh_a_phone_clip():
+    """IDEAS AM5 (method section 106): on clip A, one of seven phone clips sent to the maintainer, the conclusion rested
+    partly on "On 432 labelled tracks of thermal infrared video, it was about 2.7 times as common on aircraft, drones and
+    helicopters as on birds". A phone's or a consumer camera's video is not that set's population: the reason carries no
+    weight there, and one sentence says why. The figure's caption says it too, and a bird named on such a clip has the
+    grade's indirectness. A sensor's case is as it was."""
+    print("\nreport: the thermal set does not weigh a phone's clip")
+    from mcdonald.report import OTHER_CAMERAS
+    phone_, sensor = _phone_case(), _phone_case(overlay=True)
+    b, s = next(r for r in phone_.reasons() if r["key"] == "beat"), next(r for r in sensor.reasons() if r["key"] == "beat")
+    check(b["weight"] == "none" and OTHER_CAMERAS in b["said"] and "432" not in b["said"]
+          and b["said"].startswith("No rhythm of its own stands out, on a track that could have shown a bird's.")
+          and b["said"].endswith(report.Case.ONE_CURVE),
+          "the beat's reason on a phone's clip: no weight, and why in one sentence (the labelled set is thermal infrared from "
+          "other cameras)", b["said"][:120])
+    check(s["weight"] == "against a bird" and "432 labelled tracks of thermal infrared video" in s["said"] and OTHER_CAMERAS not in s["said"],
+          "a sensor's case is weighed as before", s["said"][:100])
+    deaf = _phone_case(beat_kind="deaf")
+    d = next(r for r in deaf.reasons() if r["key"] == "beat")
+    check(d["weight"] == "none" and OTHER_CAMERAS in d["said"] and "such answers were" not in d["said"],
+          "a test that could not decide says the same, not the set's mix of faint objects")
+    phone_.figures = ["t_controls.png"]
+    sensor.figures = ["t_controls.png"]
+    cap = "The labelled tracks are thermal infrared video from other cameras, so this object's place among them carries no weight."
+    check(cap in phone_.markdown() and cap not in sensor.markdown(), "the labelled set's figure says so under it, on a phone's clip only")
+    bird = _phone_case()
+    bird.stages["flicker"]["fields"].update(beats=True, beat={"object": dict(hz=7.8, amplitude=0.25, comes_back=True, first=1, last=200)})
+    g = bird.grade()
+    ind = next(x for x in g["domains"] if x["domain"] == "indirectness")
+    check(bird.conclusion()[0] == report.BIRD and any("thermal infrared video from other cameras" in w for w in ind["why"]),
+          "a bird named on a phone's clip: the grade's indirectness says the set it is weighed on is not this kind of video",
+          "; ".join(ind["why"]))
+
+
+def test_a_copy_with_no_record_says_what_to_ask_for():
+    """IDEAS AM7 (method section 107): a phone's or a consumer camera's clip with no camera record gets one line near the top
+    of its report -- the file is a copy, which kind of program wrote it, its time is the copy's -- and the one request that
+    would change the most. From the ingest step's history (`phone.history`), which `run` sets only for a clip with no
+    overlay and no record; a case with an overlay, or with a record, has no such line."""
+    print("\nreport: a copy with no record says what to ask for")
+    from mcdonald import phone
+    info = dict(format=dict(tags=dict(major_brand="mp42", compatible_brands="isommp41mp42", creation_time="2026-06-01T16:54:58.000000Z")),
+                stream=dict(codec_name="h264", profile="High", tags=dict(handler_name="Core Media Video", vendor_id="[0][0][0][0]")),
+                streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    h = phone.history("/nonexistent/x.mov", info)
+    c = _phone_case(history=h)
+    md = c.markdown()
+    line = c.copy_said()
+    check(line and line.startswith("This file is a copy, not the camera's original: Apple's own software wrote it")
+          and "2026-06-01 16:54 UTC" in line and "photo library" in line
+          and md.index(f"> {line}") < md.index("## Conclusion"),
+          "a phone's copy with no record: one line above the conclusion, the program, the copy's time and what to ask for", line)
+    check(_phone_case(overlay=True, history=h).copy_said() is None and _phone_case(history=h, phone=dict(found=True)).copy_said() is None
+          and _phone_case().copy_said() is None,
+          "no line for a sensor with an overlay, for a clip with a record, or for a case file from before")
+
+
 def main(argv=None):
     """Every check, or with `--part K/N` every Nth test function from the Kth (round-robin over their sorted names), so
     that N jobs side by side run each one once and their PASS counts add up to one whole run's. Added 2026-11-10 for

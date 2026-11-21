@@ -421,6 +421,77 @@ def test_run_case(tmp):
           "a clip with no phone's tags: no phone row anywhere, its case as it was")
 
 
+def test_a_copy_with_no_record_says_how_it_was_written(tmp):
+    """IDEAS AM7 (method section 107): seven phone clips sent to the maintainer had no record, and `phone` said only "no
+    timed-metadata track". Yet each container said how it was written. Here: the history read from what ffprobe gives
+    (an Apple export, an ffmpeg-based editing app with a blank credits list and no sound, another encoder, a camera's own
+    tags), the one request that would change the most where the file is a phone's or an app's copy, exit 5 kept for no
+    record, and `run` keeping the history at ingest for a drawn clip with no overlay and no record."""
+    print("\na copy with no record: what its container says of how it was written")
+    from mcdonald.clip import probe
+    from mcdonald import stages
+    tags = lambda **kw: dict(kw)
+    apple = dict(format=dict(tags=tags(major_brand="mp42", compatible_brands="isommp41mp42", creation_time="2026-06-01T16:54:58.000000Z")),
+                 stream=dict(codec_name="h264", profile="High", tags=tags(handler_name="Core Media Video", vendor_id="[0][0][0][0]")),
+                 streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    plist = ('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" '
+             '"http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>studio</key><string>studio</string>'
+             '<key>cast</key><array><dict><key>name</key><string></string></dict></array><key>codirectors</key><array><dict>'
+             '<key>name</key><string>codirector</string></dict></array></dict></plist>')
+    app = dict(format=dict(tags=tags(major_brand="qt  ", creation_time="2026-11-11T05:17:55.000000Z", iTunMOVI=plist)),
+               stream=dict(codec_name="h264", profile="Baseline", tags=tags(handler_name="VideoHandler", vendor_id="FFMP", encoder="h264")),
+               streams=[dict(codec_type="video")])
+    other = dict(format=dict(tags=tags(major_brand="M4V ", creation_time="2026-05-07T21:53:08.000000Z")),
+                 stream=dict(codec_name="h264", profile="High", tags=tags(handler_name="ETI ISO Video Media Handler", encoder="Elemental H.264")),
+                 streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    cam = dict(format=dict(tags={"major_brand": "qt  ", "com.apple.quicktime.make": "Apple", "creation_time": "2026-01-02T17:00:00Z"}),
+               stream=dict(codec_name="hevc", tags=tags(handler_name="Core Media Video")), streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    none_ = tmp / "absent.mov"                       # no file: the container's own boxes read as none, only ffprobe's tags count
+    h = {k: phone.history(none_, i) for k, i in (("apple", apple), ("app", app), ("other", other), ("camera", cam))}
+    check(h["apple"]["writer"] == "apple" and h["apple"]["copy"] and h["apple"]["sound"]
+          and "Core Media" in h["apple"]["said"][0] and "export, a share or an edit" in h["apple"]["said"][1]
+          and "2026-06-01 16:54 UTC, is when this copy was written" in " ".join(h["apple"]["said"]) and h["apple"]["ask"] == phone.ASK,
+          "an Apple export: Core Media wrote it without an iPhone camera's tags, its time is the copy's, and what to ask for",
+          " ".join(h["apple"]["said"])[:120])
+    check(h["app"]["writer"] == "ffmpeg" and h["app"]["placeholders"] == ["codirectors", "studio"] and not h["app"]["sound"]
+          and "FFMP" in h["app"]["said"][0] and any("Baseline" in x for x in h["app"]["said"])
+          and any("blank template" in x for x in h["app"]["said"]) and any("no sound track" in x for x in h["app"]["said"])
+          and h["app"]["ask"] == phone.ASK and h["app"]["line"].startswith("This file is a copy, not the camera's original: a program built on ffmpeg"),
+          "an ffmpeg-based editing app: its maker mark, its profile, its blank credits list and its dropped sound, and the ask",
+          "; ".join(h["app"]["said"])[:140])
+    check(h["other"]["writer"] == "encoder" and h["other"]["copy"] and h["other"]["ask"] is None
+          and h["other"]["said"][0] == "An encoder that names itself Elemental H.264 wrote this file.",
+          "another encoder (a transcoder's, as DVIDS' files carry): named, its time the copy's, and no phone's photo library asked for")
+    check(h["camera"]["writer"] == "camera" and not h["camera"]["copy"] and h["camera"]["line"] is None
+          and h["camera"]["said"] == ["Its creation time is 2026-01-02 17:00 UTC."],
+          "a camera's own tags: not called a copy, its time said as it is", str(h["camera"]["said"]))
+    plain = tmp / "plain8.mov"
+    make_clip(plain, tags=False)
+    f = phone.measure(plain, probe(plain))
+    printed = "\n".join(phone.said(f.fields))
+    check(not f.fields["found"] and f.fields["history"]["writer"] == "ffmpeg" and "history" in f.result
+          and "the file's history: A program built on the ffmpeg libraries wrote this file" in printed
+          and f"to ask for: {phone.ASK}" in printed,
+          "`mcdonald phone` with no record: no power for the record, as before, and the file's history and the ask printed",
+          printed.splitlines()[-1][:100])
+    v = tmp / "IMG_0008.MOV"
+    phone_clip(v)
+    g = phone.measure(v, probe(v))
+    check(g.fields["found"] and "history" not in g.fields and "history" not in g.result,
+          "a clip with its record: nothing added, its phone row as it was")
+    true = {n: draw(n)[1] for n in range(1, N + 1)}
+    trk = tmp / "track8.csv"
+    trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.3f},{y:.3f}\n" for n, (x, y) in true.items()))
+    case, _, _ = stages.run_case(str(plain), track=str(trk), workdir=str(tmp / "frames8"), out=str(tmp / "case8"),
+                                 only=["ingest", "survey", "symbology", "track"], size=SIZE0, say=lambda *a: None)
+    ing = case.stages["ingest"]["fields"]
+    sy = case.stages["symbology"]["fields"]
+    check(sy.get("method") == "none" and ing.get("history", {}).get("writer") == "ffmpeg" and "phone" not in ing
+          and case.copy_said() and case.copy_said() in case.markdown(),
+          "run on a drawn clip with nothing drawn on it and no record: the history kept at ingest, and its line in the report",
+          str(case.copy_said())[:100])
+
+
 def main():
     if not shutil.which("ffmpeg"):
         print("  SKIP  no ffmpeg on this machine")

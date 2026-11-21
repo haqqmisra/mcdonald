@@ -364,6 +364,92 @@ def said(f):
     return L
 
 
+# ---- focus hunting: a point drawn out of focus, and back (IDEAS AM6, method section 107) -------------------------------
+# A phone's autofocus breathes on a point of light at night: the point's image swells into a round disc and shrinks
+# back, its position going on as before (clip A, one of seven phone clips sent to the maintainer: about 80 to 360 px in
+# area over two seconds, its core near saturation). The thresholds are a lens's geometry, not fitted to a set: its disc
+# is as round as its aperture, where a streak or a smear is long and a blob that takes in a neighbour is long or brief.
+# On the reference cases no run of four frames or more that swells and comes back is rounder than 0.54 (PR088's object 2
+# passing a bright feature), and none fires; on drawn discs every one does (method section 107, tests/test_focus.py).
+FOCUS_GROW = 2.0        # the image at least this many times its in-focus length (four times its area) ...
+FOCUS_ROUND = 0.7       # ... round: its width at least this share of its length, the median over the run (a disc is 1) ...
+FOCUS_HOLD = 4          # ... for at least this many tracked frames, as `camera.HOLD` holds a zoom ...
+FOCUS_GAP = 2           # ... (a gap in the track this long or shorter does not end a run)
+FOCUS_BASE = 25         # the in-focus length: this percentile of the object's length over the track
+
+
+def hunting(shp, frame_w, frame_h, zooms=()):
+    """Where the camera's focus changed on the object (IDEAS AM6): runs of tracked frames in which its image is a lens's
+    disc -- at least FOCUS_GROW times its in-focus length (its FOCUS_BASE percentile over the track) and round
+    (FOCUS_ROUND) -- that begin and end inside the track (it grows and shrinks back), with its position held (its
+    offset from the frame's centre does not scale with its size, as a zoom about the centre would scale it) and no zoom
+    the camera stage took inside them. `shp` is `camera.shapes`' {frame: shape}, `zooms` the frames of zoom steps taken.
+    Returns [dict(frames (first, last), at (the largest frame), in_focus_px, most_px, ratio, round, flat, offset_ratio)]:
+    [] where there are none, or under 3 x FOCUS_HOLD frames. `flat` (the share of the disc near its top, `camera.shape`)
+    is said, not asked: a pillbox's is 0.6 or more and a Gaussian's 0.20, and a phone draws a point a little out of
+    focus as either (clip A's disc 0.44, clip C's 0.1-0.2).
+
+    Its light is not asked either: a point that saturates the sensor in focus (or one colour channel of it) shows more
+    light spread out than in its clipped core, and a phone's exposure moves with it (clip C's disc held ten times its
+    in-focus light in a ring of 40 px, clip A's fifteen). So a body that came near and went, round and within a few
+    frames, would read the same: the words say "most likely"."""
+    fr = sorted(shp)
+    if len(fr) < 3 * FOCUS_HOLD:
+        return []
+    L = np.array([shp[n]["length_px"] for n in fr], float)
+    base = float(np.percentile(L, FOCUS_BASE))
+    big = L >= FOCUS_GROW * base
+    runs, i = [], 0
+    while i < len(fr):
+        if not big[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(fr) and big[j + 1] and fr[j + 1] - fr[j] <= FOCUS_GAP + 1:
+            j += 1
+        runs.append((i, j))
+        i = j + 1
+    c = np.array([frame_w / 2.0, frame_h / 2.0])
+    out = []
+    for i, j in runs:
+        if i == 0 or j == len(fr) - 1 or j - i + 1 < FOCUS_HOLD:      # it must grow and shrink back inside the track
+            continue
+        if any(fr[i] <= z <= fr[j] for z in zooms):
+            continue
+        part = [shp[n] for n in fr[i:j + 1]]
+        rnd = float(np.median([s["width_px"] / s["length_px"] for s in part]))
+        flat = float(np.median([s.get("flat", 0.0) for s in part]))
+        if rnd < FOCUS_ROUND:
+            continue
+        k = i + int(np.argmax(L[i:j + 1]))
+        before, at = shp[fr[i - 1]], shp[fr[k]]
+        ratio = float(L[k] / L[i - 1])
+        ob = float(np.hypot(before["cx"] - c[0], before["cy"] - c[1]))
+        oa = float(np.hypot(at["cx"] - c[0], at["cy"] - c[1]))
+        off = oa / ob if ob > 0 else None
+        if off is not None and ob >= 0.05 * max(frame_w, frame_h) and abs(math.log(max(off, 1e-9))) >= abs(math.log(ratio)) / 2:
+            continue                                                    # its offset grew with it: a zoom's, not a lens's disc
+        out.append(dict(frames=[int(fr[i]), int(fr[j])], at=int(fr[k]), in_focus_px=base, most_px=float(L[k]),
+                        ratio=float(L[k] / base), round=rnd, flat=flat, offset_ratio=off))
+    return out
+
+
+def hunting_frames(episodes):
+    """The frames each focus run spans (first to last of each), as a set of frame numbers."""
+    return {n for e in episodes or () for n in range(e["frames"][0], e["frames"][1] + 1)}
+
+
+def hunting_said(episodes):
+    """The camera stage's line for the runs `hunting` found, in words a person reads (sciencespeak)."""
+    if not episodes:
+        return None
+    runs = "; ".join(f"frames {e['frames'][0]}-{e['frames'][1]}, from about {e['in_focus_px']:.0f} to {e['most_px']:.0f} pixels "
+                     f"long (x{e['ratio']:.1f})" for e in episodes)
+    times = {1: "Once", 2: "Twice"}.get(len(episodes), f"{len(episodes)} times")
+    return (f"{times} its image swells into a round disc and shrinks back, its position held: {runs}. That is how a lens draws "
+            "a point out of focus: most likely the camera's focus changing. Those frames are left out of its size")
+
+
 def parse_length(text):
     """'0.1m', '10cm', '100mm', '4in' (or a bare number, metres) -> metres."""
     import re
