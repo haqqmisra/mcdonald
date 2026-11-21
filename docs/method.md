@@ -12676,3 +12676,224 @@ cameras at one place is a question for the maintainer (below).
   section 66 and N14 noted.
 - Several cameras at one place, as one site's ring alone, are refused by the same gate in its own words ("N cameras
   standing at one place"), and their resamples are still fitted.
+
+## 100. The clock: every frame's own time, the rate every stage uses, and the pictures' own rate (`clip.read_clock`, `clip.Rate`, `clip.picture_rate`; IDEAS.md AM1, S9; added 2026-11-20)
+
+**What it answers.** A frame's time was always (n - 1) / fps, with fps the header's `r_frame_rate` (or its average where
+that is twice it, the field rate: FLIR1's 2007 copy). The container holds each frame's own presentation time as well,
+and the two agree on every camera's and sensor's file. They do not on a phone clip that went through an editing app and
+a messenger. Four of the seven phone clips sent to the maintainer on 2026-11-20 say 30 a second, time base 1/600, while
+their presentation times step 20, 20, 20, 20, 40 ticks: 25 frames a second laid on a 30-a-second clock, the long step
+exactly every fifth frame through each whole file (clip A 1,106 frames in 44.20 s; clip B, clip C, the Telegram
+copy the same). `mcdonald run` took 30, so every px/s and Hz in their reports was 20 % high, and clip A's segment
+1-470 read 15.7 s where the file's own times give 18.8 s.
+
+**What is read.** `read_clock` (called by `probe`, so every command gets it) takes the video stream's packets'
+timestamps, sorted into the order they are shown (a B frame's reordering undone), an edit list's discarded packets
+left out (`_timestamps`, the seek's own reading, section 86: no decode, about 0.2 s on these clips, kept for the
+process). Where they cannot name the frames -- a packet without one, two sharing one, or as many packets as frames not
+-- the clock is `unread` and the header's rate stands, as before: the 2007 FLIR1 MPEG has three packets with no
+timestamp. Otherwise, in integer arithmetic:
+- `even`: every frame within one tick of the time base of where the header's rate puts it, (n - 1) / fps after the
+  first. A time base that cannot hold the step writes it a tick either way (33 and 34 ms for 1/29.97 s in an MKV's
+  1/1000), so one tick is the rounding and no more. The header's rate and note are kept, exactly.
+- `even` at another rate: one length of step (within a tick), every frame within a tick of the straight line through
+  the first and the last; that line's rate is used where the header's misplaces the last frame by over half a frame.
+- `rounded`: two lengths of step (each within a tick, the longer at most twice the shorter), the longer in a regular
+  rhythm -- its spacings one length or two lengths a frame apart, CLOCK_SPACINGS (3) of them at least, and no longer
+  run of either length at the ends than between them. That is an even rate laid on a coarser clock. The pattern's
+  period (the least q up to 60 frames at which the word of long and short steps repeats itself exactly) gives the rate
+  exactly, q over the period's ticks: 5 frames in 6/30 s, 25 exactly. With no exact period (a step of 33 and 34 ms
+  mixed), the mean.
+- `uneven`: anything else. The mean rate, (frames - 1) over the time from the first frame to the last, where the
+  header's misplaces the last frame by over half a frame, else the header's; and the frames' own times are kept
+  (`Rate`, below).
+`probe()["fps"]` is the clock's rate (an exact fraction), `fps_note` says why where it is not the header's, and
+`probe()["clock"]` is the reading: kind, header, mean, rate, the commonest steps in ms, the period, and the pattern in
+words ("four steps of 1/30 s and one of 2/30 s: 25 frames a second on a clock that ticks 30 times a second").
+
+**Why the pictures of a rounded clock are taken as evenly spaced.** A clock's timestamps are either the camera's own
+(a phone that slows from 30 to 24 a second in the dark stamps each frame when it took it) or an editor's rounding of an
+even rate onto a coarser one. They differ in what the pictures do across a long step: a picture taken twice as long
+after the last one moves twice as far. On the four clips it does not. The brightest point's mean step across a 67-ms
+step is 1.12 times its step across a 33-ms one on clip A and 1.02 times on clip C (medians 1.34 and 1.14), and the
+picture's change (the median of its mean absolute difference from the frame before) 1.05 and 0.99 times (the uap
+case's `frames/*_frames.csv`, the prototype's `t` and `diff`). The track `mcdonald run` linked on clip A 1-470 and
+clip C 90-300 (before the change; repeated positions left out) steps 0.95 and 1.32 times as far across a long step
+(medians 0.82 and 1.10), on 46 and 39 long steps. A camera's own stamps would give about 2. Their pictures are even in
+frame number; the clock is the editor's. Read on its times, kinematics would see the object slow to half its speed
+every fifth frame, a 5-Hz rhythm the pictures do not have. So a `rounded` clock is
+read at its rate, evenly, and only an `uneven` one on its own times. A periodic pattern made by a camera that stamped
+its own frames is the case this cannot tell from an editor's; none is known (what is left, section 101).
+
+**The census** (arthur jobs 17352, 17354 and 17433; the strand's `census/` folder). Every video in the data folder
+(144 PURSUE, 34 AARO, 650 of Svanström's set, the 5 Galileo flyers, the balloon, the three FLIR1 copies, Hellfire,
+Santa Barbara, PR051's two), PURSUE release 8's three, and every other video in the uap repository's external folder
+(22, IMG_5611 among them): 875 videos, read before (7531ede) and after. 871 have the same fps, fps_note and frame count;
+the four phone clips go from 30 to 25. 869 are `even`, the 2007 FLIR1 MPEG (two copies) `unread`, the four `rounded`. clip E and clip G
+(an even 25) and clip D (an even 30) are `even`: their header holds.
+
+**`Rate`: each frame's own time, for a stage that can use it.** On an `uneven` clock `Clip.fps` is a `Rate`: a float
+(the mean rate, so every `(n - 1) / fps` and `float(fps)` in the package reads as it did, right on average) that also
+holds every frame's own time, `at(n)` (seconds from frame 1; a frame outside the clip placed at the rate from the nearer
+end; pickled with its times for a pool's worker). `clip.seconds(fps, frames)` is the frames' times from either: their
+own from a `Rate`, else (n - 1) / fps, the same arithmetic as before to the bit. `Clip.t(n)` and `clip.time_of(clip,
+n)` (a label's) read the same way. On every other clock `Clip.fps` is a plain float, as before.
+
+**The pictures' own rate.** A phone filming 24 pictures a second in the dark, made into 25 by an editor, repeats one
+picture a second: frames 16, 41, 66, 90, ... of clip A, 12, 37, 62, ... of clip C, and once a second in clip E and
+clip G (an even 25). integrity's survey finds repeated frames (`forensics.repeats`); `picture_rate` reads whether they keep
+a rhythm. For each trial period P (in steps of 0.01 frame, within 1.5 frames of the repeats' median gap) and each repeat
+taken as the phase, it counts the repeats within a frame of a multiple of P; the best is refitted by least squares, and
+it is a rhythm where RHYTHM_MIN (5) repeats or more and RHYTHM_SHARE (80 %) of all found lie on it, RHYTHM_FOUND (60 %)
+of its places in the frames were found repeated (the detector misses some: 14 of about 19 on clip A's 470 frames),
+and P is from RHYTHM_LEAST (10) to 60 frames. Holds of a tenth of the frames or more are `flicker.cadence`'s (section
+35), whose balance reads them; a window of 12 frames holds none or one repeat either way at one in 25, so that balance
+cannot tell a sparse rhythm from chance. The frames then hold rate x (1 - 1/P) different pictures a second. The survey
+records it (`fields["pictures"]`, and the line "one frame in 25 repeats the picture before it, in a regular rhythm:
+about 24 different pictures a second") only where there is one, so every other case's survey is as it was.
+
+**Its false alarms and its power** (arthur job 17544, the strand's `scripts/rhythm_null.py`, 2,000 draws a cell):
+repeats at random, each frame repeated at a share of 1/10, 1/15, 1/25, 1/40 or 1/60, over 200, 470, 1,000 or 3,000
+frames, are named a rhythm 8 times in 40,000: at most 3 in 2,000 (0.15 %) in a cell, all at 200 frames, none from 470
+frames on. A rhythm drawn at its period with its places found at random, with or without one frame in 250 misread as a
+repeat besides (500 draws a cell): one in 25 over 470 frames is named 485 times in 500 with 80 % of its repeats found,
+395 with 70 % (383 with the misreads), and 500 with all; one in 12 over 211 frames 478 with 80 %; one in 50 over 211
+frames, four or five places, at most 108 (RHYTHM_MIN). A period named is within 0.1 frame of the drawn one on all but
+a few of the short stretches (24.976 over 211 frames: 385 of 436), and 0.1 frame moves the pictures' rate by 0.004 a
+second at 25. The three thresholds were set before the draws, by judgement from the one clip in hand (clip A's 14 of
+about 19 repeats found), and not moved after: a judgement call, flagged, whose false alarms on the null are those
+above.
+
+**What the report says.** Under the file's line, and only on a clip whose clock is not the header's or whose frames hold
+fewer pictures than frames (`Case.clock_said`): "The header says 30 frames a second, but the frames come 25 times a
+second. They hold about 24 different pictures a second: one frame in 25 repeats the one before." The record's line
+gives the clock's note: "The frame rate is not the header's: the header says 30 a second, but the frames' own times come
+in four steps of 1/30 s and one of 2/30 s. That is 25 frames a second on a clock that ticks 30 times a second, and 25
+is the rate used." The clip block of every envelope and case has `clock` (the reading) on such a clip and nowhere else.
+"They hold about 24 different pictures" is what was measured. That a camera took 24 and an editor repeated one is the
+likeliest maker, not the only one (section 35's two makers of one word, IDEAS.md N18).
+
+**Held.**
+- *tests/test_measurement.py*, three clocks drawn and encoded here with ffmpeg's `setpts` on a 1/600 time base (libx264
+  with B frames where this ffmpeg has it, else mpeg4, so every computer can): an even 30, 25 on a 30-a-second clock,
+  and a clock that slows from 30 to 20 a second after 5 s. `test_the_clock_is_read_from_the_frames_own_times` (7
+  checks): the even clock's rate and note are the header's, a plain float, t = (n - 1) / fps to the bit; 25 on 30 is
+  read at 25, period 5, with its note; the slowing clock at its mean rate (24.02), each frame at its own time; the ends,
+  `seconds`, `time_of` and a pickled `Rate`; a stream whose packets name no frames keeps the header's rate and the
+  field-rate rule. `test_the_pictures_own_rate_from_their_repeats` (4): one in 25 with five of its 19 repeats missed
+  and one frame misread, 24.00 pictures a second; repeats at random at the same share, none in 300; holds of two frames
+  in three, and none, not read. `test_the_report_says_the_clock_in_one_line` (3): no clock and no line on an even clip;
+  the two lines on 25 on 30.
+- Deliberate breaks of the code (arthur job 17555, the strand's `scripts/breaks.py`, on the tests before the 9-Hz
+  check was added), each failing them: the header's rate always (10 checks fail); the slowing clock read as rounded
+  (5); no own times kept on an uneven clock (5); `flicker` reading an uneven clock's curves as they come (1); the
+  report saying nothing of the clock (2); the rhythm reader taking any repeats (1, random repeats named). A seventh:
+  `flicker`'s curves moved onto even times by straight lines (the strand's second snapshot, `logs/clock_tests_2.log`)
+  fails the 9-Hz check, 0.169 of brightness against the even drawing's 0.276.
+
+## 101. The clock in the stages: rates on each frame's own time, `flicker` on the pictures' own times, and what still assumes even steps (`clip.seconds`, `flicker.clock_reading`, `flicker.on_even_times`, `flicker.picture_times`; IDEAS.md AM1; added 2026-11-20)
+
+**What every stage takes.** The clock's rate (section 100): every `float(fps)`, `(n - 1) / fps` and second's worth of
+frames in the package reads it, so on 25 frames on a 30-a-second clock every px/s, Hz and time is right on average.
+On every other video the rate is the header's, as before.
+
+**The track's rates on an uneven clock.** `clip.seconds(fps, frames)` gives each frame's own time where `fps` is a
+`Rate`, and (n - 1) / fps to the bit otherwise. It is what these read: `kinematics.fit_v_px` (the line against
+wall-clock time), `_band_points` (the speed band's points, section 32), `fastest_rate`; `jumps` takes each increment
+over its own time, in frames at the mean rate, where the frames were one frame apart; `projective._points` (the motion
+models, the turn, the confidence set); the speed figure's pairs (`stages._speed_files`). The kriging's frame scale
+(`dt`, for the memory rule's ten frames) is the mean step.
+
+**`flicker` on a clock that is not even** (`clock_reading`, in `fields["clock"]` and a note, only where it is not
+even):
+- `rounded`: the curves are read as they are, the pictures being evenly spaced (section 100). The clock's own rhythms,
+  k x rate / period below Nyquist (5 and 10 Hz for 25 on 30), are named; a beat at one is said to be there, and kept.
+- `uneven`: every curve is read at even times at the mean rate between the frames' own (`on_even_times`), before
+  anything else of the stage. The rhythms of the frames' own times are the lines of their spectral window (`window`,
+  as `ls_peak` reads a sampling's) above WINDOW_LINE, and a beat within Z_LINE of its own frequency error of one is
+  not called the object's own ("at a rhythm of the frames' own clock ... so nothing tells the two apart"), as a beat
+  at the codec's line is not.
+- Repeats in a rhythm (`picture_times`): `flicker`'s own held frames (`pictures`' `held_k`, a frame changed by under
+  HELD of the typical change) read by `clip.picture_rate` on the stage's frames; where they keep one, on any clock but
+  an uneven one, every curve is read at the pictures' own times, the fresh pictures evenly at rate x (1 - 1/P), the
+  repeats left out, and resampled onto the frames' even times. Without it, a camera at 24 made into 25 shows each
+  picture up to one of its own frames early or late, a 1-s sawtooth: on drawn clips (the strand's
+  `scripts/sawtooth.py`) a beat read on the 25 as the frames come keeps 0.97 of its amplitude at 3 Hz, 0.94 at 6, 0.84
+  at 7.8 and 0.72 at 10 (sin(b)/b for b = pi f / 24 gives 0.98, 0.92, 0.84 and 0.74), at the right frequency.
+- How the curves are moved onto even times. A straight line between samples keeps too little of a fast beat: at 24
+  samples a second, averaged over where the times fall, 0.81 of a 6-Hz beat and 0.61 of a 9-Hz one. The fresh pictures
+  of a rhythm are evenly spaced: where none lacks a value they are resampled by a polyphase filter
+  (`scipy.signal.resample_poly`, its ends padded along a line), which keeps a beat to Nyquist whole (1.00 at 6, 7.8, 9
+  and 10 Hz). An uneven clock's samples, and a run with a value missing, go through a quintic spline, run by run: 0.999
+  at 6 Hz, 0.99 at 7.8, 0.96 at 9, 0.88 at 10 (a cubic keeps 0.88 at 9).
+
+**Labels and files.** `look`'s tile labels and its `t_s`, `mark`'s status line and its CSV's `t_s`, and the track CSV
+`autolink` writes take each frame's own time on an uneven clock (`clip.time_of`, `Rate.at`); `mcdonald audio` takes
+the clock's rate for the video's frame comb. The report's header line and the record's note are section 100's.
+
+**What still assumes even steps.** On an uneven clock these read at the mean rate, right on average and off by the
+clock's own wander frame by frame: the window's clock and player (`mark_qt`, `reel`), the track figure's time labels,
+`camera`, `layers`' rates (a pair's shift times the rate), integrity's per-pair background and its catch-up steps,
+`comotion` (it reads `clip.t`, so it is right), `drift`'s frame times, `slew`, `zoom`, `waves`, `tether`,
+`stabilize`'s output rate, `beatpos` (the position on the frame grid), `flicker`'s lights' train and tau reading, and
+the encoding control's planted dots (at the mean rate). No video in the data folder has an uneven clock; the one read
+here is drawn. On a `rounded` clock every stage reads evenly, by design (section 100). The pictures' own times on a
+rhythm of repeats are used by `flicker` alone: the band drops a repeat only where its position repeats to the bit
+(`_band_points`), and `layers`, integrity and the rest read a repeated frame as a frame.
+
+**The development check on the real clips** (scratch only, nothing of them in the repository: `mcdonald run` on
+clip A frames 1-470 and clip C frames 90-300 with their case folders' agent marks; before 7531ede, arthur job
+17536; after 31b4167, job 17648):
+
+| | clip A before | after | clip C before | after |
+|---|---|---|---|---|
+| rate used | 30 | 25 | 30 | 25 |
+| segment | 0:00.00-0:15.63, 15.7 s | 0:00.00-0:18.76, 18.8 s | 0:02.97-0:09.97, 7.0 s | 0:03.56-0:11.96, 8.4 s |
+| the line's rate | 9.2 px/s | 7.6 | 21.0 | 17.5 |
+| the band: along its path, start to finish | 57.2, 12.16 px/s | 48.1, 10.13 | 81.6, 19.73 | 68.0, 16.44 |
+| the band: least to most | 0.7-203 px/s | 0.5-169 | 5.2-505 | 4.3-421 |
+| `flicker`'s strongest peak (no beat either way) | 1.88 Hz, 5.9 % | 1.60, 5.1 % | 2.26, 9.4 % | 1.87, 6.7 % |
+| the band a beat is listened for in | 1.5-12.0 Hz | 1.5-10.0 | 1.5-12.0 | 1.5-10.0 |
+| the survey's repeats, its rhythm | 14, none read | 14, all on one in 25.0 (14 of its 19 places): 24.0 pictures a second | 8, none read | 8, all on one in 24.8 (8 of 8): 23.99 |
+| `flicker`'s own held frames, their rhythm | | one in 25, 24.0 | | one in 25, 23.99 |
+| the position's rhythm at the brightness's peak | 2.12 Hz, chance 0.06 | 1.62 Hz, 1.00 px, chance 0.009 | 2.56 Hz, chance 0.25 | 2.12 Hz, chance 0.17 |
+
+Every rate is 25/30 of what it was; the conclusions, grades and checklist answers are the same but for the numbers in
+them. On clip A the position's rhythm at the brightness's strongest peak becomes a reading ("rises and falls at 1.62
+± 0.12 Hz by 1.00 pixels ... may be the camera's shake"): at 1.6 Hz on its own seconds it is no longer read in the
+same place as at 1.9 on 30's. Every repeat the survey found lies on the rhythm (clip A: 14 of its 19 places;
+clip C: 8 of 8); the four-and-one pattern of steps is in every frame of both files. On the even-25 clips (frames 1-300,
+the survey alone, arthur job 17675) clip G's 10 repeats all lie on one in 24.9: 24.0 pictures a second. clip E, a frame
+of mean grey 1.7, gives the survey's detector no repeat at all (`forensics.repeats` holds a difference under 0.2 of its
+neighbours' and under 0.35 grey levels; the prototype's, on a quarter-size picture, found one a second), so nothing is
+said of its pictures: a detector for repeats in the dark is left. Without the re-timing by the pictures'
+own times (after a run at the rate alone, job 17561), `flicker`'s peaks were 1.59 Hz at 5.0 % and 1.88 at 8.3 %.
+
+**What is left, and for the maintainer.**
+- A periodic step pattern stamped by a camera itself is read as an editor's (evenly); the four clips' pictures say
+  theirs is the editor's (section 100), and a check of each clip's own (its picture's motion across long steps against
+  short ones, the survey's series has it) would make that a reading rather than a rule. Not built.
+- The pictures' own times on a rhythm of repeats are `flicker`'s alone (above). Where `kinematics` should take them
+  too (the band's 1-s sawtooth of up to a camera frame: at 25 px/s, a pixel), and whether the window should show the
+  file's own times, are the next steps; the stages listed under "what still assumes even steps" are S9's.
+- The report says what was measured, "they hold about 24 different pictures a second: one frame in 25 repeats the one
+  before", not that the camera took 24, which is the likeliest maker and not the only one (IDEAS.md N18).
+
+**Held.**
+- *tests/test_measurement.py*, `test_a_rate_on_the_clock_the_frames_keep` (5 checks): a dot moving 6.32 px/s on the
+  three drawn clocks of section 100, its speed within the band's error on each (24 pictures a second made into 25 on the
+  25-on-30 clock: the repeats dropped as repeats, 6.32 px/s; read at the header's 30, 7.59); on the clock that slows
+  half way, the band's speed holds from start to end on its own times (6.3 to 6.3 px/s) and on the mean rate alone it
+  changes by half (5.0 to 7.3). `test_a_beat_on_the_clock_the_frames_keep` (6 checks): on 24 made into 25 on the
+  25-on-30 clock a dot beating at 6 Hz is found at 6.000 Hz, the object's own; the clock's 5 and 10 Hz named; the repeats'
+  rhythm read and the curves read at the pictures' own times; a 9-Hz beat keeps all of the amplitude it has drawn
+  evenly (0.276 against 0.276; straight lines kept 0.169); a dot whose brightness only rises has no beat called; on the clock that slows half way the beat is found at
+  6 Hz, as strong. Deliberate breaks: section 100's list.
+- *The reference cases* (the 15 staged dev-0.6 case files, `/hugespace/local/mcdonald-cases-dev06/files`, each
+  measured again by `tools/rerun_cases.py --strict --procs 4` on the CPU): before on 7531ede (the follow strand's runs,
+  arthur jobs 17355_0-14, the same code and recipe), after on 31b4167 (jobs 17606_0-14). Every file the 15 reruns
+  wrote, 1,768 of them, is the same: text once the run folders' paths and the start time are made one, figures to the
+  byte. Each after rerun gives back its case file's numbers, 0 differences on all 35 objects. The PURSUE videos and
+  every other video in the data folder read the same rate, note and frame count (section 100's census): on them no
+  stage takes another time.

@@ -61,6 +61,7 @@ from pathlib import Path
 import numpy as np
 
 from . import forensics as vf
+from .clip import time_of
 
 CLASSES = ["object", "object2", "boresight", "north", "reference", "horizon"]
 LINKED = ("object", "object2")                    # the classes that are things in the scene, and so can be tracked
@@ -86,6 +87,7 @@ class MarkSet:
 
     def __init__(self, tag, video, fps, path=None):
         self.tag, self.video, self.fps = tag, str(video), float(fps)
+        self.at = getattr(fps, "at", None)   # each frame's own time, on an uneven clock (clip.Rate)
         self.marks = {}                      # {class: {frame: (x, y)}}
         self.how = {}                        # {class: {frame: str}}, only for marks that are not plain hand marks
         self.seen = None                     # (first, last): the frames the object was seen on by whatever proposed these marks
@@ -199,7 +201,7 @@ class MarkSet:
             w = csv.writer(f)
             w.writerow(["frame", "t_s", "x_px", "y_px", "how"])
             for n in sorted(d):
-                w.writerow([n, round((n - 1) / self.fps, 4), round(d[n][0], 2), round(d[n][1], 2),
+                w.writerow([n, round((n - 1) / self.fps if self.at is None else float(self.at(n)), 4), round(d[n][0], 2), round(d[n][1], 2),
                             self.how_of(cls, n) or "hand"])
         return path
 
@@ -403,7 +405,7 @@ def status_line(clip, ms, n, cls):
     """What the window says about where you are. Shared, so the two front ends agree."""
     v = ms.velocity()
     vtxt = "" if v is None else f"    the object moves ({v[0]:+.1f}, {v[1]:+.1f}) pixels each frame"
-    return (f"frame {n} of {clip.n1}    at {(n - 1) / clip.fps:.3f} s    "
+    return (f"frame {n} of {clip.n1}    at {time_of(clip, n):.3f} s    "     # its own time on an uneven clock
             f"marking: {CLASSES[cls]}    {ms.count()} mark{'s' if ms.count() != 1 else ''}{vtxt}")
 
 

@@ -4123,6 +4123,125 @@ def in_view(clip, t):
     return got, span, ({n: p for n, p in t.items() if span[0] <= n <= span[1]} if len(got) > 1 else t)
 
 
+def clock_reading(clip, ns):
+    """The frames' clock as the stage reads it (`clip.read_clock`; docs/method.md section 101), or None on an even clock
+    (every video in the data folder): {kind, said, lines_hz, read_on}. On a "rounded" clock -- an even rate laid on a
+    coarser one, 25 frames a second on a 30-a-second clock -- the pictures are evenly spaced and the curves are read as
+    they are; `lines_hz` are the rhythms of the clock's own steps (5 and 10 Hz there), named, not in the pictures. On an
+    "uneven" one the curves are read at even times between the frames' own (`on_even_times`), and `lines_hz` are the
+    rhythms of the frames' own times, the lines of their spectral window (`window`) above WINDOW_LINE: a beat at one is
+    the clock's as much as the object's, and is not called the object's own."""
+    c = (getattr(clip, "info", None) or {}).get("clock") or {}
+    if c.get("kind") not in ("rounded", "uneven") or len(ns) < 8:
+        return None
+    rate = float(clip.fps)
+    if c["kind"] == "rounded":
+        q = c.get("period")
+        lines = sorted({round(k * rate / q, 3) for k in range(1, q) if k * rate / q < rate / 2}) if q else []
+        return dict(kind="rounded", said=c.get("said"), lines_hz=lines, read_on="the frames as they are")
+    t = np.asarray(clip.t(np.asarray(ns, float)), float)
+    t = t - t[0]
+    span = float(t[-1]) if len(t) > 1 else 0.0
+    res = 1.0 / span if span > 0 else rate / len(ns)
+    df = rate / (PAD * len(ns))
+    wf = np.arange(df, 0.95 * rate / 2, df)
+    Wn = window(t, wf)
+    tops = np.r_[False, (Wn[1:-1] >= Wn[:-2]) & (Wn[1:-1] > Wn[2:]), False] & (Wn >= WINDOW_LINE) & (wf > 2 * res)
+    return dict(kind="uneven", said=c.get("said"), lines_hz=[round(float(v), 3) for v in wf[tops]],
+                read_on="even times between the frames' own")
+
+
+def on_even_times(raw, ns, clip, t=None, use=None):
+    """Each curve of `raw` ({name: [value, or None, a frame of ns]}) read at even times at the clip's rate, frame ns[0] + k
+    at k / fps after the first. `t`: each frame's time (its own, `clip.t`, where not given); `use`: the frames whose
+    values are samples (all where not given; a repeated picture's is its picture's again). On an uneven clock
+    (`clock_reading`), and on pictures repeated in a rhythm (`picture_times`): the curves every other part of `flicker`
+    reads are on even steps, as the Hann-windowed spectrum and the 2-s windows need.
+
+    How. A straight line between samples keeps too little of a fast beat (at 24 samples a second, 0.81 of a 6-Hz one and
+    0.61 of a 9-Hz one, averaged over where the times fall). So where the samples are evenly spaced and whole -- the
+    fresh pictures of a rhythm of repeats -- they are resampled by a polyphase filter (`scipy.signal.resample_poly`, its
+    ends padded along a line), which keeps a 9-Hz beat whole; elsewhere a quintic spline goes through each run of samples
+    with a value (0.99 of a 7.8-Hz beat, 0.96 of a 9-Hz one), and a time outside every run has none."""
+    from scipy.interpolate import make_interp_spline
+    from scipy.signal import resample_poly
+    n, fps = len(ns), float(clip.fps)
+    given = t is not None and use is not None
+    t = np.asarray(clip.t(np.asarray(ns, float)) if t is None else t, float)
+    t = t - t[0]
+    idx = np.flatnonzero(np.ones(n, bool) if use is None else np.asarray(use, bool))
+    tt = t[idx]
+    even = np.arange(n) / fps
+    half = 0.5 / fps
+    out = {}
+    for name, vals in raw.items():
+        v = [None if vals[i] is None else float(vals[i]) for i in idx]
+        if given and None not in v and len(v) >= 8:
+            g = int(np.gcd(n, len(v)))
+            out[name] = [float(x) for x in resample_poly(np.array(v), n // g, len(v) // g, padtype="line")[:n]]
+            continue
+        got = [None] * n
+        k = 0
+        while k < len(v):                                # each run of samples with a value
+            if v[k] is None:
+                k += 1
+                continue
+            e = k
+            while e + 1 < len(v) and v[e + 1] is not None:
+                e += 1
+            run_t, run_v = tt[k:e + 1], np.array(v[k:e + 1])
+            inside = np.flatnonzero((even >= run_t[0] - half) & (even <= run_t[-1] + half))
+            if len(run_t) == 1:
+                for j in inside:
+                    got[j] = float(run_v[0])
+            elif len(inside):
+                deg = min(5, len(run_t) - 1)
+                deg -= int(deg % 2 == 0 and deg > 1)        # an odd degree, as an interpolating spline wants
+                f = make_interp_spline(run_t, run_v, k=deg)
+                for j, x in zip(inside, f(even[inside])):      # half a frame past either end at most
+                    got[j] = float(x)
+            k = e + 1
+        out[name] = got
+    return out
+
+
+def picture_times(ns, held, rhythm):
+    """Each frame's picture's own time where the frames repeat one picture in P in a rhythm (`clip.picture_rate`): the
+    fresh pictures evenly at the pictures' own rate, rate (1 - 1/P) a second, and a repeated frame at its picture's time.
+    `held` are the places in ns of the frames that repeat the one before (`pictures`' held_k). A camera that took 24 a
+    second, made into 25 by repeating one a second, shows each picture up to one of its own frames late or early on an
+    even 25 (a 1-s sawtooth): a 7.8-Hz beat read on the 25 keeps 0.84 of its amplitude, a 10-Hz one 0.72 (method 101)."""
+    held, out, c = set(int(k) for k in held), [], -1
+    for k in range(len(ns)):
+        if k == 0 or k not in held:
+            c += 1
+        out.append(c / rhythm["pictures"])
+    return np.array(out, float)
+
+
+def clock_said(ck, beat_hz=None):
+    """The stage's sentence on a clock that is not even (`clock_reading`), on pictures repeated in a rhythm, and on a beat
+    at one of the clock's rhythms."""
+    ls = [f"{v:g}" for v in ck["lines_hz"]]
+    lines = ls[0] if len(ls) == 1 else ", ".join(ls[:-1]) + (", and " if len(ls) > 2 else " and ") + ls[-1] if ls else ""
+    pic = ck.get("pictures")
+    again = (f" One frame in {pic['every']:.0f} repeats the picture before it, so the brightness was read at the pictures' "
+             f"own times, about {pic['pictures']:.0f} a second, with the repeats left out." if pic else "")
+    if ck["kind"] == "even":
+        said = again.strip()
+    elif ck["kind"] == "rounded":
+        said = (f"The frames' own times come in {ck['said']}."
+                + ((f" The clock's steps repeat at {lines} Hz, but the pictures are evenly spaced"
+                    + ("." if pic else ", so the brightness is read on the frames as they are.")) if lines else
+                   " The pictures are evenly spaced.") + again)
+    else:
+        said = ("The steps between the frames' own times vary, so the brightness was read at even times between them before "
+                "a beat was looked for." + (f" Those steps have rhythms of their own, at {lines} Hz." if lines else ""))
+    if beat_hz is not None:
+        said += f" The beat, {beat_hz:.2f} Hz, is at one of the clock's rhythms."
+    return said
+
+
 def ahead(clip, track, dark=False, aperture=None, rule=None):
     """Begin the encoding control's dots before the stage, where the stage will ask for them with arguments known now:
     one track, measured under the paper's rule in a fixed aperture (`run_case` calls this as a case starts). The stage
@@ -4277,10 +4396,28 @@ def _measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=
     each = {}
     raw = curves(clip, tracks, ns, dark, progress, stop, about=first, procs=procs, ap=ap, thumbs=thumbs, stamps=stamps,
                  offsets=offsets if moved else None, moves=moves, lit=lit, litring=litring, black_hot=black_hot, each=each, beside=beside)
+    ck = clock_reading(clip, ns)                         # the frames' own clock, where it is not even (method section 101)
+    if ck is not None:
+        fields["clock"] = ck
+        if ck["kind"] == "uneven":                       # every curve on even steps, as the spectra and windows need
+            raw = on_even_times(raw, ns, clip)
     video = getattr(clip, "video", None)                 # the GOP's picture types, read only for a word balanced as a cadence
     fields["pictures"] = pictures(thumbs, clip.fps, types=(lambda: picture_types(video, ns[0], ns[-1])) if video else None)
     if fields["pictures"]["held"] >= HELD_MIN:
         say("  " + said_pictures(fields["pictures"]))
+    # one picture in P repeated in a rhythm (a camera at 24 made into 25): every curve read at the pictures' own times
+    # (`picture_times`; method section 101), the repeats left out as the samples they are not. Not on an uneven clock
+    from .clip import picture_rate
+    held = fields["pictures"].get("held_k") or []
+    rhythm = (picture_rate([ns[k] for k in held if 0 <= k < len(ns)], ns[0], ns[-1], clip.fps)
+              if held and (ck is None or ck["kind"] != "uneven") else None)
+    if rhythm is not None:
+        ck = dict(ck or dict(kind="even", said=None, lines_hz=[], read_on="the frames as they are"),
+                  pictures=rhythm, read_on="the pictures' own times")
+        fields["clock"] = ck
+        fresh = np.ones(len(ns), bool)
+        fresh[[k for k in held if 0 < k < len(ns)]] = False
+        raw = on_even_times(raw, ns, clip, t=picture_times(ns, held, rhythm), use=fresh)
     planted_once = {}
 
     def encoding(hz, amp, top):
@@ -4295,6 +4432,23 @@ def _measure(clip, tracks, dark=False, out=None, say=print, progress=None, stop=
     fields["rule"] = active_rule()
     found = judge(raw, ns, clip.fps, lines, fields, first, out=out, say=say, positions=pos, stamps=stamps, thumbs=thumbs, nulls=nulls,
                   encoding=encoding if getattr(clip, "video", None) else None, lit=lit, each=each, video=getattr(clip, "video", None))
+    if ck is not None:                                   # a beat at a rhythm of the clock: named; on an uneven clock, not called the object's
+        on = None
+        for n in found.fields.get("strong") or []:
+            b = (found.fields.get("beat") or {}).get(n) or {}
+            hit = at_line(b.get("hz"), b.get("hz_err"), ck["lines_hz"], found.fields.get("resolution_hz"))
+            if hit is not None:
+                on = (n, b["hz"], hit)
+                break
+        if on is not None:
+            ck["beat_at_hz"] = on[2]
+            if ck["kind"] == "uneven" and found.fields.get("beats") is True:
+                why = (f"it beats at {_pm(on[1], found.fields['beat'][on[0]].get('hz_err'))}, at a rhythm of the frames' own "
+                       f"clock ({on[2]:g} Hz), so nothing tells the two apart")
+                found.fields.update(beats=None, finding=why)
+                found.result["finding"] = why
+                found.no_power.append(("flicker", why))
+        found.notes.append(clock_said(ck, on[1] if on else None))
     try:                                                 # tau, from its size along the track (and its light, conditionally)
         taus = tau_reading(each, raw, ns, clip.fps, spans, beating=found.fields.get("strong") or ())
         found.fields["tau"] = taus

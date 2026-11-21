@@ -51,7 +51,7 @@ from PIL import Image, ImageDraw
 from . import autolink
 from . import forensics as vf
 from .progress import PROCS_HELP
-from .clip import every_frame
+from .clip import every_frame, time_of
 from .figures import pil_font
 from .mark import CLASSES, COLOURS, MarkSet
 from .report import emit, envelope
@@ -94,7 +94,7 @@ def overview(clip, out, tiles=40, width=384, cols=8):
     for i, n in enumerate(frames):
         x, y = i % cols * width, i // cols * (th + bar)
         sheet.paste(thumbs[n], (x, y))
-        dr.text((x + 6, y + th + 3), f"frame {n}    {(n - 1) / clip.fps:.2f} s", fill=INK, font=font)
+        dr.text((x + 6, y + th + 3), f"frame {n}    {time_of(clip, n):.2f} s", fill=INK, font=font)     # its own time on an uneven clock
     sheet.save(out)
     return frames
 
@@ -234,7 +234,7 @@ def look_at_frame(clip, n, out_prefix, size=9.0, dark=False, at=None, masks=None
     if at:
         crop_view(clip, n, at[0], at[1], f"{out_prefix}_look_f{n:05d}_at_{at[0]:g}_{at[1]:g}.png", cands=cands, ms=ms)
         files.append(f"{out_prefix}_look_f{n:05d}_at_{at[0]:g}_{at[1]:g}.png")
-    results = {"frame": n, "t_s": round((n - 1) / clip.fps, 4),
+    results = {"frame": n, "t_s": round(time_of(clip, n), 4),
                "detector": {"size_px": float(size), "dark": bool(dark), "min_resp": autolink.MIN_RESP,
                             "static_masks_from_frames": [clip.n0, clip.n1]},
                "candidates": [{"rank": i, "x": round(x, 2), "y": round(y, 2), "response": round(v, 1),

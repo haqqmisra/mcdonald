@@ -1194,6 +1194,252 @@ def test_windowed_correlation_would_have_been_biased():
     check(err < 0.01, "large shift recovered to better than 1 %", f"error {err:.3%}")
 
 
+# ---------------------------------------------------------------- the clock (docs/method.md sections 100-101)
+# Three clocks, each as ffmpeg's setpts on a 1/600 time base (frame N from 0) and the same times in seconds: an even
+# 30 a second; 25 frames a second laid on a 30-a-second clock (four steps of 1/30 s and one of 2/30 s, as four of the
+# seven phone clips sent to the maintainer on 2026-11-20 are); and a clock that slows from 30 a second to 20 after 5 s
+# (a phone in the dark), whose frames' own times are their pictures' times.
+CLOCKS = {"even": ("N*20", lambda k: k / 30.0),
+          "rounded": ("(N+floor(N/5))*20", lambda k: (k + k // 5) / 30.0),
+          "uneven": ("if(lt(N\\,150)\\,N*20\\,3000+(N-150)*30)", lambda k: k / 30.0 if k < 150 else 5.0 + (k - 150) / 20.0)}
+
+
+def _camera_24_on_25(n):
+    """Which picture frame k (from 0) shows where a camera took 24 a second and an editor made 25 by repeating one
+    picture in 25 (frames 13, 38, 63, ... from 1 repeat the one before), and when each picture was taken: (pic, times)."""
+    pic = [k - (k + 13) // 25 for k in range(n)]
+    return pic, [j / 24.0 for j in range(max(pic) + 1)]
+
+
+def _clocked(td, name, clock, n=300, W=160, H=120, v=(6.0, 2.0), hz=None, share=0.3, ramp=0.0, pic=None, times=None):
+    """A drawn clip of n frames written with the clock's own presentation times (`CLOCKS`), and the track drawn in it.
+    Frame k (from 0) shows picture pic[k] (k where not given), taken at times[pic] seconds (the clock's own where not
+    given): a dot moving v px/s, its brightness beating at `hz` by `share`, or rising by `ramp` of itself a second, on
+    a grain of its own per picture -- so that a repeated picture repeats to the bit. libx264 where this ffmpeg has it
+    (with B frames, whose order the packets' sorted times must undo), else mpeg4: every ffmpeg has that."""
+    import subprocess
+    from mcdonald import planted
+    expr, own = CLOCKS[clock]
+    pic = list(range(n)) if pic is None else pic
+    times = [own(k) for k in range(n)] if times is None else times
+    yy, xx = np.mgrid[0:H, 0:W]
+    frames, track, cache = [], {}, {}
+    for k in range(n):
+        j = pic[k]
+        if j not in cache:
+            t = times[j]
+            x, y = 40.0 + v[0] * t, 50.0 + v[1] * t
+            b = 120.0 * (1 + (share * math.sin(2 * math.pi * hz * t) if hz else 0.0) + ramp * t)
+            g = 40.0 + np.random.default_rng(1000 + j).normal(0, 2.0, (H, W)) + b * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.6 ** 2))
+            cache[j] = (np.clip(g, 0, 255).astype(np.uint8), (round(x, 3), round(y, 3)))
+        frames.append(cache[j][0])
+        track[k + 1] = cache[j][1]
+    video = Path(td) / f"{name}.mov"
+    codec = (["-c:v", "libx264", "-crf", "4", "-bf", "2", "-pix_fmt", "yuv420p"] if planted.has_x264() else
+             ["-c:v", "mpeg4", "-q:v", "1", "-pix_fmt", "yuv420p"])
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}",
+                    "-framerate", "30", "-i", "-", "-vf", f"settb=1/600,setpts={expr}", *clipmod.every_frame(), *codec,
+                    "-video_track_timescale", "600", str(video)], input=b"".join(f.tobytes() for f in frames), check=True)
+    return video, track
+
+
+def test_the_clock_is_read_from_the_frames_own_times():
+    """The header's rate against the frames' own presentation times (`clip.read_clock`): an even clock is read exactly
+    as before; 25 frames a second on a 30-a-second clock is read at 25, with a note that says why; a clock that slows
+    half way is read at its mean rate, each frame keeping its own time (`clip.Rate`). Drawn clips, encoded here."""
+    print("\nthe clock: every frame's own time, and the rate the stages use")
+    import shutil
+    import tempfile
+    from fractions import Fraction
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        got = {}
+        for name in CLOCKS:
+            video, _ = _clocked(td, name, name, n=300)
+            info = clipmod.probe(video)
+            got[name] = (video, info, clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False))
+        video, info, c = got["even"]
+        header = clipmod.frame_rate(info["stream"])
+        check(info["clock"]["kind"] == "even" and info["fps"] == Fraction(30) and (info["fps"], info["fps_note"]) == header
+              and type(c.fps) is float and np.array_equal(c.t(np.arange(1, 301)), (np.arange(1, 301) - 1) / 30.0),
+              "an even clock: the header's rate and note, a plain number, and t = (n - 1) / fps to the bit",
+              f"{info['clock']['kind']}, {info['fps']}, {header}")
+        video, info, c = got["rounded"]
+        ck = info["clock"]
+        check(ck["kind"] == "rounded" and info["fps"] == Fraction(25) and ck["header"] == "30" and ck["period"] == 5
+              and type(c.fps) is float and c.fps == 25.0,
+              "25 frames a second on a 30-a-second clock: read at 25, the pattern's period 5 frames, the pictures evenly spaced",
+              f"{ck['kind']}, {info['fps']}, period {ck['period']}, mean {ck['mean']}")
+        check("four steps of 1/30 s and one of 2/30 s" in (ck["said"] or "") and info["fps_note"].startswith("the header says 30")
+              and "25 is the rate used" in info["fps_note"], "and the note says why, in words", info["fps_note"])
+        video, info, c = got["uneven"]
+        own = np.array([CLOCKS["uneven"][1](k) for k in range(300)])
+        check(info["clock"]["kind"] == "uneven" and isinstance(c.fps, clipmod.Rate)
+              and abs(float(c.fps) - 299 / own[-1]) < 1e-9 and np.allclose(c.t(np.arange(1, 301)), own, atol=1e-9),
+              "a clock that slows half way: the frames' mean rate, each frame at its own time", f"{info['fps']}, {info['fps_note']}")
+        check(np.isclose(float(c.t(0)), -1 / float(c.fps)) and np.isclose(float(c.t(301)), own[-1] + 1 / float(c.fps))
+              and np.allclose(clipmod.seconds(c.fps, [1, 151, 300]), own[[0, 150, 299]]) and clipmod.time_of(c, 151) == own[150],
+              "frames outside are placed at the mean rate from the nearer end; `seconds` and `time_of` give the own times")
+        import pickle
+        back = pickle.loads(pickle.dumps(c.fps))
+        check(isinstance(back, clipmod.Rate) and np.array_equal(back.times, c.fps.times), "a pool's worker gets the times with the rate")
+    # what cannot be read is left as it was: a stream whose packets name no frames keeps the header's rate and note
+    fake = dict(time_base="1/600", r_frame_rate="60000/1001", avg_frame_rate="30000/1001")
+    r = clipmod.read_clock("/nonexistent/clip.mov", fake, 100)
+    check(r["kind"] == "unread" and r["rate"] == "30000/1001" and r["note"] == clipmod.frame_rate(fake)[1],
+          "timestamps that cannot be read: the header's rate (the field-rate rule kept), as before", f"{r['kind']} {r['rate']}")
+
+
+def test_a_rate_on_the_clock_the_frames_keep():
+    """A dot moving 6 px/s across, 2 down, through `kinematics` on each clock: its speed comes out within the band's
+    error on an even clock, on 25 frames a second on a 30-a-second clock with one picture in 25 repeated (a camera at
+    24 made into 25), and on a clock that slows half way -- where the mean rate alone reads a speed that changes."""
+    print("\nthe clock: a track's rate on it")
+    import shutil
+    import tempfile
+    from mcdonald import kinematics as kin
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    v = math.hypot(6.0, 2.0)
+    rng = np.random.default_rng(2026_11_20)
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        for name in CLOCKS:
+            pic, times = _camera_24_on_25(300) if name == "rounded" else (None, None)
+            video, track = _clocked(td, name, name, n=300, pic=pic, times=times)
+            fps = clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False).fps
+            jit = {}                                  # a centroid's own scatter, the same on a picture shown twice
+            trk = {}
+            for k, (x, y) in track.items():
+                key = pic[k - 1] if pic else k
+                if key not in jit:
+                    jit[key] = rng.normal(0, 0.15, 2)
+                trk[k] = (x + jit[key][0], y + jit[key][1])
+            fit = kin.fit_v_px(trk, fps)
+            band, _ = kin.speed_band(trk, fps)
+            err = band["v_mean_err_px_per_s"]
+            check(abs(band["v_mean_px_per_s"] - v) <= 3 * err + 0.02 * v and abs(fit["v_px"] - v) < 0.03 * v,
+                  f"{name}: the speed is the dot's, {v:.2f} px/s, within the band's error",
+                  f"band {band['v_mean_px_per_s']:.2f} ± {err:.2f}, line {fit['v_px']:.2f} px/s at {float(fps):.3f} frames a second"
+                  + (f"; {band['repeats_dropped']} repeated pictures dropped" if name == "rounded" else ""))
+            if name == "rounded":
+                old = kin.fit_v_px(trk, 30.0)
+                check(old["v_px"] > 1.15 * v, "read at the header's 30, it was 20 % high", f"{old['v_px']:.2f} px/s")
+            if name == "uneven":
+                plain = kin.speed_band(trk, float(fps))[0]
+                s0, s1 = band["v_start"][1], band["v_end"][1]
+                p0, p1 = plain["v_start"][1], plain["v_end"][1]
+                check(abs(s1 - s0) < 0.1 * v and abs(p1 - p0) > 0.3 * v,
+                      "on its own times the speed holds from start to end; on the mean rate alone it would change by half",
+                      f"own times {s0:.1f} -> {s1:.1f}; mean rate {p0:.1f} -> {p1:.1f} px/s")
+
+
+def test_a_beat_on_the_clock_the_frames_keep():
+    """`flicker` on a dot beating 6 times a second in its pictures' own time. On 25 frames a second on a 30-a-second
+    clock, with one picture in 25 repeated, the beat is found at 6 Hz (at the header's 30 it would read 7.2), the clock's
+    own 5 and 10 Hz are named, the curves are read at the pictures' own times (24 a second), so a 9-Hz beat keeps its
+    amplitude, and a dot whose brightness only rises has no beat called, there or anywhere. On a clock that slows half
+    way the curves are read at even times between the frames' own, and the beat is found at 6 Hz."""
+    print("\nthe clock: a beat on it")
+    import shutil
+    import tempfile
+    from mcdonald import flicker
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    quiet = lambda *a: None
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        pic, times = _camera_24_on_25(300)
+        video, track = _clocked(td, "beat25", "rounded", hz=6.0, pic=pic, times=times)
+        c = clipmod.Clip(video, Path(td) / "frames-beat25")
+        f = flicker.measure(c, {"object": track}, say=quiet, procs=0)
+        b = (f.fields.get("beat") or {}).get("object") or {}
+        ck = f.fields.get("clock") or {}
+        check(f.fields.get("beats") is True and abs(b.get("hz", 0) - 6.0) <= max(3 * (b.get("hz_err") or 0), 0.1),
+              "25 on a 30-a-second clock: the dot's beat at 6 Hz, the object's own",
+              f"{b.get('hz')} ± {b.get('hz_err')} Hz; {f.fields.get('finding', '')[:120]}")
+        check(ck.get("kind") == "rounded" and ck.get("lines_hz") == [5.0, 10.0] and any("evenly spaced" in m for m in f.notes),
+              "the clock's own rhythms named, 5 and 10 Hz, and the pictures evenly spaced", f"{ck}")
+        check(abs((ck.get("pictures") or {}).get("pictures", 0) - 24.0) < 0.05 and any("pictures' own times" in m for m in f.notes),
+              "one picture in 25 repeated, in a rhythm: the curves read at the pictures' own times, 24 a second",
+              next((m for m in f.notes if "repeats the picture" in m), ""))
+        amp = {}                                 # what that is worth: a 9-Hz beat, drawn evenly at 25 and at 24 made into 25
+        for label, (p_, t_) in (("even", (None, [k / 25.0 for k in range(300)])), ("24", (pic, times))):
+            v_, tr_ = _clocked(td, f"nine{label}", "rounded", hz=9.0, pic=p_, times=t_)
+            g = flicker.measure(clipmod.Clip(v_, Path(td) / f"frames-nine{label}"), {"object": tr_}, say=quiet, procs=0)
+            gb = (g.fields.get("beat") or {}).get("object") or {}
+            amp[label] = (gb.get("amplitude") or 0.0, gb.get("hz"), g.fields.get("beats"))
+        check(amp["24"][2] is True and abs((amp["24"][1] or 0) - 9.0) < 0.1 and amp["24"][0] >= 0.92 * amp["even"][0],
+              "a 9-Hz beat on a camera at 24 made into 25 keeps its amplitude (read on the 25 as the frames come, a 7.8-Hz "
+              "beat kept 0.84 of it and a 10-Hz one 0.72)",
+              f"{amp['24'][0]:.3f} against {amp['even'][0]:.3f} drawn evenly")
+        video, track = _clocked(td, "ramp25", "rounded", ramp=0.08, pic=pic, times=times)
+        r = flicker.measure(clipmod.Clip(video, Path(td) / "frames-ramp25"), {"object": track}, say=quiet, procs=0)
+        rb = (r.fields.get("beat") or {}).get("object") or {}
+        check(r.fields.get("beats") is not True,
+              "a dot whose brightness only rises: no beat called, at the clock's rhythms or anywhere",
+              f"beats {r.fields.get('beats')}, strongest {rb.get('hz')} Hz")
+        video, track = _clocked(td, "beat_uneven", "uneven", hz=6.0)
+        u = flicker.measure(clipmod.Clip(video, Path(td) / "frames-beat_uneven"), {"object": track}, say=quiet, procs=0)
+        ub = (u.fields.get("beat") or {}).get("object") or {}
+        check(u.fields.get("beats") is True and abs(ub.get("hz", 0) - 6.0) <= max(3 * (ub.get("hz_err") or 0), 0.1)
+              and (u.fields.get("clock") or {}).get("kind") == "uneven" and (ub.get("amplitude") or 0) >= 0.9 * (b.get("amplitude") or 1),
+              "a clock that slows half way: the curves read on even times between the frames' own, the beat at 6 Hz, as strong",
+              f"{ub.get('hz')} ± {ub.get('hz_err')} Hz, {ub.get('amplitude', 0):.3f} against {b.get('amplitude', 0):.3f}; "
+              f"{u.fields.get('finding', '')[:120]}")
+
+
+def test_the_pictures_own_rate_from_their_repeats():
+    """One frame in 25 repeating the one before, in a rhythm (`clip.picture_rate`): 24 different pictures a second on
+    25, with five of the rhythm's repeats missed and one frame misread as a repeat; none from repeats at random at the
+    same share; none from holds of a third of the frames, which `flicker.cadence` reads."""
+    print("\nthe clock: the pictures' own rate from their repeats")
+    reps = [r for r in range(13, 471, 25)]
+    seen = [r for i, r in enumerate(reps) if i not in (2, 6, 9, 13, 17)] + [3]
+    p = clipmod.picture_rate(seen, 1, 470, 25.0)
+    check(p is not None and abs(p["every"] - 25) < 0.05 and abs(p["pictures"] - 24.0) < 0.05 and p["on"] == len(reps) - 5,
+          "one in 25 repeated, five missed and one misread: about 24 different pictures a second", f"{p}")
+    check(p is not None and p["said"].startswith("one frame in 25 repeats the picture before it"), "said in words",
+          (p or {}).get("said", ""))
+    rng = np.random.default_rng(7)
+    fired = sum(clipmod.picture_rate(list(np.flatnonzero(rng.random(470) < 1 / 25) + 1), 1, 470, 25.0) is not None
+                for _ in range(300))
+    check(fired <= 3, "repeats at random at the same share: no rhythm, 1 time in 100 at most", f"{fired} of 300")
+    check(clipmod.picture_rate([n for n in range(2, 301) if n % 3], 1, 300, 30.0) is None and
+          clipmod.picture_rate([], 1, 300, 30.0) is None,
+          "holds of two frames in three, and none: not read here")
+
+
+def test_the_report_says_the_clock_in_one_line():
+    """The case report's header says the clock in one line where it is not the header's or the frames hold fewer
+    pictures than frames, and nothing anywhere else: the clip's block has no clock on an even clip."""
+    print("\nthe clock: the report's line")
+    import shutil
+    import tempfile
+    from mcdonald.report import Case, clip_block
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        clips = {}
+        for name in ("even", "rounded"):
+            video, _ = _clocked(td, name, name, n=60)
+            clips[name] = clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False)
+        even = Case("even", clips["even"].video, clips["even"])
+        check("clock" not in clip_block(clips["even"]) and even.clock_said() is None and not any(
+              ln.startswith("The header says") for ln in even.markdown().splitlines()), "an even clip: no clock, no line")
+        case = Case("rounded", clips["rounded"].video, clips["rounded"])
+        check(case.clip.get("clock", {}).get("rate") == "25" and case.clock_said()
+              == "The header says 30 frames a second, but the frames come 25 times a second.", "25 on 30: the line", case.clock_said())
+        case.add("survey", {}, fields=dict(repeated_frames=3, pictures=clipmod.picture_rate(list(range(13, 471, 25)), 1, 470, 25.0)))
+        line = case.clock_said()
+        check(line == ("The header says 30 frames a second, but the frames come 25 times a second. They hold about 24 "
+                       "different pictures a second: one frame in 25 repeats the one before.") and line in case.markdown(),
+              "with the repeats' rhythm: the pictures' own rate too, under the file's line", line)
+
+
 # ---------------------------------------------------------------- cadence
 def test_repeated_frames_are_found():
     """Clips that repeat ~7 % of frames make per-frame differences meaningless."""

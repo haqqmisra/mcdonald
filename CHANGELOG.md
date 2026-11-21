@@ -5,6 +5,18 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Amateur clips: every frame's own time, and the rate the frames really come at** (`clip.read_clock`, `clip.Rate`,
+  `clip.picture_rate`; method sections 100 and 101; IDEAS.md AM1, S9). A video file gives its frame rate in its header.
+  It also stores the time at which each frame is shown. Until now the stages took the header's rate. Four of the seven
+  phone videos sent to the maintainer say 30 frames a second. Their frames come 25 times a second: an editing app laid
+  them on a clock that ticks 30 times a second. So every speed in pixels a second measured on them, and every rhythm
+  in hertz, was 20 % too high. Now every frame's time is read from the file, and the header is checked against it.
+  Where the two disagree, the stages use the frames' own rate. The report then says so under the file's line: "The
+  header says 30 frames a second, but the frames come 25 times a second." Where the steps between frames vary with no
+  pattern, a track's speeds are read at each frame's own time. One frame in 25 may repeat the one before, in a regular
+  rhythm. The report then says the frames hold about 24 different pictures a second, and `flicker` reads the
+  brightness at the pictures' own times. Every video in the data folder, every PURSUE video and every reference case
+  reads exactly as before.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the

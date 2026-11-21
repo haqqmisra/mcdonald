@@ -695,6 +695,13 @@ def survey(clip, masks, procs=None, progress=None, stop=None):
                masked_blocks=f"{masks['blocks'].mean():.1%}",
                masked_graphics=f"{masks['graphics'].mean():.1%}",
                boresight=f"({bore[0]:.1f}, {bore[1]:.1f})" if bore else "not found by chroma")
+    # one frame in P repeating the picture before it, in a rhythm: the pictures' own rate (`clip.picture_rate`; method
+    # section 100). Kept only where there is one, so that every other case's survey is as it was
+    from .clip import picture_rate
+    rhythm = picture_rate(reps, clip.n0, clip.n1, clip.fps)
+    if rhythm:
+        fields["pictures"] = rhythm
+        res["pictures"] = rhythm["said"]
     npw, notes = [], []
     if not reps:
         npw.append(("cadence", "no repeated frames, so the cadence test on the object "
@@ -1189,6 +1196,9 @@ def _speed_files(out, track, fps, band, series):
         d = np.diff(a, axis=0) if len(a) > 1 else np.zeros((0, 3))
         one = (d[:, 0] >= 1) & (d[:, 0] <= 5)                 # consecutive points of the track, a few frames apart at most
         pairs = ((a[:-1, 0][one] + d[one, 0] / 2.0 - 1.0) / float(fps), np.hypot(d[one, 1], d[one, 2]) / d[one, 0] * float(fps))
+        if getattr(fps, "at", None) is not None:              # an uneven clock (clip.Rate): each pair over its own times
+            t = fps.at(a[:, 0])
+            pairs = (fps.at(a[:-1, 0][one] + d[one, 0] / 2.0), np.hypot(d[one, 1], d[one, 2]) / np.diff(t)[one])
         files.append(figures.speed_band(f"{out}_speed.png", series, band, fps, pairs=pairs))
     except Exception as e:                       # noqa: BLE001 -- a figure that cannot be drawn is not a finding lost
         print(f"  ! the speed figure was not drawn: {type(e).__name__}: {e}")
