@@ -1127,7 +1127,9 @@ def write_track_csv(path, link, video, fps, how=None):
         f.write(f"# {'; '.join(ends)}{'; stopped before it had finished' if link.stopped else ''}\n")
         f.write("# CHECK the track strip before building anything on this\n")
         f.write("frame,t_s,x_px,y_px,source\n")
+        at = getattr(fps, "at", None)                   # each frame's own time, on an uneven clock (clip.Rate)
         for n in sorted(link.track):
             x, y = link.track[n]
-            f.write(f"{n},{round((n - 1) / fps, 4)},{round(x, 2)},{round(y, 2)},{link.source.get(n, '')}\n")
+            t = round((n - 1) / fps, 4) if at is None else round(float(at(n)), 4)
+            f.write(f"{n},{t},{round(x, 2)},{round(y, 2)},{link.source.get(n, '')}\n")
     return path

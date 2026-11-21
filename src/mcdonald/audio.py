@@ -179,6 +179,11 @@ def probe(path):
     v = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"
               and s.get("disposition", {}).get("attached_pic", 0) == 0), None)
     fps = frame_rate(v)[0] if v else None
+    if fps:                                  # the frames' own clock where it is not the header's (clip.read_clock; method section 100)
+        from fractions import Fraction
+        from .clip import frame_count, read_clock
+        ck = read_clock(path, v, frame_count(path, v, d.get("format", {}), fps)[0], fps, None)
+        fps = Fraction(ck["rate"]) if ck["rate"] else fps
     return dict(audio=audio, fps=fps, duration_s=float(d.get("format", {}).get("duration") or 0))
 
 

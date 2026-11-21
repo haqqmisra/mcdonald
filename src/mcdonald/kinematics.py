@@ -59,6 +59,8 @@ import math
 
 import numpy as np
 
+from .clip import seconds
+
 A_SOUND = 343.0          # m/s at sea level, for Mach context only
 HELD_SPAN_PX = 5.0       # a track that covers less than this, with a residual within its noise, is held, not "not uniform"
 HELD_FLOOR_PX = 0.1      # ... the noise taken as at least this: a track written to 0.01 px that never moves has no noise to
@@ -226,7 +228,7 @@ def fit_v_px(track, fps, t0=None, t1=None, n0=None, n1=None, clip_sigma=4.0,
         a = np.asarray(track, float)
     if len(a) < min_points:
         return None
-    t_all = (a[:, 0] - 1) / float(fps)
+    t_all = seconds(fps, a[:, 0])                   # each frame's own time where the clock is uneven (clip.Rate)
     s = np.isfinite(a[:, 1]) & np.isfinite(a[:, 2])
     if t0 is not None:
         s &= t_all >= t0
@@ -329,7 +331,7 @@ def _band_points(track, fps, t0=None, t1=None, n0=None, n1=None):
     if a.ndim != 2 or len(a) == 0:
         return None
     a = a[np.argsort(a[:, 0])]
-    t_all = (a[:, 0] - 1) / float(fps)
+    t_all = seconds(fps, a[:, 0])                   # each frame's own time where the clock is uneven (clip.Rate)
     s = np.isfinite(a[:, 1]) & np.isfinite(a[:, 2])
     if t0 is not None:
         s &= t_all >= t0
@@ -424,6 +426,8 @@ def jumps(frames, x, y, fps):
     if n + 1 < BAND_MIN:
         return None
     g = np.diff(frames)
+    if getattr(fps, "at", None) is not None:              # an uneven clock (clip.Rate): each increment over its own time,
+        g = np.diff(fps.at(frames)) * float(fps)          # in frames at the mean rate
     w = min(2 * max(10, int(round(float(fps)))) + 1, n if n % 2 else n - 1)
     rr, s = _jump_scale(np.stack([np.diff(x), np.diff(y)]), g, w)
     r = rr * g                                            # each residual as the displacement it is, px
@@ -1757,7 +1761,7 @@ def fastest_rate(track, fps, fit, band=None, t0=None, t1=None, n0=None, n1=None)
     if fit is None or fit.get("uniform", True):
         return None
     a = np.array([[n, *xy] for n, xy in sorted(track.items())], float) if isinstance(track, dict) else np.asarray(track, float)
-    t = (a[:, 0] - 1) / float(fps)
+    t = seconds(fps, a[:, 0])
     s = np.isfinite(a[:, 1]) & np.isfinite(a[:, 2]) & (t >= (-np.inf if t0 is None else t0)) & (t < (np.inf if t1 is None else t1))
     s &= (a[:, 0] >= (-np.inf if n0 is None else n0)) & (a[:, 0] <= (np.inf if n1 is None else n1))
     a, t = a[s], t[s]

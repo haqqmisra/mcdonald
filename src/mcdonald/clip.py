@@ -5,7 +5,10 @@ Conventions the whole package depends on
 - fps is an exact rational from ffprobe. Most sensor clips that present as
   "30 fps" are really 30000/1001, and a rounded 30 drifts a frame every ~33 s.
   Never round it, and never take it from a catalog column. It is the stream's
-  r_frame_rate, except where that is the field rate (`frame_rate`).
+  r_frame_rate, except where that is the field rate (`frame_rate`), or where the
+  frames' own timestamps say otherwise (`read_clock`: a phone clip that says 30
+  and shows 25 a second). Where those steps are uneven, `Clip.fps` is a `Rate`
+  and `Clip.t(n)` is frame n's own time.
 - A shift (dx, dy) is where the content of frame a is found in frame b.
 """
 import json
@@ -15,7 +18,7 @@ import re
 import shutil
 import subprocess
 import threading
-from collections import OrderedDict, namedtuple
+from collections import Counter, OrderedDict, namedtuple
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
@@ -245,6 +248,250 @@ def frame_count(video, stream, fmt, fps):
     return int(round(float(fmt.get("duration", 0) or 0) * float(fps))), "duration"
 
 
+# ---- the clock: when each frame is shown, and the rate the stages use (docs/method.md sections 100-101) ---------------
+# The header's rate is a claim about the frames' times, and the container holds the times themselves: every packet's
+# presentation timestamp. On every camera's and sensor's file in the data folder (850 videos, 2026-11-20) they agree to
+# the time base's tick. A phone clip that went through an editing app and a messenger can say 30 a second while its
+# frames come 25 times a second, four steps of 1/30 s and one of 2/30 s: four of the seven phone clips sent to the
+# maintainer on 2026-11-20 do, and every px/s and Hz measured on them at 30 was 20 % high. The pictures of those four
+# move as much across a doubled step as across a single one (the bright point's step 1.02-1.12 times, the picture's
+# change 0.99-1.05 times): they are evenly spaced, and the clock's steps are its own rounding of them. A clock whose
+# steps fall with no such pattern is the frames' own (a phone that slows in the dark), and the stages that can use each
+# frame's time take it (`Rate`).
+CLOCK_PERIOD = 60        # frames: the longest period a pattern of steps is named by (flicker's CADENCE_Q names a cadence's)
+CLOCK_SPACINGS = 3       # spacings of the long steps, at least, before they are called a rhythm (four long steps)
+_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def _rate_said(fr):
+    """A rate in words: a whole number as it is, else to two decimals (30000/1001 is 29.97)."""
+    fr = Fraction(fr)
+    return str(fr.numerator) if fr.denominator == 1 else f"{float(fr):.2f}".rstrip("0").rstrip(".")
+
+
+def _count_said(k):
+    return _WORDS[k] if 0 <= k < len(_WORDS) else str(k)
+
+
+def _clock_ticks(video):
+    """The frames' presentation timestamps, sorted (the order they are shown in), in the time base's ticks, as the
+    container holds them (`_timestamps`: read without decoding, an edit list's discarded packets left out, kept for the
+    process), or None where they cannot be read or two share one."""
+    key = _identity(video)
+    pk = _timestamps(key[0], key) if key else None
+    return None if pk is None else pk[0]
+
+
+def _step_groups(steps):
+    """The step lengths (ticks) in groups, each length within one tick of the next in its group: [(least, most, count)]
+    -- a time base that cannot hold the step exactly writes it a tick either way (33 and 34 ms for 1/29.97 s)."""
+    out = []
+    for v, c in sorted(Counter(steps).items()):
+        if out and v - out[-1][1] <= 1:
+            out[-1] = (out[-1][0], v, out[-1][2] + c)
+        else:
+            out.append((v, v, c))
+    return out
+
+
+def _period(w):
+    """The least q up to CLOCK_PERIOD at which the word w repeats itself exactly, or None."""
+    n = len(w)
+    return next((q for q in range(1, min(CLOCK_PERIOD, n - 1) + 1) if w[q:] == w[:n - q]), None)
+
+
+def read_clock(video, stream, frames, header=None, header_note=None):
+    """The frames' clock against the header's rate: when each frame is shown, and the rate every stage is to use.
+
+    {kind, header, mean, rate, frames, span_s, steps, period, said, note}. `kind`:
+      "unread"  the timestamps do not name the frames (a packet without one, two sharing one, or as many packets as
+                frames not, as on the 2007 copy of FLIR1): the header's rate, as before;
+      "even"    every frame within one tick of the time base of where an even rate puts it: the header's where it holds
+                (every video in the data folder), else the frames' own even rate;
+      "rounded" an even rate laid on a coarser clock: two lengths of step, the longer coming in a regular rhythm (its
+                spacings one length or two lengths a frame apart, CLOCK_SPACINGS of them at least). The frames are taken
+                as evenly spaced at their own rate, the clock's rounding of them left out;
+      "uneven"  any other: the frames' own times are kept, and `Clip.fps` carries them (`Rate`).
+    `rate` (an exact fraction, as a string) is the header's, unless the header's rate puts the last frame more than half
+    a frame from its own time: then it is the frames' -- over the whole periods of a "rounded" pattern that repeats
+    exactly (25 on a 30-a-second clock, four steps of 1/30 s and one of 2/30 s, is 25 exactly), else their mean,
+    (frames - 1) over the time from the first to the last. `mean` is that mean, `steps` the commonest steps [ms, count],
+    `period` the pattern's in frames, `said` the pattern in words, and `note` why the rate is not the header's, or None.
+    `header`/`header_note`: `frame_rate`'s, read here when not given."""
+    if header is None:
+        header, header_note = frame_rate(stream)
+    out = dict(kind="unread", header=str(header) if header else None, mean=None, rate=str(header) if header else None,
+               frames=int(frames or 0), span_s=None, steps=None, period=None, said=None, note=header_note)
+    tb = _fraction(stream.get("time_base"))
+    pts = _clock_ticks(video) if header and tb else None
+    if pts is None or len(pts) != frames or len(pts) < 3:
+        return out
+    ticks = [p - pts[0] for p in pts]
+    n, last = len(ticks), ticks[-1]
+    hp, hq, ta, tbb = header.numerator, header.denominator, tb.numerator, tb.denominator
+    # within a tick of (i / header) seconds, in integers: |t a p - i q b| <= p a
+    if all(abs(t * ta * hp - i * hq * tbb) <= hp * ta for i, t in enumerate(ticks)):
+        return dict(out, kind="even", mean=str(Fraction(n - 1) / (last * tb)) if last else None, span_s=float(last * tb),
+                    steps=[[round(float(s * tb) * 1000, 3), c] for s, c in Counter(b - a for a, b in zip(ticks, ticks[1:])).most_common(4)])
+    span = last * tb
+    mean = Fraction(n - 1) / span
+    steps = [b - a for a, b in zip(ticks, ticks[1:])]
+    ms = lambda s: float(s * tb) * 1000
+    common = [[round(ms(s), 3), c] for s, c in Counter(steps).most_common(4)]
+    differs = abs((n - 1) - span * header) > Fraction(1, 2)          # the header's rate misplaces the last frame by over half a frame
+    out.update(mean=str(mean), span_s=float(span), steps=common)
+    H = _rate_said(header)
+    groups = _step_groups(steps)
+    if len(groups) == 1 and groups[0][1] - groups[0][0] <= 1 and all(abs(t * (n - 1) - i * last) <= n - 1 for i, t in enumerate(ticks)):
+        rate = mean if differs else header
+        R = _rate_said(rate)
+        said = f"every step {ms(groups[0][0]):.0f} ms, {R} frames a second"
+        return dict(out, kind="even", rate=str(rate), said=said,
+                    note=(f"the header says {H} a second, but the frames' own times step evenly, {R} times a second, and "
+                          f"{R} is the rate used" if differs else header_note))
+    if len(groups) == 2 and all(g[1] - g[0] <= 1 for g in groups) and groups[1][0] <= 2 * groups[0][1] + 1:
+        w = [int(s >= groups[1][0]) for s in steps]
+        at = [i for i, v in enumerate(w) if v]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        # ... and no longer a run at either end than between them: a clock that slows half way through is no rhythm
+        if len(gaps) >= CLOCK_SPACINGS and max(gaps) - min(gaps) <= 1 and at[0] < max(gaps) and len(w) - 1 - at[-1] < max(gaps):
+            q = _period(w)
+            exact = q is not None and all(g[0] == g[1] for g in groups)
+            rate = (Fraction(q) / (sum(steps[:q]) * tb) if exact else mean) if differs else header
+            R = _rate_said(rate)
+            a, b = groups[0][0], groups[1][0]
+            g = math.gcd(a, b)
+            G = 1 / (g * tb)
+            if exact and G.denominator == 1:
+                m = sum(w[:q])
+                pattern = (f"{_count_said(q - m)} step{'s' if q - m != 1 else ''} of {a // g}/{G} s and "
+                           f"{_count_said(m)} of {b // g}/{G} s")
+                clock = f"a clock that ticks {G} times a second"
+            else:
+                pattern = (f"steps of {ms(a):.0f} and {ms(b):.0f} ms, the longer one every "
+                           + (f"{min(gaps)}" if min(gaps) == max(gaps) else f"{min(gaps)} or {max(gaps)}") + " frames")
+                clock = "a coarser clock"
+            said = f"{pattern}: {R} frames a second on {clock}"
+            return dict(out, kind="rounded", rate=str(rate), period=q, said=said,
+                        note=(f"the header says {H} a second, but the frames' own times come in {pattern}. That is {R} "
+                              f"frames a second on {clock}, and {R} is the rate used" if differs else header_note))
+    rate = mean if differs else header
+    R = _rate_said(rate)
+    lo, hi = min(steps), max(steps)
+    said = f"steps that vary from {ms(lo):.0f} to {ms(hi):.0f} ms, {_rate_said(mean)} frames a second on average"
+    return dict(out, kind="uneven", rate=str(rate), said=said,
+                note=(f"the steps between the frames' own times vary, from {ms(lo):.0f} to {ms(hi):.0f} ms. "
+                      + (f"The header says {H} a second, and their mean rate, {R}, is the rate used"
+                         if differs else f"Their mean rate is the header's {H}, the rate used")
+                      + "; a track's speed is read on each frame's own time"))
+
+
+def frame_times(video, info):
+    """Each frame's own presentation time in seconds from the first frame's, in the order they are shown (frame n at
+    [n - 1]; float64), where the clock `info["clock"]` read them (`read_clock`); else None."""
+    clock = (info or {}).get("clock") or {}
+    if clock.get("kind") in (None, "unread"):
+        return None
+    pts = _clock_ticks(video)
+    tb = _fraction(info["stream"].get("time_base"))
+    if pts is None or tb is None or len(pts) != clock["frames"]:
+        return None
+    return np.array([p - pts[0] for p in pts], float) * float(tb)
+
+
+class Rate(float):
+    """A frame rate that also knows when each frame was shown: `Clip.fps` on a clock whose steps are uneven
+    (`read_clock`, kind "uneven"). As a number it is the rate the stages use, so every `(n - 1) / fps` and `float(fps)`
+    reads as it did, right on average; `at(n)` is frame n's own time in seconds from the first frame's, for a stage that
+    can use it (`seconds`: the track's rates, `Clip.t`). A frame before the first or past the last is placed at the rate
+    from the nearer end. Pickled with its times, so that a pool's worker has them too."""
+
+    def __new__(cls, rate, times):
+        self = super().__new__(cls, float(rate))
+        self.times = np.array(times, float)
+        self.times.setflags(write=False)
+        return self
+
+    def __reduce__(self):
+        return Rate, (float(self), self.times)
+
+    def at(self, n):
+        n = np.asarray(n, float)
+        T, last = self.times, len(self.times)
+        inside = np.interp(n, np.arange(1, last + 1, dtype=float), T)
+        return np.where(n < 1, T[0] + (n - 1) / float(self), np.where(n > last, T[-1] + (n - last) / float(self), inside))
+
+
+def seconds(fps, frames):
+    """The frames' times in seconds from frame 1: each frame's own where `fps` knows them (a `Rate`), else (n - 1) / fps,
+    the arithmetic every stage used before, to the bit."""
+    at = getattr(fps, "at", None)
+    if at is not None:
+        return at(frames)
+    return (np.asarray(frames, float) - 1) / float(fps)
+
+
+def time_of(clip, n):
+    """Frame n's time in seconds from the first frame as a float, for a label or a field: `clip.t(n)` (each frame's own on
+    an uneven clock), or (n - 1) / fps for something clip-like that has no `t`."""
+    t = getattr(clip, "t", None)
+    return float(t(n)) if callable(t) else (n - 1) / clip.fps
+
+
+# ---- the pictures' own rate, from the frames that repeat the one before (docs/method.md section 100) -------------------
+# A phone filming 24 pictures a second in the dark, made into 25 by an editor, repeats one picture a second: frames 16,
+# 41, 66, 90, ... of clip A. integrity's survey finds the repeats (`forensics.repeats`); where they fall one in P, in a
+# rhythm, the frames hold rate (1 - 1/P) different pictures a second. Holds of a tenth of the frames or more are
+# `flicker.cadence`'s to read, by the word's balance; this reads the sparser ones, which that balance cannot tell from
+# chance (a window of 12 frames holds none or one either way).
+RHYTHM_LEAST = 10        # frames: the shortest period read here (a tenth held; flicker's HELD_MIN and its cadence above it)
+RHYTHM_MIN = 5           # repeats on the rhythm, at least
+RHYTHM_SHARE = 0.8       # and this share of the repeats found on it, a misread frame or two allowed
+RHYTHM_FOUND = 0.6       # and this share of the rhythm's places found repeated: the detector misses some (5 of 19 on clip A)
+
+
+def picture_rate(repeats, n0, n1, rate):
+    """The pictures' own rate from the frames that repeat the one before (`forensics.repeats`, frames n0..n1 of a clip
+    at `rate` frames a second): where they keep to a rhythm -- RHYTHM_SHARE of them within a frame of every P-th frame
+    (a line fitted to them, P from RHYTHM_LEAST to CLOCK_PERIOD frames), RHYTHM_MIN at least, and RHYTHM_FOUND of the
+    line's places found repeated -- {every (P), phase, on, repeats, places, pictures (rate (1 - 1/P), a second), said};
+    else None. The false alarms of the rule on repeats at random are measured in method section 100."""
+    reps = sorted({int(r) for r in repeats if n0 <= r <= n1})
+    m = len(reps)
+    if m < RHYTHM_MIN:
+        return None
+    r = np.array(reps, float)
+    middle = float(np.median(np.diff(r)))           # a period's gap, where most of the rhythm's repeats are found
+    if not RHYTHM_LEAST - 1.5 <= middle <= CLOCK_PERIOD + 1.5:
+        return None
+    best = None
+    diff = r[None, :] - r[:, None]                  # each repeat against each other one taken as the rhythm's phase
+    for P in np.arange(middle + 1.5, middle - 1.5, -0.01):     # the longest period first: half of one fits as many
+        d = diff / P
+        hits = (np.abs(d - np.round(d)) * P <= 1.0).sum(1)
+        i = int(np.argmax(hits))
+        if best is None or hits[i] > best[0]:
+            best = (int(hits[i]), float(P), float(r[i]))
+    if best[0] < max(RHYTHM_MIN, RHYTHM_SHARE * m):
+        return None
+    _, P, phase = best
+    d = (r - phase) / P
+    on = np.abs(d - np.round(d)) * P <= 1.0
+    k = np.round(d[on])
+    if np.ptp(k) > 0:
+        P, phase = (float(v) for v in np.polyfit(k, r[on], 1))      # the line through the repeats on it
+    if not RHYTHM_LEAST <= P <= CLOCK_PERIOD:
+        return None
+    places = int(np.floor((n1 - phase) / P) - np.ceil((n0 + 1 - phase) / P) + 1)   # frame n0 is never read as a repeat
+    if places <= 0 or on.sum() < RHYTHM_FOUND * places:
+        return None
+    pictures = float(rate) * (1.0 - 1.0 / P)
+    said = (f"one frame in {P:.0f} repeats the picture before it, in a regular rhythm: "
+            f"about {pictures:.0f} different pictures a second")
+    return dict(every=round(float(P), 2), phase=round(float(phase), 2), on=int(on.sum()), repeats=m, places=places,
+                pictures=round(pictures, 2), said=said)
+
+
 def rotation(stream):
     """The turn the container asks a player to give the frames before showing them, in degrees (0, 90, 180 or 270).
     A phone held upright codes its frames on their side and writes a display matrix beside them (ffprobe's side
@@ -286,6 +533,13 @@ def probe(video):
         raise NotAVideo(f"{Path(video).name} is not a video ffmpeg can read: {why}")
     fps, fps_note = frame_rate(v)
     frames, frames_from = frame_count(video, v, d["format"], fps)
+    # the frames' own clock (`read_clock`): the rate is the header's wherever its steps hold to it, as on every video in the
+    # data folder; on a clip whose frames come at another rate, theirs, with a note that says why
+    clock = read_clock(video, v, frames, fps, fps_note)
+    if clock["rate"] is not None and Fraction(clock["rate"]) != fps:
+        fps, fps_note = Fraction(clock["rate"]), clock["note"]
+    elif clock["kind"] == "uneven":
+        fps_note = clock["note"]
     cw, ch = int(v["width"]), int(v["height"])
     rot = rotation(v)
     w, h = (ch, cw) if turned_on_its_side(rot) else (cw, ch)
@@ -294,7 +548,7 @@ def probe(video):
             "fps": fps, "fps_note": fps_note, "nb_frames": int(v.get("nb_frames", 0) or 0),
             "frames": frames, "frames_from": frames_from,
             "duration": float(d["format"].get("duration", 0)), "format": d["format"], "stream": v,
-            "streams": d["streams"]}
+            "streams": d["streams"], "clock": clock}
 
 
 def gop(video, fps, frames=600):
@@ -648,6 +902,9 @@ class Clip:
         self.video = Path(video)
         self.info = probe(video)
         self.fps = float(self.info["fps"])
+        if self.info["clock"]["kind"] == "uneven":           # the frames' own times, for the stages that can use them
+            own = frame_times(self.video, self.info)
+            self.fps = Rate(self.info["fps"], own) if own is not None else self.fps
         self.W, self.H = self.info["width"], self.info["height"]
         self.dir = Path(workdir) if workdir else storage.frames() / self.video.stem
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -836,6 +1093,11 @@ class Clip:
             shutil.rmtree(part, ignore_errors=True)
 
     def t(self, n):
+        """Frame n's time in seconds from the clip's first frame: its own where the clock is uneven (`Rate`), else
+        (n - 1) / fps."""
+        at = getattr(self.fps, "at", None)
+        if at is not None:
+            return at(n)
         return (np.asarray(n) - 1) / self.fps
 
     def path(self, n):
