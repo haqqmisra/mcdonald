@@ -240,6 +240,15 @@ mcdonald kinematics CLIP.mp4 --track track.csv --ladder
 # Does the object move WITH the texture around it, or THROUGH it?
 mcdonald comotion CLIP.mp4 --track track.csv --diameter 72
 
+# A night sky filmed by hand: does a point of light move against the stars, or hold still with them? The camera's own
+# shift, turn and zoom are fitted to the stars themselves (and the lens's barrel, where the stars show one); the point,
+# named by a place or a track, is measured against a fit made without it, and every other star followed two seconds or
+# more is the null: MOVES, HOLDS STILL, CANNOT TELL, or NO POWER where there are too few stars (docs/method.md 104-105).
+# Its rate in pixels a second, and in degrees a second with --fov or --graticule; the star map is written for a plate
+# solve. With no object it lists the tracks that move against the others
+mcdonald stars CLIP.mp4 --at 665,443@57
+mcdonald stars CLIP.mp4 --track track.csv --fov 64
+
 # Is the object several points moving together, and do they keep their places? (a formation does, a flock does not)
 # With four members or more: do they move as one rigid body, or as several? Each answer may be "cannot say"
 mcdonald groups CLIP.mp4 --track track.csv
