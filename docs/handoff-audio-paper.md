@@ -24,8 +24,8 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 | 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | **built 2026-11-22** as `airframe_search` (method §11, "A targeted search") |
 | 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | **built 2026-11-22**: CH-47 and MV-22 (x2) in the table, three traps fixed (method §11, "Rotorcraft"); more held-out clips wanted |
 | 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | done 2026-11-22: plainly() carries clocks, edge, joins, bursts; page note updated; figure marks clock lines |
-| 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | harness built: uap `analysis/tools/audio_validate.py` (+ .sbatch), results `analysis/corpus/audio_validate/`; first run on snapshot 8429378 |
-| 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | to do |
+| 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | **done 2026-11-22** on 1288187: uap `analysis/corpus/audio_validate/summary.txt` (earlier rounds kept as audio_validate_<commit>/) |
+| 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | **done 2026-11-22** on 1288187: uap analysis/corpus/audio_v2/, audio_aaro_v2/; census section "2026-11-22" |
 
 Each item lands with portable checks in `tests/test_audio.py`, golden checks in `tests/test_golden.py`
 (`test_audio_cases`) and a paragraph in `docs/method.md` §11. Suites through Slurm:
@@ -88,3 +88,21 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   PR166 case README corrected: its sound passed an 8-kHz stage (41-dB fall at 3.9-4.0 kHz), not "no earlier encode".
   AARO Puerto Rico's +14.6 ms step is unconfirmed by wide fits (method text says so). PR166/168/169 are now in the
   reference-data folder (the `tune` session, 2026-11-22).
+- 2026-11-22, FINAL ROUND on commit 1288187 (snapshot /scratch/mcdonald/audio-paper-2026-11-22/snap-1288187):
+  * airframes, encoded, by lines: +18 dB T56 67 %, C-130J 90 %, H-60 86 %, CH-47 80 %, MV-22 84/80 %; +24 dB 76-93 %;
+    +12 dB 0-31 %; lines or search at 6/9/12 dB: 7-21 % / 14-34 % / 33-56 % (T56 15/17/32 %). False namings in 2,100
+    decoy runs (MQ-9-like, sidebands, comb without fundamental): lines 1 (PR072's own 554-Hz tone, known), with search 2;
+    no planted airframe ever read as another.
+  * clocks (encoded, 70 runs each): electronic called -- long comb 34/58 at 18/24 dB, no-low comb 65/66; wandering
+    propeller 0 and 0; synchrophased propeller 1 and 1 (held 42/63: "steady, not decided").
+  * edge: release-only on a 15-kHz track 10/10 final; an earlier AAC-64 / MP3-64 / 22.05-kHz stage on such a track read
+    earlier 10/10, 9/10, 8/10; on content-limited tracks 4-7 of 21 (the rest have no sound above the earlier edge); one
+    false "earlier" in 21 content-limited release-only arms.
+  * timing (8 tracks with two carriers): 0.74-ms joins 7/19 found where 2x the floor (PR113 6/6 at 0.67-0.75 ms; PR111
+    1/3; FLIR, Puerto Rico 0), dt error -0.04 to +0.01 ms; 2-ms joins 13/19 (two aliased on FLIR); 0.1 ms none;
+    stray steps 0-2 per size over 38 joins. The tool's formal floor is optimistic on FLIR and Puerto Rico: the paper
+    must quote measured sensitivity per track.
+  * steadiness (analysis/corpus/audio_concentration.json): mechanical 0.13-0.28 (n 7), electronic 0.54-0.96 (n 7).
+  * suites on 1288187: job 19252.
+  Next (for the draft): figures from these files; another sourcing pass for held-out MV-22/CH-47 clips; the census and
+  survey corrections are written (uap, uncommitted: Jacob to say).
