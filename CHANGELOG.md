@@ -5,6 +5,17 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Every tooltip in the window is one short sentence** (2026-11-22; IDEAS.md TU7). A tooltip is the small box that
+  appears when the pointer rests on a button or a row. Many had grown to two or three sentences, and the longest ran
+  to 47 words. Each now says what the control does in 15 words or fewer. Nothing that mattered is lost.
+  - Each menu entry keeps its full line of help in the status bar and under Help → Keys and mouse.
+  - The rows of the report's card now say what each number is. How each was found, or how to find it, is in the full
+    report. Help → Getting started says so.
+  - A mark's row in the table of marks says who placed it. Its whole record stays in the marks file and the report.
+  - The boxes for what you know of the video say what to type. What the report does with each is in `mcdonald run
+    --help` and the technical README.
+  - Edit → Preferences… now says under the CPU cores box that the answers are the same with any number.
+  - On the segment step, the Shortcuts button still shows its table of keys when pressed.
 - **Find lists an object once where it turns** (2026-11-22; method section 110; IDEAS.md TU1). Find builds its list from
   short runs of steady motion. An object that turns slows down as it turns, and Find loses it there, so one object
   could come out as two or three rows. PR169 is a 14-second infrared video of one bird that turns twice. Find listed it
@@ -23,6 +34,16 @@ Every version that went out, newest first. The version is written in one place,
   also shows a bird that Find sees three separate times and lists once. PR44's page is gone from the list.
 - **The list of PURSUE videos has release 08's three** (2026-11-22): PR166, PR168 and PR169 can be opened by name.
   LLE-UAP-PR004's title follows the release's own change, from "October 2023" to "January 2024".
+- **The report's page is white, and its plots sit in it** (2026-11-22; IDEAS.md TU8). The window is dark, and the
+  report's plots are drawn on white. On the dark page each plot stood in a white box, as if pasted in. The full report
+  now opens as a sheet of paper in the window: dark text on white, as the saved PDF has always been. A plot's white
+  is the page's white, so nothing frames it. Each picture sits in the middle of the page, with its caption close under
+  it in smaller, quieter type. The list of objects and the sound's page are on paper too. Help and the rest of the
+  window stay dark. No report's words or numbers change.
+- **The window draws its figures as files, on Linux too** (2026-11-22). While the window measured a video on a Linux
+  desktop, the plotting library built a hidden window of its own for every figure, on the thread that measures. Such
+  windows may only be made on the window's own thread, so this could leave a run hanging. Figures are now drawn
+  straight to files inside the window, as they always were on a Mac and on Windows. No figure changes.
 - **A beat's picture keeps its title on the page** (2026-11-22). Where a beat had a double, the title over the right
   panel ("5.93 Hz (double 11.86)") ran off the figure's edge. It now ends at the panel's edge.
 - **Two found objects can be said to be the same one** (2026-11-22; method section 112; IDEAS.md TU6). Find lists

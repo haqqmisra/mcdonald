@@ -19,7 +19,7 @@ from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import actions, audio
-from .mark_qt import DIM_ACCENT, MUTED, QUIET, SECONDARY, BusyCard, Page, ReadingView, folding_button, heading, muted, show_busy
+from .mark_qt import DIM_ACCENT, QUIET, SECONDARY, BusyCard, Page, ReadingView, folding_button, heading, muted, show_busy
 
 TITLE = "The sound of this video"
 
@@ -119,17 +119,19 @@ class SoundPage(Page):
             where = str(picture.resolve().parent)
             folder.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(where)))
             self.tools.addWidget(folder)
-        html = [f"<table width='100%' cellpadding='12' cellspacing='0' bgcolor='#16262a'><tr><td>"
+        # the page is paper, as a report's is (`ReadingView(paper=True)`, 2026-11-22): the band and the quiet ink are paper's
+        from . import paper
+        html = [f"<table width='100%' cellpadding='12' cellspacing='0' bgcolor='{paper.PAPER[0]}'><tr><td>"
                 f"<span style='font-size: large; font-weight: bold;'>{escape(head)}</span></td></tr></table>"]
         html += [f"<p style='line-height: 135%;'>{escape(r)}</p>" for r in rest]
         if picture is not None:
-            html.append(f"<p><img src='{escape(picture.name)}'></p>"
-                        f"<p style='color: {MUTED};'>How far each tone stands above the noise near it (dashed lines: "
+            html.append(f"<p align='center'><img src='{escape(picture.name)}'></p>"
+                        f"<p style='color: {paper.FAINT};'>How far each tone stands above the noise near it (dashed lines: "
                         "the tones that were explained). Saved as " + escape(picture.name) + " in the results folder.</p>")
-        html.append(f"<p style='color: {MUTED};'>The whole video's sound is read, up to {audio.MAX_S / 60:g} minutes "
+        html.append(f"<p style='color: {paper.FAINT};'>The whole video's sound is read, up to {audio.MAX_S / 60:g} minutes "
                     "of it, not only the segment open. A tone is heard here only if it is steady: voices and noise "
                     "are not read.</p>")
-        page = self.page = ReadingView()
+        page = self.page = ReadingView(paper=True)
         page.setOpenLinks(False)
         page.anchorClicked.connect(QtGui.QDesktopServices.openUrl)
         if picture is not None:
@@ -165,12 +167,12 @@ class PassingForm(QtWidgets.QWidget):
     the sound page, and its answer under it, in the measurement's own words (`audio.flyover_said`): a tone that falls
     as something passes a microphone on the ground gives its speed and closest range (Ferguson 1992). Worked out in a
     thread, as the sound itself is read."""
-    FIELDS = (("lo", "the tone, from (Hz)", "--flyover LO-HI: its lowest, read off the picture above"),
-              ("hi", "to (Hz)", "--flyover LO-HI: its highest"),
-              ("rest", "its frequency at rest, if known (Hz)", "--rest: an identified airframe's tone in flight holds it"),
-              ("t0", "start at (s)", "--from: where in the recording to start"),
-              ("seconds", "for (s)", "--seconds: how much of it to read (all of it, if empty)"),
-              ("temp_c", "air temperature (°C)", "--temp-c: for the speed of sound (20 °C if empty)"))
+    FIELDS = (("lo", "the tone, from (Hz)", "the tone's lowest frequency, read off the picture above (command line: --flyover LO-HI)"),
+              ("hi", "to (Hz)", "the tone's highest frequency (command line: --flyover LO-HI)"),
+              ("rest", "its frequency at rest, if known (Hz)", "the tone at rest, where the airframe is identified (command line: --rest)"),
+              ("t0", "start at (s)", "where in the recording to start (command line: --from)"),
+              ("seconds", "for (s)", "how much of it to read, or all of it if empty (command line: --seconds)"),
+              ("temp_c", "air temperature (°C)", "the air's temperature, for the speed of sound, or 20 °C if empty (command line: --temp-c)"))
     answered = QtCore.Signal(object)                  # the pass, None, or the exception that ended it
 
     def __init__(self, window):
@@ -284,7 +286,7 @@ class SoundCard(QtWidgets.QFrame):
         lay.addWidget(self.headline)
         self.button = QtWidgets.QPushButton("Measure the sound")
         row = next(a for a in actions.ACTIONS if a.id == "sound")
-        self.button.setToolTip(row.help)
+        self.button.setToolTip(actions.tip(row))
         self.button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self.button.setAutoDefault(False)
         self.button.setMinimumHeight(32)
