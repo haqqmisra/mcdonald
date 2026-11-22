@@ -51,6 +51,22 @@ Every version that went out, newest first. The version is written in one place,
   track sheet draws that box. On that video, from three marks, it held the object on 445 of the 525 frames from 256 to
   780. It lost the frames where a pole, a bridge or the frame's edge hid it. This way of linking is used only when
   asked for, so every other link, case and report is as it was.
+- **Amateur clips: `mcdonald edits` finds a video's pieces before anything is measured** (`edits`; method sections
+  102 and 103; IDEAS.md AM2, AM10). Most videos of unidentified objects that reach a person have been through an
+  editing app. A title card, the same footage again enlarged or slowed, or an arrow drawn on it is common. Measured as
+  one piece, the start of a replay reads as a jump of the object. Its enlargement reads as growth. `mcdonald edits
+  VIDEO` reads every frame once and says which frames are which. It finds cuts, title cards and other held pictures.
+  It finds stretches that show each picture 2 to 4 times as long as the rest of the video. Those were slowed in
+  editing, or filmed at a slower picture rate. It finds replays along the path of a bright point on a dark sky, with
+  how much each is enlarged and slowed. And it finds what was drawn on the video in editing, such as arrows, circles
+  and stickers, with the point each one picks out. Its first line says which frames are the original footage to
+  measure, and a figure shows the pieces in time. On seven phone clips sent to the maintainer it found the three
+  replays, the three title cards, the two slowed replays and the five drawings known in them, and nothing else. `mcdonald run` now reads the video's edit too. The frames it measures may cross a cut or the edge of a card,
+  a replay or a slowed replay, or lie in one. Then the report's missing quantities name the original footage to
+  measure instead. Every other case is as it was: the 15 reference case files rerun to the same reports, and on all
+  843 videos of the reference-data folder no reference case's frames touch such a piece. On PURSUE it finds no
+  replay, and title cards only in the four releases that were edited with them, such as PR051 and PR055.
+
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the

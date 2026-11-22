@@ -324,6 +324,12 @@ mcdonald zoom CLIP.mp4 --rd --out CASE               # each zoom also as a regre
                                                      # 3 frames either side with its interval, and placebo cutoffs inside the
                                                      # states (how often a step is found where there is none; method 49)
 
+# A clip's pieces before anything is measured: cuts, title cards and held pictures, stretches shown slower (each
+# picture 2-4 times), replays (enlarged, slowed, shifted: found along a bright point's path on a dark sky) and
+# annotations drawn in editing (an arrow, a circle, a sticker), into CASE/clip_edits.json and a timeline, clip_edits.png;
+# its first line says which frames are the original footage to measure
+mcdonald edits CLIP.mp4 --out CASE
+
 # What a phone wrote down about its own clip: an iPhone's frame-by-frame record (its LivePhotoInfo track, found by its
 # key and read with ffmpeg alone: the zoom, the camera's shift and the exposure on every frame) into CASE/clip_phone.csv,
 # and what the file says of the device, the lens, the software and its own history; exit 5 where there is no record
@@ -433,6 +439,11 @@ mcdonald drift CLIP.mp4 --platform platform.csv --los los.csv --winds era5.json 
 # share it kept). With several cameras' envelopes a beat one camera holds must be seen by another that could have
 # seen it; a beat a camera gave to its own track is not counted as one
 ```
+
+`edits` is a look `run` takes at its survey step: the whole video is read (about a minute for five minutes of 1080p),
+and the case hears of it only where the frames measured cross the edge of a title card, a replay or an editor's slowed
+stretch, or lie in one, or cross a cut in a video that has one of those -- a line under "Missing quantities" that names
+the original footage to measure instead. Any other case is as it was.
 
 `drift` takes no video where its inputs carry their own times (`--rays`, `--flicker`); the inputs timed by a video's
 frames need the video or `--fps`, and the command says which.

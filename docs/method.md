@@ -17,6 +17,7 @@ of the clip, and are the measurement core of this package.
 | Does the object move WITH the texture around it or THROUGH it? | `mcdonald comotion` | the clip, a track, the object's diameter |
 | How many pixels is a degree, from the camera's own slew? | `mcdonald slew` | the pointer (`symbology`) and the scene (`layers`) |
 | Where does the camera's field change, and by how much? | `mcdonald zoom` | the clip |
+| Which frames are the original footage, and which a title card, a replay, a slowed stretch? What did the editor draw on it? | `mcdonald edits` (section 102) | the clip |
 | shared routines | `mcdonald.forensics`, `.kinematics`, `.scale`, `.figures` | — |
 
 ```bash
@@ -12897,6 +12898,246 @@ own times (after a run at the rate alone, job 17561), `flicker`'s peaks were 1.5
   byte. Each after rerun gives back its case file's numbers, 0 differences on all 35 objects. The PURSUE videos and
   every other video in the data folder read the same rate, note and frame count (section 100's census): on them no
   stage takes another time.
+## 102. A video's pieces before anything is measured: cuts, held pictures and cards, slowed stretches, replays, and annotations drawn in editing (`edits.measure`, `edits.guard`; IDEAS.md AM2, AM10; added 2026-11-20)
+
+**Why it exists.** Most UAP videos that reach a person have been through an editing app: a phone's clip with a title
+card, the same footage again enlarged or slowed, an arrow or a circle drawn on it. Seven phone clips sent to the
+maintainer (2026-11-20) were all of that kind, and mcdonald 0.5.9 saw none of it. One replayed 5.9-12.2 s of itself
+enlarged 3.1 times from 12.2 s with no card and no cut: the point jumped 350 px and its blur disc grew fivefold, which
+reads as an event. `run` on a span across that join would have measured the jump; on a slowed replay every rate is
+the slowing's multiple. `mcdonald edits VIDEO` says which frames are which before anything is measured, and `run`
+says so where the frames it measures cross a join or lie in a replay.
+
+**The scan** (`scan`). One ffmpeg pass over every frame, area-scaled so the longer side is at most 640 px
+(`WORK_W`), with each frame's presentation time read from the file's packets (`frame_times`; the frame rate where
+the packets have none, as an MPEG program stream's). Per frame, on the grey picture's 4 x 4 blocks: its level and
+contrast; its change from the frame before and from two, three and four before (the blocks' mean |change|), and the
+share of its pixels that changed by 3 grey levels or more (kept for reading; no rule uses it); how plain it is and how
+much of it is strokes far from its level; on a dark frame (median under 60) its three brightest
+compact points, each with the centre of its light and the area of its disc (pixels over half its peak, in a 31 x 31
+box); and a thumbnail about 100 px wide (each block's mean, or its brightest pixel on a dark frame, where a star would
+otherwise vanish). The ink of an annotation -- a block with a pixel 60 grey levels over the frame's median, near white
+or of a strong colour -- is followed as it stays put (its block's mean within 8 grey levels from frame to frame):
+each run of it 0.3-5 s long is kept as an event (block, first and last frame, the colour of its brightest pixel), a
+longer run counted as held long there. About 70-140 frames a second on one of merlin's cores with ffmpeg beside it
+(the seven clips 2-15 s each); the stage's readings of the scan take seconds more.
+
+**The same picture, held pictures and cards** (`same_picture`, `holds`). A frame repeats the one before where its
+change is under a quarter of its change from two, three or four frames before (the picture before the repeated one)
+and under a quarter of the largest change within four frames; or where it changes by under 0.025 grey levels and under
+a quarter of the video's median change (a held card changes by codec noise alone: 0.0001-0.02 on the seven clips,
+against 0.03-0.6 for footage, the darkest night clip's quietest frames included). A run of repeats 0.5 s or longer is
+a held picture; runs a frame or two apart, with no real change between and the same thumbnail, are one, and so are two
+runs of a quarter of a second or more under 0.2 s apart whose thumbnails agree to 0.3 grey levels (AARO's slates
+flicker for a few frames: DOD_109584436 held its slate over frames 3-57 and 61-94). A held picture
+plain over 60 % of it, with strokes over 0.05-35 % of it (the video's marks and redaction boxes are no strokes: a
+sensor's blank keeps its overlay, and a field switch to a plain picture shows its redactions), is a **card** where half
+or more of its strokes are not where
+the pictures 0.5 s either side have strokes (a card fades in, and the frames next to it may carry its text); plain with
+no strokes, or only the strokes the pictures beside it have -- a sensor's blank under its own overlay -- it is a
+**blank**; with detail, a **held** picture.
+
+**Cuts** (`cuts`, `coherence`, `best_view`). The candidates are frames whose change is 4 times the median change
+about them (2 s either side) and frames whose detail -- the thumbnail less its smooth part, with the video's own marks
+filled with the picture's level before and left out after (an overlay, a logo, black bars: pixels that stay within 2
+grey levels and lie 20 or more from the video's level, and blocks drawn on in 80 % of the frames or held longer than an
+annotation is; and, where two frames are compared for a cut, either frame's redaction boxes -- areas at grey 8 or
+under, flat to a grey level, in pieces of 1 % of the picture or more: PURSUE's redactions change shape inside a stretch
+of footage, PR057a's growing over half the picture at 17.6 s and shrinking at 22.5 s; a night sky is not flat) --
+matches the frame before's
+under 0.5 at the best shift of up to 6 % of the width, where it usually matches over 0.75: a scene that pans fast
+changes every block as much as a cut does. Each candidate is tested: the later frame as the earlier one enlarged s
+times and shifted (49 zooms from 1/8 to 8, the middle 70 % of the smaller view found anywhere in the larger, at least
+12 thumbnail pixels on its shorter side; with under a tenth of the two pictures left to compare, it is not tested).
+Where the best normalised correlation is 0.5 or more a pan or zoom gives it.
+Under that it is a **cut** if the picture's layout changed too -- the smooth parts of the two thumbnails, unmoved and
+with the marks left out, correlate under 0.8 (`layout`): where they correlate better only the detail changed, as a
+sensor's flat-field correction or a screen's moire under a phone does (PURSUE's PR117 eight times, Galileo flyer 1
+twice, all at 1.00) -- and if the whole picture changed: where half or more of a 4 x 4 grid of its tiles (those with
+detail on both sides) keep their detail unmoved (correlation 0.5 or more), a part of it changed, an inset drawn or a
+letterbox gone (PURSUE's PR34 three times), not the whole -- and if the pictures either side are steady (their coherence over 0.5 s, 0.75 or more) and no other
+change that no pan or zoom gives lies within 0.5 s (a whip of the camera, a lorry passing close, and a sensor's change
+of field bracketed by two such changes, as PURSUE's PR144 at 5.8 and 6.0 s: a burst). Across a run of
+blank frames under 2 s the pictures either side are compared, and a change there is never a cut: a sensor changes its
+field across blank frames by more than a thumbnail can test (PURSUE's zooms of 5 and 6 times). A change where a held
+picture starts or ends, or where an annotation appears or goes, is that piece's join, not a cut of its own.
+
+**Slowed stretches** (`cadence`, `slowed`). A re-encoded copy blurs a repeat into a small change (clip B's slowed
+replay: 0.03 grey levels against 0.15 for a new picture, a quarter and more), so a slowed stretch is read from the
+rhythm of the change, not from exact repeats. Over windows of 1.5 s, a third of one apart: the changes split into big
+and small at the geometric middle of their 10th and 90th percentiles, which lie 3 times or more apart; the big ones
+that are no smaller than their neighbours (a change and the codec's echo of it the next frame are one) come every k
+frames, k = 2, 3 or 4, with k the commonest gap, half the gaps or more k, and a big change on half the window's k-th
+frames or more (a few bursts of motion are no rhythm); and the change over k frames at the end of each group is half
+the big change or more (each group is one picture: a camera's glitch every k frames changes the picture and back).
+Stretches of one rhythm, 2 s or more, with gaps no longer than the stretch before them where the rhythm was not read,
+are one stretch. The video's own rhythm is the k whose stretches cover half its frames or more, those starting within
+5 s of a card's end left out (an editor's slowed replay may be longer than the footage it slows: clip B's is 26 s
+of 55); else 1. PR34 shows each picture 3 frames throughout, PR44 2 over most of it, a doubled copy 2. A stretch at a
+rhythm above the video's own shows each picture k / own times as long: slowed in editing, or the camera's own pictures
+came that much slower (a phone in low light, a sensor's stream at a lower rate), and the report says which it leans to
+(`pieces`). One repeat in 25 (a 24-to-25 conversion) is no rhythm.
+
+**Replays, along a bright point's path** (`point_track`, `point_stretches`, `match_paths`, `replays_by_point`,
+`_extend`, `_joined`). The brightest compact point of each dark frame, not on the video's marks and not a fixed light
+(a place of the thumbnail grid that holds a point on 30 % of the frames), followed while it moves under 5 % of the width
+a frame, with no held picture, blank or cut between, for 2 s or more: a stretch. Every later stretch is fitted as a
+replay of every earlier one (the prototype's way, `analysis/tools/amateur_replay_match.py` of the private case):
+replay time = v0 + slowed_by x (original time - u0), and replay place = c + m e^(i turn) x original place, by least
+squares on the paths resampled every 0.04 s over their overlap, slowed_by searched over 97 values from 0.25 to 4 and
+every offset at 0.1 s, then refined. A replay is taken where the miss (rms, in the replay's pixels) is under 0.08 of
+the original path's spread times m, and under a third of the original path's own wander about a quadratic in time (a
+straight line at a steady speed, or any smooth curve, matches another as well as itself: the wander is what a replay
+must reproduce); turned under 5 degrees; enlarged 0.9-8 times; shown after its original. Each replay is then followed
+frame by frame past the stretch it was matched on, both ways: each frame's time maps to the original's, and the point
+there, enlarged, turned and shifted by the fit, must lie within 3 times the miss (and 2 % of the width) of the replay's
+point; three misses in a row, 0.5 s with no point, a held picture or a cut end it. Two replays with the same slowing
+(2 %), enlargement (3 %) and mapping of time (2 frames), and nothing a replay cannot run through between them, are one.
+
+**Annotations drawn in editing** (`annotations`, `_own_disc`, `_marked`). The held ink's events, grouped by when they
+go (within 2 frames) and by touching blocks. A group is an annotation where it is a **stroke** (12 blocks or more, its
+box 8 blocks or longer, filling at most half its box and no thicker than 2.5 blocks from its middle to its edge) or a
+**sticker** (a strong colour: its channels 40 % of its brightest apart, filled or not); white or grey only on a dark
+picture (a sky between walls or a reflection of a daylit scene holds as well as ink does), and only where it stands 30
+grey levels or more above the picture round it (its thumbnail pixels' median over the 90th percentile of a ring one
+to three pixels out: a cloud's edge in a still infrared scene, or a readout of the overlay, does not -- PURSUE's PR39,
+PR44 and two others had such); not a bright point's own
+blur disc held still (a defocused point's disc is a ring, and a replay enlarges it: rejected where, on most of its
+frames, the brightest point in its box has a disc at least half as wide as the box); the picture under it not held;
+not starting where a piece starts (a still scene starts to hold at a cut too); and its blocks holding ink nowhere else
+in the video for long (90 % of them). It reports its frames, box, colour, how long its strokes took to appear, and the
+point it marks: the brightest point inside its box on the first frames after it is gone (its strokes are bright too),
+else before it was drawn, else the nearest. An annotation drawn round or pointing at a place says which object the
+sender means.
+
+**The pieces and `run`'s guard** (`pieces`, `footage`, `first_sentence`, `guard`, `guarded`). Every frame is in one
+piece: original footage (split at each cut), a card, a blank or held picture, a replay (with what it replays, its
+slowing and enlargement), or a slowed stretch (one inside a replay is the replay's); a sliver of original footage under
+0.3 s between edited pieces is the replay's beside it. A slowed stretch beside a replay, or starting within 5 s of a
+card's end, is an editor's (`edited`); one with neither may as well be the camera's pictures coming slower, and counts
+as footage. The first sentence names the footage to measure (four stretches at most, the rest counted). `run` reads
+the whole video at its survey step (`guarded`, once a file for the process) and asks `guard` of the frames it measures
+(the track's span, else the window). Where they lie in footage with no cut among them -- a held or blank picture inside
+it is the survey's, which reads repeated frames -- the case is as it would be without `edits`. Where they cross a cut
+or the edge of a card, a replay or an editor's slowed stretch, or lie in one, the case gets an `edits` stage whose
+`needs` names the original footage to measure instead (for a slowed stretch, the rates divided by k), and a note. A cut
+counts only in a video that shows an editor's hand somewhere (a card, a replay or an editor's slowed stretch): in a
+sensor's own video, a change that no pan or zoom gives is as often the camera jumping in a fast slew or switching
+between its cameras (`edits` lists them all: PURSUE's PR113 cuts between two recordings at 18.3 s and is told nothing
+in `run`; PR051, a release edited with title cards, also jumps at 22.5, 119.5 and 286.4 s in a fast slew, and there a
+run across a jump is told of a cut).
+
+**Held to.**
+- *Drawn clips* (`tests/test_edits.py`, 40 checks, no video data): a dot on a dark sky (one piece, nothing called,
+  and `run` hears nothing); one picture in 25 shown twice (no slowed stretch); a sensor's zoom of 2 inside four blank
+  frames under its overlay (no cut, no card; the pictures either side match as a zoom of about 2); a black card with
+  strokes of text, held 1.2 s, its level flickering for three frames in its middle (one card, frames 101-130; a run
+  across it or inside it told so); a cut between two panning scenes (frame 81, two pieces; `run` told of it only once
+  a title card is in the video too); a replay of the dot's first 4 s enlarged 2.5 times at the original speed (x2.50,
+  slowed 1.00, from frame 126) and one slowed 2 times by showing each picture twice (slowed 1.99, and the stretch read
+  as 2 times from frame 251); an ellipse drawn round a star of a jittering star field over half a second (frames 41-90,
+  its box, white, drawn over 0.36 s, marking the star); `run` on frames in the replay (the case names frames 1-99), in
+  the original footage and on a clean clip (no `edits` stage, no note); and the command's `--json` envelope.
+- *The seven phone clips* (development data, scratch only; numbers, no pictures). clip A: card 632-756 (25.2-30.2 s),
+  replay 757-1106 of frames 5-348 enlarged 2.49 times at speed 1.000 (the prototype's two replays, 30.43-36.48 s of
+  0.10-6.20 and 38.43-44.19 of 8.11-13.88, x2.48 and x2.51, here followed through the 2 s between them and joined: one
+  mapping). clip C: replay 306-475 of 136-304, x3.12, speed 1.00 -- from 12.2 s, where the point jumps (the prototype
+  matched from 12.70 s). clip B: an orange arrow 192-226 (7.6-9.0 s), the "same slow" card 667-727 (26.6-29.0 s),
+  and 728-1373 showing each picture 4 times. clip E: a white-grey ellipse 29-56 (1.1-2.2 s) marking the point at
+  (664, 442) -- the point the case found crossing the stars, at (665, 443) at 2.24 s. clip G: an arc 214-271
+  (8.5-10.8 s), the "same slow" card 2911-3018 (116.4-120.7 s), 2-times stretches 3098-3691 and 3815-3925 (after the
+  card and beside the replay: an editor's), a replay 3692-3814 of frames 2758-2819 enlarged 4.0 times and slowed 2.0
+  times, two red stickers 3911-3944 and 3954-3985, and a plain frame held 1696-1710 (67.8-68.4 s). clip F and clip D: no edit; clip D's
+  burst of change at 18.6-19.5 s (a lorry passing close) is no cut.
+- *Nulls* (`nulls.py` in the strand's scratch, on the scans of the 19 development videos: the seven clips, PR27,
+  PR057a, PR34, PR117, PR113, PR135, PR051 and its YouTube copy, PR144, FLIR1, the Hellfire clip, Galileo flyer 1).
+  Replays: every stretch of a point's path in one video matched as the replay of every stretch of another, unrelated
+  video (the seven clips, which may share footage, not against each other; PR051's two copies not), and each stretch
+  against its own path run backwards: 0 of 101 pairs pass (84 across videos, 17 reversed; under 3 % at 95 %). The
+  closest score 0.094 (a path against itself reversed, turned 172 degrees) and miss 0.86 of their wander or more; the
+  replays taken score 0.024-0.062 and miss 0.07-0.19 of their wander. Cuts: the best correlation of a frame with the
+  frame before, in 1,382 pairs of the same videos (a camera's own change), is under 0.5 in 1.2 % of them; of 662 pairs
+  of unrelated frames from two videos, each video's marks left out (what a cut joins), 62.5 % are under 0.5 (median
+  0.44): the test misses about a third of the cuts between two scenes whose detail is alike, a horizon and a sky.
+- *The census* (section 103).
+
+## 103. Edits: what was measured and left (IDEAS.md AM2, AM10; added 2026-11-20)
+
+**The census** (every video of the data folder, 843: the scans kept in the strand's scratch, each read with the final
+code, caeb8ba; the counts are of videos with at least one):
+
+| | videos | title cards | replays | slowed, an editor's | slowed, no editor | cuts | held or blank pictures | annotations |
+|---|---|---|---|---|---|---|---|---|
+| PURSUE | 144 | 4 (7 cards) | 0 | 1 | 50 | 30 (73 cuts) | 44 | 3 |
+| AARO's videos | 34 | 3 | 0 | 1 | 16 | 10 (23) | 10 | 1 |
+| Svanström's clips (unedited, 10 s each) | 652 | 0 | 0 | 0 | 38 | 14 (19) | 161 | 0 |
+| Galileo flyers, the balloon, FLIR1's copies, Hellfire, Santa Barbara, PR051's copies | 13 | 1 (6 cards) | 0 | 1 | 3 | 3 (5) | 1 | 0 |
+
+- *Title cards* on PURSUE are all real: PR051's ("original clip excerpt at 100% speed", "white edge threshold
+  enhancement"), PR055's three ("zoomed in", "sharpened, zoomed, motion tracked, contrast enhanced, slow to 60%
+  speed", "Original Video", each followed by its slowed part, an editor's), DOD_111719800's ("UAP recording original
+  speed, stabilized, sharpened, contrast enhanced, 5 mins") and the NASA end slate of DOD_111721737. One-line cards read
+  as blanks (PR051's "50% speed" and "full original clip TRT: 2:52"): under CARD_TEXT of text. No zoom burst, blank
+  frame or field switch of a sensor is a card; DOD_111720827's camera-switch blank with a mode symbol was one until
+  CARD_TEXT, DOD_111720883's blue field switch until the marks and boxes were left out of a card's strokes.
+- *Replays:* none in 843 videos, so the point matcher's false-call rate there is 0 (under 0.4 % of videos at 95 %).
+  PR051's YouTube copy is an edited compilation too (its six cards, two-times stretches after them).
+- *Slowed with no editor* is the sensor's own rhythm (PR34's 3 throughout is its own and not called; PR44, the AARO
+  MQ-9 videos and Svanström's clips change theirs); `run` is not told.
+- *Cuts* on sensor video are its camera's: Svanström's 14 clips with one (19 cuts in 113 minutes of unedited video,
+  0.17 a minute) are the false-call rate; PURSUE's 30 include PR051's fast slews and PR113-like splices. `run` is told
+  of a cut only in a video with a card, a replay or an editor's slowed stretch: of PURSUE's, PR051 and PR055.
+- *Held and blank pictures:* a camera at rest on an empty sky, its noise coded away, holds its picture as a card does
+  (161 of Svanström's 652 clips have a held or blank picture); PURSUE's are freezes, blanks at the ends of the NASA tapes and sensors' blank bursts.
+  `run` is not told of them (the survey reads repeated frames).
+- *Annotations* left on PURSUE: a sensor's own track box drawn once round its target (DOD_111830080, which also says
+  which object), the white text fading in on the National Archives slates of DOD_111985807, and one small blue patch of
+  DOD_111719799's sea.
+- *The reference runs:* `guard` says nothing on all 24 spans the reference cases measure (16 distinct videos and
+  spans counted twice where a case file holds a rerun), so no reference report changes; the reruns below show it.
+- *Reading time:* the scan runs at 140-210 frames a second on two of arthur's cores (50-90 on merlin), and the reading
+  at about 250 a second on merlin: a whole 5-minute 1080p video adds about a minute to a `run`.
+
+**The reference cases, before and after.** The 15 staged reference case files (`/hugespace/local/mcdonald-cases-dev06/
+files`) rerun with `tools/rerun_cases.py --strict` on arthur, 4 CPUs each, by 7531ede (the follow strand's runs) and by
+fe03705 (this strand's, array 18138): all 15 rerun to their own numbers both ways, and the 64 case reports and 64 case
+files are the same line for line and field for field once the run folders' paths are set aside (the start time and the
+Python and ffmpeg versions left out). caeb8ba differs from fe03705 only in fewer cards and annotations and in recording
+no command where the guard fires, and the guard is silent on every reference span. Their times: 7,577 s against 6,935.
+
+**The suites** on caeb8ba (`tools/suites.sbatch golden`, arthur, job 18186): every suite passes with the counts of
+7531ede's code (job 17305) and test_edits' 40 more; 30 suites.
+
+**What it cannot find.**
+- A replay of daytime footage, or of a night clip whose point is lost, still, or moves in a line or a smooth curve: the
+  replay is found only along a bright point's path, and only where that path wanders. A picture method (a frame after
+  a cut or a card shrunk by m and found in the frames before) was planned and not built.
+- A slow-down made by blending frames or making new ones, or of more than 4 times, unless its point path matches; a
+  slowed stretch with no editor beside it cannot be told from a camera whose pictures came slower, and is read as
+  footage.
+- A cut across blank frames, a dissolve or a fade, a cut between two dark pictures with no detail, one where most of the
+  picture keeps its detail (PR113's splice of two HUD recordings at 18.3 s: the HUD's symbols hold) and two cuts under
+  half a second apart; about a third of the cuts between two scenes alike in their detail. A camera jumping in a fast
+  slew is called a cut (PR051's).
+- An annotation drawn in a dark colour, in white on a daylit picture, or one that moves (a sticker that floats).
+
+**What was left, or is the maintainer's.**
+- *`run`'s guard is a report-changer only where it fires,* and it fires only for the editor's pieces: the edge of a
+  title card, a replay or an editor's slowed stretch among the frames measured, or a cut in a video that shows one of
+  those somewhere. No reference case's frames touch
+  one (above), so their reports are as they were. Kept as built: a person who measures across a join, or inside a
+  replay, measures the edit, not the object.
+- *It costs a decode of the whole video in every `run`* (about 50 s for 5 minutes of 1080p on two of arthur's cores,
+  once a video a process). Keeping the edit's fields in the storage folder beside the video's numbering (`clip.numbering`
+  does this for frame times) would make it once a video; not done.
+- *Replays of daytime footage:* the picture method -- a frame after a cut or a card shrunk by m and found in the
+  frames before -- is the next step. The point method finds none on daytime clips, and says so as no power.
+- *Slow-downs by blending, and k over 4,* are found only where a replay's path is matched.
+- *`batch`* runs `run_case` for each object and so gets the guard; Find itself does not yet skip cards and replays
+  when it searches. An annotation's marked point could seed `mark --set`: a short step, not taken.
+- *The cut test's power* is about two thirds where the scenes on either side are alike in their detail; a camera
+  switching between its cameras is called a cut too, and the printed line says so.
+
 ## 104. The stars as the fixed background (`stars.field`, `stars.judge`; IDEAS.md AM3, F53; added 2026-11-20)
 
 **What it answers.** A phone held at a night sky shakes, drifts, turns and zooms, so every point of light moves in the
