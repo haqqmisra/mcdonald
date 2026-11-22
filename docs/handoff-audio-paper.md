@@ -19,12 +19,12 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 | 1 | **An electronic clock is not "something turning"**: a family locked to a round-number clock (PR166: 1000/51 and 10000/39 Hz), held to crystal steadiness at its high harmonics | new (PR166, 2026-11-20) | **built 2026-11-22** (method §11, "An electronic clock is not something turning") |
 | 2 | **The band edge**: a brick wall below the final encode's means an earlier, narrower encode (PR106: 11.18 kHz under the release's ~15 kHz) | Ac4 | **built 2026-11-22** (method §11, "The band edge") |
 | 3 | **A clock's phase as an edit detector**: steps that scale with frequency are timing (cuts, joins); a fold finds periodic joins (PR113: +0.12 ms every 20.00 s) | Ac3 | **built 2026-11-22** (method §11, "A clock's phase as an edit detector") |
-| 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | to do |
-| 5 | **One propeller speed or several** (synchrophasing) | Ac9 | to do |
-| 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | to do |
+| 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | **built 2026-11-22** (method §11, "Impulses"); rapid fire not counted |
+| 5 | **One propeller speed or several** (synchrophasing) | Ac9 | not built (minor; the comb's `held` already says synchrophased-or-electronic) |
+| 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | built 2026-11-22 as `airframe_search` (targeted, per airframe); being validated |
 | 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | **built 2026-11-22**: CH-47 and MV-22 (x2) in the table, three traps fixed (method §11, "Rotorcraft"); more held-out clips wanted |
 | 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | to do |
-| 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | to do |
+| 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | harness built: uap `analysis/tools/audio_validate.py` (+ .sbatch), results `analysis/corpus/audio_validate/`; first run on snapshot 8429378 |
 | 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | to do |
 
 Each item lands with portable checks in `tests/test_audio.py`, golden checks in `tests/test_golden.py`
@@ -68,3 +68,13 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   /models/data/mcdonald/aircraft_audio/ (README row, SHA256SUMS updated). A real false identification found and fixed:
   CH-47 892553's 102.14-Hz comb (from x2) + a 5.39x tone read as a C-130J -> a match now needs the fundamental heard.
   Held-out test is thin (CH-47 1 of 4; MV-22 none): another sourcing pass for independent clips before the paper.
+- 2026-11-22, validation harness (uap analysis/tools/audio_validate.py): 38 tracks x 4 studies (airframes 9 kinds x 5
+  levels x 2 draws x resampled/encoded; clocks; edge; timing), array job 18363 on snapshot 8429378. First table: airframes
+  67-88 % at +18 dB encoded, no airframe read as another; but sideband decoys read as T56 on PR072/D013/PR106 and a
+  C-130J plant on D026 completed a T56 off Apollo 14's 67.7-Hz sideband -- both from this branch's new guards (fixed:
+  sideband guard counts only other comb members; denser-comb guard needs half its places under f0 filled); propellers
+  called electronic 1 in ~32 (no_low where the 4-s lines heard x1/x2; long fooled by an even-only comb) -- fixed.
+  Rerun of the failing tracks: job 18423 into /scratch/.../val_fix. The edge study's "unknown" readings are the
+  harness's FFmpeg emulation (bit rate follows content, so Elemental's 96-kb/s match fails); its summary reads against
+  the 15-kHz wall it set. Corpus rerun with the new tool: jobs 18364/18365 -> analysis/corpus/audio_v2/, audio_aaro_v2/.
+  Impulses (item 4) built; targeted search (item 6) built, trial job 18369.

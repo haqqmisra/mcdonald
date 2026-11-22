@@ -680,6 +680,55 @@ def test_rotorcraft_combs_are_not_mains():
           f"{[(q['airframe'][:8], q.get('identified'), q.get('no_fundamental')) for q in m]}")
 
 
+def test_impulses_cut_edges_and_bursts():
+    """Impulses: a record cut mid-sound shows it at its first and last quarter second; shots in regular bursts give a
+    rate (the AC-130J's live fire, 0.29-0.31 s apart, under the GAU-23/A's 200 a minute); noise alone gives none."""
+    print("impulses: cut edges and bursts")
+    x = RNG.normal(0, 0.05, int(30 * FS))
+    click = lambda t0: np.exp(-np.arange(int(0.02 * FS)) / (0.003 * FS)) * RNG.normal(0, 1.0, int(0.02 * FS))
+    for t0 in list(np.arange(5.0, 7.7, 0.3)) + list(np.arange(15.0, 17.2, 0.3)):
+        i = int(t0 * FS)
+        x[i:i + int(0.02 * FS)] += click(t0)
+    r = A.impulses(x)
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(len(reg) == 2 and all(abs(b["per_min"] - 200) < 8 for b in reg) and r["within"] and "GAU-23" in r["within"][0],
+          "two bursts 0.3 s apart: 200 a minute, within the GAU-23/A's rate",
+          f"{[(b['per_min'], b['n'], b['regular']) for b in r['bursts']]}, {r['within']}, {r['edges']}")
+    y = RNG.normal(0, 0.05, int(20 * FS))
+    y[:int(0.1 * FS)] = RNG.normal(0, 0.5, int(0.1 * FS))       # the sound starts loud, mid-word: cut there
+    r = A.impulses(y)
+    check(r["edges"]["start"] and not r["bursts"], "a record that starts mid-sound: cut at its start, no bursts", f"{r['edges']}")
+    r = A.impulses(RNG.normal(0, 0.05, int(20 * FS)))
+    check(r["inner"] <= 1 and not r["bursts"], "noise alone: no impulses", f"{r['inner']}")
+    z = RNG.normal(0, 0.05, int(20 * FS)) * np.minimum(1, np.arange(int(20 * FS)) / (0.5 * FS))[::1]
+    z *= np.minimum(1, np.arange(int(20 * FS))[::-1] / (0.5 * FS))
+    r = A.impulses(z)
+    check(not r["edges"]["start"] and not r["edges"]["end"], "a half-second fade in and out: not cut",
+          f"{r['edges']}")
+
+
+def test_a_targeted_search_finds_a_weak_airframe():
+    """The targeted search (harmonic-sum): a T56 too weak for any line to stand 12 dB in half the windows is found
+    by its comb summed over the record, with its second tone; noise and an unrelated comb name nothing; a comb that is
+    a part of a denser one (every sixth member of a CH-47's) is no T56."""
+    print("a targeted search finds a weak airframe")
+    F = 67.9
+    x = tones([(F, 0.02), (2 * F, 0.016), (3 * F, 0.014), (4 * F, 0.012), (8.129 * F, 0.015)], seconds=60)
+    ls, used, res, peaks = A.lines(x)
+    fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+    lines_id = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    hits = [q for q in A.airframe_search(x, fams) if q["identified"]]
+    check(not lines_id and len(hits) == 1 and hits[0]["airframe"].startswith("C-130 with T56"),
+          "a T56 under the line threshold: found by the search, with its second tone",
+          f"lines {len(ls)}; {[(q['airframe'][:12], q['z'], q['tone_z']) for q in A.airframe_search(x, fams)][:3]}")
+    for name, y in (("noise", tones([], seconds=60)), ("a 41-Hz comb", tones([(k * 41.3, 0.05) for k in range(1, 9)], seconds=60)),
+                    ("a CH-47's comb", tones([(k * 11.25, 0.05) for k in range(2, 30)], seconds=60))):
+        ls, used, res, peaks = A.lines(y)
+        fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+        got = [q["airframe"][:14] for q in A.airframe_search(y, fams) if q["identified"]]
+        check(not any(g.startswith("C-130") for g in got), f"{name}: no T56 or C-130J by the search", f"{got}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -690,7 +739,8 @@ def main():
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
               test_the_band_edge_records_an_earlier_encode, test_a_clocks_phase_finds_the_joins,
-              test_rotorcraft_combs_are_not_mains):
+              test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
+              test_a_targeted_search_finds_a_weak_airframe):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

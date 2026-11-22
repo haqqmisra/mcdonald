@@ -128,7 +128,9 @@ class SoundPage(Page):
                         "the tones that were explained). Saved as " + escape(picture.name) + " in the results folder.</p>")
         html.append(f"<p style='color: {MUTED};'>The whole video's sound is read, up to {audio.MAX_S / 60:g} minutes "
                     "of it, not only the segment open. A tone is heard here only if it is steady: voices and noise "
-                    "are not read.</p>")
+                    "are not read. The sound is also read for where its highest pitches are cut off, which tells of "
+                    "earlier savings, and, where it holds steady tones from two sources or more, for places where "
+                    "they all skip together, which tell of cuts and joins.</p>")
         page = self.page = ReadingView()
         page.setOpenLinks(False)
         page.anchorClicked.connect(QtGui.QDesktopServices.openUrl)

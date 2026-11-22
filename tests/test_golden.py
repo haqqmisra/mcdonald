@@ -2117,6 +2117,37 @@ def test_audio_cases():
         check(r and not any(q["timing"] for q in r.get("steps", [])) and r.get("floor_ms", 9) < 0.2,
               "PR111: no timing step over its floor (under 0.2 ms) where its clocks are clear",
               f"{r and (r.get('steps'), r.get('floor_ms'), r.get('clear_share'))}")
+    # the targeted search (2026-11-22): spans the lines miss, found by the comb summed over the record; none on PURSUE
+    for name, kw, frame, what in (("dvids_971765.m4a", dict(t0=400, seconds=300), "CH-47", "CH-47 cabin and ramp, five minutes (held out)"),
+                                  ("dvids_749465.m4a", dict(t0=36, seconds=64), "MV-22/CV-22", "MV-22 door gunner, 396 rpm")):
+        p = reference_data.aircraft_audio() / name
+        if not p.exists():
+            SKIP.append(f"audio search {name}")
+            continue
+        f = _audio(p, **kw)
+        hits = [q["airframe"].split()[0] for q in (f.get("families") or {}).get("searched", []) if q["identified"]]
+        check(not _airframes(f) and hits == [frame], f"{what}: no line names it; the targeted search finds {frame}",
+              f"lines {_airframes(f)}, search {hits}")
+    for rid in ("PR113", "PR166", "PR39", "PR106", "PR111"):
+        path, why = have_clip(rid)
+        if path is not None:
+            hits = [q["airframe"] for q in (_audio(path).get("families") or {}).get("searched", []) if q["identified"]]
+            check(not hits, f"{rid}: the targeted search names no airframe", f"{hits}")
+    # impulses (2026-11-22): the AC-130J's live fire in bursts under the GAU-23/A's rate; PR117 cut mid-sound at both ends
+    from mcdonald import audio as _a
+    p = reference_data.aircraft_audio() / "dvids_826283.m4a"
+    if p.exists():
+        r = _a.impulses(_a.decode(p, 62, 158))
+        reg = [b for b in r["bursts"] if b["regular"]]
+        check(len(reg) >= 3 and r["within"] and "GAU-23" in r["within"][0]
+              and all(120 <= b["per_min"] <= 215 for b in reg),
+              "AC-130J live fire (DVIDS 826283): regular bursts at 130-210 a minute, within the GAU-23/A's rate",
+              f"{[(b['per_min'], b['n']) for b in reg]}, {r['within']}")
+    path, why = have_clip("PR117")
+    if path is not None:
+        r = _audio(path).get("impulses") or {}
+        check(r.get("edges", {}).get("start") and r.get("edges", {}).get("end") and not [b for b in r.get("bursts", []) if b["regular"]],
+              "PR117: cut mid-sound at both ends, and no gun fires in it", f"{r.get('edges')}, {r.get('bursts')}")
     # the band edge (2026-11-22): a wall under the release encoder's 14.8-15.1 kHz is an earlier, narrower encode
     edges = [("PR106", "earlier", (11000, 11400), "brick wall"), ("PR166", "earlier", (3850, 3990), "brick wall"),
              ("PR113", "final", (14800, 15100), "brick wall"), ("PR107", "final", (14700, 15100), "brick wall"),

@@ -1216,8 +1216,49 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   (between the marks, +-0.06 ms). NASA-UAP-D009 (an Apollo tape): its mains lines step together on a period of 19.98 s
   (12 of 13 marks, about -4.7 ms within the mains' 16.7-ms period) -- one source only, so not shown to be timing, but
   the period is PR113's. AARO's Puerto Rico video: one step, +14.6 ms (within its frame rate's 33.4-ms period), at
-  136.9 s, witnessed by its 400-Hz power and its frame comb. PR111, PR166 and FLIR: no timing step over floors of
+  136.9 s, witnessed by its 400-Hz power and its frame comb -- *unconfirmed*: fits 0.5 s away read its frame lines at
+  -1.9 and -3.3 ms there against +-1.1-1.7 ms at instants 20-40 s off, and its 2-3.6-kHz bus lines only modulo 0.3-0.5 ms.
+  Since then a step's ratio must also stand 1.5 times the 99th percentile of the same search at the record's own
+  instants with no step near (`STEP_NULL`); this one does, so it is reported, and the planted-join study's uncut
+  controls give the scan's false-step rate. PR111, PR166 and FLIR: no timing step over floors of
   0.10-0.18 ms. Most tracks have no two clocks to read (no carriers).
+
+**A targeted search** (`airframe_search`; added 2026-11-22, the acoustics survey's Ac7, harmonic-sum detection). A line
+must stand 12 dB over its surroundings in half the 4-s windows; a weak propeller does not, though its power, averaged
+over every window and summed over its harmonics, stands clear of the noise. For each airframe of the table not already
+named:
+- the record's mean excess spectrum (linear, the mean over windows of each bin's power over its running median) is read
+  at k F, k = 1-6 in the band, each harmonic capped at 10 (10 dB) so that one strong line of another source cannot carry
+  a comb, their mean taken, over F within 1.5 % of the airframe's blade-pass in flight;
+- against the same mean at 2,500 other fundamentals (9-400 Hz), its median and median absolute deviation: z;
+- *found* where z is 6 or more, at least 60 % of its harmonics stand 4 dB (2.5), its second tone stands 4 dB and 4
+  times the spread of the spectrum within 50 Hz of it (and its fundamental too, where in band), the comb is not a part of
+  a denser comb (F / m, m = 2-8, half its places between F's harmonics filled: a T56 comb on 67.5 Hz is every sixth
+  member of a CH-47's), and neither its harmonics (half of them) nor its tone sit on a comb already read in the record
+  (an MV-22 cockpit's 16.6-Hz comb and its 5.5-Hz shaft orders had made a CH-47 comb on 11.07 Hz, its tone on their 41st).
+- *Read* (2026-11-22): it finds the CH-47 in held-out spans the lines miss (DVIDS 971765 at 400-700 s, 152565 whole) and
+  the MV-22 in four of its gunnery clips (749465, 525296, 770489, 431732 whole), the H-60 heard from outside (833893);
+  it names nothing on any PURSUE or AARO sound track. The capped statistic, the denser-comb and the other-comb rules
+  were each set after a false naming on these clips (a CH-47 in an MV-22 cockpit, an MV-22 and a T56 in rotorcraft and
+  C-130 cabins); the planted-tone study measures what is left.
+- Tested on a drawn T56 about 8 dB down (no line; found, z 9), noise, an unrelated comb and a CH-47's comb (no T56).
+
+**Impulses: cut edges and bursts** (`impulses`; added 2026-11-22, the acoustics survey's Ac6).
+- *Cut mid-sound* (`_edges`): a record whose sound reaches its usual level (within 6 dB of its median 5-ms level)
+  within 10 ms of where it begins, in its first quarter second -- or falls from it as fast at its end -- was cut there,
+  with no fade; a fade takes a tenth of a second or more. PR117 and PR118: cut mid-sound at both ends. (Read first, in
+  the survey and in this section's first draft, from onsets against a running median padded with the record's own
+  first block, which made the encoder's priming silence look like a cut; the level's rise is the measurement.)
+- *Shots in bursts*: onsets of broadband energy over 300 Hz, 5-ms blocks, 10 dB over the running median of the 2 s
+  around them (mirrored at the record's ends). Four or more within a second of each other are a burst; where their
+  spacings agree (median absolute deviation under a quarter of the median) the burst has a rate. A rate names no gun
+  by itself: it is held only against sourced most rates (`GUNS`: the GAU-23/A 30-mm cannon, at most 200 rounds a
+  minute; the AC-130's 105-mm howitzer, 10), and said to be "within" one.
+- *Rapid fire* (several shots a second, held) raises the running median and is not counted: the MV-22 ramp gunner's
+  GAU-21 (DVIDS 971712) shows no burst.
+- *Read*: the AC-130J's live fire (DVIDS 826283, 62-220 s): regular bursts at 133-207 a minute, most within the
+  GAU-23/A's; PR117-PR119: no shot. Tested on drawn clicks 0.3 s apart (200 a minute), a record starting loud
+  mid-word (cut), a half-second fade in and out (not cut), and noise (nothing).
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:

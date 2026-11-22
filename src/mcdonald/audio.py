@@ -579,7 +579,8 @@ def _on(hz, g):
 
 def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5):
     """A comb of spacing f0 / m (m = 2..mmax) that explains DENSE_MORE more of the free lines than a supply on f0 does,
-    two of them under f0, where a supply makes no line: {g, m, lines} or None. A rotor's comb read as mains with
+    with half its places under f0 (in the band, two at least) filled, where a supply makes no line: {g, m, lines, under,
+    slots} or None. (Without the half, a line-rich tape -- Apollo 14's -- finds some sparse comb under its hum.) A rotor's comb read as mains with
     sidebands (the MV-22's 16.6 Hz x3 = 49.8 Hz, the CH-47's shaft orders on 3.75 Hz with 60 = x16) is the comb's."""
     free = [L["hz"] for L in ls if L["is"] is None]
     best = None
@@ -588,9 +589,11 @@ def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5):
         if g < gmin:
             break
         on = [h for h in free if _on(h, g)]
-        under = [h for h in on if h < f0 - g / 2]
-        if len(on) >= n_members + DENSE_MORE and len(under) >= 2 and (best is None or len(on) > best["lines"]):
-            best = dict(g=round(g, 4), m=m, lines=len(on))
+        under = {round(h / g) for h in on if h < f0 - g / 2}
+        slots = [j for j in range(1, m) if j * g >= BAND[0]]          # the comb's places under f0, in the band
+        if (len(on) >= n_members + DENSE_MORE and len(under) >= 2 and len(under) >= len(slots) / 2
+                and (best is None or len(on) > best["lines"])):
+            best = dict(g=round(g, 4), m=m, lines=len(on), under=len(under), slots=len(slots))
     return best
 
 
@@ -653,17 +656,21 @@ def clock_related(F, sigma, known):
     return out
 
 
-def clock_signs(c, got=None):
+def clock_signs(c, got=None, lines_hz=()):
     """The marks of an electronic clock a turning machine does not make, for a family `c` (its comb at full resolution
     `got`, where read): no_low, odd_only, long, round, locked (see LONG_K and the note above it)."""
     ks = got["ks"] if got else [m["k"] for m in c["members"]]
+    if len(ks) >= 6 and sum(k % 2 == 0 for k in ks) >= 0.8 * len(ks):
+        ks = [k // 2 for k in ks if k % 2 == 0]       # nearly all even: a comb on twice the spacing, read as that
     held = bool(got) and got["held"]
     signs = []
-    if held and min(ks) >= 3:
+    F = c["f0_hz"]
+    heard_low = any(abs(L - k * F) <= max(0.3, 0.003 * L) for L in (lines_hz or ()) for k in (1, 2))
+    if held and min(ks) >= 3 and not heard_low:
         signs.append("no_low")
     if len(ks) >= 4 and all(k % 2 for k in ks):
         signs.append("odd_only")
-    if held and got["top_k"] >= LONG_K and got["members"] >= LONG_N:
+    if held and max(ks) >= LONG_K and len(ks) >= LONG_N:
         signs.append("long")
     if (c.get("named") or {}).get("chance", 1.0) <= ROUND_CHANCE:
         signs.append("round")
@@ -1069,9 +1076,12 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 share = len({w for hz, e, w in peaks if abs(hz - mirror) <= max(SIDEBAND_TOL, 0.25)}) / nwin if nwin else 0
                 if M is None and share < COMPANION_SHARE:
                     continue
-                # the two and the harmonic on a comb of spacing d, with more members of it heard: a series, not sidebands
-                # (the Apollo 14 tapes' 60.15 -+ 7.53 Hz fall off 7.53 x 8 by 0.09 Hz, and nothing else is on it)
-                if _on(h, d) and _on(L["hz"], d) and sum(_on(Q["hz"], d) for Q in ls) >= 5:
+                # the two and the harmonic on a comb of spacing d, with five more members of it heard (not the pair,
+                # the hum or its harmonics): a series, not sidebands (the Apollo 14 tapes' 60.15 -+ 7.53 Hz fall off
+                # 7.53 x 8 by 0.09 Hz; a planted decoy about 60.0 with 3 x 60 = 24 x 7.5 has nothing else on it)
+                others = [Q for Q in ls if Q is not L and Q is not M and abs(Q["hz"] - h) > SIDEBAND_TOL
+                          and not _on(Q["hz"], f0) and _on(Q["hz"], d)]     # not the pair, the hum or its harmonics
+                if _on(h, d) and _on(L["hz"], d) and len(others) >= 5:
                     continue
                 lo, hi = sorted((L["hz"], mirror if M is None else M["hz"]))
                 fams["sidebands"].append(dict(of=name, k=k, harmonic_hz=round(h, 3), offset_hz=round(d, 2), hz=(lo, hi),
@@ -1339,7 +1349,7 @@ def refine_combs(x, fams, ls=(), fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES
                 c["f0_hz"], c["sigma_hz"] = round(got["f0_hz"], 6), got["sigma_hz"]
                 c["named"] = clock_named(c["f0_hz"], c["sigma_hz"])
                 c["related"] = clock_related(c["f0_hz"], c["sigma_hz"], known)
-        c["signs"] = clock_signs(c, got)
+        c["signs"] = clock_signs(c, got, [L["hz"] for L in ls])
         c["kind"] = clock_kind(c["signs"], c["related"])
         old, c["label"] = c.get("label"), clock_label(c)
         for L in ls:
@@ -1359,7 +1369,7 @@ def refine_combs(x, fams, ls=(), fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES
                  members=[dict(k=m["k"], hz=m["hz"]) for m in s["members"]], held_ppm=None,
                  odd_only=s.get("odd_only", False), chance=None, comb=got,
                  named=clock_named(got["f0_hz"], got["sigma_hz"]), related=clock_related(got["f0_hz"], got["sigma_hz"], known))
-        c["signs"] = clock_signs(c, got)
+        c["signs"] = clock_signs(c, got, [L["hz"] for L in ls])
         c["kind"] = clock_kind(c["signs"], c["related"])
         if s["held"] and c["kind"] != "steady":         # held, and a mark a turning machine does not make
             label = f"a harmonic series on {s['f0_hz']:.2f} Hz"
@@ -1405,6 +1415,9 @@ STEP_Z = 6.0          # a step: the instant's combined dt this many times its er
                       # spread (median absolute deviation) of that ratio, so heavy tails are taken as they are
 STEP_CHI2_P = 1e-3    # ... and the carriers agree on one dt (chi-square) at least this well
 STEP_MERGE = 0.3      # s: steps closer than this are one
+STEP_NULL = 1.5       # a step's ratio must also be this times the 99th percentile of the same search at the record's own
+                      # instants with no step near (AARO's Puerto Rico video: 4 carriers, two at 2-3.6 kHz, gave a
+                      # "+14.6 ms" step at z 8.9 that wide fits do not bear out)
 STEP_CARRIERS, STEP_PER_FAMILY = 8, 3
 STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
@@ -1528,25 +1541,45 @@ def timing(x, fams, ls=(), fs=FS):
     C = np.array([q["clear"][:n] for q in keep])
     Z = np.where(C, J / S, 0.0)
     score = (Z ** 2).sum(axis=0)
+    clear = C.sum(axis=0) >= 2
     marked = np.flatnonzero((np.abs(Z) >= 4).any(axis=0) & (C.sum(axis=0) >= 2))
     radius = 2 * (STEP_W + STEP_G)                   # a step's side-lobes reach this far (the fits, and the low-pass's smear)
     peaks = []                                       # the most marked instant within `radius`
     for i in marked[np.argsort(-score[marked])]:
         if all(abs(t[i] - t[q]) > radius for q in peaks):
             peaks.append(i)
-    steps = []
-    for i in sorted(peaks):
+
+    def best_dt(i):
         on = np.flatnonzero(C[:, i])
+        if len(on) < 2:
+            return None
         span = 0.5 / (om[on].min() / (2 * np.pi))
         grid = np.linspace(-span, span, 4001)
         zj = (J[on, i] / S[on, i])[:, None]
         rr = ((J[on, i][:, None] - om[on][:, None] * grid[None, :] + np.pi) % (2 * np.pi) - np.pi) / S[on, i][:, None]
-        lr = (zj ** 2 - np.minimum(rr ** 2, 9.0 + zj ** 2 * 0)).sum(axis=0)   # a carrier off by over 3 errors adds no more
+        lr = (zj ** 2 - np.minimum(rr ** 2, 9.0)).sum(axis=0)     # a carrier off by over 3 errors adds no more
         g = int(np.argmax(lr))
-        d0, lr0 = grid[g], float(lr[g])
+        return on, grid[g], float(lr[g])
+
+    # the same search at instants with no step marked near them, every second: its largest ratio there is what the
+    # search finds by itself among these carriers (with high lines, many dt fit some of them by accident)
+    away = []
+    marked_t = t[marked] if len(marked) else np.array([])
+    for i in range(0, n, max(1, int(round(1.0 / (t[1] - t[0]))))):
+        if C[:, i].sum() >= 2 and (not len(marked_t) or np.min(np.abs(marked_t - t[i])) > radius):
+            away.append(i)
+    null = [b[2] for b in (best_dt(i) for i in away) if b]
+    null_top = float(np.percentile(null, 99)) if len(null) >= 20 else None
+    threshold = max(STEP_Z ** 2, STEP_NULL * null_top) if null_top is not None else STEP_Z ** 2
+    steps = []
+    for i in sorted(peaks):
+        b = best_dt(i)
+        if b is None:
+            continue
+        on, d0, lr0 = b
         r = (J[on, i] - om[on] * d0 + np.pi) % (2 * np.pi) - np.pi
         agree = on[np.abs(r) <= 3 * S[on, i]]
-        if len(agree) < 2 or lr0 < STEP_Z ** 2:     # the step against none, as a likelihood ratio (z = its root)
+        if len(agree) < 2 or lr0 < threshold:      # the step against none, as a likelihood ratio (z = its root)
             continue
         unw = om[agree] * d0 + ((J[agree, i] - om[agree] * d0 + np.pi) % (2 * np.pi) - np.pi)
         wa = (om[agree] / S[agree, i]) ** 2
@@ -1563,13 +1596,13 @@ def timing(x, fams, ls=(), fs=FS):
                           chi2_p=float(f"{chi2.sf(chi, max(1, len(agree) - 1)):.3g}"), carriers=int(len(on)),
                           agree=int(len(agree)), families=fams_ag, against=against,
                           consistent=True, timing=len(fams_ag) >= 2))
-    clear = C.sum(axis=0) >= 2
     Sm = np.array([float(np.median(q["noise"][:n][q["clear"][:n]])) for q in keep])
     sig_all = 1 / np.sqrt(np.sum((om / Sm) ** 2))
     res = dict(carriers=[dict(hz=round(q["hz"], 3), family=q["family"], spread_rad=round(q["spread"], 3)) for q in keep],
                families=sorted({q["family"] for q in keep}), clear_share=round(float(clear.mean()), 3),
                record_s=round(len(x) / fs, 2), sigma_ms=round(1e3 * sig_all, 5),
-               floor_ms=round(1e3 * STEP_Z * sig_all, 4), ambiguity_ms=round(1e3 / (om.min() / (2 * np.pi)), 3),
+               floor_ms=round(1e3 * np.sqrt(threshold) * sig_all, 4), ambiguity_ms=round(1e3 / (om.min() / (2 * np.pi)), 3),
+               threshold_z=round(float(np.sqrt(threshold)), 1), null_z99=None if null_top is None else round(np.sqrt(null_top), 1),
                steps=steps, period=None)
     dts = np.full(n, np.nan)
     tim = [q for q in steps if q["timing"]]
@@ -1651,6 +1684,252 @@ def timing_plainly(r):
     ats = ", ".join(format(q["t_s"], ".1f") for q in t[:6])
     return (f"The sound skips at {ats} seconds: every steady tone jumps there by the "
             "same small time, as when sound is cut out or joined.")
+
+
+# ---- impulses: cut edges, and shots in bursts ----------------------------------------------------------------
+# Onsets of broadband energy over 300 Hz, at 5-ms resolution, standing IMP_DB over the running median of the 2 s
+# around them (the PURSUE acoustics survey's transients.py, 2026-10-16). One at the record's first or last 0.25 s is
+# where it was cut, mid-sound; others, four or more in a burst at a regular spacing, are a periodic source -- a gun,
+# a hammer -- whose rate the burst gives. A rate names nothing by itself: the table below says only which sourced
+# rates it is within.
+IMP_HP = 300.0        # Hz: high-passed here, so the hum and the rotors are out
+IMP_BLOCK = 0.005     # s: energy read in blocks this long
+IMP_MED_S = 2.0       # s: the running median the onsets stand over
+IMP_DB, IMP_HOLD_DB = 10.0, 4.0   # dB over it: an onset, and the level it lasts while over
+IMP_EDGE_S = 0.25     # s: an onset this near the record's start or end is where it was cut
+BURST_GAP_S = 1.0     # s: onsets closer than this are one burst
+BURST_MIN = 4         # onsets a burst needs for its spacing to be read
+BURST_REGULAR = 0.25  # ... and their spacings' spread (median absolute deviation over the median) under this for a rate
+GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=200.0,
+             source="Northrop Grumman: at most 200 rounds a minute (the PURSUE acoustics survey, 2026-10-16)"),
+        dict(name="105-mm howitzer (AC-130)", most_per_min=10.0,
+             source="Air Force Technology: up to 10 rounds a minute (the PURSUE acoustics survey)")]
+
+
+def impulses(x, fs=FS):
+    """Impulses in a record: {events, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}], within
+    (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s."""
+    from scipy.signal import butter, sosfiltfilt
+    from scipy.ndimage import median_filter
+    x = np.asarray(x, float)
+    if len(x) < 4 * fs:
+        return None
+    y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), x)
+    h = int(round(IMP_BLOCK * fs))
+    n = len(y) // h
+    e = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14)
+    on = e - median_filter(e, size=int(round(IMP_MED_S / IMP_BLOCK)) | 1, mode="reflect")   # mirrored: a loud first
+                                                                                         # block is not its own median
+    ev, i = [], 0
+    while i < n:
+        if on[i] >= IMP_DB:
+            j = i
+            while j < n and on[j] >= IMP_HOLD_DB:
+                j += 1
+            ev.append(dict(t_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3))
+            i = j
+        else:
+            i += 1
+    T = n * IMP_BLOCK
+    edges = _edges(x, fs)
+    inner = [q for q in ev if IMP_EDGE_S <= q["t_s"] <= T - IMP_EDGE_S - 0.05]
+    bursts, cur = [], []
+    for q in inner:
+        if cur and q["t_s"] - cur[-1]["t_s"] > BURST_GAP_S:
+            bursts.append(cur)
+            cur = []
+        cur.append(q)
+    if cur:
+        bursts.append(cur)
+    out = []
+    for b in bursts:
+        if len(b) < BURST_MIN:
+            continue
+        sp = np.diff([q["t_s"] for q in b])
+        med = float(np.median(sp))
+        reg = float(np.median(np.abs(sp - med)) / med) if med > 0 else 1.0
+        rate = round(60.0 / med, 1) if med > 0 else None
+        out.append(dict(t0_s=b[0]["t_s"], t1_s=b[-1]["t_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
+                        regular=reg <= BURST_REGULAR,
+                        within=[g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
+    reg_b = [b for b in out if b["regular"]]
+    within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) >= len(reg_b) / 2]
+    return dict(events=len(ev), inner=len(inner), edges=edges, bursts=out, within=within, record_s=round(T, 2),
+                note="rapid fire (several shots a second, held) raises the running median and is not counted")
+
+
+EDGE_RISE_S = 0.01     # s: a record that reaches its usual level this soon after its sound begins (or falls from it this
+                       # late before its sound ends) was cut mid-sound; a fade takes a tenth of a second or more
+EDGE_NEAR_DB = 6.0     # dB: "its usual level": within this of its median 5-ms level
+
+
+def _edges(x, fs=FS):
+    """Whether the record starts and ends mid-sound: {start, end, start_s, end_s} -- the time from its first (last) block
+    over 20 dB under its median level to its first (last) block within EDGE_NEAR_DB of that median, measured on 5-ms
+    blocks of the whole band (the encoder's priming silence before the sound is skipped)."""
+    h = int(round(IMP_BLOCK * fs))
+    n = len(x) // h
+    L = 10 * np.log10(np.mean(np.asarray(x[:n * h], float).reshape(n, h) ** 2, axis=1) + 1e-14)
+    on = L > -90
+    if on.sum() < 20:
+        return dict(start=False, end=False, start_s=None, end_s=None)
+    M = float(np.median(L[on]))
+    up = np.flatnonzero(L > M - 20)
+    near = np.flatnonzero(L > M - EDGE_NEAR_DB)
+    if not len(up) or not len(near):
+        return dict(start=False, end=False, start_s=None, end_s=None)
+    rise = (near[0] - up[0]) * IMP_BLOCK
+    fall = (up[-1] - near[-1]) * IMP_BLOCK
+    return dict(start=bool(up[0] * IMP_BLOCK < IMP_EDGE_S and rise <= EDGE_RISE_S),
+                end=bool((n - 1 - up[-1]) * IMP_BLOCK < IMP_EDGE_S and fall <= EDGE_RISE_S),
+                start_s=round(rise, 3), end_s=round(fall, 3))
+
+
+def impulses_said(r):
+    if not r:
+        return ""
+    cut = [w for w, v in (("start", r["edges"]["start"]), ("end", r["edges"]["end"])) if v]
+    txt = (f"Impulses: {r['inner']} inside the record" + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there"
+                                                           if cut else ""))
+    reg = [b for b in r["bursts"] if b["regular"]]
+    if reg:
+        txt += ("; regular bursts at " + ", ".join(f"{b['per_min']:.0f} a minute ({b['n']} at {b['spacing_s']:.3f} s, from "
+                                                    f"{b['t0_s']:.1f} s)" for b in reg[:4]))
+        if r["within"]:
+            txt += f"; most within the rate of {'; '.join(r['within'])} (a rate names no gun by itself)"
+    return txt + "."
+
+
+def impulses_plainly(r):
+    if not r:
+        return None
+    reg = [b for b in r["bursts"] if b["regular"]]
+    if reg:
+        b = max(reg, key=lambda b: b["n"])
+        return (f"Sharp sounds come in regular bursts, {b['per_min']:.0f} a minute ({b['n']} in a row from {b['t0_s']:.0f} "
+                "seconds), as a gun or another machine that strikes at a steady rate makes them.")
+    return None
+
+
+# ---- a targeted search: each known airframe's comb summed over the record -------------------------------------
+# A line must stand 12 dB over its surroundings in half the 4-s windows; a weak propeller does not, though its power,
+# averaged over every window and summed over its harmonics, stands well clear of the noise. For each airframe of the
+# table not already named, the record's mean excess spectrum (linear, over the windows) is summed at k F, k = 1..SEARCH_K,
+# over F within MATCH of its blade-pass in flight, against the same sum at a few thousand other fundamentals (its own
+# null, median and median absolute deviation); and its second tone and its fundamental (in band) are each held to the
+# spectrum around them. The sonar practice of harmonic-sum detection (the acoustics survey's Ac7).
+SEARCH_K = 6          # harmonics summed (those in the band)
+SEARCH_CAP = 10.0     # each harmonic's mean excess counts at most this (10 dB): one strong line of another source must
+                      # not carry a comb (an MV-22 cockpit's 33.2 and 66.4 Hz had made a CH-47 comb on 11.07 Hz)
+SEARCH_PRESENT = 2.5  # a harmonic counts as there at this mean excess (4 dB) ...
+SEARCH_MOST = 0.6     # ... and this share of the comb's harmonics in the band must be there
+SEARCH_Z = 6.0        # the summed comb, against the record's own null
+SEARCH_TONE_Z = 4.0   # the second tone (and the fundamental, where in band), against the spectrum within 50 Hz of it
+
+
+def _mean_excess(x, fs=FS, top=BAND[1]):
+    """(frequencies, the mean over the windows of each bin's power over its running median (linear), windows read)."""
+    starts, w = windows(len(x), fs)
+    acc, n, f = None, 0, None
+    for s0 in starts:
+        seg = np.asarray(x[s0:s0 + w], float)
+        if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
+            continue
+        f, L, ex = excess(seg, fs, top)
+        P = 10 ** (ex / 10)
+        acc = P if acc is None else acc + P
+        n += 1
+    return (f, acc / n, n) if n else (None, None, 0)
+
+
+def _peak_near(f, E, hz, tol):
+    sel = np.abs(f - hz) <= tol
+    return float(E[sel].max()) if sel.any() else 0.0
+
+
+def _z_local(f, E, hz, tol, span=50.0, guard=2.0):
+    """The bin's height at hz (within tol) against the spectrum within `span` of it, `guard` either side left out."""
+    v = _peak_near(f, E, hz, tol)
+    sel = (np.abs(f - hz) <= span) & (np.abs(f - hz) > guard)
+    if sel.sum() < 20:
+        return 0.0
+    med = float(np.median(E[sel]))
+    mad = 1.4826 * float(np.median(np.abs(E[sel] - med))) or 1e-9
+    return (v - med) / mad
+
+
+def airframe_search(x, fams, fs=FS):
+    """For each airframe of `PROPELLERS` not already named: {airframe, f0_hz, z, tone_hz, tone_z, first_z, identified}.
+    Identified where the summed comb stands SEARCH_Z out of the record's own null and its second tone (and its
+    fundamental, where in band) SEARCH_TONE_Z out of the spectrum around them. [] where the record is too short."""
+    f, E, n = _mean_excess(x, fs)
+    if f is None or n < 3:
+        return []
+    res = f[1] - f[0]
+    named = {m["airframe"] for s_ in fams.get("series", []) for m in (s_.get("propeller") or {}).get("matches_in_flight", [])
+             if m.get("identified")} | {m["airframe"] for m in fams.get("single", [])}
+
+    def heights(F):
+        ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
+        return [_peak_near(f, E, k * F, max(res / 2, 0.003 * k * F)) for k in ks]
+
+    def comb(F):
+        h = heights(F)
+        return float(np.mean(np.minimum(h, SEARCH_CAP))) if h else 0.0, h
+
+    def denser(F):
+        """A comb on F / m (m = 2..8) with half its places between F's harmonics filled: F's comb is part of it (a
+        T56 comb on 67.5 Hz is every sixth member of a CH-47's on 11.25)."""
+        for m in range(2, 9):
+            g = F / m
+            spots = [j * g for j in range(1, SEARCH_K * m) if j % m and BAND[0] <= j * g <= min(COMB_TOP, SEARCH_K * F)]
+            if len(spots) >= 4 and np.mean([_peak_near(f, E, h, max(res / 2, 0.003 * h)) >= SEARCH_PRESENT
+                                            for h in spots]) >= 0.5:
+                return round(g, 3)
+        return None
+
+    # the combs already read in the record: a searched comb or tone on one of them is that comb's (an MV-22 cockpit's
+    # 16.6-Hz comb and its 5.5-Hz shaft orders had made a CH-47 comb on 11.07 Hz, its tone on their 41st)
+    others = [s_["f0_hz"] for s_ in fams.get("series", [])] + [c["f0_hz"] for c in fams.get("clocks", [])]
+    others += [m["hz"] for m in fams.get("single", [])]
+
+    def on_other(hz, F):
+        return next((G for G in others if abs(G - F) > 0.01 * F and abs(hz - round(hz / G) * G) <= max(0.3, 5e-4 * hz)
+                     and round(hz / G) >= 1), None)
+
+    null = np.array([comb(F)[0] for F in np.geomspace(9.0, 400.0, 2500)])
+    med = float(np.median(null))
+    mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
+    out = []
+    for a in PROPELLERS:
+        if a["name"] in named:
+            continue
+        bpf = a["blades"] * a["rpm"] / 60
+        grid = np.arange(bpf * (1 - MATCH), bpf * (1 + MATCH), res / 4)
+        vals = [comb(F)[0] for F in grid]
+        i = int(np.argmax(vals))
+        F = float(grid[i])
+        z = (vals[i] - med) / mad
+        h = comb(F)[1]
+        most = float(np.mean([v >= SEARCH_PRESENT for v in h])) if h else 0.0
+        c = a["companion"]["ratio"] * F
+        tz = _z_local(f, E, c, max(res, COMPANION_TOL * c))
+        fz = _z_local(f, E, F, max(res / 2, 0.003 * F)) if F >= BAND[0] else None
+        dense = denser(F) if z >= SEARCH_Z else None
+        ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
+        there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
+        taken = [hz for hz in there if on_other(hz, F)]
+        theirs = (len(taken) >= 0.5 * len(there)) if there else False
+        tone_theirs = on_other(c, F)
+        ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None
+              and tz >= SEARCH_TONE_Z
+              and _peak_near(f, E, c, max(res, COMPANION_TOL * c)) >= SEARCH_PRESENT and (fz is None or fz >= SEARCH_TONE_Z))
+        out.append(dict(airframe=a["name"], f0_hz=round(F, 3), z=round(z, 1), present=round(most, 2), denser_hz=dense,
+                        on_other=round(len(taken) / len(there), 2) if there else None,
+                        tone_on_other=None if tone_theirs is None else round(tone_theirs, 3),
+                        tone_hz=round(c, 2), tone_z=round(tz, 1), first_z=None if fz is None else round(fz, 1),
+                        identified=bool(ok), windows=n))
+    return out
 
 
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
@@ -1823,6 +2102,14 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fields["timing"] = timing(x, fams, ls)
     except Exception as e:                          # the lines stand without it
         fields["timing"], fields["timing_error"] = None, str(e)
+    try:
+        fams["searched"] = airframe_search(x, fams) if (platform or "aircraft") == "aircraft" else []
+    except Exception as e:
+        fams["searched"], fams["search_error"] = [], str(e)
+    try:
+        fields["impulses"] = impulses(x)
+    except Exception as e:
+        fields["impulses"], fields["impulses_error"] = None, str(e)
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
     fields["lookalikes"] = lookalike_entries(fields, rate)
@@ -1974,6 +2261,13 @@ def finding(fields):
             say.append(e)
     if fields.get("timing"):
         say.append(timing_said(fields["timing"]))
+    if fields.get("impulses"):
+        say.append(impulses_said(fields["impulses"]))
+    for q in (fam.get("searched") or []):
+        if q["identified"]:
+            say.append(f"A targeted search finds {q['airframe'].split(' with ')[0]}: its comb summed at {q['f0_hz']:.2f} Hz "
+                       f"stands {q['z']:.0f} times the record's own spread, its second tone {q['tone_z']:.0f} times the "
+                       "spectrum's around it (weaker than a line in each window).")
     la = fields.get("lookalikes") or []
     if la:
         say.append(f"Folded through {fields['fps']:.5g} frames a second, these sit at "
@@ -2120,6 +2414,9 @@ def plainly(fields):
     tp = timing_plainly(fields.get("timing"))
     if tp:
         rest.append(tp)
+    ip = impulses_plainly(fields.get("impulses"))
+    if ip:
+        rest.append(ip)
     for sb in sidebands:
         rest.append(f"The hum rises and falls {sb['offset_hz']:.2f} times a second, as the motor of a tape machine makes "
                     "it do.")
