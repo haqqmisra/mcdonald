@@ -106,3 +106,9 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   * suites on 1288187: job 19252.
   Next (for the draft): figures from these files; another sourcing pass for held-out MV-22/CH-47 clips; the census and
   survey corrections are written (uap, uncommitted: Jacob to say).
+- 2026-11-22, for the merge: branch `tune` (51b3528, worktree /hugespace/models/mcdonald-tune, another session) also
+  touches tests/test_golden.py (test_exercises' docstring only; ours is test_audio_cases), docs/method.md (its sections
+  110-112 at the end; ours is §11 in place), CHANGELOG.md (`## Unreleased` above 0.5.9; this branch has no CHANGELOG
+  entry yet) and IDEAS.md (TU1-TU6; this branch has not touched IDEAS). Its src/mcdonald/pursue_videos.csv lists PR166,
+  PR168, PR169, which this branch's goldens otherwise reach through MCDONALD_CATALOG. Before release, this branch still
+  needs: a CHANGELOG entry, the IDEAS status cells of Ac3-Ac9, and README-technical's suite counts.
