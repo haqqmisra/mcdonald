@@ -1260,7 +1260,7 @@ def said_result(f):
         for b in sk.get("bodies_in_picture", []):
             if b.get("miss_px") is not None:
                 res["the sky"] += (f" A point of light sits at {b['body']}'s place, {_n(b['miss_px'])} pixels from it. A "
-                                   f"body that bright lies that close to {_pct(b['chance'])} of random lines of sight.")
+                                   f"body that bright lies that close to {_pct(b['chance'])} of random directions in the sky.")
         sl = sk.get("object_sunlit")
         if sl and sl["state"] == "lit":
             res["the sky"] += (f" On the object's line of sight, sunlight starts {_n(sl['least_height_km'])} km up: a "

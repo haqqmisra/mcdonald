@@ -524,7 +524,7 @@ def said_result(f):
             b = near_[0]
             res["near the direction"] = (
                 f"The nearest body is {b['name']} (magnitude {b['mag']:.1f}), {_n(b['sep_deg'])} degrees away. "
-                f"A body that bright lies that close to {_pct(b['chance'])} of random lines of sight here and now. "
+                f"A body that bright lies that close to {_pct(b['chance'])} of random directions in the sky, here and now. "
                 "Its place alone does not say the object is it.")
             if b.get("rate_ratio") is not None:
                 res["near the direction"] += (f" The object crossed the sky {_n(b['rate_ratio'])} times as fast as "
