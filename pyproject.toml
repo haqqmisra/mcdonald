@@ -9,7 +9,7 @@ description = "Measurement tools for single-sensor video of unidentified objects
 readme = "README.md"
 requires-python = ">=3.10"
 license = "BSD-3-Clause"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Jacob Haqq Misra", email = "jacob@bmsis.org" }]
 keywords = ["uap", "video-forensics", "photogrammetry", "kinematics", "remote-sensing"]
 classifiers = [
@@ -77,6 +77,6 @@ version = { attr = "mcdonald.__version__" }
 where = ["src"]
 
 # The PURSUE videos' list (tools/ship_catalog.py), so that record ids work without a mirror,
-# and the icon (tools/make_icons.py).
+# the icon (tools/make_icons.py), and the bright stars `sky` and the plate solve read (THIRD_PARTY_NOTICES.md).
 [tool.setuptools.package-data]
-mcdonald = ["pursue_videos.csv", "controls_beat.csv", "class_envelopes.csv", "icons/*"]
+mcdonald = ["pursue_videos.csv", "controls_beat.csv", "class_envelopes.csv", "bright_stars.csv", "icons/*"]
