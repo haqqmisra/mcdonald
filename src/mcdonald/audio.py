@@ -1082,7 +1082,12 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                                                             # to a few hundredths: off by j of them at the j-th member)
                 others = [Q for Q in ls if Q is not L and Q is not M and abs(Q["hz"] - h) > SIDEBAND_TOL
                           and not _on(Q["hz"], f0) and _on(Q["hz"], g)]     # not the pair, the hum or its harmonics
-                if abs(g - d) <= 0.02 * d and _on(L["hz"], g) and len(others) >= 5:
+                # and its low orders heard (two of g, 2g, 3g, 4g in the band, the pair and the hum counting): a rotor's
+                # comb starts at its blade-pass; lines of other combs falling on g by chance do not fill its bottom
+                # (line-rich tracks -- PR106, PR111, PR166, D009 -- had let a planted hum's sidebands through)
+                low = [j * g for j in range(1, 5) if j * g >= BAND[0]]
+                low_heard = sum(any(abs(Q["hz"] - q) <= max(DENSE_TOL[0], DENSE_TOL[1] * q) for Q in ls) for q in low)
+                if abs(g - d) <= 0.02 * d and _on(L["hz"], g) and len(others) >= 5 and low_heard >= 2:
                     continue
                 lo, hi = sorted((L["hz"], mirror if M is None else M["hz"]))
                 fams["sidebands"].append(dict(of=name, k=k, harmonic_hz=round(h, 3), offset_hz=round(d, 2), hz=(lo, hi),
