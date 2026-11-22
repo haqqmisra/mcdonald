@@ -119,7 +119,9 @@ def shape(grey, x, y, size=9.0, dark=False, mask=None):
     ax = evec[:, 1]
     return dict(cx=float(cx), cy=float(cy), length_px=float(fwhm * math.sqrt(ev[1])),
                 width_px=float(fwhm * math.sqrt(ev[0])), angle_deg=float(math.degrees(math.atan2(ax[1], ax[0])) % 180),
-                peak=float(pk), pixels=int(blob.sum()))
+                peak=float(pk), pixels=int(blob.sum()),
+                flat=float((w >= 0.9 * np.percentile(w, 95)).sum() / w.size))   # a disc's top (`focus.hunting`): its share above
+                                                                                  # 90 % of its top, the 95th percentile (noise lifts a max)
 
 
 def shapes(clip, track, size=9.0, dark=False, mask=None):
@@ -1003,6 +1005,10 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
     if a != 1.0:
         one = {n: (x / a, y) for n, (x, y) in one.items()}
     zs = zooms(steps)
+    from . import focus as fc                      # the camera's focus changing on the object (AM6): a lens's disc that
+    hunt = fc.hunting(shp, W, H, [z["frame"] for z in zs])       # swells and shrinks back, kept out of its size
+    blurred = fc.hunting_frames(hunt)
+    in_hunt = lambda n: any(e["frames"][0] <= n <= e["frames"][1] + 1 for e in hunt)    # a step at its start or just after it
     evs = sorted([(s["frame"], f"the field {s['deg_before']:g} -> {s['deg_after']:g} deg" if s["ratio_from"] == "field"
                    else f"the picture zooms x{s['ratio']:.2f}") for s in zs if s["ratio_from"] != "record"] + list(events or ()))
     k, k_from, err = angular(W / a, fov, fov_px / a if fov_px else None, graticule, bool(fields))
@@ -1111,15 +1117,18 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
                        "first frame's scale.")
     elif not fsteps and not isteps and not used:
         res["zoom steps"] = "none: no step in the object's size" if not steps else "none that its position confirms"
-    trend = size_trend(shp, steps)
+    trend = size_trend({n: v for n, v in shp.items() if n not in blurred} if hunt else shp, steps)
     if trend:
         res["size trend"] = size_said(trend)
     own = [s for s in steps if not s["applied"] and s["ratio_from"] != "record"]
     if own:
         res["size steps"] = (f"{len(own)}, not taken as zooms: " + "; ".join(
-            f"frame {s['frame']} x{s['ratio_from_size']:.2f} ({s['why_not']})" for s in own[:4])
+            f"frame {s['frame']} x{s['ratio_from_size']:.2f} ("
+            + ("the camera's focus: see below" if in_hunt(s["frame"]) else s["why_not"]) + ")" for s in own[:4])
             + (f"; and {len(own) - 4} more" if len(own) > 4 else "")
             + ". Where the sensor says it zoomed there, give the ratio (--zoom-ratio)")
+    if hunt:
+        res["focus"] = fc.hunting_said(hunt)
     where = "first-frame scale" + (", relative to the scene" if scene else "") + (", square px" if a != 1.0 else "")
     if stretches:
         jumps = [b for b in breaks if b["jump"]]
@@ -1191,6 +1200,8 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
                   k_px_per_deg=k, k_from=k_from if k else None, released=rel, frames_measured=len(shp),
                   fields_given=[list(f) for f in given] if given else None, pixel_aspect=a,
                   scene=scene_said, picture_stretches=picture if scene else None, size_trend=trend)
+    if hunt:                                       # only where the focus changed on it: any other case's fields are as they were
+        fields["focus"] = hunt
     if rcheck is not None:                         # only where a record was given: any other case's fields are as they were
         fields["record"] = dict(check=rcheck, used=bool(used), steps=len(rsteps),
                                 zoom=[float(min(record[n] for n in track if n in record)),

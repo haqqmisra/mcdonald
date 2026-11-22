@@ -1517,6 +1517,11 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                                   procs=procs, masks=masks)
             f.into(case, command=f"mcdonald symbology {shlex.quote(video_arg)}" + window)
             files += f.files
+            if f.fields.get("method") == "none" and f.fields.get("overlay"):     # nothing drawn: a consumer camera's clip,
+                from . import phone as ph                                        # whose file's history the ingest keeps (AM7)
+                h = ph.history_into(case, video, clip.info)
+                if h and h["line"]:
+                    say(f"  {h['line']}")
             rot = f.fields["rotation"][0] if f.fields["rotation"] else None
             say(f"  {f.result.get('north pointer', 'no north pointer read')}"
                 + (f"; turning {rot['dtheta_dt']:+.3f} deg/s" if rot else ""))
