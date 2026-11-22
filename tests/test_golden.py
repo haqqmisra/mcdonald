@@ -2151,7 +2151,20 @@ def test_audio_cases():
                 ("dvids_1012745.m4a", dict(seconds=38), None, None, "C-130J on the ground at idle"),
                 ("nasa_d026_0-900s.m4a", dict(), None, None, "Apollo 14 debriefing tape (mains sidebands at 67.7 Hz)"),
                 ("dvids_878819.m4a", dict(), "H-60", 4.611, "UH-60 in flight, aerial gunnery"),
-                ("dvids_776121.m4a", dict(), None, None, "MQ-9 heard from the ground (blade-pass over a T56's, second tone 9.00x)")]
+                ("dvids_776121.m4a", dict(), None, None, "MQ-9 heard from the ground (blade-pass over a T56's, second tone 9.00x)"),
+                # the rotorcraft added 2026-11-22 (the audio paper): blade-pass from the 4-s lines, second tone at its ratio
+                ("dvids_909460.m4a", dict(t0=60, seconds=33), "CH-47", 61.44, "CH-47 cabin in flight, night (11.24 Hz)"),
+                ("dvids_951831.m4a", dict(t0=40, seconds=36), "CH-47", 61.44, "CH-47 cabin and ramp in flight"),
+                ("dvids_970010.m4a", dict(t0=24, seconds=19), "CH-47", 61.44, "CH-47 cabin in flight"),
+                ("dvids_892553.m4a", dict(seconds=17), "CH-47", 61.44,
+                 "CH-47 cabin, night: its 102.14-Hz comb heard from x2 with a tone at 5.39x is no C-130J"),
+                ("dvids_971765.m4a", dict(t0=140, seconds=160), "CH-47", 61.44, "CH-47 hovering with a sling load (held out)"),
+                ("dvids_846222.m4a", dict(seconds=155), "MV-22/CV-22", 55.49, "MV-22 cockpit, airplane mode (16.6 Hz, not "
+                                                                               "50-Hz hum with sidebands)"),
+                ("dvids_1009490.m4a", dict(t0=265, seconds=136), "MV-22/CV-22", 55.49, "MV-22 cockpit, refuelling, airplane mode"),
+                ("dvids_431732.m4a", dict(t0=5, seconds=79), "MV-22/CV-22", 55.49, "MV-22 ramp gunner, rotors at 396 rpm"),
+                ("dvids_1009490.m4a", dict(t0=30, seconds=75), None, None, "MV-22 at 409 rpm on takeoff and landing: not in "
+                                                                          "the table, no reading")]
     for name, kw, frame, ratio, what in controls:
         path = reference_data.aircraft_audio() / name
         if not path.exists():
@@ -2162,7 +2175,7 @@ def test_audio_cases():
         if frame is None:
             check(not a, f"{what}: no reading", f"{a}")
         else:
-            check(len(a) == 1 and a[0][0] == frame and a[0][2] and abs(a[0][2] - ratio) < 0.01,
+            check(len(a) == 1 and a[0][0] == frame and a[0][2] and abs(a[0][2] - ratio) < 0.01 * max(1.0, ratio / 8),
                   f"{what}: read as {frame}, its second tone at {ratio:.2f}x", f"{a}")
 
 

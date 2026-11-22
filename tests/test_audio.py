@@ -650,6 +650,36 @@ def test_a_clocks_phase_finds_the_joins():
     check(plain and "20.0 seconds" in plain and A.timing_plainly(r0) is None, "the window says so in plain words", f"{plain}")
 
 
+def test_rotorcraft_combs_are_not_mains():
+    """The rotorcraft added 2026-11-22: a CH-47's blade-pass (11.25 Hz) lies under the band, so its comb is heard from x2
+    and must still be read on 11.25 Hz; an MV-22's 16.6-Hz comb puts its x3 at 49.8 Hz, which had been read as an
+    off-grid 50-Hz hum with sidebands at -+16.6 Hz. And a comb at a propeller's blade-pass without its fundamental is
+    no airframe, whatever tone sits at the ratio."""
+    print("rotorcraft combs are not mains")
+    F = 11.25
+    x = tones([(k * F, 0.25 / (1 + 0.1 * k)) for k in range(2, 13)] + [(61.44 * F, 0.12)], seconds=30, wander=0.0004)
+    ls, fams = read(x, fps=30)
+    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    check(len(m) == 1 and m[0]["airframe"].startswith("CH-47") and not fams.get("mains") and not fams.get("sidebands"),
+          "a comb heard from x2 on 11.25 Hz, with its tone at 61.44x: a CH-47", f"{[q['airframe'][:6] for q in m]}, series "
+          f"{[s['f0_hz'] for s in fams['series']]}, mains {fams.get('mains')}, sidebands {len(fams.get('sidebands', []))}")
+    F = 16.6
+    x = tones([(k * F, 0.3 / k ** 0.5) for k in range(1, 15)] + [(55.49 * F, 0.08)], seconds=30, wander=0.0005)
+    ls, fams = read(x, fps=30)
+    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    check(not fams.get("mains") and not fams.get("sidebands") and not fams.get("hum")
+          and len(m) == 1 and "333" in m[0]["airframe"],
+          "a comb on 16.6 Hz with its x3 at 49.8 Hz: no hum, no sidebands, an MV-22 in airplane mode",
+          f"mains {fams.get('mains') and fams['mains']['f0_hz']}, sidebands {len(fams.get('sidebands', []))}, "
+          f"{[q['airframe'][:30] for q in m]}")
+    x = tones([(k * 102.1, 0.2) for k in (2, 4, 6, 8, 9, 10)] + [(5.39 * 102.1, 0.12)], seconds=20)
+    ls, fams = read(x, fps=30)
+    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", [])]
+    check(not any(q.get("identified") for q in m) and not fams.get("single"),
+          "a 102-Hz comb from x2 with a tone at 5.39x: no C-130J (its fundamental is not heard)",
+          f"{[(q['airframe'][:8], q.get('identified'), q.get('no_fundamental')) for q in m]}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -659,7 +689,8 @@ def main():
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
-              test_the_band_edge_records_an_earlier_encode, test_a_clocks_phase_finds_the_joins):
+              test_the_band_edge_records_an_earlier_encode, test_a_clocks_phase_finds_the_joins,
+              test_rotorcraft_combs_are_not_mains):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

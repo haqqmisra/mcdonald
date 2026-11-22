@@ -1043,6 +1043,38 @@ against their ADS-B altitudes.
 - A peak is a local maximum within +-0.5 Hz (a Hann window's main lobe). At +-0.75 Hz, PR36's codec line at 101.37 Hz
   hid a tone at 102.3.
 
+**Rotorcraft, and a comb read as mains** (added 2026-11-22, the audio paper). Three entries join the table, each with
+a sourced rotor speed and a second tone measured on DVIDS cabin clips (the reference-data folder's `aircraft_audio/`,
+`airframes_spans.tsv`):
+- *CH-47 Chinook*: two three-bladed rotors at 225 rpm (TM 55-1520-240-T-1, para. 2-1.1: "3/rev ... 11.25 cycles per
+  second"), blade-pass 11.24-11.26 Hz measured, second tone 61.43-61.47x (691 Hz) in nine spans of seven clips from
+  five units, 2012-2025.
+- *MV-22/CV-22 Osprey*, two entries: three-bladed proprotors at 333 rpm in airplane mode and 397 in helicopter mode
+  (Schiff, AOPA Pilot 2009; Karem, US 6,641,365), measured 16.59-16.62 and 19.80-19.83 Hz, the same second tone at
+  55.41-55.55x at both. On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone
+  to enter the table.
+Three traps came with them:
+- *A fundamental under the band.* The CH-47's blade-pass lies under the 12-Hz band, so its comb is heard from x2; with
+  fundamentals looked for from 15 Hz it was read as 22.5 Hz and its odd members left over. Series fundamentals are now
+  looked for from 8 Hz (`SERIES_LO`), heard by their multiples.
+- *A comb read as a supply with sidebands* (`_denser_comb`). The MV-22's x3, 49.8 Hz, was read as an off-grid 50-Hz
+  hum, and its other members as that hum's sidebands at -+16.6 Hz; a CH-47's shaft orders (on 3.75 Hz, x16 = 60 Hz) as
+  60-Hz mains with sidebands at -+7.5 and -+15 Hz. A supply, a mains hum or a hum through a transport is now refused
+  where its lines lie on a comb of spacing f0 / m (m = 2-16) that explains four more lines, two of them under f0, where a
+  supply makes none; and two lines symmetric about a harmonic are not sidebands where they and it sit on a comb of
+  their spacing with five members heard (the Apollo 14 tapes' 60.15 -+ 7.53 Hz are 0.09 Hz off 8 x 7.53, and nothing
+  else is on it). Lines "on" a comb: within 0.06 Hz or 0.1 % of j g.
+- *A comb without its fundamental is no airframe.* A propeller or rotor heard in its own cabin is loudest at its
+  blade-pass. A CH-47 cabin's comb on 102.14 Hz (heard from x2) with a tone at 5.39x had been read as a C-130J; a match
+  now needs the series' fundamental heard, unless it lies under the band (`no_fundamental`).
+- And the second tone may wander as its series does: over minutes a rotor drifts 0.2 % and its tone with it (a CH-47
+  hovering with a load: series 0.24 %, tone 0.32 %), so the tone's spread may be 1.5 times its series' own where that
+  is more than COMPANION_SPREAD.
+Read by the tool (`test_golden`): the CH-47 in five of its nine spans (and in one of the four held out), the MV-22 in
+three of its eleven in-table spans; every miss is a span with no series (gunfire, the ramp's wind), and no span names
+another airframe. The ratios were measured on these clips, so only the held-out spans test the reading; more held-out
+clips are for the paper.
+
 **Completeness and false alarms, from planted tones** (`analysis/tools/audio_plants.py` in the PURSUE analysis). Each
 airframe's signature, and two decoys, were planted in the 35 real sound tracks with sound (27 PURSUE, 8 AARO). The
 first 120 s of each were used, at 3-24 dB over the track's own local noise, with the frequency jittered +-0.4 % and

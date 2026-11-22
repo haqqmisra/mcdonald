@@ -22,7 +22,7 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 | 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | to do |
 | 5 | **One propeller speed or several** (synchrophasing) | Ac9 | to do |
 | 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | to do |
-| 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | sourced 2026-11-22 (below): CH-47 and MV-22 ready; table entries and two traps to fix |
+| 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | **built 2026-11-22**: CH-47 and MV-22 (x2) in the table, three traps fixed (method §11, "Rotorcraft"); more held-out clips wanted |
 | 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | to do |
 | 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | to do |
 | 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | to do |
@@ -64,3 +64,7 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   mains step on a 19.98-s period (one source); AARO Puerto Rico +14.6 ms at 136.9 s (bus + frame witness) -- check
   by hand before the paper uses it. Design lessons: significance as a likelihood ratio (dt/sigma is fooled by wraps);
   witnesses judged on the wrapped jump; suppression radius 2(W+G).
+- 2026-11-22, item 7 built. 19 clips + airframes_spans.tsv + airframes_measurements.json copied into
+  /models/data/mcdonald/aircraft_audio/ (README row, SHA256SUMS updated). A real false identification found and fixed:
+  CH-47 892553's 102.14-Hz comb (from x2) + a 5.39x tone read as a C-130J -> a match now needs the fundamental heard.
+  Held-out test is thin (CH-47 1 of 4; MV-22 none): another sourcing pass for independent clips before the paper.

@@ -95,6 +95,11 @@ SERIES_TOL = 0.003    # a series member sits within this share of k F (and at le
 SERIES_K = 16
 SERIES_MIN = 3        # members to call a series, among its first SERIES_LOW harmonics, one at k <= 2
 SERIES_LOW = 6
+SERIES_LO = 8.0       # Hz: a series' fundamental may lie this low, under the band, heard by its multiples (a CH-47's
+                      # blade-pass is 11.25 Hz; looked for from 15 Hz, its comb was read as 22.5 Hz, its odd members left over)
+DENSE_TOL = (0.06, 1e-3)   # Hz, share: a line on a denser comb sits this close to j g
+DENSE_MORE = 4        # a supply or sidebands whose lines lie on a denser comb with this many more members than they
+                      # explain, two of them under the supply's fundamental, are that comb's (a rotor's), not a supply's
 SUPPLY_TOL = 0.0005   # a supply's harmonic sits within this share of k f0 (and at least SUPPLY_FLOOR); a supply is exact,
 SUPPLY_FLOOR = 0.1    # Hz; and wider let chance lines in among many (FLIR's 103: 60.25 x 8 beside 60.32 x 3, 5, 9)
 SUPPLY_SD = 0.0015    # ... and holds its frequency across windows to this share of it (or 0.06 Hz): a supply is steady
@@ -199,6 +204,33 @@ PROPELLERS = [
          sources="Main rotor 258 rpm, four-bladed main and tail rotors (YUH-60A specification, as given by This Day in "
                  "Aviation). Measured on DVIDS UH-60 clips: main rotor blade-pass 17.20-17.28 Hz (its x4, 68.8-69.1 Hz, "
                  "is near a T56's 68), tail rotor 79.2-79.7 Hz; the rotor runs at its governed speed on the ground too"),
+    dict(name="CH-47 Chinook helicopter with two three-bladed rotors at 225 rpm (CH-47D/F, MH-47)",
+         plain=("a CH-47 Chinook helicopter", "the tandem-rotor Chinook"),
+         blades=3, rpm=225.0, kind="rotor",
+         measured_flight_hz=(11.237, 11.256), measured_ground_hz=None,
+         companion=dict(ratio=61.44, what="a steady tone at 61.44 x the blade-pass (691 Hz at 11.25 Hz)",
+                        measured="61.430-61.470 on nine spans of seven DVIDS CH-47 cabin clips from five units, 2012-2025"),
+         sources="TM 55-1520-240-T-1 (CH-47D), para. 2-1.1: rotor speed 225 rpm at 100 % N2, '3/rev ... 11.25 cycles per "
+                 "second'. Measured on DVIDS 892553, 909460, 951831, 970010, 934130 (in flight, cabin), held out 971765 and "
+                 "152565: blade-pass 11.237-11.256 Hz, under the 12-Hz band, so heard as its multiples (22.5, 33.75, 45 ...)"),
+    dict(name="MV-22/CV-22 Osprey in airplane mode, three-bladed proprotors at 333 rpm",
+         plain=("an MV-22 or CV-22 Osprey, flying as an airplane", "the tilt-rotor Osprey, its rotors turned forward"),
+         blades=3, rpm=333.0, kind="proprotor",
+         measured_flight_hz=(16.594, 16.615), measured_ground_hz=None,
+         companion=dict(ratio=55.49, what="a steady tone at 55.49 x the blade-pass (921 Hz at 16.6 Hz)",
+                        measured="55.49-55.55 on three DVIDS spans in airplane mode; the same ratio at 396 rpm"),
+         sources="Schiff, 'Flying schizophrenic', AOPA Pilot, November 2009: 333 rpm in airplane mode, 397 in helicopter mode; "
+                 "Karem, US 6,641,365 B2 (2003): 412 and 333 rpm. Measured on DVIDS 846222, 1009490, 859674 (cockpit and "
+                 "ramp, airplane mode): blade-pass 16.594-16.615 Hz (332 rpm)"),
+    dict(name="MV-22/CV-22 Osprey with its proprotors at 397 rpm (helicopter and low-speed flight)",
+         plain=("an MV-22 or CV-22 Osprey, its rotors at helicopter speed", "the tilt-rotor Osprey"),
+         blades=3, rpm=397.0, kind="proprotor",
+         measured_flight_hz=(19.800, 19.830), measured_ground_hz=None,
+         companion=dict(ratio=55.49, what="a steady tone at 55.49 x the blade-pass (1,099 Hz at 19.8 Hz)",
+                        measured="55.41-55.50 on six DVIDS gunnery clips at 396 rpm (55.38 on a seventh, noisy)"),
+         sources="Schiff, AOPA Pilot, November 2009: 397 rpm in helicopter mode. Measured on DVIDS 431732, 749465, 525296, "
+                 "967062, 930394, 971712, 770489 (ramp and cabin gunnery in flight): blade-pass 19.800-19.830 Hz (396 rpm). "
+                 "On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone to say"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
@@ -504,7 +536,7 @@ def _supply(ls, nominal, kmax, lo, hi, tol=SUPPLY_TOL):
     return f0, sorted(mem, key=lambda m: m[0])
 
 
-def _series(ls, tol=SERIES_TOL, kmax=SERIES_K, nmin=SERIES_MIN, lo=15.0, hi=500.0):
+def _series(ls, tol=SERIES_TOL, kmax=SERIES_K, nmin=SERIES_MIN, lo=SERIES_LO, hi=500.0):
     """Harmonic series among `ls`, greedily: [(F, [(k, line)])], each the fundamental explaining most lines, the
     largest such F where several explain the same ones (so 67.75 and not 33.875), and needing a member at k <= 2."""
     left = list(ls)
@@ -537,6 +569,29 @@ def _series(ls, tol=SERIES_TOL, kmax=SERIES_K, nmin=SERIES_MIN, lo=15.0, hi=500.
         taken = {id(M) for _, M in mem}
         left = [M for M in left if id(M) not in taken]
     return out
+
+
+def _on(hz, g):
+    """A line at hz sits on the comb of spacing g (DENSE_TOL)."""
+    j = round(hz / g)
+    return j >= 1 and abs(hz - j * g) <= max(DENSE_TOL[0], DENSE_TOL[1] * hz)
+
+
+def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5):
+    """A comb of spacing f0 / m (m = 2..mmax) that explains DENSE_MORE more of the free lines than a supply on f0 does,
+    two of them under f0, where a supply makes no line: {g, m, lines} or None. A rotor's comb read as mains with
+    sidebands (the MV-22's 16.6 Hz x3 = 49.8 Hz, the CH-47's shaft orders on 3.75 Hz with 60 = x16) is the comb's."""
+    free = [L["hz"] for L in ls if L["is"] is None]
+    best = None
+    for m in range(2, mmax + 1):
+        g = f0 / m
+        if g < gmin:
+            break
+        on = [h for h in free if _on(h, g)]
+        under = [h for h in on if h < f0 - g / 2]
+        if len(on) >= n_members + DENSE_MORE and len(under) >= 2 and (best is None or len(on) > best["lines"]):
+            best = dict(g=round(g, 4), m=m, lines=len(on))
+    return best
 
 
 # ---- an electronic clock ------------------------------------------------------------------------------------
@@ -970,6 +1025,12 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
             best = (nominal, got)
     if best and fams["frame"] and abs(best[1][0] - 2 * fams["frame"]["hz"]) <= 0.03:
         best = None                                 # the video's field rate, whose comb the frame family already holds
+    fams["not_mains"] = None
+    if best:
+        dense = _denser_comb(best[1][0], len(best[1][1]), ls)
+        if dense:                                   # a rotor's comb, not the mains
+            fams["not_mains"] = dict(f0_hz=round(best[1][0], 3), comb=dense)
+            best = None
     if best:
         nominal, (f0, mem) = best
         fams["mains"] = dict(nominal_hz=nominal, f0_hz=round(f0, 3), members=[dict(k=k, hz=L["hz"]) for k, L in mem],
@@ -988,7 +1049,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     # 60.78), and a fundamental alone is enough to look for its sidebands
     for L in ls:
         if any(abs(L["hz"] - n) <= 0.01 * n for n, _ in MAINS) and L["excess_db"] >= HUM_DB \
-                and not (fams.get("mains") and abs(L["hz"] - fams["mains"]["f0_hz"]) < 0.05):
+                and not (fams.get("mains") and abs(L["hz"] - fams["mains"]["f0_hz"]) < 0.05) \
+                and not _denser_comb(L["hz"], 1, ls):
             sups.append((dict(f0_hz=L["hz"]), "the mains hum"))
     for sup, name in sups:
         if not sup:
@@ -1007,6 +1069,10 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 share = len({w for hz, e, w in peaks if abs(hz - mirror) <= max(SIDEBAND_TOL, 0.25)}) / nwin if nwin else 0
                 if M is None and share < COMPANION_SHARE:
                     continue
+                # the two and the harmonic on a comb of spacing d, with more members of it heard: a series, not sidebands
+                # (the Apollo 14 tapes' 60.15 -+ 7.53 Hz fall off 7.53 x 8 by 0.09 Hz, and nothing else is on it)
+                if _on(h, d) and _on(L["hz"], d) and sum(_on(Q["hz"], d) for Q in ls) >= 5:
+                    continue
                 lo, hi = sorted((L["hz"], mirror if M is None else M["hz"]))
                 fams["sidebands"].append(dict(of=name, k=k, harmonic_hz=round(h, 3), offset_hz=round(d, 2), hz=(lo, hi),
                                               mirror_as="line" if M is not None else f"peaks in {100 * share:.0f}% of windows"))
@@ -1018,7 +1084,7 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     if not fams.get("mains"):
         for nominal, _ in MAINS:
             cand = [L for L in ls if L["is"] is None and abs(L["hz"] - nominal) <= 0.01 * nominal
-                    and L["excess_db"] >= HUM_DB and not _held(L)]
+                    and L["excess_db"] >= HUM_DB and not _held(L) and not _denser_comb(L["hz"], 1, ls)]
             if cand:
                 L = max(cand, key=lambda L: L["excess_db"])
                 mem = [L] + [M for M in ls if M["is"] is None and M is not L and 2 <= round(M["hz"] / L["hz"]) <= 5
@@ -1043,7 +1109,10 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
         fams["series"].append(dict(f0_hz=round(F, 3), members=[dict(k=k, hz=L["hz"], excess_db=L["excess_db"]) for k, L in mem],
                                    steady=steady, odd_only=odd,
                                    mains_if=None if not (steady and near_mains) else dict(nominal_hz=near_mains, speed=round(F / near_mains, 4)),
-                                   propeller=propeller(F, peaks, nwin) if steady and not odd else None,
+                                   propeller=propeller(F, peaks, nwin, wander=float(np.median([L["hz_sd"] / L["hz"] for _, L in mem
+                                                                               if L.get("hz_sd") is not None] or [0.0])),
+                                                       has_first=any(k == 1 for k, _ in mem))
+                                   if steady and not odd else None,
                                    engine=engine_speeds(F) if steady and not odd else None))
         for _, L in mem:
             claim(L, f"a harmonic series on {F:.2f} Hz")
@@ -1584,7 +1653,7 @@ def timing_plainly(r):
             "same small time, as when sound is cut out or joined.")
 
 
-def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL):
+def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
     its median frequency within tol of ratio x F. {what, expected_hz, found_hz, ratio_heard, share, measured}."""
@@ -1604,13 +1673,16 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL):
     # puts an 8-dB peak in a +-0.4 % band in about a quarter of the windows, centred on average)
     # two windows at least (a short record's one noise peak is a third of its windows), three for the spread to count
     found = (hz is not None and len(near) >= 2 and share >= COMPANION_SHARE and abs(hz / F - c["ratio"]) <= tol * c["ratio"]
-             and (len(near) >= 3 or nwin <= 3) and spread <= max(COMPANION_SPREAD_HZ, COMPANION_SPREAD * exp))
+             and (len(near) >= 3 or nwin <= 3)
+             and spread <= max(COMPANION_SPREAD_HZ, COMPANION_SPREAD * exp, 1.5 * wander * exp))
+    # a rotor drifts 0.2 % over minutes and its tone with it (a CH-47 hovering with a load: series 0.24 %, tone 0.32 %),
+    # so the tone may spread 1.5 times its series' own share (`wander`) where that is more
     return dict(what=c["what"], expected_hz=round(exp, 2), found_hz=round(hz, 2) if found else None,
                 ratio_heard=round(hz / F, 4) if hz else None, share=round(share, 2), spread_hz=round(spread, 3),
                 measured=c["measured"])
 
 
-def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MATCH):
+def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MATCH, wander=0.0, has_first=True):
     """What a harmonic series on F can be as a propeller or rotor: every (blades, rpm) it allows -- the series
     cannot tell them apart -- and each known airframe whose blade-pass in flight it matches within `match`, with its
     second tone looked for among the lines `ls` (`companion`), and whether F also falls in that airframe's (or
@@ -1621,13 +1693,19 @@ def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MA
         bpf = a["blades"] * a["rpm"] / 60
         off = (F - bpf) / bpf
         if abs(off) <= match:
-            c = companion(a, F, peaks, nwin)
+            c = companion(a, F, peaks, nwin, wander=wander)
+            # a propeller or rotor heard from its own cabin is loudest at its blade-pass: a comb without it (in band) is
+            # not that airframe's, whatever tone sits at the ratio (a CH-47 cabin's 102.14-Hz comb from x2, with a
+            # tone at 5.39x, had read as a C-130J)
+            first = has_first or F < BAND[0]
             matches.append(dict(airframe=a["name"], blades=a["blades"], rpm_flight=a["rpm"], blade_pass_hz=round(bpf, 2),
                                 off=round(off, 4), shaft_rpm_here=round(60 * F / a["blades"], 1), sources=a["sources"],
-                                companion=c, identified=bool(c and c["found_hz"])))
-        lo, hi = a["measured_ground_hz"]
-        if lo - 0.5 <= F <= hi + 0.5:
-            ground.append(dict(airframe=a["name"], measured_ground_hz=a["measured_ground_hz"]))
+                                companion=c, identified=bool(c and c["found_hz"] and first),
+                                **({} if first else dict(no_fundamental=True))))
+        if a.get("measured_ground_hz"):
+            lo, hi = a["measured_ground_hz"]
+            if lo - 0.5 <= F <= hi + 0.5:
+                ground.append(dict(airframe=a["name"], measured_ground_hz=a["measured_ground_hz"]))
     return dict(allows=allows, matches_in_flight=matches, within_ground_range_of=ground)
 
 
@@ -1856,6 +1934,9 @@ def finding(fields):
             if m.get("identified"):                 # its second tone names the airframe, whatever the platform was said to be
                 txt += (f" In flight it is {m['airframe']}: {m['blade_pass_hz']:g} Hz expected, {100 * m['off']:+.1f}%.")
                 txt += _companion_said(m.get("companion"))
+            elif m.get("no_fundamental"):
+                txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but its "
+                        "fundamental is not heard, as a propeller's is in its own cabin: not identified.")
             elif aircraft or platform is None:
                 txt += (f" It matches the blade-pass in flight of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz, "
                         f"{100 * m['off']:+.1f}%), but not identified: that airframe's second tone is not heard, and other "
