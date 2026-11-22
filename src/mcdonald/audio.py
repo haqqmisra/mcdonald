@@ -1056,9 +1056,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     # 60.78), and a fundamental alone is enough to look for its sidebands
     for L in ls:
         if any(abs(L["hz"] - n) <= 0.01 * n for n, _ in MAINS) and L["excess_db"] >= HUM_DB \
-                and not (fams.get("mains") and abs(L["hz"] - fams["mains"]["f0_hz"]) < 0.05) \
-                and not _denser_comb(L["hz"], 1, ls):
-            sups.append((dict(f0_hz=L["hz"]), "the mains hum"))
+                and not (fams.get("mains") and abs(L["hz"] - fams["mains"]["f0_hz"]) < 0.05):
+            sups.append((dict(f0_hz=L["hz"]), "the mains hum"))   # (a rotor's pairs are kept out by the sideband guard)
     for sup, name in sups:
         if not sup:
             continue
@@ -1079,9 +1078,11 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 # the two and the harmonic on a comb of spacing d, with five more members of it heard (not the pair,
                 # the hum or its harmonics): a series, not sidebands (the Apollo 14 tapes' 60.15 -+ 7.53 Hz fall off
                 # 7.53 x 8 by 0.09 Hz; a planted decoy about 60.0 with 3 x 60 = 24 x 7.5 has nothing else on it)
+                g = h / max(1, round(h / d))               # the spacing as the harmonic places it (d itself is read
+                                                            # to a few hundredths: off by j of them at the j-th member)
                 others = [Q for Q in ls if Q is not L and Q is not M and abs(Q["hz"] - h) > SIDEBAND_TOL
-                          and not _on(Q["hz"], f0) and _on(Q["hz"], d)]     # not the pair, the hum or its harmonics
-                if _on(h, d) and _on(L["hz"], d) and len(others) >= 5:
+                          and not _on(Q["hz"], f0) and _on(Q["hz"], g)]     # not the pair, the hum or its harmonics
+                if abs(g - d) <= 0.02 * d and _on(L["hz"], g) and len(others) >= 5:
                     continue
                 lo, hi = sorted((L["hz"], mirror if M is None else M["hz"]))
                 fams["sidebands"].append(dict(of=name, k=k, harmonic_hz=round(h, 3), offset_hz=round(d, 2), hz=(lo, hi),
@@ -1419,6 +1420,9 @@ STEP_NULL = 1.5       # a step's ratio must also be this times the 99th percenti
                       # instants with no step near (AARO's Puerto Rico video: 4 carriers, two at 2-3.6 kHz, gave a
                       # "+14.6 ms" step at z 8.9 that wide fits do not bear out)
 STEP_CARRIERS, STEP_PER_FAMILY = 8, 3
+STEP_MAX_HZ = 1200.0  # Hz: carriers over this know dt only within their short period (0.25-0.5 ms at 2-4 kHz) and, read
+                      # with no lower line to place it, alias a step of a millisecond onto none (the planted-join study,
+                      # FLIR and Puerto Rico)
 STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
 
@@ -1492,7 +1496,7 @@ def _carriers(fams, ls):
     for s in fams.get("series", []):
         if s.get("held") and not s.get("clock"):
             out += [(k * s["comb"]["f0_hz"], f"a harmonic series on {s['f0_hz']:.2f} Hz") for k in s["comb"]["ks"][:12]]
-    out = [(hz, f) for hz, f in out if BAND[0] <= hz <= COMB_TOP]
+    out = [(hz, f) for hz, f in out if BAND[0] <= hz <= min(COMB_TOP, STEP_MAX_HZ)]
     # a carrier with another line within 2 STEP_BW beats with it (two supplies 0.2 Hz apart: PR107)
     others = [L["hz"] for L in ls] + [hz for hz, _ in out]
     return [(hz, f) for hz, f in out if sum(abs(o - hz) < 2 * STEP_BW for o in others) <= 2]
@@ -1524,7 +1528,7 @@ def timing(x, fams, ls=(), fs=FS):
         spread = 1.4826 * float(np.median(np.abs(j[c])))            # a carrier whose jumps scatter widely is no clock
         if spread <= STEP_MAX_NOISE:
             tracks.append(dict(hz=hz, family=fam, t=t, jump=j, noise=np.maximum(n, 1e-4) * k, clear=c, spread=spread))
-    tracks.sort(key=lambda q: q["spread"])
+    tracks.sort(key=lambda q: (q["spread"] > 0.3, q["hz"]))     # the steady ones, lowest first: they place dt
     keep, per = [], {}
     for q in tracks:
         if per.get(q["family"], 0) < STEP_PER_FAMILY and len(keep) < STEP_CARRIERS:
@@ -1824,7 +1828,8 @@ SEARCH_CAP = 10.0     # each harmonic's mean excess counts at most this (10 dB):
 SEARCH_PRESENT = 2.5  # a harmonic counts as there at this mean excess (4 dB) ...
 SEARCH_MOST = 0.6     # ... and this share of the comb's harmonics in the band must be there
 SEARCH_Z = 6.0        # the summed comb, against the record's own null
-SEARCH_TONE_Z = 4.0   # the second tone (and the fundamental, where in band), against the spectrum within 50 Hz of it
+SEARCH_TONE_Z = 6.0   # the second tone (and the fundamental, where in band), against the spectrum within 50 Hz of it
+                      # (4 let weak real tones of PR111 complete a T56 from a planted MQ-9-like comb)
 
 
 def _mean_excess(x, fs=FS, top=BAND[1]):
@@ -1921,7 +1926,10 @@ def airframe_search(x, fams, fs=FS):
         taken = [hz for hz in there if on_other(hz, F)]
         theirs = (len(taken) >= 0.5 * len(there)) if there else False
         tone_theirs = on_other(c, F)
-        ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None
+        # loudest at its blade-pass, as in its own cabin: a comb heard from x2 is no propeller's (PR107's own ~100-Hz
+        # lines had stood in for a planted comb's missing fundamental)
+        loud = F < BAND[0] or (bool(h) and _peak_near(f, E, F, max(res / 2, 0.003 * F)) >= 0.5 * float(np.median(h)))
+        ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None and loud
               and tz >= SEARCH_TONE_Z
               and _peak_near(f, E, c, max(res, COMPANION_TOL * c)) >= SEARCH_PRESENT and (fz is None or fz >= SEARCH_TONE_Z))
         out.append(dict(airframe=a["name"], f0_hz=round(F, 3), z=round(z, 1), present=round(most, 2), denser_hz=dense,
