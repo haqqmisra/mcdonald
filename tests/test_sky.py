@@ -374,8 +374,12 @@ def test_the_plate_solve_on_drawn_fields():
             off = math.degrees(2 * math.asin(float(np.linalg.norm(a - b)) / 2)) * 60
             droll = (s["roll_deg"] - roll + 180) % 360 - 180
             dk = 100 * (s["k_px_per_rad"] / pose.f - 1)
-            check(off < 2.0 and abs(droll) < 0.1 and abs(dk) < 0.3,
-                  "  its centre, roll and k as drawn", f"{off:.2f}', {droll:+.3f} deg, k {dk:+.3f} %, {s['n_matched']} stars of {n}")
+            e = s["errors"]
+            check(off <= 3 * e["centre_arcmin"] + 0.05 and abs(droll) <= 3 * e["roll_deg"] + 0.005
+                  and abs(dk) <= 300 * e["k_rel"] + 0.01 and off < 2.0 and abs(droll) < 0.1 and abs(dk) < 0.3,
+                  "  its centre, roll and k as drawn, each within three of its stated errors",
+                  f"{off:.2f}' (stated {e['centre_arcmin']:.2f}), {droll:+.3f} deg ({e['roll_deg']:.3f}), k {dk:+.3f} % "
+                  f"({100 * e['k_rel']:.3f}), {s['n_matched']} stars of {n}")
             if k1 and label == "raw":
                 check(s["lens"]["kept"] and abs(s["lens"]["k1"] - k1) < 0.004, "  the lens's term found", str(s["lens"]))
             elif label == "raw":
@@ -458,8 +462,9 @@ def test_stars_with_the_plate_solve():
     if not check(p and p["solved"], "the clip's stars are identified", (p or {}).get("why") or ""):
         return
     k_true = poses[1].f
-    check(abs(p["k_ref_px_per_rad"] / k_true - 1) < 0.003, "k as drawn, within 0.3 %",
-          f"{p['k_ref_px_per_rad']:.2f} against {k_true:.2f}")
+    dk = abs(p["k_ref_px_per_rad"] / k_true - 1)
+    check(dk < 0.003 and dk <= 3 * p["errors"]["k_rel"], "k as drawn, within 0.3 % and three of its stated errors",
+          f"{p['k_ref_px_per_rad']:.2f} against {k_true:.2f}; stated {100 * p['errors']['k_rel']:.2f} %")
     check(p["frames_fitted"] >= 70 and p["tracks_named"] >= 10, "the frames placed on the sky by the named stars",
           f"{p['frames_fitted']} frames, {p['tracks_named']} tracks named")
     check(abs(p["turn_deg"] - math.hypot(3.0, 1.0)) < 0.2, "the camera's axis turned as drawn", f"{p['turn_deg']:.3f} deg")

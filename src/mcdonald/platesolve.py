@@ -65,6 +65,9 @@ TOL_FIT = 2.5           # px: after the fit, a star is matched within this, or t
 MIN_POINTS = 5          # fewer points than this: no solve is tried
 DIST_CHI2 = 10.83       # the lens's term kept where it lowers the misfit by this (a chi-squared for one term, 1 in 1,000)
 K1_REACH = 0.15
+K1_SYS = 0.03           # a lens term no fit could show (fewer than 10 stars, or not kept): k's error allows one this large
+#                         (clip E's phone lens read -0.026 from its 49 stars; the drawn fields' -0.03 and 0.02 moved k by
+#                         up to 1.7 % where 7-9 stars could not show it: method section 115)
 
 
 # ---- the camera ------------------------------------------------------------------------------------------------
@@ -313,9 +316,11 @@ def _match(zs, tols, tree, used=()):
     return got
 
 
-def _fit(pose, stars_xyz, pts, k1=False):
+def _fit(pose, stars_xyz, pts, k1=False, cov=False):
     """Least squares (soft L1, 1 px) of the pose's turn, log f and (with k1) the lens's term onto the matched pairs:
-    a new Pose, the residuals (px) and the misfit (the sum of squares)."""
+    a new Pose, the residuals (px) and the misfit (the sum of squares); with `cov`, also the parameters' covariance
+    (the turn about the camera's x, y and z axes in radians, log f, and k1), s^2 (J^T J)^-1 with s^2 the misfit over
+    the degrees of freedom, J the fit's own at its solution."""
     from scipy.optimize import least_squares
     z_obs = pts[:, 0] + 1j * pts[:, 1]
     A0, W, H = pose.A, pose.W, pose.H
@@ -334,7 +339,16 @@ def _fit(pose, stars_xyz, pts, k1=False):
     full = (lambda p: p) if k1 else (lambda p: np.r_[p, 0.0])
     sol = least_squares(lambda p: res(full(p)), p0, loss="soft_l1", f_scale=1.0)
     q, r = model(full(sol.x))
-    return q, np.abs(r), float((np.abs(r) ** 2).sum())
+    cost = float((np.abs(r) ** 2).sum())
+    if not cov:
+        return q, np.abs(r), cost
+    J = sol.jac
+    dof = max(1, J.shape[0] - J.shape[1])
+    try:
+        C = np.linalg.inv(J.T @ J) * cost / dof
+    except np.linalg.LinAlgError:
+        C = np.full((J.shape[1], J.shape[1]), np.nan)
+    return q, np.abs(r), cost, C
 
 
 def _kabsch_n(v, d):
@@ -515,6 +529,16 @@ def _refine(pose, P, tri, ii, stars_i, got):
             q = q1
     zs, _ = q.pixel(idx["xyz"][sidx])
     miss = np.abs(zs - z_all[pidx])
+    # the stated errors: the fit's own (its covariance at the solution), and for k, where no lens term was kept, the
+    # change a radial term of K1_SYS would make to the mean scale over the stars matched (the fit takes it into f)
+    _, _, _, C = _fit(q, idx["xyz"][sidx], P[pidx], k1=bool(lens["kept"]), cov=True)
+    rho = math.hypot(q.W, q.H) / 2.0
+    r2 = float(np.mean((np.abs(z_all[pidx] - q.o) / rho) ** 2))
+    k_stat = float(math.sqrt(max(C[3, 3], 0.0)))
+    k_lens = 0.0 if lens["kept"] else K1_SYS * r2
+    errors = dict(centre_arcmin=float(math.degrees(math.sqrt(max(C[0, 0] + C[1, 1], 0.0))) * 60),
+                  roll_deg=float(math.degrees(math.sqrt(max(C[2, 2], 0.0)))), k_rel_fit=k_stat, k_rel_lens=k_lens,
+                  k_rel=float(math.hypot(k_stat, k_lens)))
     c = sky.catalogue()
     ra, dec = q.centre()
     fw, fh, fd = q.fov()
@@ -523,7 +547,8 @@ def _refine(pose, P, tri, ii, stars_i, got):
     matched.sort(key=lambda m: m["v"])
     return dict(pose=q, k_px_per_rad=q.f, k_px_per_deg=q.f * math.pi / 180.0, fov_deg=fw, fov_h_deg=fh, fov_diag_deg=fd,
                 ra_deg=ra, dec_deg=dec, roll_deg=q.roll(), lens=lens, matched=matched, n_matched=len(matched),
-                rms_px=float(np.sqrt(np.mean(miss ** 2))))
+                rms_px=float(np.sqrt(np.mean(miss ** 2))), errors=errors,
+                err_k_px_per_deg=q.f * math.pi / 180.0 * errors["k_rel"])
 
 
 def public(sol):

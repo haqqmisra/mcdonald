@@ -1129,7 +1129,8 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
              stars_fitted_median=float(np.median(list(got["stars_fitted"].values()))),
              miss_median_px=float(np.median(list(got["rms_px"].values()))),
              k_range_px_per_deg=[float(fs.min() * math.pi / 180), float(fs.max() * math.pi / 180)],
-             turn_deg=turn, k_ref_px_per_rad=float(f_ref), parts=got["parts"], alpha_each=got["alpha_each"])
+             turn_deg=turn, k_ref_px_per_rad=float(f_ref), parts=got["parts"], alpha_each=got["alpha_each"],
+             errors=b["errors"], err_k_px_per_deg=b["err_k_px_per_deg"])
     fields["plate"] = p
     fields["k_px_per_rad"] = float(f_ref)
     fields["k_from"] = f"the plate solve: {f_ref * math.pi / 180:.4g} pixels a degree, {b['n_matched']} stars"
@@ -1141,6 +1142,8 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
             pr = ps.path_rate(F.ts[ks], xyz) if len(ks) >= MIN_FRAMES else None
             p["object"] = dict(frames=len(ks), ra_deg=[float(ra[0]), float(ra[-1])], dec_deg=[float(dec[0]), float(dec[-1])],
                                **(pr or {}))
+            if pr:                     # the scale's own error: every angle is read through f
+                p["object"]["err_k_deg_s"] = pr["rate_deg_s"] * b["errors"]["k_rel"]
             got["object_path"] = (ks, xyz)
     if when is not None and place is not None:
         p["sky"] = _sky_here(F, got, when, place, obj)
@@ -1359,9 +1362,11 @@ def said(f):
     elif not p["solved"]:
         L.append(f"plate solve: refused -- {p['why']}")
     else:
+        e = p["errors"]
         L.append(f"plate solve (frame {p['frame']}): {p['n_matched']} stars matched, typical miss {p['rms_px']:.2f} px; "
-                 f"k {p['k_px_per_deg']:.3f} px/deg, the field {p['fov_deg']:.2f} x {p['fov_h_deg']:.2f} deg; centre RA "
-                 f"{p['ra_deg']:.3f}, Dec {p['dec_deg']:+.3f} (J2000), the picture's up {p['roll_deg']:.1f} deg east of north; "
+                 f"k {p['k_px_per_deg']:.3f} ± {p['err_k_px_per_deg']:.3f} px/deg, the field {p['fov_deg']:.2f} x "
+                 f"{p['fov_h_deg']:.2f} deg; centre RA {p['ra_deg']:.3f}, Dec {p['dec_deg']:+.3f} (J2000; ± "
+                 f"{e['centre_arcmin']:.2f}'), the picture's up {p['roll_deg']:.1f} ± {e['roll_deg']:.2f} deg east of north; "
                  f"chance {p['chance']:.1g} against {p['alpha']:g} over {p['hypotheses']:,} patterns")
         lens = p["lens"]
         L.append(f"  the lens's radial term: k1 {lens['k1']:+.4f} " + ("(kept)" if lens["kept"] else f"(not kept: {lens['why']})"))
@@ -1377,7 +1382,8 @@ def said(f):
         L.append(f"  the brightest named: {named}")
         po = p.get("object")
         if po and po.get("rate_deg_s") is not None:
-            L.append(f"the object on the sky: {po['rate_deg_s']:.4f} ± {po['err_deg_s']:.4f} deg/s toward {po['heading_deg']:.0f} "
+            L.append(f"the object on the sky: {po['rate_deg_s']:.4f} ± {po['err_deg_s']:.4f} (± {po['err_k_deg_s']:.4f} "
+                     f"from k) deg/s toward {po['heading_deg']:.0f} "
                      f"deg from north through east, from RA {po['ra_deg'][0]:.3f}, Dec {po['dec_deg'][0]:+.3f} to RA "
                      f"{po['ra_deg'][1]:.3f}, Dec {po['dec_deg'][1]:+.3f} over {po['frames']} frames")
         sk = p.get("sky")
