@@ -21,9 +21,9 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 | 3 | **A clock's phase as an edit detector**: steps that scale with frequency are timing (cuts, joins); a fold finds periodic joins (PR113: +0.12 ms every 20.00 s) | Ac3 | **built 2026-11-22** (method §11, "A clock's phase as an edit detector") |
 | 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | **built 2026-11-22** (method §11, "Impulses"); rapid fire not counted |
 | 5 | **One propeller speed or several** (synchrophasing) | Ac9 | not built (minor; the comb's `held` already says synchrophased-or-electronic) |
-| 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | built 2026-11-22 as `airframe_search` (targeted, per airframe); being validated |
+| 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | **built 2026-11-22** as `airframe_search` (method §11, "A targeted search") |
 | 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | **built 2026-11-22**: CH-47 and MV-22 (x2) in the table, three traps fixed (method §11, "Rotorcraft"); more held-out clips wanted |
-| 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | to do |
+| 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | done 2026-11-22: plainly() carries clocks, edge, joins, bursts; page note updated; figure marks clock lines |
 | 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | harness built: uap `analysis/tools/audio_validate.py` (+ .sbatch), results `analysis/corpus/audio_validate/`; first run on snapshot 8429378 |
 | 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | to do |
 
@@ -78,3 +78,13 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   harness's FFmpeg emulation (bit rate follows content, so Elemental's 96-kb/s match fails); its summary reads against
   the 15-kHz wall it set. Corpus rerun with the new tool: jobs 18364/18365 -> analysis/corpus/audio_v2/, audio_aaro_v2/.
   Impulses (item 4) built; targeted search (item 6) built, trial job 18369.
+- 2026-11-22, commit 89f09e5: targeted search (capped harmonic sum; denser-comb and other-comb rules, each set after a
+  false naming on the rotorcraft clips; finds the CH-47 held-out spans and four MV-22 gunnery clips, nothing on PURSUE/
+  AARO), impulses (cut edges from the level's rise -- the survey's onset reading was the padding's artifact; bursts vs
+  GUNS), timing threshold vs the record's own null (STEP_NULL), the sideband/denser-comb/clock-mark fixes. Snapshot
+  /scratch/mcdonald/audio-paper-2026-11-22/snap-89f09e5 (arthur only): validation array 18927 -> uap
+  analysis/corpus/audio_validate/ (the 8429378 run kept as audio_validate_8429378/), corpus 18928/18929 -> audio_v2/,
+  audio_aaro_v2/, concentration study 18968 -> analysis/corpus/audio_concentration.json, suites 18948.
+  PR166 case README corrected: its sound passed an 8-kHz stage (41-dB fall at 3.9-4.0 kHz), not "no earlier encode".
+  AARO Puerto Rico's +14.6 ms step is unconfirmed by wide fits (method text says so). PR166/168/169 are now in the
+  reference-data folder (the `tune` session, 2026-11-22).
