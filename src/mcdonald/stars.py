@@ -1113,11 +1113,22 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
         return None
     b = got["blind"]
     poses = got["poses"]
-    ref = next((i for i in range(len(F.ns)) if F.members[i] is not None), None)
     i0 = F.ns.index(got["frame"])
-    # k in the sky's pixels (the first fitted frame's): that frame's own f where it was fitted, else the solved frame's
-    # carried by the field's zoom between them
-    f_ref = poses[ref].f if ref in poses else b["k_px_per_rad"] * abs(F.q[i0])
+    # k in the sky's pixels, which are the first fitted frame's of each part of the field (`_gauge`): the part the
+    # object was measured in (else the solved one), that frame's own f where it was placed, else the nearest placed
+    # frame's carried by the field's zoom between them (|q| is the part's pixels over the frame's)
+    seg = int(F.seg[i0])
+    if obj is not None and obj.w:
+        segs = [int(F.seg[i]) for i in obj.w if F.seg[i] >= 0]
+        seg = max(set(segs), key=segs.count) if segs else seg
+    part = [i for i in range(len(F.ns)) if F.seg[i] == seg and F.members[i] is not None]
+    placed = [i for i in part if i in poses]
+    if part and part[0] in poses:
+        f_ref = poses[part[0]].f
+    elif placed:
+        f_ref = poses[placed[0]].f * abs(F.q[placed[0]])
+    else:
+        f_ref = b["k_px_per_rad"] * abs(F.q[i0])
     fs = np.array([poses[i].f for i in sorted(poses)])
     axes = np.array([poses[i].A[2] for i in sorted(poses)])
     turn = float(np.degrees(np.arccos(np.clip(axes[0] @ axes[-1], -1, 1)))) if len(axes) > 1 else 0.0
