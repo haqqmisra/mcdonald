@@ -48,6 +48,12 @@ def main():
     ap.add_argument("--marks", metavar="JSON",
                     help="a _marks.json from `mcdonald mark`, instead of --track: the track is linked from the "
                          "hand marks first, and written to the case directory as <tag>_autotrack.csv")
+    ap.add_argument("--follow", choices=("spot", "template", "auto"),
+                    help="How the track is linked from the marks (with --marks or --each). The default, spot, looks for a "
+                         "spot of the size the marks choose, or else follows the object's motion. With template it follows the "
+                         "object's own picture. That is for an object wider than a spot that the camera keeps in view while "
+                         "the scene moves past it. With auto it tries the object's own picture only where the other two link "
+                         "nothing.")
     ap.add_argument("--workdir")
     ap.add_argument("--n0", type=int)
     ap.add_argument("--n1", type=int)
@@ -102,6 +108,8 @@ def main():
         check_known(**vars(args))
     except ValueError as e:
         ap.error(str(e))
+    if args.follow and not (args.marks or args.each):
+        ap.error("--follow goes with --marks or --each: it says how the track is linked from the marks")
     if args.aperture:
         from .flicker import fixed
         try:

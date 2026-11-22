@@ -13061,3 +13061,215 @@ point moving left, from a sum of the misses with their sign turned.
   leaves a part of the picture out by hand, and the edits strand's masks (AM10) would do it from the clip.
 - *Blind mode's list* (no object named) tests each track against the others in turn: with many tracks some stars are
   listed (at the stated rate, a few in a hundred). It is a list of places to name with `--at`, not of findings.
+## 108. The object as its own template: a link for an object wider than a spot that the camera holds (`autolink.follow_by_template`; IDEAS.md AM14, S2; added 2026-11-20)
+
+**What it answers.** One of seven phone clips sent to the maintainer (2026-11-20) was filmed from a car: a dark,
+lens-shaped object some 115 by 35 px that the phone keeps near the middle of an overcast sky while road walls, lamp
+poles and lorries sweep across in front of it, and that grows about 5.5 times as the phone zooms. It moves with the
+clouds round it, so nothing about it moves against the background: `look --propose` over two stretches of it listed
+lorries and poles only, on 0.5.9 and on dev-0.6 alike. And the spot link from marks holds it poorly: at its largest
+spot, 71 px, it follows it on 283 of 415 frames and reaches neither later mark (section 109). A prototype in the
+maintainer's private case folder followed it by normalised cross-correlation of its own pixels, with a fixed floor of
+0.6 and no test of where it took the object up again; it held it on 475 frames of 256-556 and 601-780 (checked by eye),
+wandered onto walls going back from its seed once the object was hidden, and slipped 25-55 px for a frame at a pole
+crossing. This section is that idea in the package: the outline from a mark, the floor from a null, a hidden frame lost
+rather than moved, the object taken up again only where it matches as well as before, and every mark a seed. It is the
+first part of S2 ("the object as its own template; pieces stitched across gaps").
+
+**The outline, from a mark** (`object_box`). The sky round a mark is the median of a square about it (half-side 24 px,
+doubled while the outline reaches its edge, up to 0.45 of the frame's smaller side), on the frame smoothed by a 1-px
+Gaussian. The object's strongest point is the pixel within 6 px of the mark farthest from that sky, darker or brighter,
+whichever stands out more (or as `dark` says). The outline is the connected region about that point that stands out by
+half as much. The sky is then taken again without the outline (grown by 3 px), and the outline made again. Then the
+test that it is an object: its strongest point must stand out of the sky right round the outline by 5 times that sky's
+own scatter (1.4826 MAD), the sky taken in a ring from 3 px plus half the outline's smaller side to 3 px plus all of it
+outside the outline (4 px wide at the least): past the object's own soft edge, and near enough that the square's
+slopes, poles and cloud banks are not in it. The square's own scatter was tried first and refused all three marks of
+section 109 but one, at 0.9 to 1.4 times, for a square 649 px across with a lamp pole, a wall and two cloud decks in
+it; a ring from 3 px out took the object's soft edge into the scatter (5.4 to 7.8 times on the clip, 5.5 to 6.0 on the
+drawn lens); the ring kept gives 11 to 17 and 5.6 to 6.4. A mark is also refused where the outline is under 3 px across
+in either direction (a point: the spot link's object), and where it runs on past the largest square (a cloud bank, the
+ground, the frame's edge); the reason is said. The test does not tell an object from a puff of texture that stands out
+as well: of 272 marks placed at random on the drawn sky of section 109, away from the object, the poles and the wall,
+12 were taken (puffs 23 to 112 px across, 5.2 to 11.8 times their ring's scatter; the lens's own marks 5.6 to 6.4). A
+puff that stands out of its sky is a thing a link can follow; whether it is the object is the marks' to say. The
+object's centre is the outline's centroid, each pixel weighted by how far it stands out, not its box's centre: on the
+drawn clip of section 109 the three marks' box centres, whole pixels at three zooms, put the track's offset from the
+drawn shape 1.06 px apart, the centroids 0.69 px.
+
+**The template and the match** (`_template_of`, `_match`). The template is the frame on the outline's box grown by a
+quarter of its size on every side (the object's edges and the sky by them), at the frame's own pixels up to 128 of them
+on its longer side, and on a coarser grid for a larger object (step q = its longer side over 128), so that a zoomed-in
+object costs what a small one does: on clip D the marks at 500 and 700 have boxes 198 and 334 px wide (section 109
+for the time). On each frame the picture is resampled onto the template's grid at scale s (bilinear; smoothed first by
+sqrt(s^2 - 1)/2 px where s > 1, so that a zoomed-in object is seen as a smaller copy would be) over a window that
+reaches half the object's present width (12 px at the least) beyond where it should be. There the zero-mean normalised
+cross-correlation (`forensics.zncc`) is taken at five scales, s times 1.03^-2..2: the best place to a fraction of a
+pixel (`forensics._par`), and the best scale by the same parabola on its logarithm. Where it should be: the last place
+plus the velocity, half-updated by each step, and after a lost frame the marks' velocity, as `_link_held` does. After
+lost frames the window reaches up to four times as far and the scales run to 1.03^+-8, never past half the frame.
+
+**Held, lost, and taken up again** (`_template_pass`). A frame is held where its best score is at least the floor and
+no more than three spreads below the object's own level: the level is the median of its last 30 held scores, the spread
+their 1.4826 MAD, 0.01 at the least (a drawn clip's scores can agree to the third decimal). Until five frames have been
+held from a mark, six spreads are allowed: the level is not yet known well, but the floor alone is too low (on clip D
+a lamp head over the object three frames after a mark let the match slip 31 px at 0.77, where the object had scored
+0.99 and 1.00, and the floor was 0.735). Anything else is a lost frame: something in front of the object, or the object
+gone. A lost frame does not move the track, and the object is taken up again only where it matches as well as before:
+the same rule, with the level from before the loss. A pass ends 40 lost frames in a row after the last frame it held
+(the link's `max_gap`). A held frame at or over the level refreshes the template by a tenth (the frame's pixels at the
+matched place and scale), so that a slow change of the object's look is followed and a frame partly hidden never enters
+it.
+
+**The floor, from a null** (`template_null`, `_floor_of`). On each marked frame the template's score at every placement
+that does not touch the object's box is cut into squares the size of the search, and the best of each square kept: what
+the search would take if the object were not there. The floor is the 99th percentile of those bests where there are 100
+or more, else the largest: a search over background reaches it about once in a hundred, or not at all on the marked
+frames. It is measured at each mark's own scale and on the marked frames only; a frame on which something else comes up
+beside the object is not in it, and that is what the object's own level is for.
+
+**One reference for every mark** (`_tie`). Each mark's outline is its own: its centroid and its box sit a little
+differently on the object from another mark's, a soft edge at another zoom against another sky. On clip D the pass
+from the mark at 330 arrived 6 px from the centroid of the mark at 500, whose box is 198 px wide, and the passes from
+the two disagreed by more than the tolerance below on 46 frames, each following its own mark's point faithfully. So
+where the forward pass from mark a and the backward pass from the next mark b hold frames in common, b's reference is
+tied to a's: the median offset between the two passes, in b's box widths, and the median ratio of their box widths.
+Chained from the first mark, every mark so tied gives its positions and boxes in the first mark's terms. Where the two
+passes share no frame (the object hidden longer than both waited), b keeps its own reference and the marks after it are
+tied to b: those pieces of the track are not joined (S2's "pieces stitched across gaps", still to do). The track file's
+head lists how many frames tied each mark. On the drawn clip the tie took the worst box against the zoom from 2.4 % to
+1.4 % where nothing is near the object.
+
+**Joined as the spot link's are** (`_merge_template`). Between two marks, the forward pass from the earlier and the
+backward pass from the later, both in the first mark's terms. Where both hold a frame and agree within 2 px or a tenth
+of the box's smaller side, the frame is "template"; where they do not, "disputed", and the nearer mark's place is kept.
+Back from the first mark and on from the last, the one pass. A mark's own frame is its own outline (in the first mark's
+terms). Arrivals are as the passes found them: how far the forward pass from one mark lands from the next mark's own
+centroid. Every frame carries its box (the mark's box times the scale), its scale against the first mark's box, and its
+score. The object's size for the stages after (`Link.size`, the case's `object_size_px`) is the median over the frames
+of the square root of the box's width times its height.
+
+**What reads it.** The track file gains four columns, `w_px`, `h_px`, `scale` and `score`, and its head says how the
+track was followed (`detector_of` reads its size and shade back). `boxes_of` reads the box; the track sheet draws it
+where a track has one, with an inset of the square round it (1.25 times its longer side, shown 128 px across) and the
+contrast of the box's inner half against the frame round the box, where a circle 9 px across measured a large object
+against itself; the link's strip crops round the box. Every other reader takes the file's frame and position columns as
+from any track.
+
+**When it is used.** Only when asked for: `link_from_marks(follow="template")`, `mark --no-window --link --follow
+template`, and `run --marks M --follow template` (or `--each`); with `follow="auto"` (`--follow auto`) it is tried
+where the spot link and the motion link both decline. `run` records `--follow` in its command, so `share rerun` follows
+the same way. With `follow` not given, nothing a link, a case or a report does changes: no default moved, and no
+existing track file has the box columns (section 109).
+
+## 109. The object as its own template: what it was held to, on drawn clips and on the phone clip (`autolink.follow_by_template`; IDEAS.md AM14; added 2026-11-20)
+
+**The drawn clip** (`tests/test_measurement.py`, `HeldLens`; drawn in the test, no footage). A dark lens 60 by 16 px
+where its shading is half gone, its lower half drawn darker, soft-edged, on a textured sky (smoothed noise, 8.3 DN
+across it) that moves with it; held near the middle of a 320 by 240 picture with a few pixels of shake; the camera
+zooms 1.5 times over 90 frames; two bright poles 10 px wide sweep across at 36 px a frame and pass in front of it on
+frames 20-22 and 48-50, and a bright wall rises over it, hides it on 61-73 and falls away; noise 2 DN a pixel. Three
+marks as a person would click them, 3-4 px off its centre, on frames 10, 40 and 85.
+`test_an_object_the_camera_holds_is_followed_by_its_own_picture` (15 checks):
+- 71 of 90 frames held; every one within a quarter of the object's height of the drawn shape's centre (worst 3.1 px,
+  the object 14-23 px tall: the outline's centroid is not the shape's centre, as its lower half is darker), and that
+  offset steady as the object grows (spread 0.68 and 0.74 px in the first frame's pixels);
+- every frame where a pole or the wall hides a sixth of its outline or more is lost (21, 49 and 61-73), none taken up
+  somewhere else, and every other frame lost (20, 22, 48, 50) has a pole on the sky within 1.5 times its outline;
+- taken up again on 74, the first frame after the wall, and followed to the end;
+- its box grows with the zoom to 1.4 % where nothing is near it and 4.9 % on frame 74, where the wall's edge is inside
+  the template's margin (bound 3 % and 8 %);
+- the floor (0.707, the largest of 36 background windows) below the object's level (0.996);
+- the marks 2.8-5.0 px from the track, the passes arriving 0.06 px from the next mark, the two later marks tied to the
+  first by 26 and 28 shared frames, and the only concern the lost frames;
+- `follow="auto"` with no spot size to try gives the same track; the ordinary link on the same marks is as it was (dark
+  spots 31 px, 28 of 83 frames, "one mark has no track under it") and never says "template"; a `follow` that does not
+  exist is refused; two marks on the sky link nothing and say why.
+`test_a_template_track_says_its_box_to_the_sheet` (4 checks, on its first 30 frames written as a lossless video): the
+track file's head and its box on every frame, read back by `read_track`, `detector_of` and `boxes_of`; the sheet's box
+drawn at the object's edge, and its contrast measured inside the box (median 75 DN, where a circle's gave 70).
+`tests/test_cli.py`, `test_an_object_followed_by_its_own_picture_from_the_command_line` (5 checks): `mark --no-window
+--link --follow template --json` on that video exits 0 with the envelope, says how it was followed, and writes the box
+columns; `--follow` without `--link`, and on `run` with a track and no marks, are usage errors with a sentence.
+
+**The test for an object, on marks placed at random** (`object_box`, the strand's probe, job 17672). Of 272 marks
+placed at random on the drawn sky away from the object, the poles and the wall, 12 were taken as objects: puffs of the
+texture 23 to 112 px across standing out of their ring 5.2 to 11.8 times its scatter. The lens's own three marks stand
+out 5.6 to 6.4 times. So the test refuses most marks on bare sky, and says why, but a puff of cloud that stands out of
+its sky is a thing a link can follow: whether it is the object is for the marks to say.
+
+**The phone clip** (clip D, one of the seven sent to the maintainer; read in place by scratch jobs only, nothing of
+it in the repository; the strand's notes hold the jobs). 720 by 1280, 30 frames a second, frames 256-780. Three marks
+placed by an agent on the object's darkest part, read off `mcdonald look --frame N --at X,Y`: frames 330, 500 and 700.
+The frame 341 the brief named was refused, and rightly: a lamp pole's head crosses the object's right end there, and
+the outline runs down the pole ("nothing at the mark stands out of the sky right round it by 5 times that sky's own
+scatter (at most 1.4 times)"). The outlines: 90 by 20 px at 330, 198 by 48 at 500, 334 by 84 at 700, standing out of
+their rings 11 to 17 times. `mark --no-window --link --follow template` (merlin, 4 CPUs, 107 s with the frames'
+extraction):
+- 445 of the 525 frames held, from 257 to 780. Lost: 256, 262-265 (a bridge pillar), 282-284 (a pole), 337-341 (the
+  lamp crossing the brief names), 385-388 (a pole), 540-542 (a lamp pole), 556-604 (under a bridge, then half out of
+  the frame's left edge: the passes found it there at 0.71-0.91 against a level of 0.96-0.97 and did not take it),
+  646-649, 703-705 and 752-755 (lamp heads). The track sheet, looked at page by page, has the box on the object on
+  every frame held; on 257-261 the bridge deck covers its lower half and the box sits on what shows.
+- Scores: median 0.996, lowest 0.953; the floor 0.735, from 119 background windows (their 99th percentile).
+- The mark at 500 tied to the first by 160 frames; the mark at 700 not tied (no frame across 556-604 is held by both
+  passes), so 601-780 is a piece in its own mark's terms. One frame disputed (487); before the tie, 46.
+- Against the prototype's track (its own legs, 256-556 and 601-780; 443 frames both hold): 14.2 px apart at the median.
+  That is a constant offset of the two definitions of the object's centre, -0.08 box widths across and 0.01 to 0.03
+  down (the prototype was seeded on a box 15 px right of the object's middle, the pole's head in it): with each piece's
+  offset taken out they agree to 0.8 px at the median (90 % within 1.8 px) on 257-556 and 1.5 px (3.1) on 601-780. The
+  largest difference left is 27 px on frame 342, where the prototype slipped at the lamp, and 4.8 px elsewhere. The
+  size in the picture grows 6.5 times (0.65 to 4.25 of the box at 330) where the prototype's grew 5.5 times; their
+  ratio wanders from 1.07 to 1.21 inside the first piece, and the second piece, untied, sits at 1.26-1.38: which scale
+  drifts is not known from this clip.
+- Before the early-frame rule (2f5e6b5), frame 703, three frames after the mark at 700, slipped 31 px at a score of
+  0.77 with a lamp head over the object, and was held: only the floor applied until five frames had set the level. Now
+  it is lost with 704 and 705.
+- The ordinary link from the same three marks (dev-0.6's, unchanged here): dark spots 71 px wide, 283 of 415 frames,
+  304-718, 11 px from the prototype at the median; it reaches neither the mark at 500 nor the one at 700.
+- `run --marks M --follow template --n0 256 --n1 780 --skip integrity` (merlin, 4 CPUs, 541 s; integrity is left out
+  because it decodes the whole video and had no power on this clip in the private case): every stage ran and none
+  raised. The track sheet (seven pages) draws the box on the object. Its report: "No physical conclusion. The object
+  moved about 20 pixels a second against the background."; in its reasoning the object moves 3 px/s against the
+  streaked layer and 9 px/s against the evenly textured one; the size the stages took is the template's box, 94 px (the
+  median over the frames of the square root of width times height); the flicker stage measured over the longer stretch
+  held, 257-555, with an aperture that follows an object wider than a point; no beat of its own. The camera stage read
+  one size step, at 357, and took it for no zoom, where the template's scale grew 6.5 times over the track: the stages
+  do not yet read the template's scale (below).
+
+**Nothing else changes.** No default moved, and no code a link without `follow` runs was changed: every new line of
+`autolink` sits behind `follow == "template"` (or `"auto"` after both other ways declined, where the old sentence is
+kept word for word), the track sheet's box only where a track file has box columns, and `run`'s and `mark`'s flag only
+where given. Held, each against a `git archive` of 7531ede run on the same inputs on arthur:
+- `tools/find_rank.py --link`, its 11 cases (jobs 17356 before, 17668 after on 2f5e6b5): every line the same, rank,
+  scores, link and summary; only each case's seconds and the frames' folder differ. 7:10 and 7:23 wall on 8 CPUs.
+- The fifteen reference case files as staged for dev-0.6 (`/hugespace/local/mcdonald-cases-dev06/files`),
+  `tools/rerun_cases.py --strict` (arrays 17355 before, 17669 after on 2f5e6b5): every file reruns to its own numbers
+  both ways, and the 812 files the reruns wrote are the same before and after: every case's fields by
+  `rerun.compare_cases`, every other JSON key by key, every report and table line by line (absolute paths masked),
+  every figure pixel by pixel (the strand's `compare_ref.py`; 0 differences on all 15).
+- The suites, `tools/suites.sbatch golden` with the footage, on the CPU: all 29 pass on 2f5e6b5 (job 17667) and on
+  b83bcae (job 17957). Every count is dev-0.6 4d9287e's (job 17305) but test_measurement, 796 to 815 (the 19 checks
+  above), and test_cli, 140 to 145 (5): gui 803 and 1 skip, gpu 203 and 1 skip, golden 266. No card code was touched.
+
+The last commit of code (b83bcae, the early-frame rule) changes `_template_pass` alone, which only `follow_by_template`
+calls: find_rank and the reference cases, run on 2f5e6b5, do not reach it. The drawn tests (19 of 19, job 17775) and
+clip D above are b83bcae's.
+
+**What is left.**
+- *Pieces stitched across gaps* (the rest of S2). Where no frame is held by both passes about a mark (clip D's
+  556-604), the pieces either side keep their own marks' references: positions offset by a few hundredths of the
+  object's width and boxes by some percent (the second piece's scale stands 1.26-1.38 over the prototype's where the
+  first stood 1.07-1.21). A tie across the gap by the template itself (the first mark's template matched on the next
+  piece's mark frame) would join them.
+- *The stages do not read the template's scale.* The size they take is one number, the box's median; the camera stage
+  reads the zoom from its own size steps and found none on clip D, where the box grew 6.5 times. The template's scale
+  on each frame is a direct reading of the object's size in the picture (zoom times approach), for the camera stage and
+  the time-to-contact row to take; neither is changed here, as both are other strands' and other reports' ground.
+- *The window* has no way to ask for it (`l` links as always); a choice beside it, or `auto` as the window's default
+  once a person has looked at more clips, is the maintainer's.
+- *Find* does not use it: an object that moves with its background is still not listed, and the marks come from a
+  person or an agent (`look --frame N --at X,Y`).
+- *Cost*: `mark --link --follow template` took 107 s on merlin's 4 CPUs for 525 frames of 720 by 1280, the frames'
+  extraction included (the passes run one after another in one process); the link alone took 302 s on arthur before the
+  template's grid was capped at 128 px. The passes could run side by side.

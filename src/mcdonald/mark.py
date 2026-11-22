@@ -367,7 +367,7 @@ def headless(args):
             if not marks:
                 continue
             say(f"linking the {cls} from {len(marks)} mark{'s' if len(marks) != 1 else ''}")
-            link = autolink.track_from_marks(clip, marks, say=lambda line: say(f"  {line}"))
+            link = autolink.track_from_marks(clip, marks, say=lambda line: say(f"  {line}"), follow=args.follow)
             results["link"][cls] = link.to_dict()
             if link.track:
                 path, strip = autolink.save_track(clip, link, out, cls, how=ms.not_by_hand(cls), video=ms.video)
@@ -606,9 +606,16 @@ def main():
     ap.add_argument("--no-window", action="store_true",
                     help="open nothing: apply --set/--unset, save, and with --link write the automatic track")
     ap.add_argument("--link", action="store_true", help="with --no-window: link an automatic track from the marks")
+    ap.add_argument("--follow", choices=("spot", "template", "auto"),
+                    help="How the track is linked (with --link). The default, spot, looks for a spot of the size the marks "
+                         "choose, or else follows the object's motion. With template it follows the object's own picture. That "
+                         "is for an object wider than a spot that the camera keeps in view while the scene moves past it. With "
+                         "auto it tries the object's own picture only where the other two link nothing.")
     ap.add_argument("--json", action="store_true", help="with --no-window: print what was written and found as JSON on stdout")
     args = ap.parse_args()
 
+    if args.follow and not (args.no_window and args.link):
+        ap.error("--follow goes with --no-window --link: it says how the track is linked from the marks")
     if args.no_window:
         return headless(args)
     if args.link or args.json:

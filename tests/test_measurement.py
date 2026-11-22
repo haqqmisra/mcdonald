@@ -7754,6 +7754,208 @@ def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
           "would ask, and the list is the same to the bit", f"things made {len(made)} times over two searches")
 
 
+
+class HeldLens:
+    """clip D drawn (one of seven phone clips sent to the maintainer, 2026-11-20; IDEAS AM14): a dark lens-shaped
+    object with soft edges, 60 by 16 px where its shading is half gone, that a phone in a moving car holds near the
+    middle of an overcast sky. The sky's texture moves with it, so nothing moves against the background; the camera
+    zooms in slowly (1.5 times over the clip); bright bars (lamp poles) sweep across in front of it, and a bright wall
+    rises over it, hides it on frames 61-73 and falls away. `truth(n)` is the drawn shape's centre, `zoom(n)` its scale,
+    `covered(n)` the share of its outline behind something. Module level: pools take it by pickle. Its own generator:
+    the module's is left as the other tests drew it."""
+    W, H, n0, n1, fps = 320, 240, 1, 90, 30.0
+    A, B, DEPTH, ZOOM = 30.0, 8.0, 60.0, 1.5
+    BARS, BAR_V, BAR_W = (16, 44), 36.0, 10
+    WALL = (58, 76)
+
+    def __init__(self, n1=90, seed=1120):
+        from scipy import ndimage
+        self.n1, self._seed = n1, seed
+        rng = np.random.default_rng(seed)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (720, 960)), 9.0) * 260 + 150
+        self._yx = np.mgrid[0:self.H, 0:self.W].astype(float)
+
+    def zoom(self, n):
+        return self.ZOOM ** ((n - 1) / 89.0)
+
+    def truth(self, n):
+        return 160.0 + 7.0 * np.sin(0.21 * n) + 0.25 * n, 118.0 + 5.0 * np.cos(0.17 * n)
+
+    def wall_top(self, n):
+        a, b = self.WALL
+        return self.H if not a <= n <= b else max(40.0, self.H - 50.0 * (n - a), self.H - 50.0 * (b - n))
+
+    def _front(self, n):
+        yy, xx = self._yx
+        m = yy >= self.wall_top(n)
+        for f in self.BARS:
+            x = -20 + self.BAR_V * (n - f)
+            m |= (xx >= x) & (xx < x + self.BAR_W)
+        return m
+
+    def covered(self, n, grow=1.0):
+        """The share of the object's outline (its drawn ellipse, grown `grow` times) behind a pole or the wall."""
+        yy, xx = self._yx
+        (cx, cy), z = self.truth(n), self.zoom(n) * grow
+        inside = ((xx - cx) / (self.A * z)) ** 2 + ((yy - cy) / (self.B * z)) ** 2 <= 1
+        return float((self._front(n) & inside).sum() / inside.sum())
+
+    def grey(self, n):
+        from scipy import ndimage
+        yy, xx = self._yx
+        (cx, cy), z = self.truth(n), self.zoom(n)
+        u, v = (xx - cx) / z, (yy - cy) / z
+        g = ndimage.map_coordinates(self._sky, [v + 360, u + 480], order=1, mode="reflect")
+        r = np.sqrt((u / self.A) ** 2 + (v / self.B) ** 2)
+        g = g - self.DEPTH / (1.0 + np.exp((r - 1.0) / 0.12)) * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))
+        g = np.where(yy >= self.wall_top(n), 205.0, g)
+        for f in self.BARS:
+            x = -20 + self.BAR_V * (n - f)
+            g = np.where((xx >= x) & (xx < x + self.BAR_W), 235.0, g)
+        g = g + np.random.default_rng(self._seed * 1000 + n).normal(0, 2.0, g.shape)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+    def write(self, td, n1=None):
+        """The clip as a lossless video in `td`, and a Clip of it: for what needs frames on disk."""
+        import subprocess
+        from PIL import Image
+        src = Path(td) / "src-lens"
+        src.mkdir()
+        for k in range(1, (n1 or self.n1) + 1):
+            Image.fromarray(np.clip(self.grey(k), 0, 255).astype(np.uint8)).save(src / f"f{k:05d}.png")
+        video = Path(td) / "lens.mkv"
+        subprocess.run(["ffmpeg", "-v", "error", "-framerate", "30", "-i", str(src / "f%05d.png"), "-c:v", "ffv1", "-pix_fmt", "gray",
+                        str(video)], check=True)
+        return video, clipmod.Clip(video, Path(td) / "frames-lens")
+
+
+def _lens_marks(clip):
+    """Three marks as a person would click them: on the object's dark body, a few pixels off its centre."""
+    t = clip.truth
+    return {10: (t(10)[0] + 3, t(10)[1] - 1), 40: (t(40)[0] - 4, t(40)[1] + 2), 85: (t(85)[0] + 2, t(85)[1] + 1)}
+
+
+def test_an_object_the_camera_holds_is_followed_by_its_own_picture():
+    """clip D (2026-11-20; IDEAS AM14, S2 begun; method section 108): a lens-shaped object the phone keeps in the middle
+    of the sky while poles and a wall pass in front, the sky moving with it and the camera zooming. The spot link has no
+    spot to hold, and nothing moves against the background. `follow="template"` follows the object's own picture: the
+    track within a quarter of the object's height of the drawn shape, frame by frame, its box growing with the zoom; the
+    frames where something hides it are lost, not wandered off to something else; and it is taken up again after the
+    wall. The ordinary link is as it was, and never says "template"."""
+    print("\nautolink: an object the camera holds, followed by its own picture")
+    from mcdonald import autolink
+    clip = HeldLens()
+    masks = vf.static_masks(clip)
+    marks = _lens_marks(clip)
+    steps = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="template"))
+    L = steps[-1]
+    check(L.done and L.follow == "template" and "template" in [s.stage for s in steps] and set(L.source.values()) == {"template"},
+          "followed by its own picture: every frame's source says template, none disputed", L.say[:160])
+    t = clip.truth
+    err = {n: float(np.hypot(L.track[n][0] - t(n)[0], L.track[n][1] - t(n)[1])) for n in L.track}
+    h = {n: L.boxes[n][1] for n in L.track}
+    check(all(err[n] <= 0.25 * h[n] for n in L.track),
+          "on every frame it holds, within a quarter of the object's height of the drawn shape's centre (the outline "
+          "where it is half as dark as at its darkest is not centred on the shape: its lower half is drawn darker)",
+          f"worst {max(err.values()):.2f} px, the object {min(h.values()):.0f}-{max(h.values()):.0f} px tall")
+    off = np.array([[(L.track[n][0] - t(n)[0]) / clip.zoom(n), (L.track[n][1] - t(n)[1]) / clip.zoom(n)] for n in L.track])
+    spread = off.max(0) - off.min(0)
+    check(float(spread.max()) <= 1.0, "and that offset is the object's own: steady on the object as it grows, to a pixel",
+          f"spread {spread[0]:.2f}, {spread[1]:.2f} px (in the first frame's pixels)")
+    hidden = [n for n in range(1, 91) if clip.covered(n) >= 0.15]
+    wall = list(range(61, 74))
+    check(set(wall) <= set(hidden) and not any(n in L.track for n in hidden),
+          "every frame where a pole or the wall hides a sixth of it or more is lost, none taken up as somewhere else",
+          f"hidden {hidden}; linked of those {[n for n in hidden if n in L.track]}")
+    lost = sorted(set(range(1, 91)) - set(L.track))
+    check(all(clip.covered(n, grow=1.5) > 0 for n in lost) and len(L.track) >= 70,
+          "and nothing else is: every other frame it lost has a pole on the sky right by it", f"{len(L.track)} of 90 linked; lost {lost}")
+    check(all(n in L.track for n in range(74, 91)) and L.lost_at is None,
+          "taken up again after the wall falls away, as well as before, and followed to the clip's end",
+          f"after the wall {[n for n in range(74, 91) if n in L.track][:3]}...")
+    w0, z0 = L.boxes[10][0], clip.zoom(10)
+    grow = {n: abs(L.boxes[n][0] / w0 / (clip.zoom(n) / z0) - 1) for n in L.track}
+    clear = [n for n in L.track if clip.covered(n, grow=1.6) == 0]
+    near = [n for n in L.track if n not in clear]
+    check(max(grow[n] for n in clear) <= 0.03 and max(grow.values()) <= 0.08,
+          "its box grows with the zoom: to 3 % where nothing is near it, and to 8 % where a pole or the wall's edge comes "
+          "into the sky round it (the template's own margin)",
+          f"worst {100 * max(grow[n] for n in clear):.1f} % clear, {100 * max((grow[n] for n in near), default=0):.1f} % on {near}")
+    T = L.template
+    check(T["null_windows"] > 0 and 0 < T["floor"] < T["level"] and L.floor == T["floor"],
+          "a frame is held only over the floor, the best the template does on the background beside the object, and that is "
+          "below how well it matches the object", f"floor {T['floor']:.3f} from {T['null_windows']} windows; the object {T['level']:.3f}")
+    check(all(v is not None and v <= 6.0 for v in L.residuals.values()) and max(L.arrivals.values()) <= 1.5,
+          "each mark is a seed, and the pass from one mark reaches the next",
+          f"marks {', '.join(f'{d:.1f}' for d in L.residuals.values())} px from the track; arrivals {max(L.arrivals.values()):.2f} px")
+    check(set(T["tied"]) == {40, 85} and all(k >= 10 for k in T["tied"].values()),
+          "each later mark's centre and box are put in the first mark's terms, from the frames the passes on either side of "
+          "it share", f"{T['tied']}")
+    check(L.concerns() == [L.concerns()[0]] and "have no link" in L.concerns()[0],
+          "its only concern is the frames it lost; a mark anywhere on the object's box is on it", "; ".join(L.concerns()))
+    A = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="auto", sizes=()))[-1]
+    check(A.follow == "template" and A.track == L.track,
+          "with follow='auto' it is tried where the spot and the motion links decline, and gives the same track",
+          f"{len(A.track)} frames")
+    D = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0))[-1]
+    check(D.follow is None and "template" not in set(D.source.values()) and "own picture" not in D.say,
+          "the ordinary link is as it was, and does not follow its picture", D.say[:120])
+    try:
+        list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="picture"))
+        refused = False
+    except ValueError:
+        refused = True
+    check(refused, "a way of following that does not exist is refused")
+    sky = list(autolink.link_from_marks(clip, {10: (40.0, 40.0), 40: (40.0, 40.0)}, masks=masks, procs=0, follow="template"))[-1]
+    check(not sky.track and "stands out of the sky" in sky.say and "Nothing was linked" in sky.say,
+          "marks on the sky itself: nothing stands out there, so nothing is linked, and it says why", sky.say[:160])
+
+
+def test_a_template_track_says_its_box_to_the_sheet():
+    """The template link's track file carries each frame's box (w_px, h_px), its scale and its score, and says in its head
+    how it was followed; `detector_of` reads its size and shade back, and the track sheet draws the box, with an inset of
+    the square round it and the contrast measured inside the box, not in a circle 9 px across."""
+    print("\nautolink: a template track's box, in its file and on the track sheet")
+    import shutil
+    from mcdonald import autolink, tracksheet
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        lens = HeldLens()
+        video, clip = lens.write(td, n1=30)
+        L = list(autolink.link_from_marks(clip, {10: lens.truth(10), 25: lens.truth(25)}, procs=0, follow="template"))[-1]
+        path, strip = autolink.save_track(clip, L, f"{td}/lens")
+        head = [ln for ln in open(path, encoding="utf-8") if ln.startswith("#")]
+        boxes = autolink.boxes_of(path)
+        trk = vf.read_track(path)
+        check(any("followed by its own picture" in ln for ln in head) and trk == {n: (round(x, 2), round(y, 2)) for n, (x, y) in L.track.items()}
+              and boxes is not None and set(boxes) == set(L.track) and Path(strip).exists(),
+              "the file says how it was followed and gives the box on every frame it holds; the other commands read its "
+              "positions as any track's", f"{len(trk)} frames, box {boxes.get(10) if boxes else None} on frame 10")
+        check(autolink.detector_of(path) == (L.size, True) and autolink.boxes_of(f"{td}/nothing.csv") is None,
+              "its size and shade are read back from it as a spot link's are", f"{autolink.detector_of(path)}")
+        f = tracksheet.sheet(clip, [trk], f"{td}/lens", dark=True, boxes=boxes, say=lambda *_: None, procs=2, cols=10)
+        plain = tracksheet.sheet(clip, [trk], f"{td}/plain", dark=True, say=lambda *_: None, procs=2, cols=10)
+        from PIL import Image
+        im = np.asarray(Image.open(f.files[0]).convert("RGB")).astype(int)
+        tw, s = 384, 384 / clip.W
+        th = int(round(tw * clip.H / clip.W))
+        n = 10
+        (x, y), (w, h) = L.track[n], boxes[n]
+        X0, Y0 = ((n - 1) % 10) * tw, 150 + ((n - 1) // 10) * th
+        edge = im[int(Y0 + y * s) - 2:int(Y0 + y * s) + 3, int(X0 + (x - w / 2) * s) - 2:int(X0 + (x - w / 2) * s) + 3]
+        green = (edge[..., 1] > 170) & (edge[..., 0] < 150) & (edge[..., 2] < 150)
+        check(bool(green.any()), "the sheet draws the box, at the object's edge", f"frame {n}: box {w:.0f} by {h:.0f} px")
+        c, c0 = f.fields["contrast_dn"]["median"], plain.fields["contrast_dn"]["median"]
+        check(c > 25 and not [k for k in f.fields["weak_frames"] if lens.covered(k) == 0],
+              "its contrast is the object's against the sky round its box: no frame where it is in plain view is weak",
+              f"median {c:.0f} DN (a circle's: {c0:.0f})")
+
+
 def main(argv=None):
     """Every check, or with `--part K/N` every Nth test function from the Kth (round-robin over their sorted names), so
     that N jobs side by side run each one once and their PASS counts add up to one whole run's. Added 2026-11-10 for

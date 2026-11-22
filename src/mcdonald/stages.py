@@ -1265,7 +1265,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
              own_ship=None, line_of_sight=None, aperture=None, beat_rule=None, avoid=None, procs=None, black_hot=False, height=None, horizon=None,
              visibility=None, haze_reference=None, band=None, pupil=None, focus_at=None, ground_scale=None, lens_k1=None, pixel_aspect=None,
              lens_k2=None, verbose=False, clip=None, say=print, progress=None, stop=None, sheet=None, masks=None,
-             flicker_of=None, siblings=None, segment=None, started=None, no_phone=False, dense=False):
+             flicker_of=None, siblings=None, segment=None, started=None, no_phone=False, dense=False, follow=None):
     """One clip through every stage, into one Case. Returns (case, clip, files written).
 
     `segment` is (first, last) of the frames the person chose to open, where the clip measured
@@ -1295,6 +1295,9 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
     to an image viewer; what the sheet measures does not depend on it. `masks` is the
     clip's static masks for a caller that has made them (the window has, for Find and
     Follow): made here when not given, once, and handed to every stage that needs them.
+    `follow` is how the track is linked from `marks` (`autolink.link_from_marks`'s: None as
+    always, "template" the object's own picture, "auto" that where the others decline); a
+    template link's box on each frame goes to the track sheet.
     A stage that raises is recorded as having no power, and the case goes on. `started(name)`
     is told each stage's name as it begins, and again as its progress does (`COMMAND` has the
     command that does it alone), for a window to say which is running -- a stage with nothing
@@ -1426,7 +1429,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
     case.add("ingest", ingest, fields=dict(ingest, n0=clip.n0, n1=clip.n1, width=clip.W, height=clip.H, known=known,
                                            **({"phone": phone_found.fields} if phone_found else {})),
              no_power=phone_found.no_power if phone_found else (),
-             command=f"mcdonald run {shlex.quote(video_arg)}" + _flags(track=track, marks=marks) + window
+             command=f"mcdonald run {shlex.quote(video_arg)}" + _flags(track=track, marks=marks, follow=follow) + window
                      + _flags(mask_rows=mask_rows, names=names, dark_below=dark_below, diameter=diameter, fov=fov,
                               fov_px=fov_px, fields=fields,
                               graticule=graticule, range=range_m, range_max=range_max_m, ref_px=ref_px, ref_m=ref_m,
@@ -1459,7 +1462,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         if not track:                                      # with both, the track is the link someone already made of them
             say("[track] from the hand marks")
             tell("track", "Linking")
-            link = autolink.link_from_marks_file(clip, marks, prefix, masks=masks, say=say, procs=procs)
+            link = autolink.link_from_marks_file(clip, marks, prefix, masks=masks, say=say, procs=procs, follow=follow)
             if link is not None and link.track:
                 track = f"{prefix}_autotrack.csv"          # every stage below takes it as it would any other track
                 files += [track, f"{prefix}_autotrack_strip.png"]
@@ -1531,8 +1534,9 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             layout = sheet or tracksheet.paged(clip.n1 - clip.n0 + 1)
             # the release's id at its head, not its title: 22 of PURSUE's 144 titles describe the object as an observer saw
             # it ("Spherical", "TIC TAC", "fast moving"), and the person judging the sheet should not read that first (2026-11-07)
+            from .autolink import boxes_of                 # a template link's box on each frame, where the track has one
             f = tracksheet.sheet(clip, [trk], prefix, dark=dark, title=rec["title"].split(",")[0] if rec else None, procs=procs,
-                                 say=say, progress=at("verify"), stop=stop, **layout)
+                                 say=say, progress=at("verify"), stop=stop, boxes=boxes_of(track), **layout)
             how = "--i-looked"
             if callable(i_looked):                         # a window shows the sheet and asks; a command line was told
                 i_looked, how = bool(i_looked(f.files[0])), "asked with the sheet on the screen"
