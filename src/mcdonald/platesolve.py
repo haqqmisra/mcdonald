@@ -14,9 +14,11 @@ How (`solve`):
    stars such that a circle that size holds PER_FIELD of them on average, and each of those stars with every pair of
    its NEIGHBOURS brightest neighbours within half that size. A k-d tree on (shape, size), the size weighted so that
    SHAPE_TOL and SCALE_TOL are one box.
-3. **Hypotheses.** Every picture triangle at every f against every catalogue triangle in its box: each a pose, the
-   rotation that carries the three stars onto the three points (Kabsch), kept where the three land within TOL_TRI.
-   They are all gathered first, so that their number H is known, and tried brightest first.
+3. **Hypotheses.** Every picture triangle at every f against every catalogue triangle in its box, gathered first so
+   that their number H is known, and tried brightest first, CHUNK at a time (`_posed`): each a pose, the rotation that
+   carries the three stars onto the three points (Kabsch) with f made again from the triangle's own spread, kept where
+   the three land within TOL_TRI and f stays in its cell of the grid; then a cascade, the triangle's N_CHECK check stars
+   placed, and the full test only where CASCADE_MIN of them land on a point (it can only refuse).
 4. **The test, from a null.** Under a pose the catalogue's stars that should be in the picture (as many as the picture
    has points, PREDICT times over, the brightest first) are placed in it, and each is matched to a point within
    TOL0 + TOL_GROW times its distance from the triangle (the pose of three stars is rough far from them). The three
@@ -24,17 +26,20 @@ How (`solve`):
    catalogue star finds a point within its tolerance with the chance n pi tol^2 / (W H), so the count is Poisson with
    mean lam, the sum of those. A pose is taken where P(count >= matched) <= ALPHA / H: at most ALPHA false solves a
    picture with no true one, over every hypothesis it could try (Bonferroni). And never on fewer than MIN_MATCHED:
-   on 503 null pictures the one that came nearest (its chance times H 0.0025, 2.5 times ALPHA) was a mirrored field
-   of 8 points with 3 stars beyond its triangle; of those with 4 or more, the nearest was 0.17.
+   on the first 600 null pictures the one that came nearest (its chance times H 0.0025, 2.5 times ALPHA) was a
+   mirrored field of 8 points with 3 stars beyond its triangle; of those with 4 or more, the nearest was 0.17. Of
+   1,200 null pictures none solved (method section 115).
 5. **The fit.** Pointing, roll and f by least squares on every star matched (soft L1, scale 1 px), the stars matched
    again within TOL_FIT (or three times the fit's own scatter), and fitted again; then the lens's radial term (as
    `stars.undistort`: k1 at the corners, over the half-diagonal) where ten stars or more are matched, kept only where
-   it lowers the misfit by more than DIST_CHI2 times its own scatter and lies inside +-K1_REACH.
+   it lowers the misfit by more than DIST_CHI2 times its own scatter and lies inside +-K1_REACH. The stated errors
+   (`errors`): the centre's and the roll's from the fit's covariance; k's from it and, where no lens term was kept,
+   K1_SYS times the matched stars' mean squared radius (a lens term the stars could not show moves the mean scale).
 
 A mirrored picture (east and west swapped, as some front cameras record) does not solve: the pose is a proper rotation.
-The null's measured rate on random points, on mirrored star fields and on star fields with their points moved, is in
-method section 115; drawn fields of the shipped catalogue at a known centre, roll, k and lens, through H.264, in
-tests/test_sky.py.
+The null's measured rate on random points, on mirrored star fields and on star fields with their points shuffled, and
+the stated errors against drawn truth, are in method section 115; drawn fields of the shipped catalogue at a known
+centre, roll, k and lens, through H.264, in tests/test_sky.py.
 """
 import math
 
