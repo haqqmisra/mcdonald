@@ -361,6 +361,18 @@ of the track. `mcdonald phone VIDEO --json` reads the record alone (exit 5
 where there is none); `run --no-phone` refuses it. Any other clip gets none of
 these fields.
 
+A video that has been through an editing app -- a phone's clip with a title
+card, the same footage again enlarged or slowed, an arrow drawn on it -- is read
+first with `mcdonald edits VIDEO --json`: `results.first` says which frames are
+the original footage to measure, `results.pieces` lists every piece in order
+(`kind` original, card, blank, held, replay with `of`, `slowed_by` and
+`enlarged_by`, or slowed with `k` and `edited`), and `results.annotations` the
+strokes and stickers drawn on it, each with the point it `marks` (the object the
+sender means). Mark and measure inside one piece of original footage. `run`
+reads the edit too: where the frames it measures cross a cut or the edge of a
+card, a replay or an editor's slowed stretch, or lie in one, its case has an
+`edits` stage whose `needs` names the original footage instead.
+
 With a track, `run`'s layers stage is the whole `layers` measurement — the
 object against each background layer, about a second per frame pair — so allow
 minutes, or `--skip layers,integrity` for a quick pass. Tell it what the layers
