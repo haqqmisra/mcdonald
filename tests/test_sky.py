@@ -13,6 +13,8 @@ and the sunlit height right, and does the plate solve name the stars of a drawn 
 - The shipped catalogue: its rows, its checksum, its names.
 - The command: NO POWER with no time or place; with them the Sun, the Moon and the planets; a direction at Jupiter
   finds Jupiter, with its chance; an object's rate set beside the body's.
+- Satellites, the hook: a drawn source of geocentric places becomes bodies of the sky, lit or in the shadow, found
+  near a direction; the --tle stub says satellites are not part of this version.
 - The plate solve (`platesolve.solve`) on drawn fields of the shipped catalogue at a known centre, roll, k and lens,
   with noise and a phone-like spread of light, raw and through x264 at CRF 23, 28 and 33: the centre, roll and k
   recovered within stated errors; random points, mirrored fields and fields with their points moved are refused.
@@ -290,6 +292,53 @@ def test_the_command():
     f = sky.measure(sky.parse_time(PLACES["C"][3]), ae.Observer(35.7, 139.7, 40.0), (az, seen), 1.0)
     check("Its place alone does not say the object is it" in f.result.get("near the direction", ""),
           "and says a place alone does not identify it (IDEAS F37)", f.result.get("near the direction", "")[:120])
+
+
+# ---------------------------------------------------------------- satellites: the hook
+def test_the_satellite_hook():
+    """A drawn source (what SGP4 will give: geocentric J2000 places in km at a time): over Tokyo at night (the Sun 40
+    degrees down, 2027-01-05 18:30 UTC), one satellite 500 km straight above the place crossing east at 7 km a second,
+    and one 20,000 km straight above it, both carried round with the Earth. Each becomes a body of the sky: straight up, at its range; the low one
+    in the Earth's shadow and the high one lit, as the line of sight's least sunlit height (about 1,950 km there) says;
+    the low one's rate across the sky 7 / 500 radians a second; `near` finds both at the zenith with their chance;
+    `measure` lists them; with no source and --tle the hook says satellites are not part of this version."""
+    print("\nsky: satellites, the hook")
+    t, pl = place("C")
+
+    def source(tt):
+        """Both held over the place as the Earth turns; the low one 7 km a second east of that, from t."""
+        dt = (tt.ut - t.ut) * 86400.0
+        ov = ae.ObserverVector(tt, pl, False)
+        o = np.array([ov.x, ov.y, ov.z]) * ae.KM_PER_AU
+        back = np.array(ae.Rotation_HOR_EQJ(tt, pl).rot)
+        up, east = np.array([0.0, 0.0, 1.0]) @ back, np.array([0.0, -1.0, 0.0]) @ back      # HOR: x north, y west, z up
+        return [("LOW", o + 500.0 * up + 7.0 * dt * east), ("HIGH", o + 20000.0 * up)]
+    sats = sky.satellites(t, pl, source)
+    by = {b["body"]: b for b in sats}
+    lo, hi = by.get("LOW"), by.get("HIGH")
+    if not check(lo is not None and hi is not None, "a source's satellites become bodies of the sky"):
+        return
+    check(lo["alt_geometric_deg"] > 89.9 and hi["alt_geometric_deg"] > 89.9 and abs(lo["range_km"] - 500) < 1e-6
+          and abs(hi["range_km"] - 20000) < 1e-6, "straight up, at their ranges",
+          f"{lo['alt_geometric_deg']:.4f}, {hi['alt_geometric_deg']:.4f} deg; {lo['range_km']:.3f}, {hi['range_km']:.3f} km")
+    sl = sky.sunlit(t, pl, 0.0, 90.0)
+    check(not lo["lit"] and hi["lit"] and 500 < sl["least_height_km"] < 20000,
+          "the low one in the Earth's shadow and the high one lit, as the least sunlit height says",
+          f"sunlit from {sl['least_height_km']:.0f} km")
+    want = math.degrees(7.0 / 500.0)
+    check(lo["rate_deg_s"] is not None and abs(lo["rate_deg_s"] / want - 1) < 0.02,
+          "the low one crosses the sky at 7 / 500 radians a second", f"{lo['rate_deg_s']:.4f} against {want:.4f} deg/s")
+    lst, _ = sky.near(t, pl, 0.0, 89.99, 1.0, sats=sats)
+    names = [x["name"] for x in lst if x["kind"] == "satellite"]
+    check(set(names) == {"LOW", "HIGH"} and all(x["chance"] is not None for x in lst if x["kind"] == "satellite"),
+          "near the zenith both are found, each with its chance", str(names))
+    f = sky.measure(t, pl, (0.0, 89.99), 1.0, source=source)
+    sat = f.fields["satellites"]
+    check(sat["built"] and {b["body"] for b in sat["up"]} == {"LOW", "HIGH"} and f.fields["near"][0]["kind"] == "satellite",
+          "measure lists them above the horizon, and the nearest body to the zenith is one", str(f.fields["near"][0]["name"]))
+    g = sky.measure(t, pl, tle="elements.txt")
+    check(not g.fields["satellites"]["built"] and any("not part of this version" in n for n in g.needs),
+          "--tle without a source: the stub says satellites are not part of this version", str(g.needs))
 
 
 # ---------------------------------------------------------------- the plate solve on drawn fields

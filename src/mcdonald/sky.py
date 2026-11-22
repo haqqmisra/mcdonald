@@ -20,8 +20,11 @@ star and planet crosses the sky at the Earth's turning, about 0.004 degrees a se
 
 **Sunlit or not** (IDEAS AM17): for a direction, the least height at which a point on that line of sight is in sunlight
 (`sunlit`): the Earth a sphere of the radius under the place, the Sun from the engine, no air. A satellite that shines by
-reflected sunlight cannot be below it. Satellites themselves (orbital elements and SGP4) are not here: `--tle FILE` is the
-hook, and says so; the `sgp4` package it would need is not a dependency.
+reflected sunlight cannot be below it. Satellites themselves (orbital elements and SGP4) are the next piece of work (the
+maintainer's choice, 2026-11-22): `satellites` is where their positions plug in -- a source gives each one's geocentric
+J2000 place at a time, and it becomes a body of the sky like a planet, listed, searched near a direction with its
+chance, and told lit or in the Earth's shadow (`lit_point`). `--tle FILE` calls `tle_source`, the stub SGP4 replaces;
+in this version it says satellites are not part of it, and the `sgp4` package is not a dependency.
 
 With no time or no place there is NO POWER: nothing in the sky can be placed (exit code 5).
 """
@@ -46,6 +49,7 @@ NULL_SEED = 20261122
 RADIUS = 2.0            # deg: the default radius round a direction given with --at
 SIDEREAL_DEG_S = 360.0 / 86164.0905          # the Earth's turning, degrees a second: a star on the equator crosses at this
 R_EARTH_KM = 6371.0
+SAT_DT = 1.0            # s: a satellite's second place, for its rate across the sky
 SUN_RADIUS_DEG = 0.2666                      # the Sun's angular radius at 1 AU
 VMAX = 2.0              # the stars printed by default: to this magnitude (the JSON holds them to --vmax, default this)
 DEG = math.pi / 180.0
@@ -300,11 +304,13 @@ def chance(dirs, sep_deg, alt_min=ALT_MIN):
         f"{hits} of {len(lines):,} random lines of sight; the bodies' areas added up")
 
 
-def near(t, place, az, alt, radius=RADIUS, rate=None, heading=None, alt_min=None):
+def near(t, place, az, alt, radius=RADIUS, rate=None, heading=None, alt_min=None, sats=()):
     """The bodies within `radius` of the direction (az, alt as seen) at t from the place, nearest first: each with its
     separation and the chance that a random line of sight above alt_min has a body at least as bright that close
     (`chance`, from this time and place's sky). With the object's rate (deg/s) and heading (degrees clockwise from up,
-    as `_motion`), each body's own motion beside it."""
+    as `_motion`), each body's own motion beside it. `sats`: satellites as `satellites` gives them, searched the same
+    way; a satellite's brightness is not known, so its chance is that of any of the satellites given being that close,
+    and it carries its range, its height and whether it is lit."""
     alt_min = ALT_MIN if alt_min is None else alt_min
     if alt < alt_min:
         alt_min = 0.0
@@ -328,13 +334,19 @@ def near(t, place, az, alt, radius=RADIUS, rate=None, heading=None, alt_min=None
         if s <= radius:
             out.append(dict(kind="Sun" if b["body"] == "Sun" else "Moon" if b["body"] == "Moon" else "planet",
                             name=b["body"], mag=b["mag"], sep_deg=s, rate_deg_s=b["rate_deg_s"], heading_deg=b["heading_deg"]))
+    sat_dirs = np.array([hor_vector(b["az_deg"], b["alt_deg"]) for b in sats]).reshape(-1, 3)
+    for b, d in zip(sats, sat_dirs):
+        s = float(separation(d, look))
+        if s <= radius:
+            out.append(dict(kind="satellite", name=b["body"], mag=None, sep_deg=s, rate_deg_s=b["rate_deg_s"],
+                            heading_deg=b["heading_deg"], range_km=b["range_km"], height_km=b["height_km"], lit=b["lit"]))
     out.sort(key=lambda x: x["sep_deg"])
     for x in out:
-        bright = all_dirs[all_mag <= x["mag"] + 1e-9]
+        bright = sat_dirs if x["kind"] == "satellite" else all_dirs[all_mag <= x["mag"] + 1e-9]
         x["chance"], x["chance_from"] = chance(bright, max(x["sep_deg"], 1e-3), alt_min)
         if rate is not None:
             x["object_rate_deg_s"] = rate
-            x["rate_ratio"] = rate / x["rate_deg_s"] if x["rate_deg_s"] > 0 else None
+            x["rate_ratio"] = rate / x["rate_deg_s"] if x["rate_deg_s"] else None
             if heading is not None and x.get("heading_deg") is not None:
                 x["heading_diff_deg"] = abs((heading - x["heading_deg"] + 180.0) % 360.0 - 180.0)
     return out, alt_min
@@ -351,9 +363,7 @@ def shadow_exit(o, u, s, r, widen=0.0):
     o, u, s = (np.asarray(v, float) for v in (o, u, s))
 
     def dark(d):
-        p = o + d * u
-        x = -float(p @ s)
-        return x > 0 and float(np.linalg.norm(p + x * s)) < r + widen * x
+        return in_shadow(o + d * u, s, r, widen)
 
     hit = _ground(o, u, r)
     if not dark(0.0):
@@ -373,6 +383,27 @@ def shadow_exit(o, u, s, r, widen=0.0):
     if hit is not None and hit < hi:
         return None
     return hi
+
+
+def in_shadow(p, s, r, widen=0.0):
+    """Is the point p (km, from the Earth's centre) in the Earth's shadow, for a sphere of radius r and the Sun in the
+    unit direction s: behind the Earth (x = -(p . s) > 0) and within r + widen x of the shadow's axis (`shadow_exit`)."""
+    p = np.asarray(p, float)
+    x = -float(p @ s)
+    return x > 0 and float(np.linalg.norm(p + x * s)) < r + widen * x
+
+
+def sun_unit(t):
+    """The Sun's direction from the Earth's centre at t (J2000, with aberration), a unit vector."""
+    sv = ae.GeoVector(ae.Body.Sun, t, True)
+    s = np.array([sv.x, sv.y, sv.z])
+    return s / np.linalg.norm(s)
+
+
+def lit_point(t, xyz_km, r=R_EARTH_KM):
+    """Is a point in space (geocentric, J2000, km) in sunlight at t? The sunlit test a satellite's place takes: the
+    Sun's centre seen past a sphere of radius r (the Earth's mean radius), no air (`in_shadow`). True: lit."""
+    return not in_shadow(xyz_km, sun_unit(t), r)
 
 
 def _ground(o, u, r):
@@ -397,9 +428,7 @@ def sunlit(t, place, az, alt):
     ov = ae.ObserverVector(t, place, False)
     o = np.array([ov.x, ov.y, ov.z]) * ae.KM_PER_AU
     r = float(np.linalg.norm(o)) - place.height / 1000.0
-    sv = ae.GeoVector(ae.Body.Sun, t, True)
-    s = np.array([sv.x, sv.y, sv.z])
-    s /= np.linalg.norm(s)
+    s = sun_unit(t)
     m = np.array(ae.Rotation_HOR_EQJ(t, place).rot)
     u = hor_vector(az, alt) @ m
     u /= np.linalg.norm(u)
@@ -420,6 +449,54 @@ def sunlit(t, place, az, alt):
     c = out["centre"]
     out["least_height_km"] = c.get("height_km")
     out["state"] = c["state"]
+    return out
+
+
+# ---- satellites: where their positions plug in (the next strand) ---------------------------------------------------
+def tle_source(path):
+    """Where SGP4 plugs in: a source made from the orbital elements in `path`, as `satellites` takes one, or (None,
+    why). In this version it is a stub: the file is not read, and why says so (and whether `sgp4` is installed)."""
+    import importlib.util
+    have = importlib.util.find_spec("sgp4") is not None
+    return None, ("satellites from orbital elements (SGP4) are not part of this version: the --tle file was not read"
+                  + ("" if have else "; the sgp4 package is not installed"))
+
+
+def satellites(t, place, source):
+    """The satellites a `source` gives, as bodies of the sky at t from the place, in `body`'s form, so that `measure`
+    lists them and `near` searches them as it does the planets. A source is a callable, source(t) -> an iterable of
+    (name, xyz_km): each satellite's geocentric place in km in the J2000 equator's frame (EQJ, the engine's) at the
+    engine Time t. SGP4 gives TEME of date; turning that to J2000 (precession, nutation, the equinox) is the source's
+    work. Each body: `body`, bearing and height as seen (`az_deg`, `alt_deg`, refracted; `alt_geometric_deg`), its J2000
+    place as seen from the place (`ra_j2000_deg`, `dec_j2000_deg`), `range_km`, `height_km` above R_EARTH_KM, its rate
+    across the sky and its direction from its place SAT_DT later (`rate_deg_s`, `heading_deg`, as the planets'), and
+    `lit` (`lit_point`). Light time (under 0.1 s) and the place's own speed (diurnal aberration, 0.3 arcsecond) are
+    left out. Satellites below the horizon are kept, with their heights negative; the caller chooses."""
+    if source is None:
+        return []
+    t1 = t.AddDays(SAT_DT / 86400.0)
+    ov0, ov1 = ae.ObserverVector(t, place, False), ae.ObserverVector(t1, place, False)
+    o0 = np.array([ov0.x, ov0.y, ov0.z]) * ae.KM_PER_AU
+    o1 = np.array([ov1.x, ov1.y, ov1.z]) * ae.KM_PER_AU
+    m0, m1 = eqj_to_hor(t, place), eqj_to_hor(t1, place)
+    later = {name: np.asarray(x, float) for name, x in source(t1)}
+    out = []
+    for name, x in source(t):
+        x = np.asarray(x, float)
+        v = x - o0
+        rng = float(np.linalg.norm(v))
+        u = v / rng
+        az0, alt0 = (float(a) for a in horizontal(u @ m0, refract=False))
+        ra, dec = radec(u)
+        b = dict(body=name, kind="satellite", az_deg=az0, alt_deg=alt0 + refraction(alt0), alt_geometric_deg=alt0,
+                 ra_j2000_deg=float(ra), dec_j2000_deg=float(dec), range_km=rng,
+                 height_km=float(np.linalg.norm(x)) - R_EARTH_KM, rate_deg_s=None, heading_deg=None, mag=None,
+                 lit=lit_point(t, x))
+        if name in later:
+            v1 = later[name] - o1
+            az1, alt1 = (float(a) for a in horizontal(v1 / np.linalg.norm(v1) @ m1, refract=False))
+            b["rate_deg_s"], b["heading_deg"] = _motion(az0, alt0, az1, alt1, SAT_DT)
+        out.append(b)
     return out
 
 
@@ -446,9 +523,12 @@ def centre_at(centre, t, place):
 
 
 # ---- the stage -------------------------------------------------------------------------------------------------
-def measure(t=None, place=None, at=None, radius=None, fov=None, rate=None, heading=None, vmax=VMAX, tle=None):
+def measure(t=None, place=None, at=None, radius=None, fov=None, rate=None, heading=None, vmax=VMAX, tle=None,
+            source=None):
     """The sky for a time (engine Time) and a place (engine Observer): a Found. With `at` (az, alt), the bodies near
-    that direction with their chances, and the least sunlit height on that line."""
+    that direction with their chances, and the least sunlit height on that line. `source`: satellites' places
+    (`satellites`), listed above the horizon and searched near `at`; `tle`: a file of orbital elements, handed to
+    `tle_source` (a stub in this version)."""
     fields = dict(time=None, place=None, sun=None, twilight=None, moon=None, planets=[], stars=[], at=None, near=[],
                   sunlit=None, satellites=None)
     res, npw, needs, notes = {}, [], [], []
@@ -469,19 +549,24 @@ def measure(t=None, place=None, at=None, radius=None, fov=None, rate=None, headi
     fields["planets"] = [body(n, t, place) for n in PLANETS]
     fields["stars"] = stars_up(t, place, vmax=vmax)
     fields["vmax"] = vmax
+    why_not = None
+    if tle and source is None:
+        source, why_not = tle_source(tle)
+    sats = satellites(t, place, source)
+    if tle or source is not None:
+        import importlib.util
+        fields["satellites"] = dict(tle=None if tle is None else str(tle), built=source is not None,
+                                    sgp4_installed=importlib.util.find_spec("sgp4") is not None,
+                                    up=[b for b in sats if b["alt_deg"] > 0])
+        if why_not:
+            needs.append(why_not)
     if at is not None:
         az, alt = at
         rad = radius if radius is not None else (fov / 2.0 if fov else RADIUS)
-        lst, alt_min = near(t, place, az, alt, rad, rate, heading)
+        lst, alt_min = near(t, place, az, alt, rad, rate, heading, sats=sats)
         fields["at"] = dict(az_deg=az, alt_deg=alt, radius_deg=rad, alt_min_deg=alt_min, rate_deg_s=rate, heading_deg=heading)
         fields["near"] = lst
         fields["sunlit"] = sunlit(t, place, az, alt)
-    if tle:
-        import importlib.util
-        have = importlib.util.find_spec("sgp4") is not None
-        fields["satellites"] = dict(tle=str(tle), sgp4_installed=have, built=False)
-        needs.append("satellites from orbital elements (SGP4) are not part of this version: the --tle file was not read"
-                     + ("" if have else "; the sgp4 package is not installed"))
     res.update(said_result(fields))
     return Found("sky", res, fields, no_power=npw, needs=needs, notes=notes)
 
@@ -523,8 +608,11 @@ def said_result(f):
         else:
             b = near_[0]
             res["near the direction"] = (
-                f"The nearest body is {b['name']} (magnitude {b['mag']:.1f}), {_n(b['sep_deg'])} degrees away. "
-                f"A body that bright lies that close to {_pct(b['chance'])} of random directions in the sky, here and now. "
+                f"The nearest body is {b['name']} ("
+                + (f"a satellite, {'lit by the Sun' if b['lit'] else 'in the Earth shadow'}" if b["kind"] == "satellite"
+                   else f"magnitude {b['mag']:.1f}") + f"), {_n(b['sep_deg'])} degrees away. "
+                + ("Any of the satellites given" if b["kind"] == "satellite" else "A body that bright")
+                + f" lies that close to {_pct(b['chance'])} of random directions in the sky, here and now. "
                 "Its place alone does not say the object is it.")
             if b.get("rate_ratio") is not None:
                 res["near the direction"] += (f" The object crossed the sky {_n(b['rate_ratio'])} times as fast as "
@@ -579,9 +667,13 @@ def said(f):
                 extra = f"; the object {x['rate_ratio']:.3g} times its rate"
                 if x.get("heading_diff_deg") is not None:
                     extra += f", {x['heading_diff_deg']:.0f} deg off its direction"
-            L.append(f"  {x['name']} ({x['kind']}, magnitude {x['mag']:.2f}): {x['sep_deg']:.3f} deg away; a body as bright "
-                     f"that close on {_pct(x['chance'])} of lines of sight ({x['chance_from']}); it crosses at "
-                     f"{x['rate_deg_s']:.4f} deg/s{extra}")
+            what = (f"satellite, {x['range_km']:,.0f} km away, {'lit' if x['lit'] else 'in the Earth shadow'}"
+                    if x["kind"] == "satellite" else f"{x['kind']}, magnitude {x['mag']:.2f}")
+            crosses = "?" if x["rate_deg_s"] is None else f"{x['rate_deg_s']:.4f}"
+            L.append(f"  {x['name']} ({what}): {x['sep_deg']:.3f} deg away; "
+                     + ("any of the satellites given" if x["kind"] == "satellite" else "a body as bright")
+                     + f" that close on {_pct(x['chance'])} of lines of sight ({x['chance_from']}); it crosses at "
+                     f"{crosses} deg/s{extra}")
         sl = f["sunlit"]
         if sl:
             def h(k):
@@ -589,8 +681,16 @@ def said(f):
                 return (f"{v['height_km']:.1f} km up, {v['distance_km']:.1f} km out" if v["state"] == "lit" else v["state"])
             L.append(f"sunlight on that line: the Sun's centre {h('centre')}; its first limb {h('first_light')}; its whole "
                      f"disc {h('whole_disc')} (a sphere of {sl['earth_radius_km']:.1f} km, no air)")
-    if f.get("satellites"):
-        L.append("satellites: not part of this version (--tle is the hook)")
+    sat = f.get("satellites")
+    if sat:
+        if not sat["built"]:
+            L.append("satellites: not part of this version (--tle is the hook)")
+        else:
+            L.append(f"{len(sat['up'])} satellites above the horizon:")
+            for b in sat["up"][:40]:
+                L.append(f"  {b['body']}: height {b['alt_deg']:.2f} deg, bearing {b['az_deg']:.1f} deg, {b['range_km']:,.0f} km "
+                         f"away, {'lit' if b['lit'] else 'in the Earth shadow'}"
+                         + ("" if b["rate_deg_s"] is None else f", {b['rate_deg_s']:.4f} deg/s toward {b['heading_deg']:.0f} deg"))
     return L
 
 

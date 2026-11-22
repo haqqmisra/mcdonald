@@ -110,12 +110,13 @@ Every version that went out, newest first. The version is written in one place,
   near that direction. Each comes with the chance that a random direction in the sky, at that time and place, has a
   body as bright that close. A place alone never says what a light is, and the command says so. For that direction it
   also gives the least height at which sunlight reaches it. A satellite shines by reflected sunlight, so it must be
-  higher than that. The positions come from Astronomy Engine by Don Cross, copied into the package unchanged (under the
+  higher than that. Satellites themselves come next. The command already has the place where their positions will
+  plug in, and the same test of whether each one is in sunlight. The positions come from Astronomy Engine by Don Cross, copied into the package unchanged (under the
   MIT licence; see THIRD_PARTY_NOTICES.md). They agree with those of NASA's Jet Propulsion Laboratory (its Horizons
   service) to within 17 seconds of arc. The stars are the 9,096 of the Yale Bright Star Catalogue, 341 of them with the
-  names the International Astronomical Union gives them. Without a time and a place the command cannot place anything.
-  Satellites themselves are not part of this version. `run` does not call the new command, so no existing report
-  changes.
+  names the International Astronomical Union gives them. The maintainer chose these: the engine copied in rather than
+  installed, the Yale catalogue, and satellites left for the next round. Without a time and a place the command cannot
+  place anything. `run` does not call the new command, so no existing report changes.
 - **Amateur clips: `stars` names the stars, and measures in degrees** (`platesolve.py`, `stars.measure`; method
   sections 114 and 115; IDEAS.md AM16, F53). A pattern of stars is a map. `mcdonald stars` now matches the brightest
   points of a frame to the catalogue's stars, with no time or place needed. Where they match, it knows how many pixels
@@ -127,7 +128,7 @@ Every version that went out, newest first. The version is written in one place,
   test frames from the European Space Agency's tetra3, it reads 89.3 pixels a degree; the lens predicts 88.5. On two of
   the phone clips sent to the maintainer it names Deneb, Schedar and dozens of other stars. There, the circled point of
   `clip E` crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
-  match out. A new suite, `tests/test_sky.py`, adds 94 checks.
+  match out. A new suite, `tests/test_sky.py`, adds 101 checks.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the
