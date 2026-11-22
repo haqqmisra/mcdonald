@@ -112,3 +112,7 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   entry yet) and IDEAS.md (TU1-TU6; this branch has not touched IDEAS). Its src/mcdonald/pursue_videos.csv lists PR166,
   PR168, PR169, which this branch's goldens otherwise reach through MCDONALD_CATALOG. Before release, this branch still
   needs: a CHANGELOG entry, the IDEAS status cells of Ac3-Ac9, and README-technical's suite counts.
+- 2026-11-22, merge note for src/mcdonald/sound_qt.py: `tune` turns the sound page to "paper" (ReadingView(paper=True),
+  the head band paper.PAPER[0], muted paragraphs color paper.FAINT, the picture centred). This branch changed the TEXT of
+  the page's closing muted paragraph ("The whole video's sound is read ... cuts and joins."). The two meet on that
+  paragraph: keep tune's colour (paper.FAINT) and this branch's words. Any new colour on that page: paper.PAPER/FAINT/INK.
