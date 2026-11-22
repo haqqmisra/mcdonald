@@ -1147,6 +1147,46 @@ narrower encode's. Above the lowest wall nothing is left, so the encodes after i
   and the NASA tapes gradual. Tested in `test_audio` on noise through a 64-kb/s encode and then the release's
   settings (a 12.05-kHz wall: earlier), the release's settings alone (final), and a gradual roll-off (content).
 
+**A clock's phase as an edit detector** (`timing`; added 2026-11-22, the acoustics survey's Ac3). A steady line's
+phase runs on through a mute; a cut or a join removes (or adds) time, and every line's phase then jumps by 2 pi f dt,
+with one dt for every line (electric network frequency forensics: Grigoras 2005; Nicolalde Rodriguez, Apolinario &
+Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lines alone may be that source's own.
+- *Carriers* (`_carriers`): the harmonics of the clocks already found -- the frame comb, the supplies, the clock
+  families and held series -- known at full resolution, none with another line within 2 Hz (two lines that close beat
+  in the band read). Each is mixed to zero, averaged over 10-ms blocks, low-passed to 1 Hz (Butterworth, forward and
+  back) and read every 0.05 s. A carrier whose jumps scatter by more than 0.8 rad (median absolute deviation) is no
+  clock; the steadiest three a family, eight in all, are kept.
+- *Jumps* (`_jumps`): at every instant, straight lines fitted to the phase over 1.0 s on each side, 0.4 s away (the
+  low-pass smears a step over about +-0.4 s, and fits inside that read it short), extrapolated to the instant. A
+  carrier's noise is the running median of its fits' scatter over +-10 s (at a step the local scatter rises and would
+  hide it), scaled by the carrier's own spread of jump / noise over the record (its median absolute deviation, so a
+  carrier's heavy tails are taken as they are); a carrier counts where its level is within 6 dB of its median.
+- *A step*: at the most marked instant within 2.8 s (where some carrier jumps 4 of its errors), the dt that explains
+  the carriers' jumps best against no step at all -- the likelihood ratio over a grid of dt within half the lowest
+  carrier's period, each carrier's jump less 2 pi f dt *wrapped*, a carrier more than 3 errors off counted as off and
+  no worse -- refitted on the carriers that agree. Called at a ratio of 36 or more (z = 6) on two carriers or more.
+  A carrier *bears witness* only where the wrapped jump it is asked to show stands 3 of its errors out (a step of a
+  whole number of a carrier's periods moves its phase by nothing it can show). A *timing* step has witnesses from two
+  independent families; one family's step is "a timing step, or that source's own jump". Steps within 2.8 s of each
+  other cannot be told apart. dt is known only within the lowest carrier's period.
+- *A period* (`_period`): three steps or more at offset + n P (each within 0.3 s), the P with the most steps on it and
+  then the fewest marks missed, refitted on them.
+- *What it cannot see*: `floor_ms`, six times the error of a step read by all carriers at their median noise, is said
+  with every reading, with the share of the record where two carriers or more are clear.
+- *Tested* (`test_audio`): the mains and a 400-Hz supply drawn with 0.74 ms lost every 20 s (five joins, each read to
+  0.1 ms, on a period of 20 s with no mark missed), with none lost (no step, the floor 0.06 ms), and the mains' phase
+  jumping alone (no timing step). Planted steps of 0.74 and 2.0 ms in a weaker drawn record read back at 0.73-0.86
+  and 1.8-2.2 ms; under its floor (0.6 ms there) nothing was called.
+- *PURSUE and AARO* (2026-11-22). **PR113: joined every 19.99 s (8 of 8 marks), 0.69-0.86 ms lost at each (median
+  0.74 ms, 35 samples at 48 kHz), witnessed by its mains and its 176.60-Hz family.** The acoustics survey's +0.12 ms
+  was read short: its fits sat 0.06 s from the step, inside the low-pass's smear, and its 2-kHz line, on which 0.74 ms
+  is 1.44 periods, read a wrapped 0.2 ms; fits 0.5 s away give 0.61-0.80 ms on the mains' 5th, 7th and 9th harmonics
+  (between the marks, +-0.06 ms). NASA-UAP-D009 (an Apollo tape): its mains lines step together on a period of 19.98 s
+  (12 of 13 marks, about -4.7 ms within the mains' 16.7-ms period) -- one source only, so not shown to be timing, but
+  the period is PR113's. AARO's Puerto Rico video: one step, +14.6 ms (within its frame rate's 33.4-ms period), at
+  136.9 s, witnessed by its 400-Hz power and its frame comb. PR111, PR166 and FLIR: no timing step over floors of
+  0.10-0.18 ms. Most tracks have no two clocks to read (no carriers).
+
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
 - A tone of rest frequency f0 from a source passing at constant speed v, closest at range r0, is heard at

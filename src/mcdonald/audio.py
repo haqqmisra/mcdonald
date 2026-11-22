@@ -1319,6 +1319,271 @@ def _claim_comb(ls, c):
             c.setdefault("claimed_hz", []).append(L["hz"])
 
 
+# ---- a clock's phase as an edit detector ---------------------------------------------------------------------
+# A steady line's phase runs on through a mute; a cut removes time, and every line's phase then jumps by 2 pi f dt, the
+# same dt for every line (electric network frequency forensics: Grigoras 2005; Nicolalde Rodriguez, Apolinario &
+# Biscainho 2010). So a timing step is a jump that grows with frequency and agrees across lines; a jump of one line,
+# or of one family alone, may be that source's own. The PURSUE acoustics survey (2026-10-16) found PR113's sound
+# rejoined every 20.00 s with about 0.12 ms lost at each join, on lines of two independent sources (video sync, mains).
+STEP_BW = 1.0         # Hz: a carrier is demodulated and low-passed to this (a neighbour nearer than 2 STEP_BW beats)
+STEP_DT = 0.05        # s: the phase is read this often
+STEP_W, STEP_G = 1.0, 0.4    # s: straight lines fitted to the phase over STEP_W either side of an instant, STEP_G away
+                             # (the low-pass smears a step over about +-0.4 s; fits inside that read it short)
+STEP_NOISE_S = 10.0   # s: a carrier's phase noise is the running median of its fits' scatter over this either side (at
+                      # a step the scatter rises, and would hide the step it measures)
+STEP_CLEAR = 6.0      # dB: a carrier counts where its level is within this of its median on both sides
+STEP_Z = 6.0          # a step: the instant's combined dt this many times its error, the error scaled by the record's own
+                      # spread (median absolute deviation) of that ratio, so heavy tails are taken as they are
+STEP_CHI2_P = 1e-3    # ... and the carriers agree on one dt (chi-square) at least this well
+STEP_MERGE = 0.3      # s: steps closer than this are one
+STEP_CARRIERS, STEP_PER_FAMILY = 8, 3
+STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
+PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
+
+
+def _demod(x, fs, hz, bw=STEP_BW, dt=STEP_DT, chunk=1 << 20):
+    """(times, unwrapped phase, amplitude) of the line at `hz`: mixed to zero, averaged over 10-ms blocks (100 Hz),
+    low-passed to bw (Butterworth, forward and back) and read every dt."""
+    from scipy.signal import butter, sosfiltfilt
+    blk = int(round(fs / 100))
+    n = len(x) // blk * blk
+    out = np.empty(n // blk, complex)
+    for s0 in range(0, n, chunk // blk * blk):
+        s1 = min(n, s0 + chunk // blk * blk)
+        t = np.arange(s0, s1, dtype=np.float64) / fs
+        z = x[s0:s1] * np.exp(-2j * np.pi * ((hz * t) % 1.0))
+        out[s0 // blk:s1 // blk] = z.reshape(-1, blk).mean(axis=1)
+    sos = butter(4, bw, fs=100.0, output="sos")
+    y = sosfiltfilt(sos, out.real) + 1j * sosfiltfilt(sos, out.imag)
+    step = int(round(dt * 100))
+    y = y[::step]
+    tt = (np.arange(len(y)) * step + 0.5) * blk / fs
+    return tt, np.unwrap(np.angle(y)), np.abs(y)
+
+
+def _jumps(tt, ph, amp, w=STEP_W, g=STEP_G):
+    """At every instant, the phase on the right's line less the left's, at the instant (wrapped to +-pi), the scatter of
+    both fits, and whether the carrier is clear on both sides: (instants, jump, noise, clear)."""
+    from numpy.lib.stride_tricks import sliding_window_view as win
+    dt = tt[1] - tt[0]
+    nw, ng = max(4, int(round(w / dt))), max(1, int(round(g / dt)))
+    if len(tt) < 2 * (nw + ng) + 1:
+        return (np.empty(0),) * 4
+    db = 20 * np.log10(amp + 1e-30)
+    med = np.median(db)
+    X = np.arange(nw) - (nw - 1) / 2
+    W = win(ph, nw)                                  # W[i] = ph[i:i + nw]
+    A = win(np.abs(db - med) <= STEP_CLEAR, nw).all(axis=1)
+    mean = W.mean(axis=1)
+    slope = (W * X).sum(axis=1) / (X * X).sum()
+    res = np.sqrt(np.maximum(((W - mean[:, None] - slope[:, None] * X) ** 2).sum(axis=1) / (nw - 2), 0))
+    idx = np.arange(nw + ng, len(tt) - nw - ng)
+    L, R = idx - ng - nw, idx + ng                  # window starts
+    cL, cR = (nw + 1) / 2 + ng, -((nw - 1) / 2 + ng)   # the instant, in each window's own centred X
+    left = mean[L] + slope[L] * cL
+    right = mean[R] + slope[R] * cR
+    jump = (right - left + np.pi) % (2 * np.pi) - np.pi
+    clear = A[L] & A[R]
+    noise = np.hypot(res[L], res[R])
+    fill = np.where(clear, noise, np.median(noise[clear]) if clear.any() else np.median(noise))
+    from scipy.ndimage import median_filter
+    run = median_filter(fill, size=2 * int(round(STEP_NOISE_S / dt)) + 1, mode="nearest")
+    return tt[idx], jump, run, clear
+
+
+def _carriers(fams, ls):
+    """Candidate steady lines to follow: [(hz, family)] from the clocks found (frame comb, supplies, clock families,
+    held series), each harmonic known at full resolution."""
+    out = []
+    fr = fams.get("frame")
+    if fr:
+        ks = (fr.get("refined") or {}).get("ks") or [m["k"] for m in fr["members"] if m["k"] <= 8]
+        out += [(k * fr["hz"], "the video's frame rate") for k in ks]
+    for key, name in (("bus", "the 400-Hz power"), ("mains", "the mains")):
+        b = fams.get(key)
+        if b:
+            ks = (b.get("refined") or {}).get("ks") or [m["k"] for m in b["members"]]
+            out += [(k * b["f0_hz"], name) for k in ks]
+    for c in fams.get("clocks", []):
+        ks = (c.get("comb") or {}).get("ks") or [m["k"] for m in c["members"]]
+        out += [(k * c["f0_hz"], f"a steady family on {c['f0_hz']:.2f} Hz") for k in ks[:24]]
+    for s in fams.get("series", []):
+        if s.get("held") and not s.get("clock"):
+            out += [(k * s["comb"]["f0_hz"], f"a harmonic series on {s['f0_hz']:.2f} Hz") for k in s["comb"]["ks"][:12]]
+    out = [(hz, f) for hz, f in out if BAND[0] <= hz <= COMB_TOP]
+    # a carrier with another line within 2 STEP_BW beats with it (two supplies 0.2 Hz apart: PR107)
+    others = [L["hz"] for L in ls] + [hz for hz, _ in out]
+    return [(hz, f) for hz, f in out if sum(abs(o - hz) < 2 * STEP_BW for o in others) <= 2]
+
+
+def timing(x, fams, ls=(), fs=FS):
+    """Timing steps in the sound, from the phase of its steady lines: {carriers, families, clear_share, sigma_ms,
+    floor_ms, steps, period, record_s}. Each carrier's jumps are scaled by its own spread over the record (median
+    absolute deviation), so a carrier's heavy tails are taken as they are. At an instant where some carrier jumps 4 times
+    that, and that is the most marked instant within STEP_W + STEP_G, the step dt is the one that makes the most carriers'
+    jumps best against a step of none -- the likelihood ratio over a grid of dt, each carrier's jump less 2 pi f dt
+    wrapped, a carrier off by more than 3 of its errors counted as off and no worse -- refitted on the carriers that
+    agree within 3 errors. A step: that ratio at least STEP_Z squared (z, its root), on two carriers or more. Each
+    step: {t_s, dt_ms, z, chi2_p, carriers, agree, families, against, timing (two independent families agree)}.
+    `floor_ms` is the smallest step it would call where all carriers are clear. None where no line is steady enough."""
+    from scipy.stats import chi2
+    x = np.asarray(x, float)
+    cand = _carriers(fams, ls)
+    if not cand or len(x) < 4 * (STEP_W + STEP_G) * fs:
+        return None
+    tracks = []
+    for hz, fam in cand:
+        tt, ph, amp = _demod(x, fs, hz)
+        t, j, n, c = _jumps(tt, ph, amp)
+        if not len(t) or not c.any():
+            continue
+        zc = j / np.maximum(n, 1e-4)
+        k = max(1.0, 1.4826 * float(np.median(np.abs(zc[c]))))
+        spread = 1.4826 * float(np.median(np.abs(j[c])))            # a carrier whose jumps scatter widely is no clock
+        if spread <= STEP_MAX_NOISE:
+            tracks.append(dict(hz=hz, family=fam, t=t, jump=j, noise=np.maximum(n, 1e-4) * k, clear=c, spread=spread))
+    tracks.sort(key=lambda q: q["spread"])
+    keep, per = [], {}
+    for q in tracks:
+        if per.get(q["family"], 0) < STEP_PER_FAMILY and len(keep) < STEP_CARRIERS:
+            keep.append(q)
+            per[q["family"]] = per.get(q["family"], 0) + 1
+    if len(keep) < 2:
+        return None
+    keep.sort(key=lambda q: q["hz"])
+    n = min(len(q["t"]) for q in keep)
+    t = keep[0]["t"][:n]
+    om = np.array([2 * np.pi * q["hz"] for q in keep])
+    J = np.array([q["jump"][:n] for q in keep])
+    S = np.array([q["noise"][:n] for q in keep])
+    C = np.array([q["clear"][:n] for q in keep])
+    Z = np.where(C, J / S, 0.0)
+    score = (Z ** 2).sum(axis=0)
+    marked = np.flatnonzero((np.abs(Z) >= 4).any(axis=0) & (C.sum(axis=0) >= 2))
+    radius = 2 * (STEP_W + STEP_G)                   # a step's side-lobes reach this far (the fits, and the low-pass's smear)
+    peaks = []                                       # the most marked instant within `radius`
+    for i in marked[np.argsort(-score[marked])]:
+        if all(abs(t[i] - t[q]) > radius for q in peaks):
+            peaks.append(i)
+    steps = []
+    for i in sorted(peaks):
+        on = np.flatnonzero(C[:, i])
+        span = 0.5 / (om[on].min() / (2 * np.pi))
+        grid = np.linspace(-span, span, 4001)
+        zj = (J[on, i] / S[on, i])[:, None]
+        rr = ((J[on, i][:, None] - om[on][:, None] * grid[None, :] + np.pi) % (2 * np.pi) - np.pi) / S[on, i][:, None]
+        lr = (zj ** 2 - np.minimum(rr ** 2, 9.0 + zj ** 2 * 0)).sum(axis=0)   # a carrier off by over 3 errors adds no more
+        g = int(np.argmax(lr))
+        d0, lr0 = grid[g], float(lr[g])
+        r = (J[on, i] - om[on] * d0 + np.pi) % (2 * np.pi) - np.pi
+        agree = on[np.abs(r) <= 3 * S[on, i]]
+        if len(agree) < 2 or lr0 < STEP_Z ** 2:     # the step against none, as a likelihood ratio (z = its root)
+            continue
+        unw = om[agree] * d0 + ((J[agree, i] - om[agree] * d0 + np.pi) % (2 * np.pi) - np.pi)
+        wa = (om[agree] / S[agree, i]) ** 2
+        dt = float(np.sum(wa * unw / om[agree]) / np.sum(wa))
+        sig = float(1 / np.sqrt(np.sum(wa)))
+        chi = float(np.sum(((unw - om[agree] * dt) / S[agree, i]) ** 2))
+        # a carrier bears witness only where the step it is asked to show stands 3 of its errors out of its noise
+        # -- wrapped: a step of a whole number of a carrier's periods moves its phase by nothing it can show
+        witness = [q for q in on if abs((om[q] * dt + np.pi) % (2 * np.pi) - np.pi) >= 3 * S[q, i]]
+        fams_ag = sorted({keep[q]["family"] for q in agree if q in witness})
+        against = sorted({keep[q]["family"] for q in witness if q not in set(agree)})
+        steps.append(dict(t_s=round(float(t[i]), 2), dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
+                          z=round(float(np.sqrt(lr0)), 1),
+                          chi2_p=float(f"{chi2.sf(chi, max(1, len(agree) - 1)):.3g}"), carriers=int(len(on)),
+                          agree=int(len(agree)), families=fams_ag, against=against,
+                          consistent=True, timing=len(fams_ag) >= 2))
+    clear = C.sum(axis=0) >= 2
+    Sm = np.array([float(np.median(q["noise"][:n][q["clear"][:n]])) for q in keep])
+    sig_all = 1 / np.sqrt(np.sum((om / Sm) ** 2))
+    res = dict(carriers=[dict(hz=round(q["hz"], 3), family=q["family"], spread_rad=round(q["spread"], 3)) for q in keep],
+               families=sorted({q["family"] for q in keep}), clear_share=round(float(clear.mean()), 3),
+               record_s=round(len(x) / fs, 2), sigma_ms=round(1e3 * sig_all, 5),
+               floor_ms=round(1e3 * STEP_Z * sig_all, 4), ambiguity_ms=round(1e3 / (om.min() / (2 * np.pi)), 3),
+               steps=steps, period=None)
+    dts = np.full(n, np.nan)
+    tim = [q for q in steps if q["timing"]]
+    res["period"] = _period(tim if len(tim) >= 3 else steps, t, dts, clear)
+    return res
+
+
+def _period(steps, t=None, dt=None, clear=None):
+    """Steps on one period: the period P that the step times fit best as offset + n P (each within PERIOD_TOL), from
+    the gaps between them, refitted on the steps on it. {p_s, offset_s, steps_on, marks, dt_ms_median, missing} or None
+    (under three steps on one period). `marks` counts every mark of the period inside the record's readable span;
+    `missing`, those with no step called (masked by a loud event, or too small there)."""
+    if len(steps) < 3:
+        return None
+    ts = np.array([q["t_s"] for q in steps])
+    best = None
+    for P in sorted({round(float(g), 2) for g in np.diff(ts)} | {round(float(g) / m, 2) for g in np.diff(ts) for m in (2, 3)}):
+        if P < 1.0:
+            continue
+        for t0 in ts:
+            k = np.round((ts - t0) / P)
+            on = np.abs(ts - (t0 + k * P)) <= PERIOD_TOL
+            if on.sum() >= 3:
+                Pf = float(np.polyfit(k[on], ts[on], 1)[0])
+                span = (ts[on].max() - ts[on].min()) / Pf + 1          # marks between its first and last step
+                sc = (int(on.sum()), -(span - on.sum()), P)             # most steps on it, then fewest marks missed
+                if best is None or sc > best[0]:
+                    best = (sc, Pf, float(t0), on)
+    if best is None:
+        return None
+    _, P, t0, on = best
+    k = np.round((ts[on] - t0) / P)
+    off = float(np.polyfit(k, ts[on], 1)[1]) % P
+    lo, hi = (t[0], t[-1]) if t is not None and len(t) else (ts.min(), ts.max())
+    marks = [m for m in np.arange(off, hi + PERIOD_TOL, P) if m >= lo - PERIOD_TOL]
+    return dict(p_s=round(P, 3), offset_s=round(off, 2), steps_on=int(on.sum()), marks=len(marks),
+                missing=len(marks) - int(on.sum()),
+                dt_ms_median=round(float(np.median([q["dt_ms"] for q, o in zip(steps, on) if o])), 4))
+
+
+def timing_said(r):
+    """The timing scan, said (for `finding`)."""
+    if not r:
+        return ""
+    fams = ", ".join(r["families"])
+    head = (f"Timing, from the phase of {len(r['carriers'])} steady lines ({fams}): clear over {100 * r['clear_share']:.0f} % "
+            f"of the record")
+    steps = [q for q in r["steps"] if q["consistent"]]
+    timing_ = [q for q in steps if q["timing"]]
+    if not steps:
+        return head + f"; no timing step of {r['floor_ms']:.3f} ms or more where they are clear."
+    pr = r.get("period")
+    txt = head + f"; {len(steps)} step{'s' if len(steps) != 1 else ''} on which the lines agree"
+    if timing_:
+        dts = ", ".join(format(q["dt_ms"], "+.3f") for q in timing_[:6])
+        ats = ", ".join(format(q["t_s"], ".1f") for q in timing_[:6])
+        txt += (f", {len(timing_)} of them on lines of independent sources -- the sound itself was cut or rejoined "
+                f"(dt {dts} ms at {ats} s)")
+    else:
+        txt += " but each on one source's lines only (a timing step, or that source's own jump: one source cannot tell)"
+    if pr:
+        txt += (f"; on a period of {pr['p_s']:.3f} s from {pr['offset_s']:.2f} s ({pr['steps_on']} of its {pr['marks']} marks "
+                f"called, median step {pr['dt_ms_median']:+.3f} ms): the sound was processed in pieces that long and joined")
+    return txt + "."
+
+
+def timing_plainly(r):
+    """The timing scan in plain words, where it found joins; else None."""
+    if not r:
+        return None
+    t = [q for q in r["steps"] if q["timing"]]
+    pr = r.get("period")
+    if not t and not pr:
+        return None
+    if pr:
+        return (f"The sound was cut into pieces {pr['p_s']:.1f} seconds long and joined again: at every join each steady "
+                f"tone skips forward by the same small time, about {abs(pr['dt_ms_median'] or 0):.2f} thousandths of a "
+                "second, as when a little of the sound is lost at each join.")
+    ats = ", ".join(format(q["t_s"], ".1f") for q in t[:6])
+    return (f"The sound skips at {ats} seconds: every steady tone jumps there by the "
+            "same small time, as when sound is cut out or joined.")
+
+
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
@@ -1476,6 +1741,10 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     except Exception as e:
         fams["comb_error"] = str(e)
     fields["families"] = fams
+    try:
+        fields["timing"] = timing(x, fams, ls)
+    except Exception as e:                          # the lines stand without it
+        fields["timing"], fields["timing_error"] = None, str(e)
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
     fields["lookalikes"] = lookalike_entries(fields, rate)
@@ -1622,6 +1891,8 @@ def finding(fields):
         e = edge_said(fields["edge"])
         if e:
             say.append(e)
+    if fields.get("timing"):
+        say.append(timing_said(fields["timing"]))
     la = fields.get("lookalikes") or []
     if la:
         say.append(f"Folded through {fields['fps']:.5g} frames a second, these sit at "
@@ -1765,6 +2036,9 @@ def plainly(fields):
     ep = edge_plainly(fields.get("edge"))
     if ep:
         rest.append(ep)
+    tp = timing_plainly(fields.get("timing"))
+    if tp:
+        rest.append(tp)
     for sb in sidebands:
         rest.append(f"The hum rises and falls {sb['offset_hz']:.2f} times a second, as the motor of a tape machine makes "
                     "it do.")

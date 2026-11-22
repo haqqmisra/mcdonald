@@ -2100,6 +2100,23 @@ def test_audio_cases():
         if path is not None:
             f = _audio(path)
             check(not (f.get("families") or {}).get("clocks"), f"{rid}: the propellers are no clock", f"{clocks_of(f)}")
+    # a clock's phase (2026-11-22): PR113's sound rejoined every 20 s, about 0.74 ms lost at each join, on lines of
+    # independent sources; PR111's dropouts are loud events, not cuts
+    path, why = have_clip("PR113")
+    if path is not None:
+        r = _audio(path).get("timing") or {}
+        st = [q for q in r.get("steps", []) if q["timing"]]
+        pr = r.get("period") or {}
+        check(len(st) == 8 and all(0.6 <= q["dt_ms"] <= 0.9 for q in st) and abs(pr.get("p_s", 0) - 20.0) < 0.1
+              and pr.get("missing") == 0,
+              "PR113: joined every 20.0 s (8 of 8 marks), 0.6-0.9 ms lost at each, on lines of two sources",
+              f"{[(q['t_s'], q['dt_ms'], q['families']) for q in st]}; {pr}")
+    path, why = have_clip("PR111")
+    if path is not None:
+        r = _audio(path).get("timing") or {}
+        check(r and not any(q["timing"] for q in r.get("steps", [])) and r.get("floor_ms", 9) < 0.2,
+              "PR111: no timing step over its floor (under 0.2 ms) where its clocks are clear",
+              f"{r and (r.get('steps'), r.get('floor_ms'), r.get('clear_share'))}")
     # the band edge (2026-11-22): a wall under the release encoder's 14.8-15.1 kHz is an earlier, narrower encode
     edges = [("PR106", "earlier", (11000, 11400), "brick wall"), ("PR166", "earlier", (3850, 3990), "brick wall"),
              ("PR113", "final", (14800, 15100), "brick wall"), ("PR107", "final", (14700, 15100), "brick wall"),

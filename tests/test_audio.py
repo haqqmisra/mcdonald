@@ -607,6 +607,49 @@ def test_the_band_edge_records_an_earlier_encode():
           "the window says an earlier saving only where there is one")
 
 
+def test_a_clocks_phase_finds_the_joins():
+    """PR113's case: the sound rejoined every 20 s, losing a little at each join, so every steady line's phase skips
+    by 2 pi f dt with one dt. Drawn: the mains (60.011 Hz, odd harmonics) and a 400-Hz supply (399.6 Hz), two
+    independent clocks, with 0.74 ms lost every 20 s; the same with none lost; and a jump of the mains' phase alone,
+    which is that source's own and not timing."""
+    print("a clock's phase finds the joins")
+
+    def draw(step_ms, T=120.0, every=20.0, mains_only_jump=0.0):
+        t = np.arange(int(T * FS)) / FS
+        marks = np.arange(every, T, every)
+        warp = sum(np.where(t >= m, step_ms * 1e-3, 0.0) for m in marks) if step_ms else np.zeros_like(t)
+        x = RNG.normal(0, 1.0, len(t))
+        for f0, ks, a, own in ((60.011, (1, 3, 5, 7, 9), 0.3, mains_only_jump), (399.6, (1, 2, 3, 4, 5), 0.3, 0.0)):
+            jump = (t >= 61.3) * own
+            for k in ks:
+                x += a * np.sin(2 * np.pi * k * f0 * (t + warp) + k * jump + RNG.uniform(0, 6.3))
+        return x
+
+    def scan(x):
+        ls, used, res, peaks = A.lines(x)
+        fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+        A.refine(x, fams)
+        A.refine_combs(x, fams, ls)
+        return A.timing(x, fams, ls)
+
+    r = scan(draw(0.74))
+    st = [q for q in (r or {}).get("steps", []) if q["timing"]]
+    pr = (r or {}).get("period") or {}
+    check(len(st) == 5 and all(abs(q["dt_ms"] - 0.74) < 0.1 for q in st),
+          "0.74 ms lost every 20 s: five joins, on lines of both clocks, each read to 0.1 ms",
+          f"{[(q['t_s'], q['dt_ms'], q['families']) for q in (r or {}).get('steps', [])]}")
+    check(abs(pr.get("p_s", 0) - 20.0) < 0.2 and pr.get("missing") == 0, "and on a period of 20 s, no mark missed", f"{pr}")
+    r0 = scan(draw(0.0))
+    check(r0 is not None and not r0["steps"] and r0["floor_ms"] < 0.3,
+          "none lost: no step, and the floor it could have seen is said", f"{r0 and (r0['steps'], r0['floor_ms'])}")
+    r1 = scan(draw(0.0, mains_only_jump=1.2))
+    st1 = (r1 or {}).get("steps", [])
+    check(not any(q["timing"] for q in st1), "the mains' phase jumping alone is that source's own, not timing",
+          f"{[(q['t_s'], q['dt_ms'], q['families'], q['against']) for q in st1]}")
+    plain = A.timing_plainly(r)
+    check(plain and "20.0 seconds" in plain and A.timing_plainly(r0) is None, "the window says so in plain words", f"{plain}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -616,7 +659,7 @@ def main():
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
-              test_the_band_edge_records_an_earlier_encode):
+              test_the_band_edge_records_an_earlier_encode, test_a_clocks_phase_finds_the_joins):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

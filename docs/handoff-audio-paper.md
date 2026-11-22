@@ -18,11 +18,11 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 |---|---|---|---|
 | 1 | **An electronic clock is not "something turning"**: a family locked to a round-number clock (PR166: 1000/51 and 10000/39 Hz), held to crystal steadiness at its high harmonics | new (PR166, 2026-11-20) | **built 2026-11-22** (method §11, "An electronic clock is not something turning") |
 | 2 | **The band edge**: a brick wall below the final encode's means an earlier, narrower encode (PR106: 11.18 kHz under the release's ~15 kHz) | Ac4 | **built 2026-11-22** (method §11, "The band edge") |
-| 3 | **A clock's phase as an edit detector**: steps that scale with frequency are timing (cuts, joins); a fold finds periodic joins (PR113: +0.12 ms every 20.00 s) | Ac3 | to do |
+| 3 | **A clock's phase as an edit detector**: steps that scale with frequency are timing (cuts, joins); a fold finds periodic joins (PR113: +0.12 ms every 20.00 s) | Ac3 | **built 2026-11-22** (method §11, "A clock's phase as an edit detector") |
 | 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | to do |
 | 5 | **One propeller speed or several** (synchrophasing) | Ac9 | to do |
 | 6 | **Harmonic-sum detection**: completeness at 9-12 dB | Ac7 | to do |
-| 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | sourcing (an agent, 2026-11-22) |
+| 7 | **More airframes**, each with a sourced shaft speed and measured second tone (MQ-9, MV-22, CH-47, E-2/C-2, ...) | -- | sourced 2026-11-22 (below): CH-47 and MV-22 ready; table entries and two traps to fix |
 | 8 | The window (`sound_qt`): the new readings in its plain sentences and figure | -- | to do |
 | 9 | Validation for the paper: planted tones **through the file's own encode** (Ac5), planted cuts/joins (3), planted narrow encodes (2), planted clocks vs propellers (1); each with its false-alarm rate on the real tracks | Ac5 + new | to do |
 | 10 | The corpus again with the finished tool: PURSUE R01-R08 (the census stopped at R06), AARO, the controls | -- | to do |
@@ -46,3 +46,21 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   15.8 kHz, not 15.0), and `-c copy` loses the encoder's handler tag, so only Elemental's "ETI ISO" handler gives an
   expectation. New reading: PR166's band ends in a 38-dB wall at 3.92 kHz (an 8-kHz stage: a phone or radio channel);
   not yet in analysis/cases/pr166/README.md.
+- 2026-11-22, item 7 sourced by an agent (clips, sheets, measurements: `/hugespace/scratch/mcdonald/audio-paper/airframes/`,
+  `measurements.json`, `spans*.tsv`). Ready: **CH-47** (3 blades a rotor, 225 rpm = 100 % N2, 11.25 Hz -- TM
+  55-1520-240-T-1 para 2-1.1; measured 11.237-11.256 Hz in 9 spans from 5 units; second tone 690.4-691.5 Hz at
+  61.430-61.451x, 9 of 9 spans; held out 971765, 152565) and **MV-22** (3 blades; 333 rpm airplane, 397 helicopter --
+  AOPA/Schiff 2009; 412 in Karem's patent US 6,641,365; measured 16.594-16.615 Hz (332 rpm) and 19.800-19.830 Hz (396
+  rpm), 20.43-20.49 at 409 rpm on takeoff/landing; second tone 55.49x at 332 and 396 rpm, not seen at 409). Needs
+  more: C-2A (8-bladed NP2000, 1,106 rpm from GlobalSecurity, ASME 85-GT-176 unread; one clip; 3.749x, which equals
+  the T56 core's 2.4015 turns x 12.49 / 8 -- the T56's 8.13x would then be an engine tone, not a propeller one).
+  KC-130J inconclusive (edited clips), E-2D no onboard clip, MQ-9 rpm still unsourced. **Traps to fix:** the MV-22
+  in airplane mode is never identified (its x3, 49.8 Hz, is taken for off-grid 50-Hz hum and the rest for its
+  sidebands); the CH-47's 22.5-Hz series is read as 60-Hz mains with sidebands at +-7.5 and +-15 Hz; on spans of
+  minutes the rotor drifts 0.22-0.24 % and the CH-47 tone's spread (0.27-0.32 %) breaks COMPANION_SPREAD (0.15 %).
+- 2026-11-22, item 3 built. **Correction: PR113 loses 0.74 ms (not 0.12) at each 20-s join** -- the survey's fits sat
+  inside the low-pass's smear and its 2-kHz line wrapped; checked with wide fits. The PURSUE repo's
+  acoustics_methods_survey.md §2 and audio_census.md still say 0.12 ms: correct them with the corpus rerun. New: D009's
+  mains step on a 19.98-s period (one source); AARO Puerto Rico +14.6 ms at 136.9 s (bus + frame witness) -- check
+  by hand before the paper uses it. Design lessons: significance as a likelihood ratio (dt/sigma is fooled by wraps);
+  witnesses judged on the wrapped jump; suppression radius 2(W+G).
