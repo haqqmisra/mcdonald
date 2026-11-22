@@ -213,7 +213,9 @@ def probe(path):
     d = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
     if not d:
         raise FileNotFoundError(f"{Path(path).name}: ffprobe cannot read it")
-    audio = [dict(codec=s.get("codec_name"), sample_rate=int(s.get("sample_rate") or 0), channels=s.get("channels"))
+    audio = [dict(codec=s.get("codec_name"), sample_rate=int(s.get("sample_rate") or 0), channels=s.get("channels"),
+                  bit_rate=int(s["bit_rate"]) if str(s.get("bit_rate") or "").isdigit() else None, profile=s.get("profile"),
+                  handler=(s.get("tags") or {}).get("handler_name"), muxer=(d.get("format", {}).get("tags") or {}).get("encoder"))
              for s in d.get("streams", []) if s.get("codec_type") == "audio"]
     v = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"
               and s.get("disposition", {}).get("attached_pic", 0) == 0), None)
@@ -243,6 +245,129 @@ def loudness(x):
     peak, rms = (float(np.max(np.abs(x))), float(np.sqrt(np.mean(x ** 2)))) if len(x) else (0.0, 0.0)
     db = lambda v: 20 * np.log10(v) if v > 0 else float("-inf")
     return db(peak), db(rms)
+
+
+# ---- the band edge: an encode's history ---------------------------------------------------------------------
+# A lossy encoder throws away the top of the band with a brick-wall low-pass; an analogue chain or a microphone rolls
+# off. The highest brick wall a file shows is its most restrictive encode's, so a wall well under the one its own
+# encoder makes is an earlier, narrower encode's (the PURSUE acoustics survey, 2026-10-16: PR106 at 11.18 kHz, under
+# the release's 14.8-15.1 kHz). Above the lowest wall nothing is left, so the encodes after it cannot be seen.
+EDGE_S = 300.0          # s: the band edge is read from at most this much, at the file's own sample rate
+EDGE_DOWN = 30.0        # dB under the 1-4 kHz level, smoothed over 100 Hz: where the sound ends
+EDGE_WALL, EDGE_STEEP = 20.0, 10.0   # dB fallen from 200-600 Hz under the edge to 200-600 Hz over it: a brick wall; steep
+EDGE_UNDER = 0.05       # a wall more than this share under the file's own encoder's is an earlier, narrower encode's
+# Encoders recognised by their tags, with where their low-pass falls as measured (kb/s per channel -> Hz). A file
+# re-wrapped without re-encoding (`ffmpeg -c copy`) loses its encoder's tag, so only a tag that comes with the encoder
+# itself gives an expectation: AWS Elemental's handler, on every PURSUE and AARO file.
+ENCODERS = [
+    dict(name="AWS Elemental's AAC encoder (the PURSUE and AARO files')", tag=("handler", "ETI ISO"), codec="aac",
+         sample_rate=48000, edges={48000: (14800.0, 15100.0)},
+         source="measured on the PURSUE release's own tracks: nine brick walls at 14.8-15.1 kHz, AAC-LC 48 kHz stereo 96 "
+                "kb/s (the acoustics survey, 2026-10-16)"),
+]
+# FFmpeg's own AAC encoder, for a note only (its tag does not say it encoded rather than copied): measured 2026-11-22 on
+# white noise through FFmpeg 7.1, 48 kHz, kb/s per channel -> its edge (Hz)
+FFMPEG_AAC_EDGES = {24000: 7550.0, 32000: 12050.0, 48000: 15800.0, 64000: 17300.0, 96000: 19550.0}
+EARLIER_RATES = (8000, 11025, 16000, 22050, 24000, 32000, 44100)   # sample rates whose anti-alias filter cuts just
+                                                                     # under half of them: an earlier stage at one
+
+
+def band_edge(path, info=None, t0=0.0, seconds=EDGE_S):
+    """Where the sound's band ends, how sharply, and what that says of the encodes it went through: {sample_rate,
+    edge_hz, kind ('brick wall', 'steep', 'gradual'), drop_db, level_db (under the 1-4 kHz level just below the edge),
+    encoder, expected_hz, reading, rates}. `reading`: 'final' (the file's own encoder's wall), 'earlier' (a wall under
+    it: an earlier, narrower encode), 'above' (over it: not that encoder's setting), 'unknown' (a wall, no encoder to
+    hold it to), 'content' (no wall: the sound runs out, and an earlier encode cannot be seen), or None."""
+    from scipy.signal import welch
+    info = info or probe(path)
+    a = (info.get("audio") or [{}])[0]
+    fs = int(a.get("sample_rate") or 48000)
+    x = np.asarray(decode(path, t0, seconds, fs=fs), float)
+    if len(x) < fs or np.max(np.abs(x)) < 10 ** (SILENT_DBFS / 20):
+        return None
+    f, P = welch(x, fs, nperseg=fs, noverlap=fs // 2)         # 1-Hz bins
+    L = 10 * np.log10(P + 1e-30)
+    ref = float(np.median(L[(f >= 1000) & (f <= 4000)]))
+    Ls = np.convolve(L, np.ones(100) / 100, mode="same")
+    top = fs / 2 - 300
+    up = np.flatnonzero((f > 3000) & (f < top) & (Ls > ref - EDGE_DOWN))
+    if not len(up):
+        return dict(sample_rate=fs, edge_hz=None, kind=None, reading=None, why="no sound over 3 kHz")
+    fc = float(f[up[-1]])
+    lvl = lambda lo, hi: float(np.median(L[(f >= lo) & (f <= hi)])) if np.any((f >= lo) & (f <= hi)) else None
+    below, above = lvl(fc - 600, fc - 200), lvl(fc + 200, min(fc + 600, fs / 2 - 50))
+    drop = None if above is None else below - above
+    kind = None if drop is None else "brick wall" if drop >= EDGE_WALL else "steep" if drop >= EDGE_STEEP else "gradual"
+    out = dict(sample_rate=fs, edge_hz=round(fc), kind=kind, drop_db=None if drop is None else round(drop, 1),
+               level_db=round(below - ref, 1), encoder=None, expected_hz=None, reading=None,
+               rates=[r for r in EARLIER_RATES if r < fs and 0.85 * r / 2 <= fc <= r / 2 + 50])
+    per = (a.get("bit_rate") or 0) / max(1, a.get("channels") or 1)
+    enc = next((e for e in ENCODERS if str(a.get(e["tag"][0]) or "").startswith(e["tag"][1]) and a.get("codec") == e["codec"]
+                and fs == e["sample_rate"]), None)
+    if enc:
+        near = min(enc["edges"], key=lambda b: abs(b - per)) if per else None
+        if near and abs(near - per) <= 0.1 * near:
+            out["encoder"], out["expected_hz"], out["source"] = enc["name"], enc["edges"][near], enc["source"]
+    if per and a.get("codec") == "aac" and fs == 48000:
+        near = min(FFMPEG_AAC_EDGES, key=lambda b: abs(b - per))
+        if abs(near - per) <= 0.1 * near:
+            out["ffmpeg_hz"] = FFMPEG_AAC_EDGES[near]
+    if kind == "gradual":
+        out["reading"] = "content"
+    elif kind in ("brick wall", "steep"):
+        e = out["expected_hz"]
+        out["reading"] = ("unknown" if e is None else "earlier" if fc < (1 - EDGE_UNDER) * e[0] else
+                          "above" if fc > (1 + EDGE_UNDER) * e[1] else "final")
+    return out
+
+
+def edge_said(e):
+    """The band edge, said (for `finding`)."""
+    if not e or not e.get("edge_hz"):
+        return ""
+    k, fc = e["kind"], e["edge_hz"] / 1000
+    head = f"The band ends at {fc:.2f} kHz" + (f", a {k} ({e['drop_db']:.0f} dB down within 400 Hz)" if k != "gradual" else
+                                               f", gradually ({e['drop_db']:.0f} dB down within 400 Hz)")
+    r = e.get("reading")
+    exp = e.get("expected_hz")
+    if r == "earlier":
+        txt = (f"{head}: under the {exp[0] / 1000:.1f}-{exp[1] / 1000:.1f} kHz this file's own encoder cuts at ({e['encoder']}), "
+               + ("so the sound went through an earlier, narrower encode first" if k == "brick wall" else
+                  "so probably an earlier stage cut it (a steep edge, not a wall: a lower sample rate, a narrower encode")
+               + (" (or came from a narrow-band source: a phone or radio channel)." if k == "brick wall" else
+                  ", or the source's own band)."))
+    elif r == "final":
+        txt = f"{head}: this file's own encoder's low-pass ({e['encoder']}: {exp[0] / 1000:.1f}-{exp[1] / 1000:.1f} kHz); any earlier encode cut no lower."
+    elif r == "above":
+        txt = f"{head}: over the {exp[1] / 1000:.1f} kHz {e['encoder']} cuts at here, so not that encoder's own setting."
+    elif r == "unknown":
+        txt = (f"{head}: a lossy encode's low-pass, this file's or an earlier one's; the file does not say which encoder made "
+               "it" + (f" (had FFmpeg encoded it at this rate, its wall would be near {e['ffmpeg_hz'] / 1000:.1f} kHz)" if e.get("ffmpeg_hz") else "")
+               + ".")
+    else:
+        txt = f"{head}: the sound itself runs out (a microphone or a channel), so no encode's wall can be read."
+    if e.get("rates") and r in ("earlier", "unknown"):
+        txt += f" It also sits just under half of {', '.join(f'{q / 1000:g}' for q in e['rates'])} kHz: an earlier stage at that sample rate would cut there."
+    return txt
+
+
+def edge_plainly(e):
+    """The band edge in plain words, where it says something (an earlier saving); else None."""
+    if not e or e.get("reading") not in ("earlier", "unknown") or not e.get("edge_hz"):
+        return None
+    fc = e["edge_hz"] / 1000
+    how = "sharply" if e["kind"] == "brick wall" else "steeply"
+    if e["reading"] == "earlier":
+        txt = (f"The highest pitches stop {how} at {fc:.1f} kHz, lower than this file's own saving stops them (about "
+               f"{e['expected_hz'][0] / 1000:.0f} kHz): the sound was saved at least once before, in a form that kept less, "
+               "or came through a telephone or radio channel.")
+    else:
+        txt = (f"The highest pitches stop {how} at {fc:.1f} kHz, as saving sound in a compressed form makes them; the file "
+               "does not say whether this saving did it or an earlier one.")
+    if e.get("rates"):
+        r = e["rates"][0]
+        txt += f" That is just under {r / 2000:g} kHz, where sound stored {r:,} times a second has to stop."
+    return txt
 
 
 # ---- the spectrum and its lines -----------------------------------------------------------------------
@@ -1354,6 +1479,10 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
     fields["lookalikes"] = lookalike_entries(fields, rate)
+    try:
+        fields["edge"] = band_edge(path, info, t0, min(span, EDGE_S))
+    except Exception as e:                          # the lines stand without it
+        fields["edge"], fields["edge_error"] = None, str(e)
     if rate is None:
         needs.append("the video's frame rate (--fps) to fold the heard rhythms into the beat band")
     if used and res and res > 1.0 / WIN_S + 1e-6:
@@ -1373,7 +1502,7 @@ def finding(fields):
     ls = fields.get("lines") or []
     if not ls:
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
-                f"in half the {fields.get('windows')} windows.")
+                f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
         say.append(f"{len(c['members'])} are the codec's ({c['what']}, multiples of {c['frame_hz']:g} Hz)"
@@ -1489,6 +1618,10 @@ def finding(fields):
     other = [L for L in ls if L["is"] is None]
     if other:
         say.append("Unexplained: " + ", ".join(f"{L['hz']:.2f} Hz" for L in other[:6]) + (" ..." if len(other) > 6 else "") + ".")
+    if fields.get("edge"):
+        e = edge_said(fields["edge"])
+        if e:
+            say.append(e)
     la = fields.get("lookalikes") or []
     if la:
         say.append(f"Folded through {fields['fps']:.5g} frames a second, these sit at "
@@ -1585,7 +1718,8 @@ def plainly(fields):
         head = "The sound holds nothing of its own: only what saving it, twice, left behind."
     elif not ls:
         return ("There is sound, but no steady tone in it.",
-                ["What is heard, such as voices, wind or noise, does not name a machine or a power supply."])
+                ["What is heard, such as voices, wind or noise, does not name a machine or a power supply."]
+                + [q for q in [edge_plainly(fields.get("edge"))] if q])
     else:
         head, nothing = "There is sound, with steady tones in it, but they name nothing known.", True
     rest = []
@@ -1628,6 +1762,9 @@ def plainly(fields):
                        "it sits close to it." if fr.get("field_hz") else ""))
     for c in clocks:
         rest.append(clock_plainly(c))
+    ep = edge_plainly(fields.get("edge"))
+    if ep:
+        rest.append(ep)
     for sb in sidebands:
         rest.append(f"The hum rises and falls {sb['offset_hz']:.2f} times a second, as the motor of a tape machine makes "
                     "it do.")

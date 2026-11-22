@@ -569,6 +569,44 @@ def test_an_electronic_clock_is_not_something_turning():
     check(not fams.get("clocks"), "noise alone makes no clock family")
 
 
+def _encoded(tmp, name, x, chain, handler=None, fs=48000):
+    """x written as a wav, then through each (codec args) of `chain` in turn with ffmpeg; the last one tagged with
+    `handler` (as AWS Elemental tags the PURSUE files). Returns the last file's path."""
+    src = os.path.join(tmp, f"{name}.wav")
+    _wav(src, x, fs)
+    for i, args in enumerate(chain):
+        out = os.path.join(tmp, f"{name}_{i}.m4a")
+        tag = ["-metadata:s:a:0", f"handler_name={handler}"] if (handler and i == len(chain) - 1) else []
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src] + args + tag + [out], check=True)
+        src = out
+    return src
+
+
+def test_the_band_edge_records_an_earlier_encode():
+    """PR106's case: a brick wall at 11.18 kHz under the 14.8-15.1 kHz the release's own encoder cuts at is an earlier,
+    narrower encode. Drawn: noise through a 64-kb/s encode (a wall near 12 kHz), then the release's settings, against
+    the release's settings alone (a wall at 15 kHz, its own). A sound that runs out gradually shows no wall to read."""
+    print("the band edge records an earlier encode")
+    from scipy.signal import butter, sosfiltfilt
+    eti = "ETI ISO Audio Media Handler"
+    release = ["-ac", "2", "-c:a", "aac", "-b:a", "96k", "-cutoff", "15000"]
+    x = RNG.normal(0, 0.2, 48000 * 12)
+    with tempfile.TemporaryDirectory() as tmp:
+        twice = _encoded(tmp, "twice", x, [["-ac", "2", "-c:a", "aac", "-b:a", "64k"], release], eti)
+        once = _encoded(tmp, "once", x, [release], eti)
+        y = sosfiltfilt(butter(2, 3000, fs=48000, output="sos"), x) * 3        # a gentle roll-off: the sound runs out
+        soft = _encoded(tmp, "soft", y, [release], eti)
+        e2, e1, e0 = A.band_edge(twice), A.band_edge(once), A.band_edge(soft)
+    check(e2 and e2["kind"] == "brick wall" and e2["reading"] == "earlier" and 11000 < e2["edge_hz"] < 13000,
+          "a wall near 12 kHz under the release encoder's 15 kHz: an earlier, narrower encode", f"{e2}")
+    check(e1 and e1["kind"] == "brick wall" and e1["reading"] == "final", "the release's settings alone: its own wall",
+          f"{e1 and (e1['edge_hz'], e1['reading'])}")
+    check(e0 and e0["reading"] == "content", "a sound that runs out gradually: no wall, and no earlier encode can be seen",
+          f"{e0 and (e0['edge_hz'], e0['kind'], e0['drop_db'])}")
+    check(A.edge_plainly(e2) and "saved at least once before" in A.edge_plainly(e2) and A.edge_plainly(e1) is None,
+          "the window says an earlier saving only where there is one")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -577,7 +615,8 @@ def main():
               test_the_field_rate_is_not_the_mains, test_two_supplies_and_the_pulldown,
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
-              test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning):
+              test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
+              test_the_band_edge_records_an_earlier_encode):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

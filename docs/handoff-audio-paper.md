@@ -17,7 +17,7 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 | # | item | port | status |
 |---|---|---|---|
 | 1 | **An electronic clock is not "something turning"**: a family locked to a round-number clock (PR166: 1000/51 and 10000/39 Hz), held to crystal steadiness at its high harmonics | new (PR166, 2026-11-20) | **built 2026-11-22** (method §11, "An electronic clock is not something turning") |
-| 2 | **The band edge**: a brick wall below the final encode's means an earlier, narrower encode (PR106: 11.18 kHz under the release's ~15 kHz) | Ac4 | to do |
+| 2 | **The band edge**: a brick wall below the final encode's means an earlier, narrower encode (PR106: 11.18 kHz under the release's ~15 kHz) | Ac4 | **built 2026-11-22** (method §11, "The band edge") |
 | 3 | **A clock's phase as an edit detector**: steps that scale with frequency are timing (cuts, joins); a fold finds periodic joins (PR113: +0.12 ms every 20.00 s) | Ac3 | to do |
 | 4 | **Impulses**: clip-edge cuts, gunfire against a sourced rate table | Ac6 | to do |
 | 5 | **One propeller speed or several** (synchrophasing) | Ac9 | to do |
@@ -42,3 +42,7 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   bus is shown at full resolution (`BUS_SHOWN_K`) instead of through that line; PR166, PR111, PR106 and FLIR gain clock
   families. PR166's video is not in the reference-data folder (the golden resolves it through `MCDONALD_CATALOG`):
   copy it there with the README row before a release.
+- 2026-11-22, item 2 built. Remembered FFmpeg AAC low-pass formula was WRONG for FFmpeg 7.1 (measured: 96 kb/s stereo
+  15.8 kHz, not 15.0), and `-c copy` loses the encoder's handler tag, so only Elemental's "ETI ISO" handler gives an
+  expectation. New reading: PR166's band ends in a 38-dB wall at 3.92 kHz (an 8-kHz stage: a phone or radio channel);
+  not yet in analysis/cases/pr166/README.md.

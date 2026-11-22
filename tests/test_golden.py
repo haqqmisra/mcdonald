@@ -2100,6 +2100,23 @@ def test_audio_cases():
         if path is not None:
             f = _audio(path)
             check(not (f.get("families") or {}).get("clocks"), f"{rid}: the propellers are no clock", f"{clocks_of(f)}")
+    # the band edge (2026-11-22): a wall under the release encoder's 14.8-15.1 kHz is an earlier, narrower encode
+    edges = [("PR106", "earlier", (11000, 11400), "brick wall"), ("PR166", "earlier", (3850, 3990), "brick wall"),
+             ("PR113", "final", (14800, 15100), "brick wall"), ("PR107", "final", (14700, 15100), "brick wall"),
+             ("PR39", "final", (14800, 15100), "brick wall"), ("PR117", "content", (9000, 13000), "gradual")]
+    for rid, reading, (lo, hi), kind in edges:
+        path, why = have_clip(rid)
+        if path is None:
+            print(f"  SKIP  {why}")
+            SKIP.append(f"audio edge {rid}")
+            continue
+        from mcdonald import audio
+        e = audio.band_edge(path) or {}
+        check(e.get("reading") == reading and e.get("kind") == kind and lo <= (e.get("edge_hz") or 0) <= hi,
+              f"{rid}: its band ends at {lo / 1000:g}-{hi / 1000:g} kHz, a {kind}: {reading}",
+              f"{e.get('edge_hz')}, {e.get('kind')}, {e.get('reading')}, rates {e.get('rates')}")
+        if rid == "PR166":
+            check(8000 in (e.get("rates") or []), "PR166: just under 4 kHz, where an 8-kHz stage (a phone or radio band) cuts")
     path, why = have_clip("PR39")
     if path is None:
         print(f"  SKIP  {why}")

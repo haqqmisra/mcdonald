@@ -1124,6 +1124,29 @@ of lines, as a propeller does; what differs is how steadily they are held and th
   its 400-Hz power. PR113's 176.60-Hz series is held but unmarked, so still "something turning", held. PR117-PR119's
   propellers are no clock.
 
+**The band edge: an encode's history** (`band_edge`; added 2026-11-22, the acoustics survey's Ac4). A lossy encoder
+throws away the top of the band with a brick-wall low-pass; a microphone or an analogue channel rolls off. The highest
+wall a file shows is its most restrictive encode's, so a wall well under the one its own encoder makes is an earlier,
+narrower encode's. Above the lowest wall nothing is left, so the encodes after it cannot be seen.
+- *Measured* at the file's own sample rate, from at most 300 s: a Welch spectrum in 1-Hz bins, smoothed over 100 Hz;
+  the edge is the highest frequency over 3 kHz still within 30 dB of the 1-4 kHz level. It is a *brick wall* where
+  the level falls 20 dB or more from 200-600 Hz under it to 200-600 Hz over it, *steep* at 10-20 dB, else *gradual*.
+- *Held to the file's own encoder*, where its tag says which encoder made it (`ENCODERS`). A file re-wrapped without
+  re-encoding (`ffmpeg -c copy`) loses its encoder's tag, so only a tag that comes with the encoder counts: AWS
+  Elemental's handler ("ETI ISO"), on every PURSUE and AARO file, whose AAC-LC at 48 kHz, 96 kb/s stereo cuts at
+  14.8-15.1 kHz (nine walls on the release's own tracks). A wall more than 5 % under that is *earlier*; within it,
+  *final*; a wall with no encoder to hold it to, *unknown*; no wall, *content* (an earlier encode cannot be seen).
+  FFmpeg's own AAC encoder, measured on white noise (FFmpeg 7.1, 48 kHz), cuts at 7.55, 12.05, 15.8, 17.3 and 19.55
+  kHz at 24, 32, 48, 64 and 96 kb/s a channel; that is given as a note only, since its tag does not say it encoded.
+- *An earlier sample rate.* A wall just under half of 8, 11.025, 16, 22.05, 24, 32 or 44.1 kHz (85-100 % of it) is
+  where a stage at that rate cuts, and is named beside an earlier or unknown wall.
+- *PURSUE and AARO* (2026-11-22): PR106 11.18 kHz, a 42-dB wall, *earlier* (or a 24-kHz stage); **PR166 3.92 kHz, a
+  38-dB wall, earlier: just under 4 kHz, an 8-kHz stage, as a phone or radio channel has**; NASA-UAP-D013 (Mercury)
+  3.94 kHz, steep, the same; AARO's PR-017 7.21 kHz, steep (a 16-kHz stage?); PR36, PR39, PR072, PR107, PR113, D008,
+  FLIR, Puerto Rico and the DVIDS cabins at 14.8-15.3 kHz, the release encoder's own; PR111, PR117-PR119, PR44, PR160
+  and the NASA tapes gradual. Tested in `test_audio` on noise through a 64-kb/s encode and then the release's
+  settings (a 12.05-kHz wall: earlier), the release's settings alone (final), and a gradual roll-off (content).
+
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
 - A tone of rest frequency f0 from a source passing at constant speed v, closest at range r0, is heard at
