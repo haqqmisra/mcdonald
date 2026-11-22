@@ -13726,3 +13726,286 @@ clip D above are b83bcae's.
 - *Cost*: `mark --link --follow template` took 107 s on merlin's 4 CPUs for 525 frames of 720 by 1280, the frames'
   extraction included (the passes run one after another in one process); the link alone took 302 s on arthur before the
   template's grid was capped at 128 px. The passes could run side by side.
+
+## 114. The sky for a time and a place, and a plate solve with no time or place (`sky`, `platesolve.solve`, `platesolve.solve_field`; IDEAS.md AM15-AM17, F37, F39, F53; added 2026-11-22)
+
+**What it answers.** Two questions a night clip raises once its stars are found. With no time and no place: which stars
+are these? That gives the camera's angular scale k (pixels a degree) from the stars themselves, the field of view, where
+the camera pointed, and the object's path on the sky in degrees a second. With a time and a place too: where was that in
+bearing and height, what else was in the sky (the Sun, the Moon, the planets), and from what height would something on
+the object's line of sight be lit by the Sun? The maintainer, 2026-11-22: "would it help for mcdonald to also include an
+astronomy engine? If the date/time and lat/lon are known, then it may be helpful in some cases to know the position of
+stars."
+
+**The engine, vendored.** Astronomy Engine by Don Cross (MIT), its Python edition 2.1.19 as released on PyPI, is
+`src/mcdonald/_vendor/astronomy.py`, unchanged (SHA-256 5f3a17c0b14290d084eeb0d29b00b3139cd1703a8d30fa5eb141398a24719261;
+the wheel's 232ba7dd2bbf42225c48be6721b676e8c6c079dbd4588d2781dfa68adcb6f67f is PyPI's own digest). One pure-Python file
+(10,573 lines) that imports only the standard library (math, datetime, enum, re, abc, typing): no file, process or network
+call. Vendored rather than a dependency, so that the package needs no download and the suites run it: the maintainer's
+decision (2026-11-22), as are the Yale catalogue rather than HYG and satellites as a hook only in this round. The
+licence is in the file's head and in `THIRD_PARTY_NOTICES.md`. `sky` is the one module that calls it. The engine computes the Sun, the
+Moon and the planets with light time and aberration, precession and nutation (IAU 2000B), sidereal time and the
+standard refraction (Saemundsson's); its stated accuracy is about an arcminute. One fault found: its
+`InverseRefractionAngle` never returns for a height of exactly 90 degrees (the refraction there is -3e-5 degrees, and 0
+above 90, so its iteration swings between the two); `sky.hor_vector` takes no refraction out above 89 degrees, where it
+is under 1.1 arcseconds.
+
+**The bright stars, shipped.** `src/mcdonald/bright_stars.csv` (425 kB): the Yale Bright Star Catalogue, 5th revised
+edition (Hoffleit and Warren 1991, CDS V/50; read from the ADC ASCII copy at the Smithsonian Telescope Data Center,
+`ybsc5.gz`, SHA-256 3dc44b1e90be8fbe5bcc7656032560f51275f985c7e3f783c9028e1838ec7bed; CDS itself did not answer from here),
+every entry with a J2000 position and a V magnitude: 9,096 stars (the 14 novae and galaxies kept for their numbers have
+none), 8,404 of them to V 6.5, the faintest 7.96. Columns: HR, RA and Dec (J2000, epoch 2000, to 0.00001 degree, under
+the catalogue's own 1-arcsecond precision), the proper motions (mu_alpha cos delta and mu_delta, arcseconds a year), V,
+the Bayer or Flamsteed name, and the IAU proper name where the star has one (341, joined on HR or HD from the IAU Working
+Group on Star Names' list of 2022-04-04, SHA-256 84fac0c90f1b19abc491c2793469e0caa7b003ad1bc93a790ca41147010d0eb0). Not
+HYG (CC BY-SA). File SHA-256 75e8d718ae457e939917ad35c7a6f34972c055ef246d87df0b533903e643bbbc, held in tests/test_sky.py.
+A star's place at a time: its J2000 vector moved by its proper motion (a straight step in the tangent plane), by the
+Earth's velocity from the engine (annual aberration, to first order: up to 20 arcseconds), then turned to the horizon by
+the engine's own rotation (`Rotation_EQJ_HOR`: precession, nutation, the Earth's turning), and lifted by the refraction.
+Parallax (0.1 arcsecond at most) and diurnal aberration (0.3) are left out.
+
+**`mcdonald sky`** (`sky.measure`). Given a time (UTC) and a place (latitude, longitude, height): the Sun's height and
+the light it means, from its geometric height (no air), as JPL Horizons marks it: day above -0.833 degrees (its upper
+limb on a sea-level horizon with the standard refraction; a site higher up sees it a little longer, and Horizons, which
+uses the visible horizon of a raised site, marks day lower), civil twilight to -6, nautical to -12, astronomical to
+-18, then night. The Moon's height, bearing, phase and the share of it lit; the planets from Mercury to Uranus with their
+magnitudes (the engine's); the catalogue's stars above the horizon to `--vmax` (2 by default; all of them in the JSON);
+each with its rate across the sky and its direction, read from two places a minute apart (degrees clockwise from
+straight up as seen facing it; 90 is toward a larger bearing). With no time or no place it has NO POWER and exits 5.
+
+**What lay near a direction, and the chance of it** (`sky.near`, `sky.chance`; IDEAS F37). With `--at AZ,ALT` (as
+seen), or `--field` (a plate solve's field from `mcdonald stars --json`: its centre at that time, half its diagonal as
+the radius): every star, planet, the Moon and the Sun within the radius, nearest first, each with its separation and
+the chance that a random line of sight has a body at least as bright that close. The chance is computed for that time
+and place: 200,000 lines of sight spread evenly over the sky above ALT_MIN = 10 degrees (the single-camera survey's
+choice; above the horizon where the direction asked is lower), the same every time (a fixed seed), and the share of them
+with such a body within the separation; where fewer than 20 hit, the bodies' caps added up over the sky's area (an upper
+bound, an overlap counted twice). A position alone never identifies: the report's sentence names the nearest body, its
+chance, and says that its place alone does not say the object is it. With `--rate` and `--heading` (the object's motion
+across the sky), each body's own rate and direction are set beside it: every star and planet crosses the sky at the
+Earth's turning, 0.0042 degrees a second at most, toward the west.
+
+**Sunlit or not** (`sky.sunlit`, `sky.shadow_exit`; IDEAS AM17, F39). For a direction, a time and a place: the least
+height at which a point on that line of sight is in sunlight. The Earth is a sphere whose radius is the place's distance
+from the Earth's centre less its height (the engine's observer vector on the WGS-84 ellipsoid); the Sun is the engine's
+(geocentric, with aberration). The shadow is the cylinder of that radius behind the Earth, widened on each side by the
+Sun's angular radius (0.2666 degrees) times the distance behind it for the Sun's whole disc, narrowed for its first
+limb. A line of sight that starts in the shadow leaves it once (the shadow is convex), found by bisection to a
+millimetre; the height there is the answer. `daylight` where the place itself is lit; `never` where the line stays in the
+shadow; `ground` where it meets the Earth first. No air: the light that grazes the ground is lost in it, so the real
+edge is somewhat higher, and a satellite lit by the Sun is above the stated height.
+
+**Satellites: the hook** (`sky.satellites`, `sky.lit_point`, `sky.tle_source`). Satellites themselves are the next
+piece of work, by the maintainer's choice (2026-11-22). Where they plug in: a source is a callable that gives, for an
+engine Time, each satellite's name and geocentric place in km in the J2000 equator's frame (what SGP4 gives, turned
+from TEME of date to J2000: the source's work). `satellites(t, place, source)` makes each a body of the sky in the
+planets' form: bearing and height as seen, its J2000 place as seen from the place, its range and height, its rate
+across the sky and its direction from its place one second later, and whether it is lit: `lit_point`, the same
+shadow as the sunlit height's (`in_shadow`: the Sun's centre past a sphere of the Earth's mean radius, no air).
+`measure(source=...)` lists those above the horizon, and `near` searches them beside the stars and planets; a
+satellite's brightness is not known, so its chance is that of any of the satellites given lying that close (with
+`--rate` and `--heading`, its rate and direction beside the object's: the single-camera survey measured 25 % of lines
+of sight with some catalogued satellite within 2 degrees, 0.02 % when rate and direction must agree too).
+`--tle FILE` calls `tle_source`, the stub SGP4 replaces: in this version it reads nothing and says satellites are not
+part of it, and the `sgp4` package is not a dependency. Elements for a past date need Space-Track's account.
+
+**The plate solve** (`platesolve.solve`; IDEAS F53, AM16). Blind, in right ascension and declination: no time or place.
+1. *Patterns.* The N_IMG = 10 brightest points of a frame (`stars.points`), every triangle of them whose sides are each
+   at least 5 % of the picture's diagonal. The focal length f is unknown, so it is tried on a grid F_STEP = 1.08 apart
+   from a diagonal field of 140 degrees to one of 4 (57 values): at each, the points become directions (a pinhole camera,
+   the principal point at the picture's centre) and each triangle's sides become angles on the sky, its key the two
+   shorter sides over the longest (its shape) and the longest's log (its size, weighted so that SHAPE_TOL = 0.01 and
+   SCALE_TOL = 0.6 ln F_STEP are one box). Angles, not pixels: a similarity of pixels holds only on a narrow field, and a
+   phone's is 60 degrees across.
+2. *The catalogue's triangles* (`index`, built once: 447,107 triangles, about a second). For each field size of BANDS
+   (120, 60, 30, 15, 7.5 and 3.75 degrees across), the brightest stars such that a circle that size holds PER_FIELD = 15
+   of them on average (from 60 stars at 120 degrees to all 9,096 at 7.5), and each star with every pair of its
+   NEIGHBOURS = 12 brightest neighbours within half the size; each triangle keeps its N_CHECK = 6 brightest other
+   neighbours for the cascade. A k-d tree on the keys.
+3. *Hypotheses.* Every picture triangle at every f against every catalogue triangle in its box, gathered first, so that
+   their number H is known before any is tested (about 100,000 to 260,000), and tried with the brightest points first.
+   Each is posed (`_posed`, 4,096 at a time): the rotation that carries the three stars onto the three points (Kabsch),
+   with f made again from the triangle's own spread three times (the grid's f is up to half a step off, and over a wide
+   field that alone misplaced the stars far from the triangle by more than they may miss: the first version refused a
+   clean drawn field), kept where the three land within 3 px and 1.5 % of the triangle's longest side and f stays in its
+   cell. Then the cascade: the triangle's six check stars placed, and the hypothesis tested in full only where two of
+   those inside the picture land on a point (within TOL0 + TOL_GROW times their distance from the triangle). The cascade
+   can only refuse; it took a refusal from 257 s to 10-14 s on merlin.
+4. *The test, from a null.* Under the pose, the catalogue's stars that should be in the picture, the brightest
+   PREDICT = 1.5 times as many as the picture has points, are placed, and each matched to a point within TOL0 = 2.5 px +
+   TOL_GROW = 2 % of its distance from the triangle (the pose of three stars is rough far from them). The triangle's own
+   three are not counted. Under no true match the points are scattered at random: each star finds one within its
+   tolerance with the chance n pi tol^2 / (W H) (n the points less three), so the count is Poisson with mean lam, their
+   sum. The pose is taken where P(count >= matched) <= ALPHA / H, ALPHA = 1e-3: at most one picture in a thousand with
+   no true solution solves, over every hypothesis it could try (Bonferroni), if the Poisson model holds; the null below
+   measures how far it does. And never on fewer than MIN_MATCHED = 4 beyond the triangle, a floor read from the null
+   (section 115), not judged. Never a k from no stars: a picture that does not solve says why ("no pattern of the stars
+   matched: H hypotheses tried, and the best matched m stars beyond its triangle where chance gives lam (it would need a
+   chance under ALPHA / H)"), and k stays unknown.
+5. *The fit.* Pointing (a rotation vector), and log f by least squares on every star matched (soft L1, scale 1 px), the
+   stars matched again within 2.5 px or three times the fit's own scatter, fitted again; then the lens's radial term
+   (as `stars.undistort`: k1 at the corners over the half-diagonal) where ten stars or more are matched, kept only where
+   it lowers the misfit by more than DIST_CHI2 = 10.83 of its own scatter and lies inside +-0.15, as `stars` does. A
+   mirrored picture (east and west swapped) does not solve: the pose is a proper rotation; that is one of the nulls.
+
+Its outputs: k (pixels a degree and a radian, at the picture's centre), the field across, up and down and on the
+diagonal, the centre's RA and Dec (J2000), the roll (the picture's up, degrees east of north), every star matched (HR,
+name, V, its point, its miss), the scatter, H, the hypotheses tried, the chance and the rate it was held to.
+
+**In `stars`** (`platesolve.solve_field`, `stars.measure(plate=True)`; on in the command, `--no-plate` to skip; off in
+the function, so no caller's numbers move). The frames are solved, not the star map: on a camera that turns, the map is a
+mosaic held together by shifts, turns and zooms, which a wide field's projection does not obey (clip E's kept k1 of
+-0.129 in section 105 was that). Each part of the field that shares no stars with the others (`stars`' parts) is its own
+sky: the longest first, the frame with the most points in each of TRIES = 5 stretches of a part tried blind until one
+solves, at most MAX_BLIND = 12 tries in all and none on a part under MIN_PART = 25 frames, each held to ALPHA over their
+number, so that the clip is held to ALPHA. The stars matched name their tracks; then every frame of the part, outward
+from the solved one, is fitted onto the named tracks its points belong to (the turn, and f where five stars or more are
+named: a phone zooms; the lens's term the blind solve's), robustly (a star that misses by more than 3 px, or four times
+the typical miss, is left out); and a frame's other points within 3 px (or three times its scatter) of a catalogue
+star's place name their tracks, so that stars entering the field as the camera pans are taken up. The object and the
+tracks that are it never take a name. The object's place on the sky in each frame is its pixel through that frame's
+pose. Its rate: a straight line in time through those places on the plane about the path's middle in the azimuthal
+equidistant projection (angles from the middle kept: the gnomonic one stretched a 4.5-degree drawn path by 0.05 %), its
+error as `stars._line`'s; the heading in degrees east of north. Where neither `--fov` nor `--graticule` is given, the
+rates in pixels a second become degrees a second with the solve's k at the first fitted frame's zoom (`k_ref`), and
+`k_from` says so.
+
+With `--time` (the first frame's, UTC) and `--place` too (`stars._sky_here`): the solved frame's centre in bearing and
+height, where the zenith lies against the picture's up, the horizon across the picture (bearings every 0.25 degree at a
+seen height of 0, through the frame's pose; none where it is out of the picture), the Moon and the planets placed in
+it (their J2000 places as seen from the place, with aberration); a point within 3 px of one (or three times the frame's
+scatter) is said to sit at its place, with the chance of a body that bright that close (`sky.chance`); the object's path
+in bearing and height, its rate against the horizon, and the least sunlit height on its line of sight at the middle of
+its path.
+
+## 115. The sky and the plate solve: what they were held to, and what was left (`sky`, `platesolve`; IDEAS.md AM15-AM17; added 2026-11-22)
+
+**The engine against independent numbers** (tests/test_sky.py; the strand's `scripts/check_engine.py`). JPL Horizons
+(the API, observer tables, fetched once on 2026-11-22; DE441, mar099, jup365_merged; stored in the test): the Sun, the
+Moon, Mars and Jupiter at three times and places (Boulder, 1.6 km up, 2026-11-20 03:00 UTC; Cape Town, 2026-03-15 12:00;
+Tokyo, 2027-01-05 18:30), their astrometric J2000 places, apparent places of date and airless bearing and height: the
+worst misses 1.9 arcseconds for the Sun, 16.2 for the Moon (its astrometric place; 4.3 apparent, 3.7 in bearing and
+height), 2.2 for Mars, 4.7 for Jupiter; the magnitudes within 0.07. Two stars against astropy 7.2 (ERFA, the IAU SOFA
+routines), airless, from the catalogue's own places and proper motions, at the same three: Vega and Arcturus (the bright
+star with the largest proper motion) within 0.1 to 1.0 arcsecond. The twilight through one dusk at Boulder in 5-minute
+steps: every one of the 24 steps Horizons marks civil, nautical, astronomical twilight or night is said the same, and
+the Sun's height is within 1.6 arcseconds at every step.
+
+**The shadow on drawn geometry.** Straight up with the Sun d degrees down, sunlight starts at R (1 / cos d - 1): 35.09,
+142.33, 327.87 and 985.60 km for 6, 12, 18 and 30 degrees, to the metre; a slanted line where the cylinder's closed
+form says (1,146.810 km); the Sun up: lit from the eye; the Sun straight below: never; a line into the ground: ground;
+the first limb, the centre and the whole disc at 317.8, 327.9 and 338.0 km for 18 degrees. At Boulder at 01:15 UTC
+(the Sun 18.08 degrees down), straight up: 329.2 km against the sphere's 330.7 (the place's up is the ellipsoid's, 0.19
+degrees off the sphere's radius there).
+
+**The plate solve's null** (the strand's `scripts/null_solve.py`, merlin arrays 18498 and 18729; 1,200 pictures with no
+true solution). Random point sets (15-80 points scattered evenly over 1920 x 1080, 1280 x 720, 1024 x 768 and 480 x 272
+pictures, their lights drawn), real fields of the shipped catalogue drawn and mirrored left to right (real patterns, no
+proper turn onto the sky), and real fields with their points' x places shuffled among them (their counts and lights
+kept, their shapes lost): 400 of each, none solved. A refusal takes 17-28 s on merlin at the median (about a quarter
+of that on arthur), for 80,000 to 260,000 hypotheses. How near they came: the chance times H (Bonferroni-corrected,
+to be held under ALPHA = 0.001) fell under 0.01 on 1 of the 1,200 and under 0.1 on the same 1, where an exact Poisson
+model with Bonferroni's bound allows up to 12 and 120: the threshold is conservative. That one was a mirrored field
+of 8 points with 3 stars beyond its triangle (mean 0.0057, corrected 0.0025, 2.5 times ALPHA): MIN_MATCHED = 4 comes
+from it. With 4 or more matched the nearest was 0.17 in the first 600, 0.45 in the second (after the floor was set).
+The rate stated is ALPHA a picture and a clip, by Bonferroni over hypotheses and over the frames tried; 0 of 1,200
+bounds the real rate under 0.25 % (one-sided 95 %).
+
+**Its power and accuracy on drawn real-sky fields** (the same arrays and 19054; the field drawn at a random centre and
+roll, 12 to 65 degrees across, on 1920 x 1080, 1280 x 720 or 1024 x 768, the stars to V 4.2-6.5 as Gaussian spots of
+0.9-1.6 px on noise of 1-3 grey levels, a lens term of 0, 0.02 or -0.03, raw or through x264 at CRF 23, 28 or 33;
+`stars.points` finds the points; arrays 18729 and 19054, after the lens's term was put in by Newton's method). Of 1,000
+such fields, 793 solved, and none wrongly (the farthest centre 2.3 arcminutes from the drawn): every 50- and
+65-degree field (395 of 395), 202 of 206 at 35 degrees, 146 of 210 at 20, 50 of 189 at 12; raw 227 of 250, CRF 23 214,
+CRF 28 182, CRF 33 170. The fields refused had a handful of points (5 at the median at 12 degrees, 6 at 20): the
+catalogue ends near V 6.5, and a narrow field holds few of its stars. Where solved, at the median from raw to CRF 33:
+the centre 0.05 to 0.36 arcminute, the roll 0.003 to 0.011 degree, k 0.006 to 0.027 %; the worst roll 0.14 degree and
+the worst k 1.65 %, every k past 0.5 % with a lens term drawn that 7 to 9 stars could not fit, which is why k's stated
+error allows one. A lens term drawn (0.02 or -0.03) and kept came back within 0.016 (366 fields); one was kept where
+none was drawn, on 401. (A first array, 18498, drew its lens terms with a fixed-point loop that folded stars from far
+outside the picture into it: 47 of its 91 fields with a lens term solved against 65 of 80 without; its nulls stand.)
+
+**The stated errors against the drawn truth** (array 19054, 323 solved fields). The centre: 59 % within one stated error
+(63 % for a two-dimensional normal), 97 % within two, all within three. The roll: 71 %, 94 % and 98 % (the largest 9.3).
+k against the fit's own error: with no lens term drawn 96 % within two and 99.4 % within three; with lens terms drawn
+and too few stars to fit them, 96 % within three and up to 9.6, so k's stated error adds K1_SYS = 0.03 times the
+matched stars' mean squared radius (over the half-diagonal): then 97 % within two and 99.4 % within three, and
+conservative (0.07 of it at the median). Stated at the median: the centre 0.13 arcminute, the roll 0.007 degree, k
+0.64 % (most of it the lens's allowance).
+
+**On real frames: ESA's tetra3** (two test frames from its repository, Apache-2.0, fetched as data and read with
+`python -I`; none of its code run; the strand's `scripts/tetra3_frames.py`, merlin job 18521). A FLIR Blackfly S binned
+2 x 2 (6.9 micrometre pixels) behind a 35 mm lens: 5,072 px/rad, 88.5 px/deg nominal, 1024 x 768. The frame "Alt 60":
+89.26 px/deg raw (16 bits), 89.33 made 8-bit as a phone would, 89.33 at CRF 23 and 28, 89.33 at CRF 33, 89.34 at half
+scale (scaled back), +0.83 to +0.91 % on the nominal (the single-camera survey's own solver read 89.33; a lens's
+nominal focal length is good to a percent or so), 13 stars of Corona Borealis (Epsilon, Delta, Xi, Iota CrB ...), the
+centre RA 240.455, Dec +28.94, the field 11.43 x 8.58 degrees (tetra3's README says 11.4). The frame "Alt 40", which
+the survey's solver refused: 89.31-89.33 raw through CRF 33, 9 stars of Serpens (Delta Ser ...), RA 230.66, Dec +11.03;
+refused at half scale (5 stars beyond the triangle against a mean of 0.13). The two agree on k to 0.02 %, and their
+pointings, with the names' nominal heights (60 and 40 degrees) at a bearing of 225, put both at latitude 53.3 N and
+the same sidereal time (17.61 h) to 0.1 degree: one site and one moment, as their file names say.
+
+**On the phone clips sent to the maintainer** (a development check from the strand's scratch; numbers only; `mcdonald
+stars` from a snapshot of the branch, d98959e, on merlin; no time or place is known for any of them, the files' times
+being the copies'):
+
+| clip, frames | the blind solve | k and the field | over the clip | the object on the sky |
+|---|---|---|---|---|
+| clip E 1-951 (`--at 665,443@57`) | frame 212, the first tried: 49 stars beyond chance (5e-49 against 2e-4, ALPHA over 5 tries, H 187,815), Deneb, Schedar, Caph, Alderamin and 45 more of Cygnus, Cepheus, Cassiopeia and Lacerta, missing by 1.98 px typically | 27.50 +- 0.03 px/deg; 62.7 x 37.8 degrees (a phone's main camera at 1920 x 1080); the centre RA 334.48, Dec +54.41 (+- 0.9'); the lens's term -0.026, kept | 925 of 951 frames placed by 170 named tracks (24 stars a frame, typical miss 2.75 px); the axis turned 22.4 degrees, the picture's up turned 12.6 degrees against north; f 27.50 to 27.92 px/deg (`stars`' own zoom 0.997 to 1.009) | 0.626 +- 0.003 (+- 0.001 from k) deg/s toward 98 degrees east of north, from RA 303.13, Dec +53.33 to RA 324.77, Dec +51.67, over 460 frames (21 s); its rate in pixels a second over k, 17.24 / 27.35 = 0.631 |
+| clip B 188-662 (`--at 1047,413@244`) | two parts that share no stars, both solved: 358-662 on frame 626 (38 stars: Vega, Altair, Deneb, Sadr ...; 6e-35 against 1e-4) and 191-338 on frame 223 (29: Deneb, Sadr, Alderamin ...; 4e-21) | 18.45 +- 0.04 and 18.51 px/deg; 62.4 x 37.6 degrees (1280 x 720); the lens's term -0.019, kept | 449 of 475 frames placed by 129 named tracks (17 stars a frame, 1.69 px); the axis moved 37 degrees between the parts, from Cepheus to the Summer Triangle | 0.747 +- 0.009 (+- 0.001 from k) deg/s toward 151 degrees, RA 309.23, Dec +37.33 to RA 311.29, Dec +34.07, over 94 frames placed (3.8 s) in the first part; its rate in pixels a second over the part's k, 15.2 / 18.66 = 0.82 over 4.8 s; against the stars still CANNOT TELL (one of its 34 stars, among the lit trees, as fast) |
+| clip A 1-470 | refused on all 5 frames tried: 80 points a frame of the one light, noise and the codec; the best 3 to 5 stars beyond a triangle where chance gives 0.1 to 0.6, against under 1e-9 needed | -- | -- | NO POWER against the stars, as before |
+| clip C 1-300 | refused on all 5: the best 3 to 5 where chance gives 0.13 to 0.69 | -- | -- | NO POWER, as before |
+
+On clip E the stars' own fit (section 105) took a radial term of -0.129 and kept it by both of its tests; the solve,
+which puts each frame through a pinhole camera turned onto the sky, reads the lens as -0.026: section 105's suspicion
+holds, the rest was the camera's 22-degree turn seen through a similarity. The typical miss per frame, 2.7 px on
+clip E against 0.1-0.4 on drawn fields, is the phone: its rows are read over tens of milliseconds while the hand
+moves (rolling shutter), and its codec. Times on merlin (about a quarter of arthur's speed): clip E 8 min 42 s on six
+CPUs, the stars stage and the solve together; clip B 1 min 21 s on four; the two refused clips 2.5 to 3 minutes each,
+most of it the five blind tries (17-28 s each there).
+
+**Nothing else changes.** `run` calls neither `stars` nor `sky` (neither `stages.py` nor `run.py` names them), and
+`stars`' module imports nothing new at its head: `platesolve`, `sky` and the engine are imported only inside the
+functions that use them. `stars.measure` keeps `plate=False` as its default, so every caller's numbers stay as they
+were; only the command `mcdonald stars` solves by default, and its own printed lines and JSON gain the solve's. The 15
+staged reference case files rerun by the branch's head (arthur array 19173, `tools/rerun_cases.py --strict`) against
+the coordinator's runs of cb20ba9 (the same code as this branch's base): every file reran to its own numbers, 7,537 s in
+all against 7,309, and the 812 output files of the two runs are the same (case fields, JSON key by key, Markdown and
+CSV line by line with paths masked, figures pixel by pixel; the follow strand's `compare_ref.py`): 0 differences. The
+suites on 09cf77e (arthur job 19140): ALL SUITES PASS, 33 suites, every count as on the branch's base (test_measurement
+840, test_reduction 755, test_cli 150, test_gui 803 + 1 skip, test_gpu 203 + 1 skip, test_stars 34, test_phone 53,
+test_golden 266) and test_sky new.
+
+**Held.** tests/test_sky.py, 101 checks on stored reference numbers and drawn data, no network (94 in the suites'
+arthur job 19140; 101 with the satellite hook's, arthur job 19290): the vendored engine's and the catalogue's checksums; the engine against Horizons and two
+stars against astropy, each within an arcminute; the twilight against Horizons' 24 markers; the shadow on drawn
+geometries; the command (no power without a time or a place, --at at Jupiter with its chance, --rate, --tle, --field,
+the words); the solve on three drawn fields (Orion at 60 degrees, Scorpius at 35 with a barrel of 0.02, Cassiopeia at
+15) raw and at CRF 23 solved, at CRF 28 and 33 solved or refused but never wrong, each within three of its stated
+errors; random points, a mirrored field and a shuffled field refused; and `stars` with its solve on a drawn clip of
+the real sky over Leo (a camera turning 3 degrees and rolling 2): k within 0.3 %, the axis's turn, the mover at
+1.5006 +- 0.0003 deg/s toward 60.7 degrees (drawn: 1.5 toward 60 at its start; the heading at the path's middle is
+60.7), a point drawn at Jupiter's place said to sit there, the sunlit height, and `measure` without `plate` the same as
+before; and the satellite hook on a drawn source over Tokyo at night (one satellite 500 km straight up crossing east at
+7 km a second, one 20,000 km up): each a body at its range, the low one in the Earth's shadow and the high one lit as the
+line's least sunlit height (1,965 km there) says, the low one's rate 0.8021 deg/s as drawn, both found near the zenith
+with their chance and listed by `measure`, and the --tle stub saying satellites are not part of this version.
+tests/test_stars.py keeps its 34.
+
+**Left, and why.**
+- *Satellites* (the next strand, the maintainer's choice): `tle_source` is the stub to replace with SGP4 on orbital
+  elements for the time (TEME to J2000 in the source); `satellites`, `near(sats=...)` and `lit_point` take its places
+  as they stand, held on a drawn source in tests/test_sky.py. Elements for a past date need Space-Track's account; the
+  `sgp4` package would become a dependency or an extra. The sunlit height already rules a lit satellite in or out.
+- *ADS-B* (F38): not built.
+- *`stars` in `run`* (handoff decision 7): `run` calls neither `stars` nor `sky`; whether it should is the maintainer's.
+- *Fields narrower than about 10 degrees* rest on the catalogue's depth (V 6.5): a 12-degree drawn field solved on 50 of
+  189; a phone's main camera at 60 degrees is the case this was built for. A deeper catalogue (Hipparcos, Tycho-2) is a
+  bigger file and another licence.
+- *Rolling shutter.* A phone reads its rows over 10-30 ms; on a fast pan the rows' times differ and the stars miss the
+  frame's pose by a pixel or more (clip E's typical miss 2.7 px against 0.1-0.4 on drawn fields). A pose per row band
+  would take it out; not built.
+- *The Moon and planets as found by the solve.* A planet in the picture is a point the solve does not name (it is not in
+  the catalogue); placed with a time and place it is said to sit at the planet's place. Without a time there is no
+  planet to place.
+- *A mirrored picture* does not solve (by design: no camera writes one, but a front camera's preview can).

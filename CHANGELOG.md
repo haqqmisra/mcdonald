@@ -102,6 +102,33 @@ Every version that went out, newest first. The version is written in one place,
   Two calls into one folder wrote the same file, so the second replaced the first. Another window of frames, baseline,
   step or ring is now named in the file's name, as `<tag>_comotion_256-556_b30.csv`. The default call keeps its name, so
   no report's link changes.
+- **Amateur clips: `mcdonald sky`, what was in the sky for a time and a place** (`sky.py`, `_vendor/astronomy.py`,
+  `bright_stars.csv`; method sections 114 and 115; IDEAS.md AM15, AM17, F37, F39). Give the new command a time and a
+  place. It gives the Sun's height and the light it means: day, civil, nautical or astronomical twilight, or night. It
+  gives the Moon's place and phase, the planets with their brightness, and the bright stars above the horizon. Each
+  comes with its bearing, its height and how fast it crosses the sky. Give it a direction too, and it lists the bodies
+  near that direction. Each comes with the chance that a random direction in the sky, at that time and place, has a
+  body as bright that close. A place alone never says what a light is, and the command says so. For that direction it
+  also gives the least height at which sunlight reaches it. A satellite shines by reflected sunlight, so it must be
+  higher than that. Satellites themselves come next. The command already has the place where their positions will
+  plug in, and the same test of whether each one is in sunlight. The positions come from Astronomy Engine by Don Cross, copied into the package unchanged (under the
+  MIT licence; see THIRD_PARTY_NOTICES.md). They agree with those of NASA's Jet Propulsion Laboratory (its Horizons
+  service) to within 17 seconds of arc. The stars are the 9,096 of the Yale Bright Star Catalogue, 341 of them with the
+  names the International Astronomical Union gives them. The maintainer chose these: the engine copied in rather than
+  installed, the Yale catalogue, and satellites left for the next round. Without a time and a place the command cannot
+  place anything. `run` does not call the new command, so no existing report changes.
+- **Amateur clips: `stars` names the stars, and measures in degrees** (`platesolve.py`, `stars.measure`; method
+  sections 114 and 115; IDEAS.md AM16, F53). A pattern of stars is a map. `mcdonald stars` now matches the brightest
+  points of a frame to the catalogue's stars, with no time or place needed. Where they match, it knows how many pixels
+  make a degree, how wide the picture is, and where the camera pointed. It follows the named stars through every frame.
+  So it measures the object's path across the sky in degrees a second. Give it a time and a place too, and it gives the
+  bearing and height. It also draws the horizon in the picture and places the Moon and planets in it. A match must do
+  far better than chance. On 1,200 drawn pictures with no true match (random points, mirror images and scrambled star
+  fields), none matched. Where nothing matches, the command says why and leaves the scale unknown. On a real camera's
+  test frames from the European Space Agency's tetra3, it reads 89.3 pixels a degree; the lens predicts 88.5. On two of
+  the phone clips sent to the maintainer it names Deneb, Schedar and dozens of other stars. There, the circled point of
+  `clip E` crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
+  match out. A new suite, `tests/test_sky.py`, adds 101 checks.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the
