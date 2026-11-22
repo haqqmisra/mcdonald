@@ -5,6 +5,20 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Amateur clips: an object the camera keeps in view is followed by its own picture** (`autolink.follow_by_template`;
+  `mark --no-window --link --follow template`, `run --follow template`; method sections 108 and 109; IDEAS.md AM14,
+  S2). One of seven phone videos sent to the maintainer was filmed from a car. In it, the phone keeps a dark,
+  lens-shaped object near the middle of a cloudy sky. Road walls, lamp poles and lorries sweep past in front of it. The
+  object moves with the clouds round it, so nothing about it moves against the background, and Find does not list it.
+  The link can now follow such an object by its own picture. Each mark gives a template: the object's pixels and the
+  sky just round them. On every frame the template is matched round where the object should be, at a few sizes, because
+  the phone zooms. A frame counts only where the match beats what the template does on the background beside the
+  object. It must also be nearly as good as on the frames just before. Where a pole passes in front, the frame is lost,
+  and the track does not jump to something else. The object is taken up again only where it matches as well as before.
+  Every mark is a new start, as in the spot link. The track file then gives the object's box on each frame, and the
+  track sheet draws that box. On that video, from three marks, it held the object on 445 of the 525 frames from 256 to
+  780. It lost the frames where a pole, a bridge or the frame's edge hid it. This way of linking is used only when
+  asked for, so every other link, case and report is as it was.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the
