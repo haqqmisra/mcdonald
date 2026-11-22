@@ -1079,6 +1079,50 @@ in the PURSUE analysis). A 4-s window's bins are 0.25 Hz wide, and three kinds o
   Mains further off is said to be a local supply (a generator, an inverter, a ship's 60-Hz service power, which may
   run within +-3 %) or a copy retimed by that much. FLIR's odd-harmonic hum at 60.32 Hz (x1-x15, odd) is one. The
   supply tolerance tightened from 0.12 % to 0.05 % with this: it was wide only to hold the blends now split.
+- *A bus shown at full resolution* (2026-11-22). A bus that is only possible in 4-s windows, because its lines there are
+  shared with the frame comb, is shown when the whole record finds `BUS_SHOWN_K` (6) of its harmonics off that comb.
+  AARO's FLIR video: 399.095 Hz at x1, 2, 4, 5, 7-10. Its 4-s reading had found the bus only by taking a field-comb
+  line (40 x 29.968 = 1198.71 Hz) for its x3; the frame comb, now followed in stages (to k = 8, 16, 32, 64, 140, the
+  fit tightening each time), keeps that line. PR113's bus, at x3, 5, 6 and 10, stays possible.
+
+**An electronic clock is not something turning** (added 2026-11-22; PURSUE's PR166, whose "harmonic series on 19.61
+Hz" was read as "something turning steadily (a propeller, rotor, fan or pump)"). A digital circuit's period makes a comb
+of lines, as a propeller does; what differs is how steadily they are held and the shape of the comb.
+- *Held as a crystal holds it.* Over 500 Hz, where a 4-s window's own error (0.01-0.03 Hz) is small beside the line,
+  a line's spread across windows says what holds it. Measured on every track with sound (PURSUE, AARO, the DVIDS
+  controls): the video's frame comb 39 parts in a million (ppm) at the median (90th percentile 86), the supplies 67
+  (139), the unexplained combs of PR106, PR111 and PR166 5-21; the harmonics of propellers and rotors 349-16,000.
+  `CRYSTAL_PPM` is 100.
+- *Families of unexplained lines* (`_clock_families`, after the supplies and hum, before any series): a fundamental of
+  10-2,000 Hz with three members within 30 ppm (or 0.03 Hz) of k F, two of them over 500 Hz and held to 100 ppm, and
+  no wandering line where a member would be. Accident is counted: each other line falls on the family with chance
+  2 tol / F, the count is Poisson, and the chance is multiplied by the number of families tried; at most 0.001.
+  The comb need not start at its fundamental: PR166's 256.41 Hz is heard from x5.
+- *At full resolution* (`comb`, `refine_combs`): each clock family and each steady series is followed through the whole
+  record's zero-padded spectrum to 3.9 kHz, the fit tightening as k grows. A member over 500 Hz is *held* where its
+  main lobe (one steady tone's width) holds, at the median over the members, at least 45 % of the power within 0.07 %
+  of it (`COMB_CONC`, `COMB_NEAR`). A tone that wanders spreads its power, even where a slow wander breaks it into
+  narrow sidebands, so width alone does not tell. Measured on one 30-s piece: electronic combs and supplies 0.50-0.96
+  (the frame combs of PR113 and FLIR 0.50 and 0.60; PR166's two 0.61 and 0.88; PR111's 0.96; the 400-Hz buses
+  0.72-0.84); propellers and rotors 0.12-0.37 (PR117 0.37, PR118 0.28; the DVIDS T56, C-130J and H-60 cabins
+  0.12-0.29).
+- *Held is not yet electronic.* Synchrophased propellers hold their harmonics nearly as narrowly over half a minute
+  (PR118's 20th to 24th, 16 ppm from k F). So a family is called an electronic clock only with a mark a turning machine
+  does not make (`clock_signs`): its lowest harmonics missing while higher ones stand (`no_low`); odd harmonics only, a
+  square wave's (`odd_only`); a comb held to its 40th harmonic and beyond with 20 members or more (`long`); a fit to a
+  round clock that accident gives under 1 % of the time (`round`). A family at a small fraction of a clock already
+  found is that clock's (`locked`: the video's frame rate, or a supply). A held family with none of these is *steady*:
+  "an electronic clock or a machine, not decided". A series moved to the clocks keeps its propeller reading under
+  `turning_if`.
+- *A round clock's name* (`clock_named`): C / n for C = 10,000 or 32,768 Hz (every 1000/n is a 10000/n, every 512/n a
+  32768/n), each also slowed by 1.001. A real crystal runs tens of ppm from its nominal, so the match is within 100
+  ppm, and the name comes with the chance of a match that close by accident. Near 20 Hz the 10000/n lie 0.04 Hz apart,
+  so a name there is a guess (PR166's 1000/51: 87 %); near 256 Hz they lie 6.6 Hz apart (its 10000/39: 7 %).
+- *PURSUE and AARO* (2026-11-22). PR166: 19.608 Hz (1000/51, `long`: 22 members to 2.3 kHz) and 256.409 Hz (10000/39,
+  `no_low`), both electronic, nothing turning. PR111: 243.779 Hz, odd harmonics only, electronic; 199.802 Hz, half its
+  400-Hz power. PR106: a steady 199.80-Hz family. FLIR (AARO): 42.667 Hz, electronic (`long`); 99.774 Hz, a quarter of
+  its 400-Hz power. PR113's 176.60-Hz series is held but unmarked, so still "something turning", held. PR117-PR119's
+  propellers are no clock.
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:

@@ -183,8 +183,11 @@ def test_what_looks_like_an_airframe_but_is_not():
           f"{fams['hum']}")
     x = tones([(k * 243.78, 0.3 / k) for k in (1, 3, 5, 7)])
     ls, fams = read(x)
-    s = fams["series"]
-    check(len(s) == 1 and s[0]["odd_only"] and s[0]["propeller"] is None, "odd harmonics only: an electrical waveform, no propeller")
+    s, c = fams["series"], fams.get("clocks") or []
+    check((len(s) == 1 and s[0]["odd_only"] and s[0]["propeller"] is None and not c)
+          or (not s and len(c) == 1 and c[0]["odd_only"] and c[0]["kind"] == "electronic"),
+          "odd harmonics only: an electrical waveform, no propeller (held as a crystal holds it: an electronic clock)",
+          f"series {[q['f0_hz'] for q in s]}, clocks {[(q['f0_hz'], q['kind'], q['signs']) for q in c]}")
     fr1, fr2 = 46.875, 44100 / 1024
     x = tones([(k * fr1, 0.2) for k in (2, 3, 4, 5)] + [(2 * fr2, 0.15), (4 * fr1 - 2 * fr2, 0.15), (fr1 + 2 * fr2, 0.15),
                                                         (5 * fr1 - 2 * fr2, 0.15)], noise=0.5)
@@ -510,6 +513,62 @@ def test_the_clips_own_sound_is_among_flickers_lookalikes():
               "a mark, not a verdict: the beat and whether it stands are the same with the sound and without")
 
 
+def full(x, fps=None, rate=48000):
+    """The fields' families as `measure` makes them: the 4-s pass, then the clocks and combs at full resolution."""
+    ls, used, res, peaks = A.lines(x)
+    fams, ls = A.families(ls, rate, fps, peaks, used)
+    A.refine(x, fams)
+    A.refine_combs(x, fams, ls)
+    return ls, fams
+
+
+def test_an_electronic_clock_is_not_something_turning():
+    """PR166's case: a comb on 1000/51 Hz, held as a crystal holds it to its 105th harmonic, was read as "something turning
+    steadily"; a comb of 10000/39 Hz heard only from its 5th harmonic up was left unexplained. Both are electronic clocks.
+    But held steady is not yet electronic: PR118's synchrophased propellers hold their high harmonics as narrowly over
+    30 s, so a steady propeller with its second tone is still the airframe, and a wandering one is never a clock."""
+    print("an electronic clock is not something turning")
+    F = 1000 / 51
+    x = tones([(k * F, 0.2) for k in (2, 3, 4)] + [(k * F, 0.06) for k in range(40, 150, 3)], seconds=30)
+    ls, fams = full(x)
+    c = [q for q in fams.get("clocks", []) if abs(q["f0_hz"] - F) < 0.002]
+    turning = [q for q in fams["series"] if q.get("propeller")]
+    check(len(c) == 1 and c[0]["kind"] == "electronic" and "long" in c[0]["signs"] and not turning,
+          "a long comb held to its high harmonics (1000/51 Hz): an electronic clock, not a propeller",
+          f"clocks {[(q['f0_hz'], q['kind'], q['signs']) for q in fams.get('clocks', [])]}; turning {[q['f0_hz'] for q in turning]}")
+    check(bool(c) and (c[0].get("named") or {}).get("fraction") == "1000/51", "and named against the round clocks as 1000/51",
+          f"{c and c[0].get('named')}")
+    F = 10000 / 39
+    x = tones([(k * F, 0.08) for k in range(5, 13)], seconds=30)
+    ls, fams = full(x)
+    c = [q for q in fams.get("clocks", []) if abs(q["f0_hz"] - F) < 0.01]
+    check(len(c) == 1 and c[0]["kind"] == "electronic" and "no_low" in c[0]["signs"],
+          "a comb heard only from its 5th harmonic up (10000/39 Hz): an electronic clock",
+          f"{[(q['f0_hz'], q['kind'], q['signs']) for q in fams.get('clocks', [])]}")
+    F = 67.75
+    parts = [(F, 0.30), (2 * F, 0.20), (3 * F, 0.12), (4 * F, 0.08), (8.129 * F, 0.10)] + [(k * F, 0.03) for k in (20, 21, 24)]
+    ls, fams = full(tones(parts, seconds=30))
+    s = fams["series"]
+    m = [q for q in s for q in (q.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    check(len(m) == 1 and m[0]["blades"] == 4 and not fams.get("clocks"),
+          "a synchrophased propeller, as steady as a crystal over 30 s, is still the T56 airframe, not a clock",
+          f"held {[q.get('held') for q in s]}, clocks {[(q['f0_hz'], q['kind']) for q in fams.get('clocks', [])]}")
+    parts = [(k * F, 0.3 / k) for k in range(1, 9)] + [(k * F, 0.03) for k in range(9, 31)]
+    ls, fams = full(tones(parts, seconds=30, wander=0.0006))
+    check(not fams.get("clocks") and not any(q.get("held") for q in fams["series"]),
+          "a propeller wandering 0.06 % is never held, and never a clock",
+          f"clocks {[(q['f0_hz'], q['kind']) for q in fams.get('clocks', [])]}, held {[q.get('held') for q in fams['series']]}")
+    false = 0
+    for d in range(20):
+        hz = np.sort(RNG.uniform(500, 3900, 12))
+        ls, fams = full(tones([(h, 0.05) for h in hz], seconds=20))
+        false += len(fams.get("clocks", []))
+    check(traffic.zone(false, 20, 0.01)[0] != "red", "twelve steady tones at random frequencies make no clock family",
+          f"{false} families in 20 draws")
+    ls, fams = full(tones([], seconds=20))
+    check(not fams.get("clocks"), "noise alone makes no clock family")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -518,7 +577,7 @@ def main():
               test_the_field_rate_is_not_the_mains, test_two_supplies_and_the_pulldown,
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
-              test_the_clips_own_sound_is_among_flickers_lookalikes):
+              test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

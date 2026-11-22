@@ -2066,6 +2066,40 @@ def test_audio_cases():
         m = fam.get("mains") or {}
         check(m.get("grid") is False and abs(m.get("f0_hz", 0) - 60.32) < 0.02,
               "FLIR (AARO): an odd-harmonic power hum at 60.32 Hz, not a grid's", f"{m.get('f0_hz')}, grid {m.get('grid')}")
+        c = [(q["f0_hz"], q.get("kind"), q.get("related")) for q in fam.get("clocks", [])]
+        check(any(abs(q[0] - 399.095 / 4) < 0.002 and q[1] == "power" for q in c),
+              "FLIR (AARO): a family at a quarter of its 400-Hz power", f"{c}")
+    # electronic clocks (2026-11-22): held as a crystal holds them, with a mark a turning machine does not make
+    def clocks_of(f):
+        return [(c["f0_hz"], c.get("kind"), c.get("signs")) for c in (f.get("families") or {}).get("clocks", [])]
+    path, why = have_clip("PR166")
+    if path is None:
+        print(f"  SKIP  {why}")
+        SKIP.append("audio PR166")
+    else:
+        f = _audio(path)
+        c = clocks_of(f)
+        has = lambda F, tol, sign: any(abs(q[0] - F) < tol and q[1] == "electronic" and sign in q[2] for q in c)
+        check(has(1000 / 51, 0.002, "long") and has(10000 / 39, 0.01, "no_low"),
+              "PR166: its 19.61-Hz family (1000/51, held to x100 and more) and 256.41 Hz (10000/39, from x5) are electronic "
+              "clocks", f"{c}")
+        check(not any(s.get("propeller") for s in (f.get("families") or {}).get("series", [])) and not _airframes(f),
+              "PR166: nothing is read as turning, and no airframe", f"{[s['f0_hz'] for s in f['families']['series']]}")
+    path, why = have_clip("PR111")
+    if path is None:
+        print(f"  SKIP  {why}")
+        SKIP.append("audio PR111")
+    else:
+        f = _audio(path)
+        c = clocks_of(f)
+        check(any(abs(q[0] - 243.779) < 0.005 and q[1] == "electronic" and "odd_only" in q[2] for q in c)
+              and any(abs(q[0] - 199.802) < 0.005 and q[1] == "power" for q in c),
+              "PR111: an odd-harmonic electronic clock at 243.78 Hz, and a 199.80-Hz family at half its 400-Hz power", f"{c}")
+    for rid in ("PR117", "PR118", "PR119"):
+        path, why = have_clip(rid)
+        if path is not None:
+            f = _audio(path)
+            check(not (f.get("families") or {}).get("clocks"), f"{rid}: the propellers are no clock", f"{clocks_of(f)}")
     path, why = have_clip("PR39")
     if path is None:
         print(f"  SKIP  {why}")

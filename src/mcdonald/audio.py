@@ -119,6 +119,8 @@ REFINE_TOP = 4        # peaks kept a harmonic in the zoomed band
 REFINE_SAME = 0.02    # Hz: per-harmonic estimates (hz / k) this close to a group's median are one supply (or 1/T on a short
                       # record); two supplies 0.2 Hz apart -- PR107's 399.60 and 399.82 -- are one line in a 4-s window
 REFINE_MIN_K = 3      # harmonics a supply found in the full record needs
+BUS_SHOWN_K = 6       # ... and a bus only possible in 4-s windows (its lines shared with the frame comb) is shown by this
+                      # many off that comb in the whole record
 MATCH = 0.015         # a series within this share of an airframe's blade-pass in flight matches it
 COMPANION_TOL = 0.0015  # an airframe's second tone sits within this share of its ratio x the blade-pass heard ...
                         # (measured: within 0.05 %; a wider search lets noise peaks in on short records)
@@ -129,6 +131,43 @@ COMPANION_SPREAD, COMPANION_SPREAD_HZ = 0.0015, 0.3  # its frequency spread acro
 SINGLE_MATCH = 0.0075  # a lone line (no harmonics) within this share of an airframe's blade-pass, AND its second tone
                        # heard, is read as that airframe; without the tone it is only near (PR113's 68.92, PR39's 101.37)
 BLADES = (2, 3, 4, 5, 6, 8)
+# An electronic clock: a family of lines held as a crystal holds them. A governed propeller, a rotor, a fan or a pump
+# holds its speed to a few hundredths of a per cent, and its harmonics wander with it; a digital circuit's period holds
+# to a few parts in a million. Measured 2026-11-22 on every sound track with sound (PURSUE, AARO, the DVIDS controls),
+# lines over 500 Hz, their spread across 4-s windows: the video's frame comb 39 ppm median (90th percentile 86), the
+# 400-Hz and mains supplies 67 (139), the unexplained combs of PR106, PR111 and PR166 5-21; the harmonics of propellers
+# and rotors 349-16,000 (PR117-PR119, the T56, C-130J and H-60 cabins). PR166's "harmonic series on 19.61 Hz" was
+# 1000/51 Hz exactly, with 41 harmonics to 3 kHz (the PURSUE analysis, analysis/cases/pr166).
+CRYSTAL_HZ = 500.0    # Hz: from here up a line's spread across 4-s windows says what holds it (below, the windows' own
+                      # error, 0.01-0.03 Hz, is most of it)
+CRYSTAL_PPM = 100.0   # a line over CRYSTAL_HZ whose frequency spreads at most this (parts in a million) is held as a
+                      # crystal holds it
+CLOCK_REL, CLOCK_HZ = 3e-5, 0.03   # a clock family's member sits within this share of k F (or this many Hz)
+CLOCK_MIN, CLOCK_MIN_HELD = 3, 2   # members, and of them held as a crystal holds them over CRYSTAL_HZ
+CLOCK_RANGE = (10.0, 2000.0)       # Hz: a clock family's fundamental
+CLOCK_P = 1e-3        # the chance of so many lines falling on one family by accident, counted over every family tried
+CLOCK_BASES = (10000.0, 32768.0)   # round clocks a fundamental is named against, as C / n: every 1000/n and 100/n is a
+                                   # 10000/n, every 1024/n or 512/n a 32768/n (2^15 Hz, a watch crystal); each also / 1.001
+COMB_DB = 10.0        # at full resolution, a comb's member is a peak this far over its surroundings ...
+COMB_WIDTH = 2.0      # ... at most this many times as wide as a steady tone's (-3 dB, the window's 1.44 bins)
+COMB_CONC = 0.45      # ... and its members over CRYSTAL_HZ hold, at the median, at least this share of the power near
+                      # them (COMB_NEAR) in their main lobe: a tone that wanders spreads its power, even where it breaks
+                      # into narrow sidebands (a slow 0.06 % wander does), so its width alone does not tell. Measured
+                      # 2026-11-22 (one 30-s piece): electronic combs and supplies 0.50-0.96 (the frame combs of PR113 and
+                      # FLIR 0.50 and 0.60, PR166's two 0.61 and 0.88, PR111's 0.96, the 400-Hz buses 0.72-0.84);
+                      # propellers and rotors 0.12-0.37 (PR117 0.37, PR118 0.28, the DVIDS T56, C-130J and H-60 cabins
+                      # 0.12-0.29)
+COMB_NEAR = 0.0007    # the near band: this share of the member's frequency either side (at least 6 bins)
+COMB_HELD = 3         # members over CRYSTAL_HZ a family needs for its steadiness to be judged at full resolution
+COMB_TOP = 3900.0     # Hz: the comb is followed to here (FS / 2 less the anti-alias filter's band)
+# Held steady is not yet electronic: PR118's synchrophased T56 propellers hold their 20th-24th harmonics one steady tone
+# wide over 30 s, 16 ppm from k F. A family is read as an electronic clock only with a mark a turning machine does not
+# make (`clock_signs`): its lowest harmonics missing while higher ones stand (PR166's 10000/39 Hz, from x5), odd
+# harmonics only (a square wave: PR111's 243.78 Hz), a long comb held to its high orders (LONG_K, LONG_N: PR166's 1000/51
+# Hz, 30 members to x105), a fit to a round clock that accident seldom gives, or a small fraction of a clock already found.
+LONG_K, LONG_N = 40, 20   # a comb held to its LONG_K-th harmonic and beyond, with LONG_N members or more
+NOMINAL_PPM = 100.0   # a crystal runs within about this of its nominal frequency, so a round clock is matched this loosely
+ROUND_CHANCE = 0.01   # ... and counts as a mark only where a match that close comes by accident this seldom
 
 # Known airframes: what their propellers sound like. Each entry carries its sources; add one only with them.
 PROPELLERS = [
@@ -375,6 +414,249 @@ def _series(ls, tol=SERIES_TOL, kmax=SERIES_K, nmin=SERIES_MIN, lo=15.0, hi=500.
     return out
 
 
+# ---- an electronic clock ------------------------------------------------------------------------------------
+def _crystal(L):
+    """A line over CRYSTAL_HZ held across the windows to CRYSTAL_PPM: as a crystal holds it, not as a governor does.
+    A line read in one window has no spread, and is not judged."""
+    return (L["hz"] >= CRYSTAL_HZ and L.get("hz_sd") is not None
+            and L["hz_sd"] <= CRYSTAL_PPM * 1e-6 * L["hz"])
+
+
+def _clock_tol(hz):
+    return max(CLOCK_HZ, CLOCK_REL * hz)
+
+
+def _fit_through_origin(pairs):
+    """(F, its standard error) of hz = k F over [(k, hz)], unweighted."""
+    k = np.array([p[0] for p in pairs], float)
+    h = np.array([p[1] for p in pairs], float)
+    F = float(np.sum(k * h) / np.sum(k * k))
+    r = h - k * F
+    sd = float(np.sqrt(np.sum(r * r) / max(1, len(k) - 1))) if len(k) > 1 else 0.0
+    return F, max(sd / float(np.sqrt(np.sum(k * k))), 1e-7 * F)
+
+
+def clock_named(F, sigma):
+    """A fundamental read as a round clock divided down, C / n for C in CLOCK_BASES (each also pulled down by 1.001):
+    {fraction, hz, period_ms, pulled_down, chance} for the simplest that lies within 3 sigma or NOMINAL_PPM of F (a real
+    crystal runs tens of ppm from its nominal), or None. `chance` is how often a fundamental lands that close to some
+    C / n by accident: near 19.6 Hz the 10000/n lie 0.038 Hz apart, and 100 ppm is 0.002 Hz, so a match there is weak
+    evidence (chance about 0.3 over both bases and both speeds); near 256 Hz they lie 6.6 Hz apart, and a match is strong."""
+    tol = max(3 * sigma, NOMINAL_PPM * 1e-6 * F)
+    chance, cands = 0.0, []
+    for C in CLOCK_BASES:
+        for pull in (1.0, 1.001):
+            eff = C / pull
+            chance += min(1.0, 2 * tol / (F * F / eff))
+            n = int(round(eff / F))
+            if n >= 1 and abs(F - eff / n) <= tol:
+                fr = Fraction(int(C), n)
+                cands.append((fr.numerator + fr.denominator, pull, fr))
+    if not cands:
+        return None
+    _, pull, fr = min(cands, key=lambda c: c[0])
+    hz = float(fr) / pull
+    return dict(fraction=f"{fr.numerator}/{fr.denominator}" if fr.denominator != 1 else f"{fr.numerator}",
+                pulled_down=pull != 1.0, hz=round(hz, 6), period_ms=round(1000.0 / hz, 4), chance=round(min(1.0, chance), 4))
+
+
+def clock_related(F, sigma, known):
+    """F as a small fraction p/q (p, q <= 4, not 1/1) of a clock already found ([(name, hz)]): [(name, "half", ...)]."""
+    words = {(1, 2): "half", (1, 3): "a third of", (1, 4): "a quarter of", (2, 1): "twice", (3, 1): "three times",
+             (4, 1): "four times", (2, 3): "two thirds of", (3, 2): "three halves of", (3, 4): "three quarters of",
+             (4, 3): "four thirds of"}
+    out = []
+    for name, hz in known:
+        for (p, q), w in words.items():
+            if abs(F - hz * p / q) <= max(3 * sigma, 5e-5 * F):
+                out.append(dict(of=name, p=p, q=q, said=f"{w} {name}"))
+    return out
+
+
+def clock_signs(c, got=None):
+    """The marks of an electronic clock a turning machine does not make, for a family `c` (its comb at full resolution
+    `got`, where read): no_low, odd_only, long, round, locked (see LONG_K and the note above it)."""
+    ks = got["ks"] if got else [m["k"] for m in c["members"]]
+    held = bool(got) and got["held"]
+    signs = []
+    if held and min(ks) >= 3:
+        signs.append("no_low")
+    if len(ks) >= 4 and all(k % 2 for k in ks):
+        signs.append("odd_only")
+    if held and got["top_k"] >= LONG_K and got["members"] >= LONG_N:
+        signs.append("long")
+    if (c.get("named") or {}).get("chance", 1.0) <= ROUND_CHANCE:
+        signs.append("round")
+    if c.get("related"):
+        signs.append("locked")
+    return signs
+
+
+def clock_kind(signs, related=()):
+    """'video' (locked to the video's frame rate: its sync), 'power' (to a supply: the 400-Hz power or the mains),
+    'electronic' (another mark), or 'steady' (held, but nothing a turning machine could not do as well)."""
+    of = {r["of"] for r in related}
+    if "the video's frame rate" in of:
+        return "video"
+    if of & {"the 400-Hz power", "the mains"}:
+        return "power"
+    return "electronic" if set(signs) - {"locked"} else "steady"
+
+
+def clock_label(c):
+    """What a clock family's lines are called, by its kind."""
+    F = c["f0_hz"]
+    return {"video": f"the video's own timing, on {F:.3f} Hz", "power": f"locked to the power supply, on {F:.3f} Hz",
+            "electronic": f"an electronic clock on {F:.3f} Hz"}.get(c.get("kind"), f"a steady family on {F:.3f} Hz")
+
+
+def _clock_families(ls, known=()):
+    """Families of unexplained lines locked to one clock and held as a crystal holds them: each a fundamental F
+    (CLOCK_RANGE) with CLOCK_MIN members within CLOCK_REL of k F, CLOCK_MIN_HELD of them over CRYSTAL_HZ and `_crystal`,
+    no member over CRYSTAL_HZ that wanders, and so many members that accident cannot account for them: the chance of
+    the rest falling on the family given its first (a Poisson count against each other line's 2 tol / F), times the
+    families tried, at most CLOCK_P. Greedily, the least likely by accident first. They are not low harmonics' sums:
+    a comb from an electronic period need not start at its fundamental (PR166's 10000/39 Hz is heard from x5)."""
+    from scipy.stats import poisson
+    out = []
+    while True:
+        free = [L for L in ls if L["is"] is None and L["steady"]]
+        seeds = [L for L in free if _crystal(L)]
+        if len(seeds) < CLOCK_MIN_HELD:
+            break
+        tried, best = 0, None
+        for S in seeds:
+            for k in range(1, int(S["hz"] // CLOCK_RANGE[0]) + 1):
+                F = S["hz"] / k
+                if F > CLOCK_RANGE[1]:
+                    continue
+                tried += 1
+                mem = {}
+                for L in free:
+                    j = int(round(L["hz"] / F))
+                    if j < 1 or abs(L["hz"] - j * F) > _clock_tol(L["hz"]):
+                        continue
+                    if L["hz"] >= CRYSTAL_HZ and not _crystal(L):
+                        mem = None                  # a wandering line where the clock would be: not a crystal's family
+                        break
+                    if j not in mem or L["excess_db"] > mem[j]["excess_db"]:
+                        mem[j] = L
+                if not mem or len(mem) < CLOCK_MIN or sum(_crystal(L) for L in mem.values()) < CLOCK_MIN_HELD:
+                    continue
+                lam = sum(min(1.0, 2 * _clock_tol(L["hz"]) / F) for L in free if L is not S)
+                p1 = float(poisson.sf(len(mem) - 2, lam))       # P(at least len(mem) - 1 others by accident)
+                if best is None or (p1, -F) < (best[0], -best[1]):
+                    best = (p1, F, mem)
+        if best is None:
+            break
+        p1, F, mem = best
+        p = min(1.0, p1 * tried)
+        if p > CLOCK_P:
+            break
+        F, sig = _fit_through_origin([(j, L["hz"]) for j, L in mem.items()])
+        held = [L for L in mem.values() if _crystal(L)]
+        fam = dict(f0_hz=round(F, 5), sigma_hz=round(sig, 6), source="lines",
+                   members=[dict(k=j, hz=L["hz"], ppm=None if L.get("hz_sd") is None else round(1e6 * L["hz_sd"] / L["hz"], 1))
+                            for j, L in sorted(mem.items())],
+                   held_ppm=round(float(np.median([1e6 * L["hz_sd"] / L["hz"] for L in held])), 1),
+                   odd_only=len(mem) >= 3 and all(j % 2 for j in mem), chance=float(f"{p:.3g}"), tried=tried,
+                   named=clock_named(F, sig), related=clock_related(F, sig, known))
+        fam["signs"] = clock_signs(fam)
+        fam["kind"] = clock_kind(fam["signs"], fam["related"])
+        fam["label"] = clock_label(fam)
+        out.append(fam)
+        for L in mem.values():
+            L["is"] = fam["label"]
+    return out
+
+
+def _padded(xw, fs, pad=4):
+    """(frequencies, dB) of a windowed piece, zero-padded `pad` times: bins of 1 / (pad T)."""
+    n = len(xw) * pad
+    P = np.abs(np.fft.rfft(xw, n)) ** 2
+    return np.fft.rfftfreq(n, 1 / fs), 10 * np.log10(P + 1e-30)
+
+
+def _comb_piece(f, L, T, F, sig, top=COMB_TOP):
+    """A family on F followed at full resolution through one piece's padded spectrum, out to `top`: its members
+    {k: (hz, dB over the surroundings, width as a share of a steady tone's, the share of the power near it in its main
+    lobe)} where a peak stands COMB_DB out within
+    the family's tolerance of k F (half a bin, or 4 sigma k), and F and sigma refitted as k grows (to 8, 32, 128, all)."""
+    res, df = 1.0 / T, f[1] - f[0]
+    one = 1.44 * res                                   # a steady tone's -3 dB width under a Hann window
+    mem = {}
+    for kmax in (8, 32, 128, 10 ** 6):
+        for k in range(1, min(kmax, int(top / F)) + 1):
+            c = k * F
+            tol = max(res / 2, 4 * sig * k)
+            i0, i1 = np.searchsorted(f, c - tol), np.searchsorted(f, c + tol)
+            if i1 <= i0:
+                continue
+            j = i0 + int(np.argmax(L[i0:i1 + 1]))
+            if j <= 0 or j >= len(L) - 1 or L[j] < L[j - 1] or L[j] < L[j + 1]:
+                continue
+            near = max(6 * res, COMB_NEAR * c)
+            bw = max(2.0, 20 * res, 3 * near)
+            b0, b1 = np.searchsorted(f, c - bw), np.searchsorted(f, c + bw)
+            bg = np.r_[L[b0:max(b0, j - int(near / df))], L[min(b1, j + int(near / df)):b1]]
+            if len(bg) < 8:
+                continue
+            floor = float(np.median(bg))
+            ex = L[j] - floor
+            if ex < COMB_DB:
+                continue
+            # the share of the power near the member that sits in its main lobe, the noise taken off
+            n0, n1 = np.searchsorted(f, f[j] - near), np.searchsorted(f, f[j] + near)
+            m0, m1 = np.searchsorted(f, f[j] - 1.5 * res), np.searchsorted(f, f[j] + 1.5 * res)
+            Pn, nz = 10 ** (L[n0:n1] / 10), 10 ** (floor / 10)
+            conc = float(np.sum(np.maximum(10 ** (L[m0:m1] / 10) - nz, 0)) / max(np.sum(np.maximum(Pn - nz, 0)), 1e-30))
+            a, b, cc = L[j - 1], L[j], L[j + 1]
+            d = 0.5 * (a - cc) / (a - 2 * b + cc) if (a - 2 * b + cc) != 0 else 0.0
+            lo = j
+            while lo > 0 and L[lo] > L[j] - 3:
+                lo -= 1
+            hi = j
+            while hi < len(L) - 1 and L[hi] > L[j] - 3:
+                hi += 1
+            mem[k] = (float(f[j] + np.clip(d, -0.5, 0.5) * df), round(float(ex), 1), round((hi - lo) * df / one, 2), round(conc, 3))
+        if len(mem) >= 2:
+            F, s = _fit_through_origin([(k, v[0]) for k, v in mem.items()])
+            sig = max(s, res / 50 / max(mem))
+        if kmax >= int(top / F):
+            break
+    return F, sig, mem
+
+
+def comb(pieces, F, sig, top=COMB_TOP):
+    """A family on F at full resolution, over the record's pieces [(f, dB, T)]: {f0_hz, sigma_hz, members, held_hi,
+    held_ppm_fit, pieces, resolution_hz}. A member counts where most pieces find it; `held_hi` counts members over
+    CRYSTAL_HZ no wider than COMB_WIDTH steady tones and holding COMB_CONC of the power near them; `held` where at least
+    COMB_HELD are over CRYSTAL_HZ and, at their median, they do both -- a wandering shaft's high harmonics smear or break
+    into sidebands, a crystal's stay one tone wide."""
+    per = [_comb_piece(f, L, T, F, sig, top) for f, L, T in pieces]
+    need = max(1, (len(per) + 1) // 2)
+    ks = {}
+    for _, _, mem in per:
+        for k, v in mem.items():
+            ks.setdefault(k, []).append(v)
+    mem = {k: tuple(float(np.median([v[i] for v in vs])) for i in range(4)) for k, vs in ks.items() if len(vs) >= need}
+    if len(mem) < 2:
+        return None
+    F, s = _fit_through_origin([(k, v[0]) for k, v in mem.items()])
+    hi = {k: v for k, v in mem.items() if v[0] >= CRYSTAL_HZ}
+    narrow = [k for k, v in hi.items() if v[2] <= COMB_WIDTH and v[3] >= COMB_CONC]
+    conc = float(np.median([v[3] for v in hi.values()])) if hi else None
+    width = float(np.median([v[2] for v in hi.values()])) if hi else None
+    fit_ppm = (float(np.sqrt(np.mean([((v[0] - k * F) / (k * F)) ** 2 for k, v in hi.items()]))) * 1e6) if hi else None
+    return dict(f0_hz=round(F, 6), sigma_hz=round(max(s, min(p[1] for p in per)), 7), members=len(mem),
+                top_k=max(mem), top_hz=round(mem[max(mem)][0], 2), held_hi=len(narrow), over=len(hi),
+                concentration=None if conc is None else round(conc, 3), width=None if width is None else round(width, 2),
+                held=len(hi) >= COMB_HELD and conc >= COMB_CONC and width <= COMB_WIDTH,
+                fit_ppm=None if fit_ppm is None else round(fit_ppm, 1), pieces=len(per),
+                resolution_hz=round(1.0 / pieces[0][2], 4),
+                ks=sorted(mem))
+
+
 def _rates(fps):
     """The frame rates a video tagged `fps` may really run at: the tag, and its NTSC twin (30 <-> 30/1.001)."""
     out = [fps]
@@ -399,7 +681,7 @@ def _frame_comb(ls, fps):
             continue
         L1 = max(k1, key=lambda L: L["excess_db"])
         fr, mem = L1["hz"], {1: L1}
-        for kmax, tol in ((4, None), (8, None), (FRAME_K, FRAME_REL)):
+        for kmax, tol in ((4, None), (8, None), (16, FRAME_REL), (32, FRAME_REL), (64, FRAME_REL), (FRAME_K, FRAME_REL)):
             for L in free:
                 j = int(round(L["hz"] / fr))
                 if not 1 <= j <= kmax or (j in mem and mem[j] is not L and mem[j]["excess_db"] >= L["excess_db"]):
@@ -620,6 +902,11 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 for M in mem:
                     claim(M, f"{nominal:g}-Hz hum through a transport (it wanders)")
                 break
+    # an electronic clock: a family held as a crystal holds it, before anything is read as turning (PR166)
+    known = [(n, h) for n, h in (("the 400-Hz power", (fams.get("bus") or {}).get("f0_hz")),
+                                 ("the mains", (fams.get("mains") or {}).get("f0_hz")),
+                                 ("the video's frame rate", (fams.get("frame") or {}).get("hz"))) if h]
+    fams["clocks"] = _clock_families(ls, known)
     free = [L for L in ls if L["is"] is None]
     for F, mem in _series(free):
         # steady: its lowest member, and at least half of them (a rotor's high harmonics drift as it manoeuvres;
@@ -814,6 +1101,12 @@ def refine(x, fams, fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
         b["f0_hz_4s"], b["f0_hz"] = b["f0_hz"], main["f0_hz"]
         b["speed"] = round(main["f0_hz"] / BUS[0], 5)
         b["speed_range"] = (round(main["f0_hz"] / BUS_RANGE[1], 4), round(main["f0_hz"] / BUS_RANGE[0], 4))
+        if key == "bus_possible" and len(main["ks"]) >= BUS_SHOWN_K and not fams.get("bus"):
+            # possible in 4-s windows, where its only lines were shared with the frame comb, but shown in the whole
+            # record by harmonics off that comb (AARO's FLIR video: 399.095 Hz at x1, 2, 4, 5, 7-10; the 4-s pass
+            # once took a field-comb line, 40 x 29.968 = 1198.71, for its x3). PR113's, at x3, 5, 6, 10, stays possible.
+            b["shown_at_full_resolution"] = b.pop("why", None)
+            fams["bus"], fams["bus_possible"] = b, None
     m = fams.get("mains")
     if m:
         nom = m["nominal_hz"]
@@ -828,6 +1121,77 @@ def refine(x, fams, fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
             m["field_rate_if"] = nom == 60.0 and not fr and abs(main["f0_hz"] - FIELD) <= FIELD_RATE_IF
             m["grid"] = abs(main["f0_hz"] / nom - 1) <= GRID_REL
     return fams
+
+
+def refine_combs(x, fams, ls=(), fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
+    """Every clock family and every steady harmonic series followed at full resolution (`comb`). A clock family gets
+    its fundamental to a few parts in a million there, and so its name (`clock_named`). A series whose members over
+    CRYSTAL_HZ stay one steady tone wide -- COMB_HELD of them, and most of those it has there -- is held as a crystal
+    holds it: an electronic clock, not a turning machine, and is moved to the clocks (its lines relabelled; its
+    propeller and engine readings kept under `turning_if`). PR166's 19.61-Hz series, three low harmonics in 4-s
+    windows, is 1000/51 Hz with dozens of members at full resolution. Returns fams."""
+    pieces = _pieces(np.asarray(x, float), fs, piece_s, n_pieces)
+    if not pieces or pieces[0][1] < 4.0:
+        return fams
+    spec = [(*_padded(xw, fs), T) for xw, T in pieces]
+    known = [(n, h) for n, h in (("the 400-Hz power", (fams.get("bus") or {}).get("f0_hz")),
+                                 ("the mains", (fams.get("mains") or {}).get("f0_hz")),
+                                 ("the video's frame rate", (fams.get("frame") or {}).get("hz"))) if h]
+    for c in fams.get("clocks", []):
+        got = comb(spec, c["f0_hz"], max(c["sigma_hz"], 1e-6 * c["f0_hz"]))
+        if got:
+            c["comb"] = got
+            if got["members"] >= len(c["members"]):
+                c["f0_hz"], c["sigma_hz"] = round(got["f0_hz"], 6), got["sigma_hz"]
+                c["named"] = clock_named(c["f0_hz"], c["sigma_hz"])
+                c["related"] = clock_related(c["f0_hz"], c["sigma_hz"], known)
+        c["signs"] = clock_signs(c, got)
+        c["kind"] = clock_kind(c["signs"], c["related"])
+        old, c["label"] = c.get("label"), clock_label(c)
+        for L in ls:
+            if old and L.get("is") == old:
+                L["is"] = c["label"]
+        _claim_comb(ls, c)
+    for s in fams.get("series", []):
+        if not s.get("steady") or s.get("clock"):
+            continue
+        kmax = max(m["k"] for m in s["members"])
+        got = comb(spec, s["f0_hz"], 0.02 / kmax)
+        s["comb"] = got
+        if not got:
+            continue
+        s["held"] = got["held"]
+        c = dict(f0_hz=round(got["f0_hz"], 6), sigma_hz=got["sigma_hz"], source="a series, at full resolution",
+                 members=[dict(k=m["k"], hz=m["hz"]) for m in s["members"]], held_ppm=None,
+                 odd_only=s.get("odd_only", False), chance=None, comb=got,
+                 named=clock_named(got["f0_hz"], got["sigma_hz"]), related=clock_related(got["f0_hz"], got["sigma_hz"], known))
+        c["signs"] = clock_signs(c, got)
+        c["kind"] = clock_kind(c["signs"], c["related"])
+        if s["held"] and c["kind"] != "steady":         # held, and a mark a turning machine does not make
+            label = f"a harmonic series on {s['f0_hz']:.2f} Hz"
+            new = c["label"] = clock_label(c)
+            s["clock"] = c
+            s["turning_if"] = dict(propeller=s.get("propeller"), engine=s.get("engine"))
+            s["propeller"], s["engine"] = None, None
+            fams.setdefault("clocks", []).append(c)
+            for L in ls:
+                if L.get("is") == label:
+                    L["is"] = new
+            _claim_comb(ls, c)
+    return fams
+
+
+def _claim_comb(ls, c):
+    """The 4-s lines a clock family explains once its fundamental is known at full resolution (PR166's 1999.98 Hz is
+    1000/51's 102nd harmonic): unexplained lines within the family's tolerance of k F."""
+    F, sig = c["f0_hz"], c.get("sigma_hz") or 0.0
+    for L in ls:
+        if L.get("is") is not None:
+            continue
+        j = int(round(L["hz"] / F))
+        if j >= 1 and abs(L["hz"] - j * F) <= max(_clock_tol(L["hz"]), 4 * sig * j):
+            L["is"] = c["label"]
+            c.setdefault("claimed_hz", []).append(L["hz"])
 
 
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL):
@@ -914,11 +1278,17 @@ def lookalike_entries(fields, fps):
     fam = fields.get("families") or {}
     aircraft = fields.get("platform") == "aircraft"
     for s in fam.get("series", []):
+        if s.get("clock"):
+            continue
         for m in s["members"]:
             add(m["hz"], f"a harmonic series on {s['f0_hz']:.2f} Hz (x{m['k']})"
                 + ((": a propeller or rotor's" if aircraft else ": an engine's, a propeller's or a rotor's") if s["steady"] else ""))
     for m in fam.get("single", []):
         add(m["hz"], f"the blade-pass of {m['airframe'].split(' with ')[0]}")
+    for c in fam.get("clocks", []):
+        for m in c["members"][:6]:
+            add(m["hz"], f"a steady family on {c['f0_hz']:.3f} Hz (x{m['k']})"
+                + (": an electronic clock's" if c.get("kind") == "electronic" else ""))
     if fam.get("bus"):
         for k in (1, 2):
             add(k * fam["bus"]["f0_hz"], ("the aircraft's 400-Hz power" if aircraft else "the 400-Hz supply") + (", or a lamp on it" if k == 2 else ""))
@@ -976,6 +1346,10 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         refine(x, fams)
     except Exception as e:                          # the 4-s reading stands without it
         fams["refine_error"] = str(e)
+    try:
+        refine_combs(x, fams, ls)
+    except Exception as e:
+        fams["comb_error"] = str(e)
     fields["families"] = fams
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
@@ -1055,7 +1429,11 @@ def finding(fields):
         h = fam["hum"]
         say.append(f"Mains hum near {h['nominal_hz']:g} Hz ({h['hz']:.2f} Hz, wandering +-{h['hz_sd']:.2f} Hz): recorded or "
                    "copied on ground power through a tape or disc transport, whose wow it carries -- no clock.")
+    for c in fam.get("clocks", []):
+        say.append(clock_said(c))
     for s in fam.get("series", []):
+        if s.get("clock"):
+            continue                                # said with the clocks
         p = s["propeller"]
         head = f"A harmonic series on {s['f0_hz']:.2f} Hz (x{', x'.join(str(m['k']) for m in s['members'])})"
         if s.get("odd_only"):
@@ -1090,6 +1468,11 @@ def finding(fields):
                 txt += (f" On the ground it could also be {g['airframe'].split(' with ')[0]} "
                         f"(measured {g['measured_ground_hz'][0]:g}-{g['measured_ground_hz'][1]:g} Hz there): "
                         "a phase of flight decides.")
+        if s.get("held"):
+            cb = s["comb"]
+            txt += (f" At full resolution its {cb['over']} harmonics over {CRYSTAL_HZ:g} Hz hold as a crystal holds them "
+                    f"(median {100 * cb['concentration']:.0f} % of their power in one tone's width): a synchrophased "
+                    "propeller holds as steadily, so this does not say electronic.")
         say.append(txt)
     for m in fam.get("near", []):
         say.append(f"A steady line at {m['hz']:.2f} Hz is {100 * m['off']:+.1f}% from the blade-pass in flight of "
@@ -1152,9 +1535,11 @@ def plainly(fields):
     for m in fam.get("single", []):
         named.append((m["airframe"], m["hz"], m.get("companion") or {}))
     bus, mains, hum, sidebands = fam.get("bus"), fam.get("mains"), fam.get("hum"), fam.get("sidebands", [])
-    turning = [s for s in series if s.get("propeller") and not s.get("odd_only") and not s.get("mains_if")
+    turning = [s for s in series if s.get("propeller") and not s.get("odd_only") and not s.get("mains_if") and not s.get("clock")
                and not any(m.get("identified") for m in s["propeller"].get("matches_in_flight", []))]
     retimed = [s for s in series if s.get("mains_if")]
+    clocks = fam.get("clocks", [])
+    electronic = [c for c in clocks if c.get("kind") == "electronic"]
     other = [L for L in ls if L.get("is") is None]
     nothing = False
     platform = fields.get("platform")
@@ -1186,6 +1571,9 @@ def plainly(fields):
         head = "The sound holds a hum that a tape machine's motor makes rise and fall: it was copied from tape."
     elif retimed:
         head = "The sound holds a hum close to mains power's: the recording may not play at its true speed."
+    elif electronic:
+        head = ("The sound holds the hum of electronics: tones locked to an electronic clock, as a digital circuit makes "
+                "them, not to anything that turns.")
     elif turning:
         head = "Something turning at a steady speed is heard: " + {
             "aircraft": "a propeller, a rotor, a fan or a pump.", "boat": "on a boat, most likely its own engine.",
@@ -1238,6 +1626,8 @@ def plainly(fields):
                     "it, so the sound has passed through some."
                     + (f" So is twice that, {fr['field_hz']:.2f} a second: that hum is video's timing, not mains power, though "
                        "it sits close to it." if fr.get("field_hz") else ""))
+    for c in clocks:
+        rest.append(clock_plainly(c))
     for sb in sidebands:
         rest.append(f"The hum rises and falls {sb['offset_hz']:.2f} times a second, as the motor of a tape machine makes "
                     "it do.")
@@ -1254,6 +1644,9 @@ def plainly(fields):
                     + _listed([f"{s['f0_hz']:.2f}" for s in turning], unit=" Hz")
                     + (" and its multiples." if len(turning) == 1 else ", each with its multiples."))
         for s in turning:
+            if s.get("held"):
+                rest.append(f"The tones on {s['f0_hz']:.2f} Hz hold their pitch as steadily as an electronic clock's. Propellers "
+                            "kept in step with each other hold that steadily too, so this does not say which it is.")
             if platform in ("boat", "car"):
                 e = s.get("engine") or engine_speeds(s["f0_hz"])
                 rest.append(f"On a {'boat' if platform == 'boat' else 'vehicle'} the tone at {s['f0_hz']:.2f} Hz is most likely its "
@@ -1268,7 +1661,7 @@ def plainly(fields):
         if s.get("odd_only"):
             rest.append(f"An electrical tone at {s['f0_hz']:.2f} Hz (only its odd multiples), such as a warning tone or "
                         "a power converter: not a turning machine.")
-        elif s.get("propeller") is None and not s.get("mains_if"):
+        elif s.get("propeller") is None and not s.get("mains_if") and not s.get("clock"):
             rest.append(f"Tones at {s['f0_hz']:.2f} Hz and its multiples wander: neither a power supply nor a machine "
                         "held at one speed.")
     for m in fam.get("near", []):
@@ -1291,6 +1684,33 @@ def plainly(fields):
     return head, rest
 
 
+def clock_plainly(c):
+    """A clock family, in plain words (for `plainly`)."""
+    cb = c.get("comb") or {}
+    n, top = cb.get("members", len(c["members"])), cb.get("top_hz", max(m["hz"] for m in c["members"]))
+    kind = c.get("kind") or "steady"
+    lead = f"Tones at {c['f0_hz']:.2f} Hz and its multiples, {n} of them up to {top:.0f} Hz,"
+    if kind == "video":
+        return lead + " come from the video's own timing: video equipment hums at it."
+    if kind == "power":
+        return lead + f" are locked to the electrical power ({c['related'][0]['said']}): something on that power hums at it."
+    if kind == "electronic":
+        why = {"no_low": "the lowest of them are missing, as in the hum a digital circuit makes",
+               "odd_only": "only every other one is there, as in a square wave",
+               "long": "they run on to very high pitches, each as sharp as a pure tone",
+               "round": "the rate is a round number divided down, as a digital clock's is",
+               "locked": "they are locked to another clock in the sound"}
+        txt = (lead + " keep their pitch as an electronic clock does, and " + "; ".join(why[m] for m in c["signs"] if m in why)
+               + ". A propeller's or a rotor's tones would wander more than these.")
+    else:
+        txt = (lead + " hold their pitch as steadily as an electronic clock does. Propellers kept in step with each other "
+               "hold that steadily too, so this alone does not say which it is.")
+    nm = c.get("named")
+    if nm and nm["chance"] <= ROUND_CHANCE:
+        txt += f" {c['f0_hz']:.2f} Hz is {nm['fraction']}: one beat every {nm['period_ms']:g} thousandths of a second."
+    return txt
+
+
 def _companion_said(c):
     """The second tone, said."""
     if not c:
@@ -1301,6 +1721,43 @@ def _companion_said(c):
                 + ".")
     return (f" Its second tone is there: {c['found_hz']:.2f} Hz, {c['ratio_heard']:.3f} x the blade-pass "
             f"(measured {c['measured']}).")
+
+
+MARKS = {"no_low": "its lowest harmonics missing while higher ones stand", "odd_only": "odd harmonics only, a square wave's",
+         "long": "a long comb held to its high harmonics", "round": "a round clock divided down",
+         "locked": "a small fraction of a clock already found"}
+
+
+def clock_said(c):
+    """A clock family, said (for `finding`)."""
+    cb = c.get("comb") or {}
+    n, top = cb.get("members", len(c["members"])), cb.get("top_hz", max(m["hz"] for m in c["members"]))
+    head = f"A steady family on {c['f0_hz']:.4f} Hz ({n} lines to {top:.0f} Hz"
+    if cb.get("concentration") is not None:
+        head += f"; over {CRYSTAL_HZ:g} Hz {100 * cb['concentration']:.0f} % of their power in one tone's width"
+    elif c.get("held_ppm") is not None:
+        head += f"; over {CRYSTAL_HZ:g} Hz held to {c['held_ppm']:.0f} ppm across the windows"
+    head += ")"
+    kind = c.get("kind") or "steady"
+    if kind == "video":
+        txt = head + f": {c['related'][0]['said']}, the video's own timing."
+    elif kind == "power":
+        txt = head + f": locked to the power supply, at {c['related'][0]['said']}."
+    elif kind == "electronic":
+        txt = (head + ": an electronic clock, not a turning machine -- " + "; ".join(MARKS[m] for m in c["signs"] if m in MARKS)
+               + " (a propeller's or a rotor's harmonics wander more, and are heard from the first).")
+    else:
+        txt = (head + ": held as a crystal holds it, but with nothing a turning machine could not do (a synchrophased "
+               "propeller holds as steadily): an electronic clock or a machine, not decided.")
+    nm = c.get("named")
+    if nm:
+        txt += (f" It fits {nm['fraction']} Hz" + (" slowed by 1.001" if nm["pulled_down"] else "")
+                + f", a period of {nm['period_ms']:g} ms"
+                + (f" (a fit this close comes by accident {100 * nm['chance']:.0f} % of the time, so the name is a guess)"
+                   if nm["chance"] > ROUND_CHANCE else "") + ".")
+    if (c.get("turning_if") or {}).get("propeller"):
+        txt += " Read earlier as a harmonic series, something turning."
+    return txt
 
 
 def said(fields):
@@ -1357,11 +1814,14 @@ def figure(x, fields, path):
     y = (acc / n)[sel]
     ax.plot(f[sel], y, color=fg.BLUE, lw=1.6, zorder=3)
     kinds = [("series", "a harmonic series", fg.AMBER), ("power", "a supply (mains, 400-Hz bus)", fg.PURPLE),
-             ("codec", "the video file's own frames", "0.5"), ("frame", "the video's frame rate", fg.CYAN)]
+             ("codec", "the video file's own frames", "0.5"), ("frame", "the video's frame rate", fg.CYAN),
+             ("clock", "a steady family (an electronic clock)", "#1b7837")]
     def kind(L):
         lab = L.get("is") or ""
-        return ("series" if lab.startswith("a harmonic") else "power" if ("power" in lab or "mains" in lab)
-                else "codec" if "frames at" in lab else "frame" if "frame rate" in lab else None)
+        return ("series" if lab.startswith("a harmonic") else
+                "clock" if (lab.startswith("an electronic clock") or lab.startswith("a steady family")) else
+                "power" if ("power" in lab or "mains" in lab) else "codec" if "frames at" in lab else
+                "frame" if ("frame rate" in lab or "own timing" in lab) else None)
     marks = [(L["hz"], dict((a, c) for a, _, c in kinds)[kind(L)]) for L in ls if kind(L) is not None]
     used = {kind(L) for L in ls if kind(L) is not None}
     from matplotlib.lines import Line2D
