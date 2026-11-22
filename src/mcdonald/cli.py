@@ -22,6 +22,7 @@ COMMANDS = {
     "layers": ("how does the background move, and in how many layers?", "mcdonald.layers"),
     "scene": ("does the scene move under the sensor's pattern? a reading of whole blocks of frames, for what `layers` holds still", "mcdonald.scene"),
     "stars": ("a night sky: does a point of light move against the stars, or hold still with them?", "mcdonald.stars"),
+    "sky": ("what was in the sky for a time and place: the Sun, Moon, planets and bright stars; what lay near a direction", "mcdonald.sky"),
     "integrity": ("has the clip been altered, was the object added?", "mcdonald.integrity"),
     "tracksheet": ("every frame tiled, with the tracked object circled", "mcdonald.tracksheet"),
     "symbology": ("boresight, north pointer, corner brackets -- the overlay's own readings", "mcdonald.symbology"),

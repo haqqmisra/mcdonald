@@ -1,6 +1,7 @@
 """`mcdonald stars` -- the stars as the fixed background: does a point of light move against the other points in the sky?
 
-  mcdonald stars VIDEO [--track CSV | --at X,Y@FRAME] [--n0 N --n1 N] [--fov DEG | --graticule PX] [--json] [--out DIR]
+  mcdonald stars VIDEO [--track CSV | --at X,Y@FRAME] [--n0 N --n1 N] [--fov DEG | --graticule PX] [--no-plate]
+                       [--time UTC --place LAT,LON[,HEIGHT_M]] [--json] [--out DIR]
 
 A phone held at a night sky shakes, drifts, turns and zooms, so every point of light moves in the picture, and `layers`
 has no texture to match on a black sky. Everything far and fixed -- a star, a planet, a street lamp a long way off --
@@ -46,8 +47,14 @@ tracks are followed at the same time (`at_once`), in the stretch or while the ob
 Without an object it measures the field and every track, and lists the tracks that move against the others by the same
 test (each is an object in turn): candidates to name with `--at`.
 
-What it does not do: a plate solve (`plate`, the hook for IDEAS F53, is empty). The star map it writes,
-`<tag>_stars_map.csv`, is what a solver takes; k, the field of view and the pointing would follow from one.
+The plate solve (method sections 114 and 115; `platesolve`): unless `--no-plate`, a frame with many points is solved
+blind against the bright-star catalogue the package ships -- no time or place needed -- and the stars it names are
+followed through every frame by their tracks. Where it solves: k (pixels a degree) and the field of view where neither
+`--fov` nor `--graticule` was given, the field's centre and roll in right ascension and declination, every star named,
+and the object's path on the sky with its rate in degrees a second and its heading. With `--time` (the first frame's,
+UTC) and `--place` too: the field's bearing and height, the horizon across the picture, the Moon and the planets placed
+in it, and the object's path in bearing and height. A picture that does not solve says why, and k stays unknown: never
+a k from no stars.
 """
 import copy
 import math
@@ -909,15 +916,21 @@ def judge(F, obj, own=(), asked=None):
 
 # ---- the hook for a plate solve (IDEAS F53) -------------------------------------------------------------------
 def plate(star_map, width, height, solver=None):
-    """The hook for a plate solve (IDEAS F53, not built): `star_map` rows of (x, y, light) in the first frame's
-    pixels -- what `<tag>_stars_map.csv` holds -- and the frame's size. A solver, given, is called with them and
-    returns a dict with `k_px_per_rad` (the angular scale), `fov_deg` (across the picture), `ra_deg`, `dec_deg` (the
-    picture's centre) and `roll_deg`; `measure` then turns the rates into degrees a second with that k, as it does
-    with `--fov`. None (no solver here): the rates stay in pixels a second, and the case says a plate solve would
-    give k."""
-    if solver is None or not len(star_map):
+    """A plate solve of a star map: `star_map` rows of (x, y, light) in one frame's pixels -- what `<tag>_stars_map.csv`
+    holds -- and the frame's size. The solver (by default the package's own blind solve, `platesolve.solve`, with the
+    brightest first) returns a dict with `k_px_per_rad` (the angular scale), `fov_deg` (across the picture), `ra_deg`,
+    `dec_deg` (the picture's centre) and `roll_deg`. None where it does not solve: the rates stay in pixels a second.
+    `measure(plate=True)` solves the frames themselves (`platesolve.solve_field`), not the map: on a camera that turns,
+    the map is a mosaic held together by shifts, turns and zooms, which a wide field's projection does not obey."""
+    if not len(star_map):
         return None
-    return solver(np.asarray(star_map, float), width, height)
+    if solver is not None:
+        return solver(np.asarray(star_map, float), width, height)
+    from . import platesolve
+    m = np.asarray(star_map, float)
+    m = m[np.argsort(-m[:, 2])] if m.ndim == 2 and len(m) else m
+    got = platesolve.solve(m, width, height)
+    return platesolve.public(got) if got["solved"] else None
 
 
 # ---- the stage -------------------------------------------------------------------------------------------------
@@ -985,9 +998,13 @@ def _own(F, T, own):
 
 
 def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_from=None, asked=None, out=None,
-            procs=None, progress=None, stop=None, figure=True, say=lambda *a: None):
+            procs=None, progress=None, stop=None, figure=True, say=lambda *a: None, plate=False, when=None, place=None):
     """The stage: the field, its tracks, and the object's verdict against the stars (where one is named). A Found;
-    the Field in `carry`. `k` (px/rad, with `k_from`) turns the rates into degrees a second."""
+    the Field in `carry`. `k` (px/rad, with `k_from`) turns the rates into degrees a second. With `plate`, the plate
+    solve (`platesolve.solve_field`, method section 114): the stars named, k and the field of view where none was
+    given, the field's centre and roll, and the object's path in right ascension and declination; with `when` (an
+    engine Time, the video's first frame) and `place` (an engine Observer) too, the field's bearing and height, the
+    horizon in the picture, the Moon and planets placed in it, and the object's path in bearing and height."""
     F = field(clip, n0, n1, mask, procs, progress, stop)
     ts = F.ts
     npw, notes, files, res = [], [], [], {}
@@ -1059,14 +1076,146 @@ def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_fr
         fields["finding"] = (f"{len(fields['candidates'])} of {len(long_)} tracks move against the others: name one with "
                              f"--at X,Y@FRAME to test it" if fields["candidates"] else
                              f"none of {len(long_)} tracks moves against the others")
-    fields["needs"] = "a plate solve of the star pattern (IDEAS F53): k, the field of view and the pointing"
+    solved = None
+    if plate:
+        if (when is None) != (place is None):
+            notes.append("The sky needs both the time and the place: with only one, the stars are identified but nothing "
+                         "is placed in bearing and height.")
+        solved = _plate(F, obj, own, fields, when, place, say)
+        if solved and k is None:
+            k, k_from = fields["k_px_per_rad"], fields["k_from"]
+            o = fields.get("object")
+            if o and o.get("rate_px_s") is not None:
+                o["rate_deg_s"], o["err_deg_s"] = deg(o["rate_px_s"]), deg(o["err_px_s"])
+    fields["needs"] = (None if solved else
+                       "a plate solve of the star pattern (IDEAS F53): k, the field of view and the pointing")
     res.update(said_result(fields))
     if out:
-        files += write(F, obj, own, out, fields)
+        files += write(F, obj, own, out, fields, solved)
         if figure:
             files.append(draw(F, obj, own, f"{out}_stars.png", fields))
-    needs = [] if k else ["an angular scale k (a plate solve of the stars would give it: IDEAS F53, not built)"]
+    needs = [] if k else ["an angular scale k: " + ("the stars did not solve (" + fields["plate"]["why"] + ")"
+                                                    if plate and fields.get("plate") else "a plate solve of the stars")]
     return Found("stars", res, fields, no_power=npw, needs=needs, files=files, notes=notes, carry=F)
+
+
+# ---- the plate solve, and the sky for a time and place (method sections 114 and 115) ----------------------------
+def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
+    """The plate solve of the field (`platesolve.solve_field`) into `fields["plate"]`; k and k_from where it solved
+    (in the first fitted frame's pixels, as the rates are); the object's path on the sky. Returns the solve's dict
+    (with its poses) or None."""
+    from . import platesolve as ps
+    from . import sky
+    got = ps.solve_field(F, obj, own, say=say)
+    if not got["solved"]:
+        fields["plate"] = dict(solved=False, why=got["why"], frames_tried=got["frames_tried"], tries=got.get("tries"),
+                               parts=got.get("parts"), alpha_each=got.get("alpha_each"))
+        return None
+    b = got["blind"]
+    poses = got["poses"]
+    ref = next((i for i in range(len(F.ns)) if F.members[i] is not None), None)
+    i0 = F.ns.index(got["frame"])
+    # k in the sky's pixels (the first fitted frame's): that frame's own f where it was fitted, else the solved frame's
+    # carried by the field's zoom between them
+    f_ref = poses[ref].f if ref in poses else b["k_px_per_rad"] * abs(F.q[i0])
+    fs = np.array([poses[i].f for i in sorted(poses)])
+    axes = np.array([poses[i].A[2] for i in sorted(poses)])
+    turn = float(np.degrees(np.arccos(np.clip(axes[0] @ axes[-1], -1, 1)))) if len(axes) > 1 else 0.0
+    p = dict(solved=True, frame=got["frame"], k_px_per_deg=b["k_px_per_deg"], k_px_per_rad=b["k_px_per_rad"],
+             fov_deg=b["fov_deg"], fov_h_deg=b["fov_h_deg"], fov_diag_deg=b["fov_diag_deg"], ra_deg=b["ra_deg"],
+             dec_deg=b["dec_deg"], roll_deg=b["roll_deg"], lens=b["lens"], rms_px=b["rms_px"], n_matched=b["n_matched"],
+             matched=b["matched"], hypotheses=b["hypotheses"], tried=b["tried"], chance=b["chance"], alpha=b["alpha"],
+             frames_fitted=got["frames_fitted"], frames_total=len(F.ns), tracks_named=len(got["named"]),
+             stars_fitted_median=float(np.median(list(got["stars_fitted"].values()))),
+             miss_median_px=float(np.median(list(got["rms_px"].values()))),
+             k_range_px_per_deg=[float(fs.min() * math.pi / 180), float(fs.max() * math.pi / 180)],
+             turn_deg=turn, k_ref_px_per_rad=float(f_ref), parts=got["parts"], alpha_each=got["alpha_each"])
+    fields["plate"] = p
+    fields["k_px_per_rad"] = float(f_ref)
+    fields["k_from"] = f"the plate solve: {f_ref * math.pi / 180:.4g} pixels a degree, {b['n_matched']} stars"
+    if obj is not None and obj.z:
+        ks = [i for i in sorted(obj.z) if i in poses]
+        if ks:
+            xyz = np.array([poses[i].rays(np.array([obj.z[i]]))[0] for i in ks])
+            ra, dec = sky.radec(xyz)
+            pr = ps.path_rate(F.ts[ks], xyz) if len(ks) >= MIN_FRAMES else None
+            p["object"] = dict(frames=len(ks), ra_deg=[float(ra[0]), float(ra[-1])], dec_deg=[float(dec[0]), float(dec[-1])],
+                               **(pr or {}))
+            got["object_path"] = (ks, xyz)
+    if when is not None and place is not None:
+        p["sky"] = _sky_here(F, got, when, place, obj)
+    return got
+
+
+def _sky_here(F, got, when, place, obj):
+    """With a time (the video's first frame) and a place: the solved frame's centre in bearing and height, the horizon
+    across the picture, the Moon and the planets placed in it (a point within FOLLOW_TOL of one is said to be at its
+    place, with the chance of a body that bright that close), and the object's path in bearing and height."""
+    from . import platesolve as ps
+    from . import sky
+    from ._vendor import astronomy as ae
+    poses = got["poses"]
+    i0 = F.ns.index(got["frame"])
+    q = poses[i0]
+
+    def t_of(i):
+        return when.AddDays(float(F.ts[i]) / 86400.0)
+    t0 = t_of(i0)
+    m0 = sky.eqj_to_hor(t0, place)
+    az, alt = sky.horizontal(q.A[2] @ m0)
+    out = dict(time_of_frame=sky.when_said(t0), centre_az_deg=float(az), centre_alt_deg=float(alt))
+    back = np.array(ae.Rotation_HOR_EQJ(t0, place).rot)
+    zc = q.A @ (np.array([0.0, 0.0, 1.0]) @ back)    # the zenith in the camera's frame
+    out["zenith_from_up_deg"] = float(math.degrees(math.atan2(zc[0], -zc[1])))     # clockwise from the picture's up
+    line = []
+    for a in np.arange(0.0, 360.0, 0.25):
+        xyz = sky.hor_vector(a, 0.0) @ back
+        z, front = q.pixel(xyz[None])
+        if front[0] and -0.5 <= z[0].real <= q.W - 0.5 and -0.5 <= z[0].imag <= q.H - 0.5:
+            line.append([round(float(z[0].real), 1), round(float(z[0].imag), 1)])
+    out["horizon_px"] = line
+    D = F.dets[i0]
+    bodies = []
+    for name in ("Moon",) + sky.PLANETS:
+        b = sky.body(name, t0, place)
+        xyz = sky.unit(np.array([b["ra_j2000_deg"]]), np.array([b["dec_j2000_deg"]]))
+        z, front = q.pixel(xyz)
+        if not front[0] or not (0 <= z[0].real < q.W and 0 <= z[0].imag < q.H):
+            continue
+        e = dict(body=name, mag=b["mag"], x=float(z[0].real), y=float(z[0].imag), alt_deg=b["alt_deg"])
+        if len(D):
+            dd = np.abs(D[:, 0] + 1j * D[:, 1] - z[0])
+            j = int(np.argmin(dd))
+            tol = max(ps.FOLLOW_TOL, 3 * got["rms_px"][i0])
+            if dd[j] <= tol:
+                sep = float(dd[j]) / q.f * 180 / math.pi
+                _, hor, _, vmag = sky.stars_up(t0, place, vmax=-99, hor_out=True)
+                bright = hor[vmag <= b["mag"]]
+                p_, how = sky.chance(np.vstack([bright, sky.hor_vector(b["az_deg"], b["alt_deg"])[None]]), max(sep, 1e-3))
+                e.update(point_px=[float(D[j, 0]), float(D[j, 1])], miss_px=float(dd[j]), sep_deg=sep, chance=p_,
+                         chance_from=how)
+        bodies.append(e)
+    out["bodies_in_picture"] = bodies
+    path = got.get("object_path")
+    if path:
+        ks, xyz = path
+        azs, alts = [], []
+        for i, v in zip(ks, xyz):
+            a, h = sky.horizontal(v @ sky.eqj_to_hor(t_of(i), place))
+            azs.append(float(a))
+            alts.append(float(h))
+        out["object_az_deg"] = [azs[0], azs[-1]]
+        out["object_alt_deg"] = [alts[0], alts[-1]]
+        span = float(F.ts[ks[-1]] - F.ts[ks[0]])
+        if span > 0:
+            rate, heading = sky._motion(azs[0], alts[0], azs[-1], alts[-1], span)
+            out.update(object_rate_against_horizon_deg_s=rate, object_heading_deg=heading)
+        mid = len(ks) // 2
+        sl = sky.sunlit(t_of(ks[mid]), place, azs[mid], alts[mid])
+        out["object_sunlit"] = dict(state=sl["state"], least_height_km=sl["least_height_km"], twilight=sl["twilight"],
+                                    frame=F.ns[ks[mid]])
+        got["object_hor"] = (ks, azs, alts)
+    return out
 
 
 # ---- words -----------------------------------------------------------------------------------------------------
@@ -1098,6 +1247,23 @@ def said_result(f):
     else:
         res["the stars"] = (f"About {f['points_median']:.0f} points of light were found on each frame. None was followed "
                             f"for {CONTROL_S:g} seconds or more.")
+    p = f.get("plate")
+    if p and p.get("solved"):
+        names = [m["name"] for m in p["matched"] if not m["name"].startswith("HR ")][:3]
+        res["the sky"] = (f"The stars were identified: {p['n_matched']} of them on one frame"
+                          + (f", among them {_and(names)}" if names else "") + f". The picture spans {_n(p['fov_deg'])} by "
+                          f"{_n(p['fov_h_deg'])} degrees, about {_n(p['k_px_per_deg'])} pixels a degree.")
+        sk = p.get("sky") or {}
+        for b in sk.get("bodies_in_picture", []):
+            if b.get("miss_px") is not None:
+                res["the sky"] += (f" A point of light sits at {b['body']}'s place, {_n(b['miss_px'])} pixels from it. A "
+                                   f"body that bright lies that close to {_pct(b['chance'])} of random lines of sight.")
+        sl = sk.get("object_sunlit")
+        if sl and sl["state"] == "lit":
+            res["the sky"] += (f" On the object's line of sight, sunlight starts {_n(sl['least_height_km'])} km up: a "
+                               "satellite lit by the Sun would be higher than that.")
+    elif p is not None:
+        res["the sky"] = "The stars could not be identified, so the picture's scale is not known from them."
     o = f.get("object")
     v = f.get("verdict")
     if o and o.get("rate_px_s") is not None and v != "NO POWER":
@@ -1126,11 +1292,29 @@ def said_result(f):
             else:
                 L.append("Its own error is too large to tell.")
         res["against the stars"] = " ".join(L)
+        po = (f.get("plate") or {}).get("object") or {}
+        if po.get("rate_deg_s") is not None:
+            res["against the stars"] += (f" On the sky that is {_n(po['rate_deg_s'])} degrees a second, toward the "
+                                         f"{_heading_words(po['heading_deg'])}.")
     elif v == "NO POWER" or (f.get("finding") and f.get("no_power_said")):
         res["against the stars"] = f"The stars cannot test it: {f['finding']}."
     elif f.get("finding"):
         res["against the stars"] = f"{f['finding'][0].upper()}{f['finding'][1:]}."
     return res
+
+
+def _pct(p):
+    return "?" if p is None else (f"{p * 100:.2g} %" if p >= 0.0001 else "under 0.01 %")
+
+
+def _and(words):
+    words = list(words)
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + (", and " if len(words) > 2 else " and ") + words[-1]
+
+
+def _heading_words(pa):
+    """A direction on the sky (degrees from north through east) in words: north, northeast, ..."""
+    return ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")[int(((pa + 22.5) % 360) // 45)]
 
 
 def said(f):
@@ -1169,15 +1353,67 @@ def said(f):
             L.append(f"  track {c['track']}: {c['rate_px_s']:.2f} ± {c['err_px_s']:.2f} px/s, "
                      f"{c['t0']:.2f}-{c['t1']:.2f} s, near ({c['x']:.0f}, {c['y']:.0f}): --at "
                      f"{c['x']:.0f},{c['y']:.0f}@{c['frame']}")
-    L.append("no plate solve: the rates are in pixels of the first frame's scale; the star map is written for one (IDEAS F53)")
+    p = f.get("plate")
+    if p is None:
+        L.append("no plate solve asked (--no-plate): the rates are in pixels of the first frame's scale")
+    elif not p["solved"]:
+        L.append(f"plate solve: refused -- {p['why']}")
+    else:
+        L.append(f"plate solve (frame {p['frame']}): {p['n_matched']} stars matched, typical miss {p['rms_px']:.2f} px; "
+                 f"k {p['k_px_per_deg']:.3f} px/deg, the field {p['fov_deg']:.2f} x {p['fov_h_deg']:.2f} deg; centre RA "
+                 f"{p['ra_deg']:.3f}, Dec {p['dec_deg']:+.3f} (J2000), the picture's up {p['roll_deg']:.1f} deg east of north; "
+                 f"chance {p['chance']:.1g} against {p['alpha']:g} over {p['hypotheses']:,} patterns")
+        lens = p["lens"]
+        L.append(f"  the lens's radial term: k1 {lens['k1']:+.4f} " + ("(kept)" if lens["kept"] else f"(not kept: {lens['why']})"))
+        L.append(f"  {p['frames_fitted']} of {p['frames_total']} frames placed on the sky by {p['tracks_named']} named tracks "
+                 f"({p['stars_fitted_median']:.0f} stars a frame, typical miss {p['miss_median_px']:.2f} px); the camera's "
+                 f"axis turned {p['turn_deg']:.2f} deg; k {p['k_range_px_per_deg'][0]:.2f} to {p['k_range_px_per_deg'][1]:.2f} px/deg")
+        if len(p.get("parts") or []) > 1:
+            L.append("  the field's parts that share no stars, each solved on its own: " + "; ".join(
+                f"frames {q['frames'][0]}-{q['frames'][1]} " + (f"solved (frame {q['frame']}, {q['frames_fitted']} frames "
+                                                                f"placed)" if q["solved"] else "not solved")
+                for q in p["parts"]))
+        named = ", ".join(f"{m['name']} ({m['v']:.1f})" for m in p["matched"][:8])
+        L.append(f"  the brightest named: {named}")
+        po = p.get("object")
+        if po and po.get("rate_deg_s") is not None:
+            L.append(f"the object on the sky: {po['rate_deg_s']:.4f} ± {po['err_deg_s']:.4f} deg/s toward {po['heading_deg']:.0f} "
+                     f"deg from north through east, from RA {po['ra_deg'][0]:.3f}, Dec {po['dec_deg'][0]:+.3f} to RA "
+                     f"{po['ra_deg'][1]:.3f}, Dec {po['dec_deg'][1]:+.3f} over {po['frames']} frames")
+        sk = p.get("sky")
+        if sk:
+            L.append(f"  at {sk['time_of_frame']}: the picture's centre at bearing {sk['centre_az_deg']:.1f}, height "
+                     f"{sk['centre_alt_deg']:.1f} deg; the zenith {sk['zenith_from_up_deg']:+.1f} deg from the picture's up; "
+                     + (f"the horizon crosses the picture ({len(sk['horizon_px'])} points written)" if sk["horizon_px"]
+                        else "the horizon is not in the picture"))
+            for b in sk["bodies_in_picture"]:
+                L.append(f"  {b['body']} (magnitude {b['mag']:.1f}) in the picture at ({b['x']:.0f}, {b['y']:.0f})"
+                         + (f": a point {b['miss_px']:.1f} px from it; a body that bright that close on {b['chance']:.2g} of "
+                            f"random lines of sight" if b.get("miss_px") is not None else ": no point there"))
+            if sk.get("object_az_deg"):
+                L.append(f"  the object from bearing {sk['object_az_deg'][0]:.2f}, height {sk['object_alt_deg'][0]:.2f} to "
+                         f"bearing {sk['object_az_deg'][1]:.2f}, height {sk['object_alt_deg'][1]:.2f}"
+                         + (f", {sk['object_rate_against_horizon_deg_s']:.4f} deg/s against the horizon toward "
+                            f"{sk['object_heading_deg']:.0f} deg clockwise from up" if sk.get("object_rate_against_horizon_deg_s")
+                            is not None else ""))
+            sl = sk.get("object_sunlit")
+            if sl:
+                L.append(f"  sunlight on its line of sight (frame {sl['frame']}): " + (
+                    f"from {sl['least_height_km']:.0f} km up (the Sun's centre; a sphere, no air)" if sl["state"] == "lit"
+                    else {"daylight": "the Sun was up", "never": "none: the line stays in the Earth's shadow",
+                          "ground": "the line meets the ground"}[sl["state"]]))
     return L
 
 
 # ---- files -----------------------------------------------------------------------------------------------------
-def write(F, obj, own, out, fields):
-    """<out>_stars_field.csv, _stars_tracks.csv, _stars_map.csv and, with an object, _stars_object.csv."""
+def write(F, obj, own, out, fields, solved=None):
+    """<out>_stars_field.csv, _stars_tracks.csv, _stars_map.csv and, with an object, _stars_object.csv; where the
+    stars were solved (`solved`, from `_plate`), _stars_sky.csv (each frame's pointing, and the object's place on the
+    sky) and _stars_named.csv (the tracks named as catalogue stars)."""
     import csv
     files = []
+    if solved:
+        files += _write_sky(F, obj, out, fields, solved)
     with open(f"{out}_stars_field.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["frame", "t_s", "points", "stars_fitted", "miss_rms_px", "zoom", "turn_deg", "dx_px", "dy_px", "part"])
@@ -1233,6 +1469,39 @@ def write(F, obj, own, out, fields):
                             obj.n_fit.get(i, 0) if hasattr(obj, "n_fit") else 0])
         files.append(f"{out}_stars_object.csv")
     return files
+
+
+def _write_sky(F, obj, out, fields, got):
+    import csv
+    from . import sky
+    poses = got["poses"]
+    obj_at = dict(zip(*got["object_path"])) if got.get("object_path") else {}
+    hor = {i: (a, h) for i, a, h in zip(*got["object_hor"])} if got.get("object_hor") else {}
+    with open(f"{out}_stars_sky.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["frame", "t_s", "ra_deg", "dec_deg", "roll_deg", "k_px_per_deg", "stars_fitted", "miss_rms_px",
+                    "object_ra_deg", "object_dec_deg", "object_az_deg", "object_alt_deg"])
+        for i in sorted(poses):
+            q = poses[i]
+            ra, dec = q.centre()
+            o = obj_at.get(i)
+            ora, odec = sky.radec(o) if o is not None else ("", "")
+            a, h = hor.get(i, ("", ""))
+            w.writerow([F.ns[i], round(float(F.ts[i]), 4), round(ra, 5), round(dec, 5), round(q.roll(), 4),
+                        round(q.f * math.pi / 180, 4), got["stars_fitted"][i], round(got["rms_px"][i], 3),
+                        "" if o is None else round(float(ora), 5), "" if o is None else round(float(odec), 5),
+                        "" if a == "" else round(a, 4), "" if h == "" else round(h, 4)])
+    c = sky.catalogue()
+    row_of = {int(h): k for k, h in enumerate(c["hr"])}
+    with open(f"{out}_stars_named.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["track", "hr", "name", "v", "frames", "first_frame", "last_frame"])
+        tracks = {T.id: T for T in F.tracks}
+        for tid, hr in sorted(got["named"].items(), key=lambda kv: c["v"][row_of[kv[1]]]):
+            T = tracks[tid]
+            ks = sorted(T.z)
+            w.writerow([tid, hr, sky.star_name(row_of[hr]), f"{c['v'][row_of[hr]]:.2f}", len(T.z), F.ns[ks[0]], F.ns[ks[-1]]])
+    return [f"{out}_stars_sky.csv", f"{out}_stars_named.csv"]
 
 
 def draw(F, obj, own, path, fields):
@@ -1303,6 +1572,10 @@ def main():
     ap.add_argument("--asked", type=float, metavar="PX_PER_S",
                     help="the motion asked about, pixels a second: the stars must be steadier than this to say it holds "
                          "still (default: how fast the object moved in the picture)")
+    ap.add_argument("--no-plate", action="store_true", help="do not identify the stars (the plate solve)")
+    ap.add_argument("--time", help="when the video's first frame was taken, in UTC (YYYY-MM-DDTHH:MM:SSZ): with --place, "
+                                   "where the field and the object were in bearing and height, and the Moon and planets")
+    ap.add_argument("--place", metavar="LAT,LON[,HEIGHT_M]", help="where it was filmed (degrees north and east, metres)")
     ap.add_argument("--mask", action="append", default=[], metavar="X,Y,W,H",
                     help="leave a part of the picture out (a caption, a logo, a lit window); give it more than once")
     ap.add_argument("--workdir")
@@ -1311,6 +1584,9 @@ def main():
     args = ap.parse_args()
     try:
         at = parse_at(args.at) if args.at else None
+        from . import sky as _sky
+        when = _sky.parse_time(args.time) if args.time else None
+        place = _sky.parse_place(args.place) if args.place else None
         masks = [tuple(int(float(v)) for v in m.split(",")) for m in args.mask]
         if any(len(m) != 4 for m in masks):
             raise ValueError("--mask X,Y,W,H: four numbers")
@@ -1338,7 +1614,7 @@ def main():
             k, k_from = kin.AngularScale.from_fov(clip.W, args.fov).k, f"an ASSUMED field of view of {args.fov:g} deg"
         print(f"{video.name}: {clip.W}x{clip.H}, {clip.fps:.3f} fps, frames {clip.n0}-{clip.n1}")
         found = measure(clip, track=track, at=at, mask=mask, k=k, k_from=k_from, asked=args.asked, out=out,
-                        progress=to_stderr())
+                        progress=to_stderr(), plate=not args.no_plate, when=when, place=place)
         print("\n".join(said(found.fields)))
         for n in found.notes:
             print(n)

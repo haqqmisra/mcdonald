@@ -244,10 +244,27 @@ mcdonald comotion CLIP.mp4 --track track.csv --diameter 72
 # shift, turn and zoom are fitted to the stars themselves (and the lens's barrel, where the stars show one); the point,
 # named by a place or a track, is measured against a fit made without it, and every other star followed two seconds or
 # more is the null: MOVES, HOLDS STILL, CANNOT TELL, or NO POWER where there are too few stars (docs/method.md 104-105).
-# Its rate in pixels a second, and in degrees a second with --fov or --graticule; the star map is written for a plate
-# solve. With no object it lists the tracks that move against the others
+# Its rate in pixels a second, and in degrees a second with --fov or --graticule. With no object it lists the tracks
+# that move against the others. The plate solve (docs/method.md 114-115; --no-plate to skip it): a frame's points
+# matched blind to the package's bright-star catalogue (no time or place needed), the stars named and followed through
+# every frame: k and the field of view (where neither --fov nor --graticule is given), the field's centre and roll in
+# right ascension and declination, and the object's path on the sky in degrees a second. A picture that does not solve
+# says why, and k stays unknown. With --time (the first frame's, UTC) and --place too: the field's bearing and height,
+# the horizon across the picture, the Moon and planets placed in it, the object's path in bearing and height
 mcdonald stars CLIP.mp4 --at 665,443@57
 mcdonald stars CLIP.mp4 --track track.csv --fov 64
+mcdonald stars CLIP.mp4 --at 665,443@57 --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600
+
+# What was in the sky for a time and a place (no video): the Sun's height and the twilight it means, the Moon and its
+# phase, the planets with their magnitudes, the bright stars above the horizon, each with its bearing, height and rate
+# across the sky. With --at AZ,ALT: the bodies near that direction, each with the chance that a random line of sight
+# here and now has one as bright that close (a place alone never identifies it), the object's --rate and --heading set
+# beside each body's own, and the least height at which that line of sight is sunlit (a satellite lit by the Sun is
+# above it). NO POWER without a time and a place. Positions from Astronomy Engine (Don Cross, MIT; vendored as
+# mcdonald._vendor.astronomy, 2.1.19), held to JPL Horizons within 17 arcseconds; stars from the Yale Bright Star
+# Catalogue (bright_stars.csv); see THIRD_PARTY_NOTICES.md. Satellites (--tle) are a hook, not built
+mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600
+mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600 --at 215,35 --radius 2 --rate 0.4 --heading 80
 
 # Is the object several points moving together, and do they keep their places? (a formation does, a flock does not)
 # With four members or more: do they move as one rigid body, or as several? Each answer may be "cannot say"
@@ -1076,6 +1093,11 @@ Supporters are listed, with thanks, on the [Supporters](https://mcdonald.bluemar
 2026-09-25 when the repository went public: the scientific-Python norm, and
 its third clause keeps the author's name off a derived version's promotion
 without permission, which matters on this subject.
+
+Code and data from other projects are listed, with their licences, in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): Astronomy Engine (MIT), vendored
+unchanged as `src/mcdonald/_vendor/astronomy.py`, and the Yale Bright Star
+Catalogue with the IAU's star names (`src/mcdonald/bright_stars.csv`).
 
 A dependency's licence could have constrained that choice: anything GPL linked
 into the package would have forced the package GPL. That is why the marking GUI
