@@ -1,0 +1,1357 @@
+"""`mcdonald stars` -- the stars as the fixed background: does a point of light move against the other points in the sky?
+
+  mcdonald stars VIDEO [--track CSV | --at X,Y@FRAME] [--n0 N --n1 N] [--fov DEG | --graticule PX] [--json] [--out DIR]
+
+A phone held at a night sky shakes, drifts, turns and zooms, so every point of light moves in the picture, and `layers`
+has no texture to match on a black sky. Everything far and fixed -- a star, a planet, a street lamp a long way off --
+moves in the picture by one common shift, turn and zoom: a hand-held camera mostly turns, and its few centimetres of
+travel give no parallax that matters at a distance. Something that moves in the world moves against that common motion
+(method sections 104 and 105).
+
+What it does, on every frame of the stretch:
+
+1. **Points.** The picture less a 25-pixel running mean, smoothed over 3 x 3; the frame's own noise in that (the median
+   absolute deviation, never under an 8-bit picture's rounding, QUANT), and a point wherever a connected patch rises
+   K_POINT times above it (one point a patch, so a defocused disc is one point, not a dozen); its centre to a fraction
+   of a pixel (a centroid under a Gaussian window moved to each new centre), its light.
+2. **The common motion, frame to frame.** The points of a frame are paired with those of the frame before (or up to
+   BACK frames before, past a frame that pairs with nothing) by a vote over every pair of points' offsets, weighted by
+   their light, then by mutual nearest neighbours under a shift, turn and zoom fitted to the pairs. A step is taken only
+   where more pairs agree than points scattered at random would give once in 1/CHANCE_STEP steps (a Poisson null over
+   the shifts searched).
+3. **The star map.** Each piece of a point's track has a place on the sky (in the first frame's pixels); each frame's
+   shift, turn and zoom is fitted straight onto that map, robustly (a point that misses by more than STAR_TOL is left
+   out of that frame's fit), and the map and the fits are made again from each other until they agree, so the
+   registration does not drift as a chain of frame-to-frame steps does. A radial term for the lens (k1, the barrel or
+   pincushion a phone's correction leaves) is fitted over all the frames and kept only where it lowers the misfit
+   beyond chance (DIST_CHI2), lies inside the range tried, and does not raise the stars' own drift: the test against
+   the controls.
+4. **Tracks across gaps.** Pieces seen on MAP_FRAMES frames or more are joined where one, carried on across the sky at
+   its end's rate, meets the next within the errors of the two ends and of the frames' fits (growing with the gap, up
+   to GAP_S): a star that fades for a second is taken up again, and so is a steady mover.
+5. **Each track against the others.** In every frame the common motion is fitted again without the track's own point
+   (and anything within EXCLUDE of it), and the point carried onto the sky by that fit: its path against the stars. A
+   straight line in time gives its rate; the rate's error is the line's, widened for the residuals' correlation from
+   frame to frame (their lag-one autocorrelation).
+
+The verdict, for the object (`--track` or `--at`), from a null: the controls are every other track followed CONTROL_S
+or longer and seen on at least COVER of its frames (`followed`), each measured over the frames it shares with the
+object; tracks that stay within the object's own reach are pieces of it, not controls. MOVES against the stars where at
+most one in 20 of them is as fast (ALPHA, a rank test, so it needs 19 controls) and its rate is Z of its own errors
+from none; HOLDS STILL where its rate is within the stars' own wander (WANDER times the controls' median, or its own
+error) and that wander is smaller than the motion asked about (`--asked`, or the object's own speed in the picture: the
+motion to be explained); CANNOT TELL otherwise, saying which part failed. NO POWER where fewer than MIN_CONTROLS other
+tracks are followed at the same time (`at_once`), in the stretch or while the object is: too few real stars.
+
+Without an object it measures the field and every track, and lists the tracks that move against the others by the same
+test (each is an object in turn): candidates to name with `--at`.
+
+What it does not do: a plate solve (`plate`, the hook for IDEAS F53, is empty). The star map it writes,
+`<tag>_stars_map.csv`, is what a solver takes; k, the field of view and the pointing would follow from one.
+"""
+import copy
+import math
+
+import numpy as np
+from scipy import ndimage
+
+from .report import Found
+
+BOX = 25                # px: the running mean a point is measured above
+K_POINT = 5.0           # a point rises this many times above the frame's own noise (method section 104: the null)
+MAX_POINTS = 80         # the brightest this many points of a frame
+PAIR_TOL = 3.0          # px: the most a pair may miss, frame to frame, after the common motion
+SHIFT_SHARE = 0.15      # the largest shift between two frames looked for, as a share of the frame's width
+MIN_FIT = 3             # points to fit a frame's shift, turn and zoom
+CHANCE_STEP = 1e-3      # a step is taken where random points give as many pairs at most this often (1 in 1,000)
+BACK = 6                # frames back a frame that pairs with nothing is tried against
+STEPS_TRIED = 2         # each frame is paired with this many frames before it, and the step holding most light is taken
+STAR_TOL = 2.5          # px: a point that misses the star map by more than this (or 4 times the frame's typical miss)
+MAP_FRAMES = 5          # frames a piece is seen on to enter the star map
+ROUNDS = 3              # the map and the frames' fits, made again from each other, choosing the points kept
+CONVERGE = 200          # and then with those points, until they agree (at most this many rounds)
+DIST_CHI2 = 10.83       # the lens's radial term is kept where it lowers the misfit by this (1 in 1,000 for one term)
+K1_REACH = 0.15         # and lies inside +-this (15 % at the corners): one at the end of the range is not the lens
+GAP_S = 2.0             # s: the longest gap a track is carried across
+LINK_TOL = 2.5          # px: how far a piece may start from where the piece before it was carried
+V_TOL = 1.5             # px/s: how much a track's rate across the sky may change across a gap
+END_S = 1.0             # s: a piece is carried across a gap by a line through its last (or first) second
+EXCLUDE = 5.0           # px: points this near the measured one are left out of its fit too
+CONTROL_S = 2.0         # s: a control is followed this long or more
+COVER = 0.5             # and seen on at least this share of the frames of its span
+MIN_CONTROLS = 4        # fewer: no power
+ALPHA = 0.05            # the stated rate: at most 1 in 20 of the controls as fast
+Z = 4.0                 # and this many of its own errors from none (a 2-D rate's chance from noise: e^-8, 1 in 3,000)
+WANDER = 2.08           # HOLDS STILL: within this times the controls' median rate (a 2-D normal scatter's 95th / 50th)
+MIN_FRAMES = 8          # frames a rate is measured on
+AT_REACH = 15.0         # px: `--at` takes the point nearest the place given, this near or not at all
+NIGHT = 50.0            # grey levels: a picture whose typical brightness is over this is said not to be a night sky
+
+VERDICTS = ("MOVES", "HOLDS STILL", "CANNOT TELL", "NO POWER")
+
+
+# ---- 1. points ---------------------------------------------------------------------------------------------------
+QUANT = 1.0 / math.sqrt(12.0)     # grey levels: the rounding of an 8-bit picture, the least noise it can carry
+
+
+def noise_floor(a):
+    """The frame's own noise in `a`: 1.4826 times the median absolute deviation, on every fourth row and column (half
+    a million pixels of a 1080p frame), and never under QUANT. A codec that rounds a dark sky flat leaves a deviation
+    of nothing, and then every ripple it leaves round a star rose 5 times over it (x264 at CRF 28 on a sky of noise 2:
+    a floor of 0.03 and 60 such ripples a frame against 30 stars; method section 104)."""
+    s = np.asarray(a[::4, ::4], np.float64).ravel()
+    med = np.median(s)
+    return max(1.4826 * float(np.median(np.abs(s - med))), QUANT)
+
+
+def points(grey, k=K_POINT, maxn=MAX_POINTS, mask=None):
+    """The points of light on a frame: an N x 4 array of (x, y, light, size in pixels), brightest first.
+
+    The frame less its BOX running mean, smoothed 3 x 3; a point is a connected patch more than `k` times the frame's
+    noise in that (`noise_floor`), one point a patch, its centre and light by `centre` under a window as wide as the
+    patch. `mask` (H x W, True where not to look) leaves part of the picture out; the six pixels at each edge are left
+    out always."""
+    g = np.asarray(grey, np.float32)
+    H, W = g.shape
+    R = g - ndimage.uniform_filter(g, BOX, mode="nearest")
+    S = ndimage.uniform_filter(R, 3, mode="nearest")
+    sig = noise_floor(S)
+    on = S > k * sig
+    on[:6], on[-6:], on[:, :6], on[:, -6:] = False, False, False, False
+    if mask is not None:
+        on &= ~mask
+    lab, nl = ndimage.label(on)
+    if not nl:
+        return np.zeros((0, 4))
+    idx = np.arange(1, nl + 1)
+    peak = np.asarray(ndimage.maximum(S, lab, idx), float)
+    where = ndimage.maximum_position(S, lab, idx)
+    size = np.asarray(ndimage.sum(on, lab, idx), float)
+    order = np.argsort(-peak)[:maxn]
+    out = []
+    for o in order:
+        yy, xx = where[o]
+        cx, cy, light = centre(R, float(xx), float(yy), max(1.0, 0.5 * math.sqrt(size[o])))
+        out.append((cx, cy, light, size[o]))
+    return np.array(out, float).reshape(-1, 4)
+
+
+def centre(R, x, y, s):
+    """A point's centre to a fraction of a pixel: the centroid of the residual R (not clipped) under a Gaussian window
+    of width `s` px, the window moved to each new centre, five times (as SExtractor's windowed positions). Clipping
+    the residual at zero, or centring the window on a whole pixel, pulls a faint point toward that pixel by up to a
+    tenth of a pixel, and a point that moves across pixels then wanders by as much (method section 104). Returns (x,
+    y, light), the light the residual's sum over 3 s; the peak's pixel where the window holds no light."""
+    H, W = R.shape
+    h = int(math.ceil(3.0 * s))
+    x0, x1, y0, y1 = max(0, int(x) - h - 1), min(W, int(x) + h + 2), max(0, int(y) - h - 1), min(H, int(y) + h + 2)
+    patch = R[y0:y1, x0:x1].astype(np.float64)
+    gy, gx = np.mgrid[y0:y1, x0:x1]
+    cx, cy = x, y
+    for _ in range(5):
+        w = np.exp(-0.5 * ((gx - cx) ** 2 + (gy - cy) ** 2) / (s * s)) * patch
+        t = float(w.sum())
+        if t <= 0:
+            cx, cy = x, y
+            break
+        nx, ny = float((gx * w).sum() / t), float((gy * w).sum() / t)
+        if abs(nx - x) > h or abs(ny - y) > h:
+            cx, cy = x, y
+            break
+        cx, cy = nx, ny
+    light = float(patch[(gx - cx) ** 2 + (gy - cy) ** 2 <= 9.0 * s * s].sum())
+    return cx, cy, light
+
+
+# ---- 2. the common motion, frame to frame ---------------------------------------------------------------------
+def similarity(a, b, clamp=None, w=None):
+    """(q, c), complex: b ~ q a + c by least squares (q a turn and a zoom, c a shift), for complex arrays a, b, each
+    pair weighed by `w` where given. With `clamp`, a zoom or turn larger than that share (frame to frame) is not
+    believed: q is 1."""
+    a, b = np.asarray(a, complex), np.asarray(b, complex)
+    w = np.ones(len(a)) if w is None else np.asarray(w, float)
+    sw = float(w.sum()) or 1.0
+    ma, mb = (w * a).sum() / sw, (w * b).sum() / sw
+    den = float((w * np.abs(a - ma) ** 2).sum())
+    q = (w * np.conj(a - ma) * (b - mb)).sum() / den if den > 1e-9 else 1 + 0j
+    if clamp is not None and (abs(abs(q) - 1) > clamp or abs(np.angle(q)) > clamp):
+        q = 1 + 0j
+    return complex(q), complex(mb - q * ma)
+
+
+def chance_pairs(n_p, n_q, W, H, reach, tol=PAIR_TOL, rate=CHANCE_STEP):
+    """How many pairs a step needs: more than points scattered at random over a W x H frame give once in 1/rate steps.
+    Under a shift, each of n_p points finds one of n_q within `tol` with the chance n_q pi tol^2 / (W H) (a Poisson
+    count of mean lam over the n_p); the vote searches about (2 reach)^2 / (pi tol^2) shifts, and the best of them is
+    taken. The least n with (shifts) P(count >= n) under `rate`, and never fewer than MIN_FIT."""
+    from scipy.stats import poisson
+    lam = n_p * n_q * math.pi * tol ** 2 / float(W * H)
+    cells = (2.0 * reach) ** 2 / (math.pi * tol ** 2)
+    n = MIN_FIT
+    while n < 1000 and cells * poisson.sf(n - 1, lam) > rate:
+        n += 1
+    return n
+
+
+def _weights(P):
+    """Each point's say in the vote: the square root of its light, held under 10 times the frame's median."""
+    L = np.clip(P[:, 2], 0, None)
+    cap = 10.0 * float(np.median(L)) if len(L) else 0.0
+    return np.sqrt(np.minimum(L, cap) if cap > 0 else L) + 1e-6       # a point of no light still votes, a little
+
+
+def support(P, Q, pairs):
+    """How much light a step's pairs hold: the sum of each pair's weight in the vote (`_weights`)."""
+    if not pairs:
+        return 0.0
+    wp, wq = _weights(P), _weights(Q)
+    return float(sum(wp[a] * wq[b] for a, b in pairs))
+
+
+def pair(P, Q, reach, tol=PAIR_TOL):
+    """The points of frame P paired with those of frame Q under one common motion: (pairs [(i, j)], q, c, rms) with
+    Q[j] ~ q P[i] + c. A vote over every pair's offset (2-px bins, within `reach` either way), each pair voting with
+    the square root of the product of their lights (`_weights`), gives the shift; then three rounds of mutual nearest
+    neighbours and a shift, turn and zoom fitted to them. The weights are what holds the shift through a codec: x264
+    at CRF 28 leaves ripples on its fixed grid of blocks that stay put on the screen, a few hundredths of a star's
+    light each, and counted alike they outvoted the stars on 5 of 125 drawn frames (method section 104)."""
+    if len(P) < 2 or len(Q) < 2:
+        return [], 1 + 0j, 0j, None
+    zp = P[:, 0] + 1j * P[:, 1]
+    zq = Q[:, 0] + 1j * Q[:, 1]
+    d = (zq[None, :] - zp[:, None]).ravel()
+    wt = (_weights(P)[:, None] * _weights(Q)[None, :]).ravel()
+    keep = (np.abs(d.real) < reach) & (np.abs(d.imag) < reach)
+    d, wt = d[keep], wt[keep]
+    if not len(d):
+        return [], 1 + 0j, 0j, None
+    bins = np.arange(-reach, reach + 2.0, 2.0)
+    hh, xe, ye = np.histogram2d(d.real, d.imag, bins=[bins, bins], weights=wt)
+    hh = ndimage.uniform_filter(hh, 2, mode="constant")
+    i, j = np.unravel_index(np.argmax(hh), hh.shape)
+    s0 = complex(xe[i] + 1.0, ye[j] + 1.0)
+    for _ in range(6):                          # the vote's peak to its weighted centre, within 2 px (a mean shift)
+        m = np.abs(d - s0) < 2.0
+        if not m.any():
+            return [], 1 + 0j, 0j, None
+        s1 = complex((wt[m] * d[m]).sum() / wt[m].sum())
+        if abs(s1 - s0) < 0.01:
+            s0 = s1
+            break
+        s0 = s1
+    q, c = 1 + 0j, s0
+    wp, wq = _weights(P), _weights(Q)
+    pairs = []
+    for _ in range(3):
+        D = np.abs((q * zp + c)[:, None] - zq[None, :])
+        best_q, best_p = np.argmin(D, 1), np.argmin(D, 0)
+        pairs = [(int(a), int(b)) for a, b in enumerate(best_q) if D[a, b] < tol and best_p[b] == a]   # each the other's nearest
+        if len(pairs) >= MIN_FIT:
+            ia, ib = [p[0] for p in pairs], [p[1] for p in pairs]
+            q, c = similarity(zp[ia], zq[ib], clamp=0.15, w=wp[ia] * wq[ib])
+        elif pairs:
+            q, c = 1 + 0j, complex((zq[[p[1] for p in pairs]] - zp[[p[0] for p in pairs]]).mean())
+    if not pairs:
+        return [], q, c, None
+    ia, ib = [p[0] for p in pairs], [p[1] for p in pairs]
+    rms = float(np.sqrt(np.mean(np.abs(q * zp[ia] + c - zq[ib]) ** 2)))
+    return pairs, q, c, rms
+
+
+# ---- the lens's radial term -------------------------------------------------------------------------------------
+def undistort(z, k1, W, H):
+    """Picture positions (complex) with a radial term taken out: o + (z - o)(1 + k1 r^2), r the distance from the
+    picture's centre o over its half-diagonal. k1 > 0 takes out a barrel, < 0 a pincushion."""
+    z = np.asarray(z, complex)
+    if not k1:
+        return z
+    o = complex(W / 2.0, H / 2.0)
+    rho2 = (W * W + H * H) / 4.0
+    return o + (z - o) * (1.0 + k1 * np.abs(z - o) ** 2 / rho2)
+
+
+# ---- 3-5. the field: the star map, the frames' fits, the tracks ------------------------------------------------
+class Track:
+    """One point followed across the stretch: its pieces, and per frame (index into the stretch) its picture position
+    and, once measured, its place on the sky with the fit that put it there."""
+
+    def __init__(self, tid, pieces):
+        self.id = tid
+        self.pieces = list(pieces)
+        self.at = {}            # frame index -> detection index
+        self.z = {}             # frame index -> picture position (complex)
+        self.w = {}             # frame index -> place on the sky, fitted without it (complex)
+        self.light = {}         # frame index -> light
+
+    def span(self, ts):
+        ks = sorted(self.w or self.z)
+        return float(ts[ks[-1]] - ts[ks[0]]) if len(ks) > 1 else 0.0
+
+
+class Field:
+    """Everything `stars` measures of a stretch: built by `field`."""
+
+    def __init__(self, ns, ts, dets, W, H):
+        self.ns, self.ts, self.dets, self.W, self.H = list(ns), np.asarray(ts, float), dets, W, H
+        N = len(self.ns)
+        self.seg = np.full(N, -1, int)
+        self.q = np.ones(N, complex)
+        self.c = np.zeros(N, complex)
+        self.piece_of = [np.full(len(d), -1, int) for d in dets]
+        self.pieces = []             # piece id -> {frame index: detection index}
+        self.k1 = 0.0
+        self.k1_test = {}
+        self.fit_n = np.zeros(N, int)
+        self.fit_rms = np.full(N, np.nan)
+        self.members = [None] * N    # frame index -> (detection indices, map places) of that frame's fit
+        self.map = {}                # piece id -> place on the sky
+        self.tracks = []
+        self.steps = 0
+        self.steps_tried = 0
+
+    def z(self, i, j):
+        return complex(self.dets[i][j, 0], self.dets[i][j, 1])
+
+    def u(self, z, k1=None):
+        return undistort(z, self.k1 if k1 is None else k1, self.W, self.H)
+
+    def sky(self, i, z, k1=None):
+        """Picture positions of frame i onto the sky by the frame's full fit."""
+        return self.q[i] * self.u(z, k1) + self.c[i]
+
+
+def _chain(F, say=lambda *a: None):
+    """Step 2: each frame paired with the one before and the one before that (or up to BACK before, where those pair
+    with nothing), its motion chained onto the segment's first frame, and the pieces of track linked through the pairs.
+    Of the steps that pass the chance of random points, the one whose pairs hold the most light (`support`) is taken:
+    through x264 at CRF 28, two drawn steps paired the codec's faint ripples, which stay put on the screen, at almost no
+    shift (35 pairs, against 25 pairs of stars a frame further back), and every star's track broke there (method
+    section 104). A frame that pairs with none of them starts a segment of its own."""
+    reach = max(64.0, SHIFT_SHARE * F.W)
+    nseg = 0
+    for i in range(len(F.ns)):
+        got = None
+        for m in range(i - 1, max(-1, i - 1 - BACK), -1):
+            if F.seg[m] < 0:
+                continue
+            F.steps_tried += 1
+            pairs, q, c, _ = pair(F.dets[i], F.dets[m], reach * min(i - m, 3))
+            if len(pairs) >= chance_pairs(len(F.dets[i]), len(F.dets[m]), F.W, F.H, reach * min(i - m, 3)):
+                held = support(F.dets[i], F.dets[m], pairs)
+                if got is None or held > got[4]:
+                    got = (m, pairs, q, c, held)
+                if i - m >= STEPS_TRIED:
+                    break                             # the strongest of the frames tried
+        if got is None:
+            F.seg[i] = nseg
+            nseg += 1
+            F.q[i], F.c[i] = 1 + 0j, 0j
+            for a in range(len(F.dets[i])):
+                F.piece_of[i][a] = len(F.pieces)
+                F.pieces.append({i: a})
+            continue
+        m, pairs, q, c, _ = got
+        F.steps += 1
+        F.seg[i] = F.seg[m]
+        F.q[i], F.c[i] = F.q[m] * q, F.q[m] * c + F.c[m]          # frame i -> frame m -> the segment's first frame
+        for a, b in pairs:
+            p = F.piece_of[m][b]
+            if i not in F.pieces[p]:
+                F.piece_of[i][a] = p
+                F.pieces[p][i] = a
+        for a in range(len(F.dets[i])):
+            if F.piece_of[i][a] < 0:
+                F.piece_of[i][a] = len(F.pieces)
+                F.pieces.append({i: a})
+
+
+def _robust(a, b):
+    """A frame's fit onto the map: (q, c, kept) with the points that miss by more than STAR_TOL (or four times the
+    frame's typical miss) left out, three rounds; None where fewer than MIN_FIT are left."""
+    keep = np.ones(len(a), bool)
+    q = c = None
+    for _ in range(3):
+        if keep.sum() < MIN_FIT:
+            return None
+        q, c = similarity(a[keep], b[keep])
+        r = np.abs(q * a + c - b)
+        tol = max(STAR_TOL, 4.0 * 1.4826 * float(np.median(r[keep])))
+        new = r < tol
+        if (new == keep).all():
+            break
+        keep = new
+    if keep.sum() < MIN_FIT:
+        return None
+    q, c = similarity(a[keep], b[keep])
+    return q, c, keep
+
+
+def _map_round(F, frames, k1):
+    """One round of step 3 over a segment's frames: the map from the frames' fits, then each frame's fit onto the map.
+    Returns the misfit (the sum of the kept points' squared misses) and the number of points kept."""
+    places = {}
+    inside = set(frames)
+    for p, at in enumerate(F.pieces):
+        ks = [i for i in at if i in inside]
+        if len(ks) >= MAP_FRAMES:
+            w = np.array([F.q[i] * F.u(F.z(i, at[i]), k1) + F.c[i] for i in ks])
+            places[p] = complex(np.median(w.real), np.median(w.imag))
+    cost, kept = 0.0, 0
+    for i in frames:
+        js = [j for j in range(len(F.dets[i])) if F.piece_of[i][j] in places]
+        if len(js) < MIN_FIT:
+            F.members[i] = None
+            continue
+        a = F.u(F.dets[i][js, 0] + 1j * F.dets[i][js, 1], k1)
+        b = np.array([places[F.piece_of[i][j]] for j in js])
+        got = _robust(a, b)
+        if got is None:
+            F.members[i] = None
+            continue
+        q, c, keep = got
+        F.q[i], F.c[i] = q, c
+        js = [j for j, k in zip(js, keep) if k]
+        F.members[i] = (np.array(js, int), b[keep])
+        r = np.abs(q * a[keep] + c - b[keep])
+        F.fit_n[i], F.fit_rms[i] = int(keep.sum()), float(np.sqrt(np.mean(r ** 2)))
+        cost += float((r ** 2).sum())
+        kept += int(keep.sum())
+    F.map.update(places)
+    return cost, kept, len(places)
+
+
+def _gauge(F, frames):
+    """The segment's sky held to its first fitted frame's pixels: that frame's fit made the identity."""
+    ref = next((i for i in frames if F.members[i] is not None), frames[0])
+    q0, c0 = F.q[ref], F.c[ref]
+    inside = set(frames)
+    for i in frames:
+        F.q[i], F.c[i] = F.q[i] / q0, (F.c[i] - c0) / q0
+        if F.members[i] is not None:                       # the map's places a frame was fitted to, in the same sky
+            F.members[i] = (F.members[i][0], (F.members[i][1] - c0) / q0)
+    for p in list(F.map):
+        if next(iter(F.pieces[p])) in inside:
+            F.map[p] = (F.map[p] - c0) / q0
+
+
+def _flat(F, frames):
+    """The kept points of a segment's frames' fits, flat: (frame index, piece, picture position) arrays."""
+    f, p, z = [], [], []
+    for i in frames:
+        if F.members[i] is None:
+            continue
+        js = F.members[i][0]
+        f.extend([i] * len(js))
+        p.extend(int(F.piece_of[i][j]) for j in js)
+        z.extend(F.dets[i][js, 0] + 1j * F.dets[i][js, 1])
+    return np.array(f, int), np.array(p, int), np.array(z, complex)
+
+
+def _bc(idx, v, n):
+    """Complex bincount."""
+    return np.bincount(idx, v.real, n) + 1j * np.bincount(idx, v.imag, n)
+
+
+def _profiled(F, flat, ref, k1, rounds=4, tol=None):
+    """The segment's misfit under the lens's term k1, with the map and every frame's fit made again from each other
+    (`rounds` times, or until no frame's shift moves by `tol` px; the kept points held, the sky held to the frame
+    `ref`): (misfit, frames, their q, their c, pieces, their places)."""
+    f, p, z = flat
+    a = undistort(z, k1, F.W, F.H)
+    fu, fi = np.unique(f, return_inverse=True)
+    pu, pi = np.unique(p, return_inverse=True)
+    nf, npc = len(fu), len(pu)
+    q, c = F.q[fu].copy(), F.c[fu].copy()
+    r0 = int(np.searchsorted(fu, ref))
+    cnt_p = np.bincount(pi, minlength=npc).astype(float)
+    cnt_f = np.bincount(fi, minlength=nf).astype(float)
+    last = c
+    for _ in range(rounds):
+        w = q[fi] * a + c[fi]
+        s = _bc(pi, w, npc) / cnt_p
+        b = s[pi]
+        ma, mb = _bc(fi, a, nf) / cnt_f, _bc(fi, b, nf) / cnt_f
+        da, db = a - ma[fi], b - mb[fi]
+        den = np.bincount(fi, np.abs(da) ** 2, nf)
+        q = np.where(den > 1e-9, _bc(fi, np.conj(da) * db, nf) / np.where(den > 1e-9, den, 1.0), 1 + 0j)
+        c = mb - q * ma
+        q0, c0 = q[r0], c[r0]
+        q, c = q / q0, (c - c0) / q0
+        if tol is not None and _ and float(np.abs(c - last).max()) < tol:
+            break
+        last = c
+    w = q[fi] * a + c[fi]
+    s = _bc(pi, w, npc) / cnt_p
+    return float((np.abs(w - s[pi]) ** 2).sum()), fu, q, c, pu, s
+
+
+def _fit_k1(F, groups):
+    """The lens's radial term, over every frame: the k1 in +-K1_REACH that most lowers the misfit onto the map, the
+    map made again for each k1 tried (`_profiled`; golden section), and the drop in misfit it gives, in units of the
+    misfit's own scatter (a chi-squared for one term). Taken (F.k1) where that drop is over DIST_CHI2; `field` then
+    tests it against the stars' own drift."""
+    flats = [(_flat(F, g), next((i for i in g if F.members[i] is not None), g[0])) for g in groups]
+    flats = [(fl, ref) for fl, ref in flats if len(fl[0])]
+    pts = sum(len(fl[0]) for fl, _ in flats)
+    nfr = sum(len(np.unique(fl[0])) for fl, _ in flats)
+    npc = sum(len(np.unique(fl[1])) for fl, _ in flats)
+    dof = 2 * pts - 4 * nfr - 2 * npc - 1
+    if dof < 20:
+        F.k1_test = dict(k1=0.0, chi2_drop=0.0, kept=False, why="too few points to fit the lens")
+        return
+    f = lambda k: sum(_profiled(F, fl, ref, k)[0] for fl, ref in flats)
+    lo, hi = -K1_REACH, K1_REACH
+    g = (math.sqrt(5) - 1) / 2
+    x1, x2 = hi - g * (hi - lo), lo + g * (hi - lo)
+    f1, f2 = f(x1), f(x2)
+    for _ in range(32):
+        if f1 < f2:
+            hi, x2, f2 = x2, x1, f1
+            x1 = hi - g * (hi - lo)
+            f1 = f(x1)
+        else:
+            lo, x1, f1 = x1, x2, f2
+            x2 = lo + g * (hi - lo)
+            f2 = f(x2)
+    k = (lo + hi) / 2
+    c0, ck = f(0.0), f(k)
+    s2 = ck / dof
+    drop = (c0 - ck) / s2 if s2 > 0 else 0.0
+    edge = abs(k) > K1_REACH - 0.005
+    keep = drop > DIST_CHI2 and not edge
+    F.k1_test = dict(k1=float(k), chi2_drop=float(drop), kept=bool(keep),
+                     why=None if keep else ("it runs to the end of the range tried, so something other than the lens bends "
+                                            "the field" if edge else "the misfit falls by less than chance would give"))
+    if keep:
+        F.k1 = float(k)
+
+
+def _register(F, lens=True):
+    """Step 3: the map and the frames' fits made from each other, segment by segment, with the lens's term fitted
+    after the first round (`lens`) and the rounds after it made under that term."""
+    groups = [[i for i in range(len(F.ns)) if F.seg[i] == s] for s in sorted(set(F.seg[F.seg >= 0]))]
+    groups = [g for g in groups if len(g) >= MAP_FRAMES]
+    F.members = [None] * len(F.ns)
+    for r in range(ROUNDS):
+        for g in groups:
+            _map_round(F, g, F.k1)
+            _gauge(F, g)
+        if r == 0 and lens:
+            _fit_k1(F, groups)
+    for g in groups:
+        _converge(F, g)
+    return groups
+
+
+def _converge(F, frames):
+    """The map and the frames' fits made from each other until no frame's shift moves by a thousandth of a pixel
+    (CONVERGE rounds at most), the kept points held: a few rounds leave the map bent by the chain it started from, and
+    the stars then drift against each other by several times their errors (method section 104)."""
+    flat = _flat(F, frames)
+    if not len(flat[0]):
+        return
+    ref = next(i for i in frames if F.members[i] is not None)
+    _, fu, q, c, pu, places = _profiled(F, flat, ref, F.k1, rounds=CONVERGE, tol=1e-3)
+    F.q[fu], F.c[fu] = q, c
+    F.map.update({int(p): complex(w) for p, w in zip(pu, places)})
+    for i in fu:
+        js, _ = F.members[i]
+        b = np.array([F.map[int(F.piece_of[i][j])] for j in js])
+        F.members[i] = (js, b)
+        r = np.abs(F.q[i] * F.u(F.dets[i][js, 0] + 1j * F.dets[i][js, 1]) + F.c[i] - b)
+        F.fit_rms[i] = float(np.sqrt(np.mean(r ** 2)))
+
+
+def _line(t, w):
+    """A straight line in time through places on the sky: (v complex px/s, its error px/s, the scatter about it px,
+    the place at the middle time). The error is the slope's least-squares one, per axis, widened by
+    sqrt((1 + rho) / (1 - rho)) for the residuals' lag-one autocorrelation rho (0 to 0.95), and combined along the
+    rate's own direction."""
+    t = np.asarray(t, float)
+    w = np.asarray(w, complex)
+    tm = t.mean()
+    dt = t - tm
+    sxx = float((dt ** 2).sum())
+    if len(t) < 3 or sxx <= 0:
+        return None
+    v = complex((dt * w).sum() / sxx)
+    w0 = complex(w.mean())
+    res = w - (w0 + v * dt)
+    errs = []
+    for part in (res.real, res.imag):
+        s2 = float((part ** 2).sum() / max(1, len(t) - 2))
+        rho = float(np.corrcoef(part[:-1], part[1:])[0, 1]) if len(t) > 4 and part.std() > 0 else 0.0
+        rho = min(max(0.0 if not np.isfinite(rho) else rho, 0.0), 0.95)
+        errs.append(math.sqrt(s2 / sxx) * math.sqrt((1 + rho) / (1 - rho)))
+    ex, ey = errs
+    rate = abs(v)
+    err = (math.sqrt((v.real * ex) ** 2 + (v.imag * ey) ** 2) / rate if rate > 0 else math.hypot(ex, ey) / math.sqrt(2))
+    err = max(err, math.hypot(ex, ey) / math.sqrt(2) * 0.5)
+    return v, float(err), float(np.sqrt(np.mean(np.abs(res) ** 2))), w0
+
+
+def _end_line(t, w, at_end):
+    """A straight line through the last (or first) END_S of a piece's places: (its place at that end, its velocity, the
+    velocity's error, the place's error), or None. The place's error is the line's at that end: its scatter times
+    sqrt(1/n + (t_end - t_mean)^2 / Sxx)."""
+    keep = (t >= t[-1] - END_S) if at_end else (t <= t[0] + END_S)
+    got = _line(t[keep], w[keep]) if keep.sum() >= 3 else None
+    if got is None:
+        return None
+    v, err, rms, w0 = got
+    te = t[-1] if at_end else t[0]
+    tk = t[keep]
+    sxx = float(((tk - tk.mean()) ** 2).sum())
+    return w0 + v * (te - tk.mean()), v, err, rms * math.sqrt(1.0 / len(tk) + (te - tk.mean()) ** 2 / sxx)
+
+
+def _pieces_line(F, at):
+    """A piece's two ends across the sky by the frames' full fits: (t0, t1, place at t0, place at t1, velocity at its
+    start, at its end, their errors, frames), each end a line through its first or last END_S. A whole piece's line
+    misses its own ends where its rate changes: clip E's point speeds from 15 to 18 px/s against the stars, and the
+    line through its 11-s piece ended 4-7 px from where the point was at the gaps (method section 104)."""
+    ks = sorted(i for i in at if F.members[i] is not None)
+    if len(ks) < 3:
+        return None
+    t = F.ts[ks]
+    w = np.array([F.sky(i, F.z(i, at[i])) for i in ks])
+    head, tail = _end_line(t, w, False), _end_line(t, w, True)
+    if head is None or tail is None:
+        return None
+    return t[0], t[-1], head[0], tail[0], head[1], tail[1], head[2], tail[2], len(ks), head[3], tail[3], ks[0], ks[-1]
+
+
+def _link(F):
+    """Step 4: pieces joined into tracks across gaps. Only pieces seen on MAP_FRAMES frames or more are joined: with 80
+    points of noise a frame (a phone's dark sky, clip A) some point lies within a few pixels of wherever a piece is
+    carried in two seconds, and pieces of one to four frames were chained into "tracks" seen on a sixth of their span.
+    Each piece is carried on at its own rate across the sky (where it is half a second long or more; else held still;
+    where both are, at the mean of their two ends' rates); the next piece starts near where it got to, within three
+    times the errors of the two ends' places and of the frames' fits there together (LINK_TOL at least), and V_TOL and
+    the rate's error for every second of the gap; and the two rates agree. Joined best first, each piece to at most one
+    before and one after. (clip E's point is lost where the camera pans at 50-60 px/s, the stars smear and the frames'
+    fits miss by 2-3 px against 1.4 elsewhere: a fixed 2.5 px refused the piece after it by 6.2 px.)"""
+    lines = {p: _pieces_line(F, at) for p, at in enumerate(F.pieces) if len(at) >= MAP_FRAMES}
+    lines = {p: L for p, L in lines.items() if L is not None}
+    seg = {p: F.seg[next(iter(F.pieces[p]))] for p in lines}
+    by = sorted(lines, key=lambda p: lines[p][0])
+    starts = np.array([lines[p][0] for p in by])
+    cand = []
+    for a in by:
+        ta0, ta1, wa0, wa1, _, va, _, ea, na, _, pa, _, ia = lines[a]
+        for b in by[np.searchsorted(starts, ta1, side="right"):np.searchsorted(starts, ta1 + GAP_S, side="right")]:
+            tb0, tb1, wb0, wb1, vb, _, eb, _, nb, pb, _, ib, _ = lines[b]
+            if seg[b] != seg[a]:
+                continue
+            gap = tb0 - ta1
+            long_a, long_b = ta1 - ta0 >= 0.5, tb1 - tb0 >= 0.5
+            if long_a and long_b:                       # carried across at the mean of the two ends' rates
+                v, e = (va + vb) / 2, 0.5 * math.hypot(ea, eb)
+                if abs(va - vb) > 3.0 * math.hypot(ea, eb) + V_TOL:
+                    continue
+            else:
+                v = va if long_a else (vb if long_b else 0j)
+                e = ea if long_a else (eb if long_b else V_TOL)
+            miss = abs(wa1 + v * gap - wb0)
+            fits = [F.fit_rms[i] for i in (ia, ib) if np.isfinite(F.fit_rms[i])]
+            tol = max(LINK_TOL, 3.0 * math.sqrt(pa ** 2 + pb ** 2 + (max(fits) if fits else 0.0) ** 2)) + (V_TOL + e) * gap
+            if miss < tol:
+                cand.append((miss / tol, a, b))
+    nxt, prv = {}, {}
+    for _, a, b in sorted(cand):
+        if a not in nxt and b not in prv:
+            nxt[a], prv[b] = b, a
+    tracks, seen = [], set()
+    for p in sorted(range(len(F.pieces)), key=lambda p: min(F.pieces[p])):
+        if p in seen or p in prv:
+            continue
+        chain = [p]
+        while chain[-1] in nxt:
+            chain.append(nxt[chain[-1]])
+        seen.update(chain)
+        T = Track(len(tracks), chain)
+        for q in chain:
+            for i, j in F.pieces[q].items():
+                if i not in T.at:
+                    T.at[i] = j
+                    T.z[i] = F.z(i, j)
+                    T.light[i] = float(F.dets[i][j, 2])
+        tracks.append(T)
+    F.tracks = tracks
+    return tracks
+
+
+def _frame_sums(F, i):
+    """The sums a frame's fit is made of, for fitting it again without one or two of its points."""
+    js, b = F.members[i]
+    a = F.u(F.dets[i][js, 0] + 1j * F.dets[i][js, 1])
+    return js, a, b
+
+
+def place_without(F, i, z, leave):
+    """Frame i's picture position `z` onto the sky by the frame's fit made again without the points `leave` (detection
+    indices) and any within EXCLUDE of z: (place, points left in the fit), or None with fewer than MIN_FIT."""
+    if F.members[i] is None:
+        return None
+    js, a, b = _frame_sums(F, i)
+    zz = F.dets[i][js, 0] + 1j * F.dets[i][js, 1]
+    keep = ~np.isin(js, list(leave)) & (np.abs(zz - z) > EXCLUDE)
+    if keep.sum() < MIN_FIT:
+        return None
+    if keep.all():
+        q, c = F.q[i], F.c[i]
+    else:
+        q, c = similarity(a[keep], b[keep])
+    return q * F.u(z) + c, int(keep.sum())
+
+
+def measure_track(F, T, also=()):
+    """Step 5 for one track: its place on the sky in every frame, fitted without it (and without the points of the
+    tracks `also`: pieces of the same object, a defocused disc's two halves)."""
+    T.w, T.n_fit = {}, {}
+    others = [S for S in F.tracks if S.id in set(also) and S is not T]
+    for i, z in T.z.items():
+        leave = ([T.at[i]] if i in T.at else []) + [S.at[i] for S in others if i in S.at]
+        got = place_without(F, i, z, leave)
+        if got is not None:
+            T.w[i], T.n_fit[i] = got
+    return T
+
+
+def rate_of(F, T, frames=None):
+    """A track's rate against the stars over `frames` (frame indices; all its measured ones by default): a dict of
+    rate, error, velocity, span, frames and scatter, or None where fewer than MIN_FRAMES are measured."""
+    ks = sorted(i for i in T.w if frames is None or i in frames)
+    if len(ks) < MIN_FRAMES:
+        return None
+    t = F.ts[ks]
+    got = _line(t, [T.w[i] for i in ks])
+    if got is None:
+        return None
+    v, err, rms, _ = got
+    return dict(rate_px_s=abs(v), err_px_s=err, vx_px_s=v.real, vy_px_s=v.imag, span_s=float(t[-1] - t[0]),
+                frames=len(ks), scatter_px=rms, t0=float(t[0]), t1=float(t[-1]))
+
+
+def picture_speed(F, T):
+    """How fast the track moved in the picture itself: the median distance it moved over a second (or half its span,
+    if shorter), per second."""
+    ks = sorted(T.z)
+    if len(ks) < 2:
+        return None
+    t = F.ts[ks]
+    z = np.array([T.z[i] for i in ks])
+    lag = min(1.0, 0.5 * (t[-1] - t[0]))
+    if lag <= 0:
+        return None
+    j = np.searchsorted(t, t + lag)
+    ok = j < len(t)
+    if not ok.any():
+        return None
+    d = np.abs(z[j[ok]] - z[ok]) / (t[j[ok]] - t[ok])
+    return float(np.median(d))
+
+
+def field(clip, n0=None, n1=None, mask=None, procs=None, progress=None, stop=None, lens=True, ns=None, dets=None):
+    """Steps 1-5 on frames n0..n1 of `clip` (anything with `grey(n)`, `fps` or `t(n)`, `W`, `H`): the Field, its tracks
+    linked and measured. `dets`: each frame's points already found (`points`), in the order of the frames."""
+    from .progress import pooled
+    n0 = n0 or clip.n0
+    n1 = n1 or clip.n1
+    ns = list(ns) if ns is not None else list(range(n0, n1 + 1))
+    if dets is None:
+        dets = pooled(procs, _points_job, ns, _init, (clip, mask), 8, progress, stop, "Stars", pixels=clip.W * clip.H)
+    F = Field(ns, times(clip, ns), dets, clip.W, clip.H)
+    _chain(F)
+    plain = copy.deepcopy(F) if lens else None
+    _register(F, lens=lens)
+    _link(F)
+    for T in F.tracks:
+        measure_track(F, T)
+    if lens and F.k1:
+        # the lens's term against the controls: the stars' own drift with it and without; kept only where it is no
+        # larger with it (method section 104)
+        _register(plain, lens=False)
+        _link(plain)
+        for T in plain.tracks:
+            measure_track(plain, T)
+        with_, without = drift(F), drift(plain)
+        F.k1_test.update(stars_drift_with_px_s=with_, stars_drift_without_px_s=without)
+        if with_ is None or without is None or with_ > without:
+            plain.k1_test = dict(F.k1_test, kept=False, why="the stars drift more with it than without")
+            return plain
+    return F
+
+
+def drift(F):
+    """The stars' own drift against the rest: the median rate of the tracks followed CONTROL_S or longer (px/s)."""
+    r = [rate_of(F, T) for T in F.tracks if followed(F, T)]
+    r = [x["rate_px_s"] for x in r if x is not None]
+    return float(np.median(r)) if r else None
+
+
+def times(clip, ns):
+    """The frames' times in seconds, as the clip gives them (`Clip.t`), or (n - 1) / fps."""
+    ns = np.asarray(list(ns), float)
+    t = getattr(clip, "t", None)
+    return np.asarray(t(ns), float) if callable(t) else (ns - 1) / float(clip.fps)
+
+
+_G = {}
+
+
+def _init(clip, mask):
+    _G.update(clip=clip, mask=mask)
+
+
+def _points_job(n):
+    return points(_G["clip"].grey(n), mask=_G["mask"])
+
+
+# ---- the verdict -------------------------------------------------------------------------------------------------
+def followed(F, T, seconds=CONTROL_S):
+    """Is the track followed `seconds` or more, and seen (measured) on at least COVER of the frames its span holds? A
+    track seen on a sixth of its span is a chain of chance points, not a star followed (method section 104)."""
+    if len(T.w) < MIN_FRAMES:
+        return False
+    ks = sorted(T.w)
+    return float(F.ts[ks[-1]] - F.ts[ks[0]]) >= seconds and len(ks) >= COVER * (ks[-1] - ks[0] + 1)
+
+
+def at_once(F, tracks):
+    """The most of `tracks` in view at the same time: at any one frame, how many tracks' measured spans hold it."""
+    if not tracks:
+        return 0
+    edges = np.zeros(len(F.ns) + 1, int)
+    for T in tracks:
+        ks = sorted(T.w)
+        edges[ks[0]] += 1
+        edges[ks[-1] + 1] -= 1
+    return int(np.cumsum(edges).max())
+
+
+def controls_for(F, obj, own=()):
+    """The tracks that are the null for `obj`: every other track followed CONTROL_S or longer, measured over the frames
+    it shares with the object where those span at least half the object's span (CONTROL_S at most), as (track, its
+    rate there). `own`: tracks that are the object itself (its detections), left out."""
+    span = obj.span(F.ts)
+    need = min(CONTROL_S, 0.5 * span)
+    lo, hi = min(obj.w), max(obj.w)
+    out = []
+    for T in F.tracks:
+        if T is obj or T.id in own or not followed(F, T):
+            continue
+        shared = [i for i in T.w if lo <= i <= hi]
+        r = rate_of(F, T, set(shared))
+        if r is not None and r["span_s"] >= need:
+            out.append((T, r))
+    return out
+
+
+def judge(F, obj, own=(), asked=None):
+    """The object's verdict against the stars: a dict with its rate (rate_of), the controls' count and wander, the
+    chance a control is as fast, the verdict (VERDICTS) and why, in plain words."""
+    r = rate_of(F, obj)
+    field_controls = [T for T in F.tracks if T is not obj and T.id not in own and followed(F, T)]
+    out = dict(rate=r, controls=0, field_controls=len(field_controls), bound_px_s=None, wander_px_s=None,
+               share_as_fast=None, p=None, picture_speed_px_s=picture_speed(F, obj), asked_px_s=asked, verdict="NO POWER",
+               why=None, reason=None)
+    seen = at_once(F, field_controls)
+    out["at_once"] = seen
+    if seen < MIN_CONTROLS:
+        out["why"] = (f"too few stars. At most {_points(seen, 'other ')} {'was' if seen == 1 else 'were'} followed for "
+                      f"{CONTROL_S:g} seconds or more at the same time, and the test needs {MIN_CONTROLS}")
+        return out
+    if r is None:
+        out["why"] = (f"the object was measured against the stars on {len(obj.w)} frames, and a rate needs {MIN_FRAMES}")
+        return out
+    ctl = controls_for(F, obj, own)
+    out["controls"] = len(ctl)
+    if len(ctl) < MIN_CONTROLS:
+        out["why"] = (f"too few stars while the object was seen. Only {_points(len(ctl), 'other ')} "
+                      f"{'was' if len(ctl) == 1 else 'were'} followed over enough of its {r['span_s']:.1f} seconds, and "
+                      f"the test needs {MIN_CONTROLS}")
+        return out
+    rates = np.array([c[1]["rate_px_s"] for c in ctl])
+    n = len(rates)
+    rate, err = r["rate_px_s"], r["err_px_s"]
+    as_fast = int((rates >= rate).sum())
+    p = (1 + as_fast) / (1 + n)
+    bound = float(np.quantile(rates, 1 - ALPHA, method="higher"))
+    wander = WANDER * float(np.median(rates))
+    asked = asked if asked is not None else out["picture_speed_px_s"]
+    out.update(bound_px_s=bound, wander_px_s=wander, share_as_fast=as_fast / n, p=p, asked_px_s=asked,
+               controls_median_px_s=float(np.median(rates)))
+    need = int(math.ceil(1 / ALPHA - 1))
+    if p <= ALPHA and rate >= Z * err:
+        out.update(verdict="MOVES", why=(f"faster than all {n} stars" if not as_fast else f"faster than all but {as_fast} of "
+                                         f"{n} stars") + f", and {rate / err:.0f} times its own error")
+    elif (rate <= wander or rate < Z * err) and asked is not None and wander < asked and rate + 2 * err < asked:
+        out.update(verdict="HOLDS STILL", why=f"within the stars' own wander ({wander:.2g} pixels a second), which is "
+                                             f"less than the {asked:.2g} it moved in the picture")
+    else:
+        if rate > bound and rate >= Z * err and n < need:
+            reason, why = "few", (f"faster than every one of its {n} stars, but {need} stars are needed to say so at 1 "
+                                  f"in {round(1 / ALPHA)}")
+        elif rate > wander and rate >= Z * err:
+            reason, why = "as fast", (f"faster than the stars' own wander ({wander:.2g} pixels a second), but {as_fast} "
+                                      f"of its {n} stars are as fast")
+        elif rate > wander or rate >= Z * err:
+            reason, why = "error", f"its own error ({err:.2g} pixels a second) is too large to tell"
+        elif asked is None or wander >= asked:
+            reason, why = "wander", (f"the stars themselves wander {wander:.2g} pixels a second, as much as it moved in "
+                                     f"the picture ({(asked or 0):.2g})")
+        else:
+            reason, why = "error", f"its own error ({err:.2g} pixels a second) is too large to tell"
+        out.update(verdict="CANNOT TELL", why=why, reason=reason)
+    return out
+
+
+# ---- the hook for a plate solve (IDEAS F53) -------------------------------------------------------------------
+def plate(star_map, width, height, solver=None):
+    """The hook for a plate solve (IDEAS F53, not built): `star_map` rows of (x, y, light) in the first frame's
+    pixels -- what `<tag>_stars_map.csv` holds -- and the frame's size. A solver, given, is called with them and
+    returns a dict with `k_px_per_rad` (the angular scale), `fov_deg` (across the picture), `ra_deg`, `dec_deg` (the
+    picture's centre) and `roll_deg`; `measure` then turns the rates into degrees a second with that k, as it does
+    with `--fov`. None (no solver here): the rates stay in pixels a second, and the case says a plate solve would
+    give k."""
+    if solver is None or not len(star_map):
+        return None
+    return solver(np.asarray(star_map, float), width, height)
+
+
+# ---- the stage -------------------------------------------------------------------------------------------------
+def parse_at(text):
+    """'X,Y@FRAME' -> (x, y, frame). ValueError for one that cannot be read."""
+    try:
+        xy, f = str(text).split("@")
+        x, y = (float(v) for v in xy.split(","))
+        return x, y, int(f)
+    except ValueError:
+        raise ValueError(f"{text!r}: give a place as X,Y@FRAME, the point's pixel and the frame it is on") from None
+
+
+def _object(F, track=None, at=None):
+    """(the object's Track, the tracks that are it, how it was named) from a track ({frame: (x, y)}) or a place."""
+    index = {n: i for i, n in enumerate(F.ns)}
+    if track:
+        T = Track(-1, [])
+        for n, (x, y) in track.items():
+            if n in index:
+                T.z[index[n]] = complex(x, y)
+        own = _own(F, T, set())
+        for i, z in T.z.items():
+            near = [S for S in F.tracks if S.id in own and i in S.at]
+            if near:
+                T.at[i] = min((S.at[i] for S in near), key=lambda j: abs(F.z(i, j) - z))
+        measure_track(F, T, own)
+        return T, own, "track"
+    x, y, n = at
+    best = None
+    for dn in (0, -1, 1, -2, 2):
+        i = index.get(n + dn)
+        if i is None or not len(F.dets[i]):
+            continue
+        d = np.hypot(F.dets[i][:, 0] - x, F.dets[i][:, 1] - y)
+        j = int(np.argmin(d))
+        if d[j] <= AT_REACH and (best is None or d[j] < best[0]):
+            best = (float(d[j]), i, j)
+        if best is not None:
+            break
+    if best is None:
+        return None, set(), f"no point of light within {AT_REACH:g} pixels of ({x:g}, {y:g}) on frame {n}"
+    _, i, j = best
+    T = next(S for S in F.tracks if S.at.get(i) == j)
+    own = _own(F, T, {T.id})
+    if len(own) > 1:
+        measure_track(F, T, own)
+    return T, own, "at"
+
+
+def _own(F, T, own):
+    """The tracks that are the object itself: those seen on at least half their frames within the object's reach of it
+    in the same frame -- 1.5 times its width (its patch's), EXCLUDE at least. A defocused disc 20 px across can break
+    into two points, and on clip A every track followed two seconds was a piece of the one light."""
+    widths = [2.0 * math.sqrt(F.dets[i][j, 3] / math.pi) for i, j in T.at.items()]
+    reach = max(EXCLUDE, 1.5 * float(np.median(widths))) if widths else EXCLUDE
+    own = set(own)
+    for S in F.tracks:
+        if S is T or S.id in own or not S.z:
+            continue
+        hits = sum(1 for i, z in S.z.items() if i in T.z and abs(z - T.z[i]) <= reach)
+        if hits >= 0.5 * len(S.z):
+            own.add(S.id)
+    return own
+
+
+def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_from=None, asked=None, out=None,
+            procs=None, progress=None, stop=None, figure=True, say=lambda *a: None):
+    """The stage: the field, its tracks, and the object's verdict against the stars (where one is named). A Found;
+    the Field in `carry`. `k` (px/rad, with `k_from`) turns the rates into degrees a second."""
+    F = field(clip, n0, n1, mask, procs, progress, stop)
+    ts = F.ts
+    npw, notes, files, res = [], [], [], {}
+    pts = [len(d) for d in F.dets]
+    fitted = [i for i in range(len(F.ns)) if F.members[i] is not None]
+    long_ = [T for T in F.tracks if followed(F, T)]
+    rates = [rate_of(F, T) for T in long_]
+    star_rates = np.array([r["rate_px_s"] for r in rates if r is not None])
+    zoom = np.array([1.0 / abs(F.q[i]) for i in fitted]) if fitted else np.array([])
+    turn = np.array([-math.degrees(np.angle(F.q[i])) for i in fitted]) if fitted else np.array([])
+    fields = dict(frames=[F.ns[0], F.ns[-1]], frames_fitted=len(fitted), frames_total=len(F.ns),
+                  points_median=float(np.median(pts)) if pts else 0.0,
+                  stars_fitted_median=float(np.median(F.fit_n[fitted])) if fitted else 0.0,
+                  miss_median_px=float(np.nanmedian(F.fit_rms[fitted])) if fitted else None,
+                  segments=int(len(set(F.seg[fitted]))) if fitted else 0,
+                  lens_k1=F.k1, lens_test=F.k1_test, tracks=len(F.tracks), tracks_followed=len(long_),
+                  control_s=CONTROL_S, stars_median_px_s=float(np.median(star_rates)) if len(star_rates) else None,
+                  stars_p95_px_s=float(np.quantile(star_rates, 0.95, method="higher")) if len(star_rates) else None,
+                  zoom_range=[float(zoom.min()), float(zoom.max())] if len(zoom) else None,
+                  turn_range_deg=[float(turn.min()), float(turn.max())] if len(turn) else None,
+                  k_px_per_rad=k, k_from=k_from, plate=None, object=None, verdict="NO POWER", finding=None,
+                  candidates=[])
+    deg = (lambda v: None if v is None or not k else math.degrees(v / k))
+    try:                                                  # how dark the sky is: a reading, said, never a verdict
+        fields["median_grey"] = float(np.median([np.median(clip.grey(n)) for n in
+                                                 np.unique(np.linspace(F.ns[0], F.ns[-1], 9).astype(int))]))
+    except (AttributeError, OSError, KeyError):
+        fields["median_grey"] = None
+    if fields["median_grey"] is not None and fields["median_grey"] > NIGHT:
+        notes.append(f"The picture is not a night sky: its typical brightness is {fields['median_grey']:.0f} of 255. The "
+                     "points of light followed against each other may be features of the scene, not stars.")
+    fields["at_once"] = at_once(F, long_)
+    if fields["at_once"] < MIN_CONTROLS + 1 and not (track or at):      # a named object's own test decides for it
+        why = (f"too few stars. At most {_points(fields['at_once'])} {'was' if fields['at_once'] == 1 else 'were'} "
+               f"followed for {CONTROL_S:g} seconds or more at the same time, and the test needs {MIN_CONTROLS + 1}: a "
+               f"point and {MIN_CONTROLS} others")
+        npw.append(("stars", why))
+        fields["finding"] = why
+    obj = own = None
+    if track or at:
+        obj, own, how = _object(F, track, at)
+        if obj is None:
+            npw.append(("stars", how))
+            fields["finding"] = how
+        else:
+            j = judge(F, obj, own, asked)
+            r = j["rate"]
+            o = dict(named_by="the track given" if how == "track" else f"the point at ({at[0]:g}, {at[1]:g}) on frame {at[2]}",
+                     frames=len(obj.z), frames_measured=len(obj.w), **{k_: v for k_, v in j.items() if k_ != "rate"})
+            if r is not None:
+                o.update(r)
+                o["direction_deg"] = float(math.degrees(math.atan2(r["vx_px_s"], -r["vy_px_s"])) % 360)
+                o["rate_deg_s"], o["err_deg_s"] = deg(r["rate_px_s"]), deg(r["err_px_s"])
+            fields["object"] = o
+            fields["verdict"] = j["verdict"]
+            fields["finding"] = j["why"]
+            if j["verdict"] == "NO POWER" and not npw:
+                npw.append(("stars", j["why"]))
+    elif fields["at_once"] >= MIN_CONTROLS + 1:
+        for T in long_:
+            j = judge(F, T, _own(F, T, {T.id}))
+            if j["verdict"] == "MOVES":
+                r = j["rate"]
+                fields["candidates"].append(dict(track=T.id, rate_px_s=r["rate_px_s"], err_px_s=r["err_px_s"],
+                                                 t0=r["t0"], t1=r["t1"], x=float(np.mean([z.real for z in T.z.values()])),
+                                                 y=float(np.mean([z.imag for z in T.z.values()])),
+                                                 frame=F.ns[min(T.z)], share_as_fast=j["share_as_fast"]))
+        fields["verdict"] = None
+        fields["finding"] = (f"{len(fields['candidates'])} of {len(long_)} tracks move against the others: name one with "
+                             f"--at X,Y@FRAME to test it" if fields["candidates"] else
+                             f"none of {len(long_)} tracks moves against the others")
+    fields["needs"] = "a plate solve of the star pattern (IDEAS F53): k, the field of view and the pointing"
+    res.update(said_result(fields))
+    if out:
+        files += write(F, obj, own, out, fields)
+        if figure:
+            files.append(draw(F, obj, own, f"{out}_stars.png", fields))
+    needs = [] if k else ["an angular scale k (a plate solve of the stars would give it: IDEAS F53, not built)"]
+    return Found("stars", res, fields, no_power=npw, needs=needs, files=files, notes=notes, carry=F)
+
+
+# ---- words -----------------------------------------------------------------------------------------------------
+def _n(x):
+    """A number for a sentence: two significant figures, a thousands separator, no trailing '.0'."""
+    if x is None:
+        return "?"
+    v = float(f"{x:.2g}")
+    return f"{v:,.0f}" if abs(v) >= 10 else f"{v:g}"
+
+
+def _points(n, other=""):
+    return f"{n} {other}point{'' if n == 1 else 's'} of light"
+
+
+def _stars(n):
+    return f"{n} star" + ("" if n == 1 else "s")
+
+
+def said_result(f):
+    """The lines a case report prints of the stage, made from its fields, in the package's plain words (sciencespeak):
+    one finding a sentence, the verdict first."""
+    res = {}
+    n_f = f["tracks_followed"]
+    if f["stars_median_px_s"] is not None:
+        res["the stars"] = (f"About {f['points_median']:.0f} points of light were found on each frame. {n_f} of them were "
+                            f"followed for {CONTROL_S:g} seconds or more. Against each other they drift about "
+                            f"{_n(f['stars_median_px_s'])} pixels a second, typically.")
+    else:
+        res["the stars"] = (f"About {f['points_median']:.0f} points of light were found on each frame. None was followed "
+                            f"for {CONTROL_S:g} seconds or more.")
+    o = f.get("object")
+    v = f.get("verdict")
+    if o and o.get("rate_px_s") is not None and v != "NO POWER":
+        rate = f"about {_n(o['rate_px_s'])} pixels a second, give or take {_n(o['err_px_s'])}"
+        if o.get("rate_deg_s") is not None:
+            rate += f" ({_n(o['rate_deg_s'])} degrees a second, give or take {_n(o['err_deg_s'])})"
+        n, fast = o["controls"], int(round((o["share_as_fast"] or 0) * o["controls"]))
+        same = f"{'None' if not fast else fast} of the {_stars(n)} measured over the same frames moved as fast."
+        if v == "MOVES":
+            L = [f"It moves against the stars: {rate}, over {o['span_s']:.1f} seconds.", same,
+                 f"Its rate is {o['rate_px_s'] / o['err_px_s']:.0f} times its own error."]
+        elif v == "HOLDS STILL":
+            L = [f"It holds still with the stars, to within {_n(max(o['wander_px_s'], o['rate_px_s']))} pixels a second.",
+                 f"It moved about {_n(o['asked_px_s'])} pixels a second in the picture, so that motion was the camera's."]
+        else:
+            why = o.get("reason")
+            L = [f"The stars cannot tell whether it moves. Against them it moves {rate}, over {o['span_s']:.1f} seconds."]
+            if why == "few":
+                L.append(f"It is faster than all {_stars(n)}, but 19 are needed to say so at 1 in 20.")
+            elif why == "as fast":
+                L.append(f"That is more than the stars' own wander, about {_n(o['wander_px_s'])} pixels a second.")
+                L.append(same)
+            elif why == "wander":
+                L.append(f"The stars themselves wander about {_n(o['wander_px_s'])} pixels a second, as much as it "
+                         "moved in the picture.")
+            else:
+                L.append("Its own error is too large to tell.")
+        res["against the stars"] = " ".join(L)
+    elif v == "NO POWER" or (f.get("finding") and f.get("no_power_said")):
+        res["against the stars"] = f"The stars cannot test it: {f['finding']}."
+    elif f.get("finding"):
+        res["against the stars"] = f"{f['finding'][0].upper()}{f['finding'][1:]}."
+    return res
+
+
+def said(f):
+    """What `mcdonald stars` prints, from the fields."""
+    L = [f"frames {f['frames'][0]}-{f['frames'][1]}: {f['points_median']:.0f} points a frame (median), "
+         f"{f['frames_fitted']} of {f['frames_total']} frames fitted onto the star map "
+         f"({f['stars_fitted_median']:.0f} stars a frame, typical miss "
+         + (f"{f['miss_median_px']:.2f} px)" if f["miss_median_px"] is not None else "none)")]
+    if f["segments"] > 1:
+        L.append(f"  the field breaks into {f['segments']} parts that share no stars: each is measured on its own")
+    lt = f["lens_test"] or {}
+    if lt:
+        L.append(f"  the lens's radial term: k1 {lt['k1']:+.4f}, the misfit down by {lt['chi2_drop']:.1f} "
+                 + ("(kept)" if lt["kept"] else f"(not kept: {lt['why']})"))
+    if f["zoom_range"]:
+        L.append(f"  the picture's zoom {f['zoom_range'][0]:.3f} to {f['zoom_range'][1]:.3f} of the first frame's, "
+                 f"its turn {f['turn_range_deg'][0]:+.2f} to {f['turn_range_deg'][1]:+.2f} degrees")
+    if f["stars_median_px_s"] is not None:
+        L.append(f"  {f['tracks_followed']} tracks followed {CONTROL_S:g} s or more: their drift against the rest "
+                 f"{f['stars_median_px_s']:.2f} px/s at the median, {f['stars_p95_px_s']:.2f} for 19 in 20")
+    o = f.get("object")
+    if o:
+        if o.get("rate_px_s") is not None:
+            d = f", {o['rate_deg_s']:.4g} ± {o['err_deg_s']:.2g} deg/s ({f['k_from']})" if o.get("rate_deg_s") is not None else ""
+            L.append(f"the object ({o['named_by']}): {o['rate_px_s']:.2f} ± {o['err_px_s']:.2f} px/s against the stars "
+                     f"toward {o['direction_deg']:.0f} deg (clockwise from up){d}, over {o['span_s']:.2f} s on "
+                     f"{o['frames_measured']} frames; in the picture {(o['picture_speed_px_s'] or 0):.2f} px/s")
+            if o.get("bound_px_s") is not None:
+                L.append(f"  against {o['controls']} stars over the same frames: {o['share_as_fast']:.0%} as fast, "
+                         f"19 in 20 under {o['bound_px_s']:.2f} px/s; their own wander {o['wander_px_s']:.2f} px/s "
+                         f"({WANDER:g} times their median)")
+        L.append(f"{f['verdict']}: {f['finding']}")
+    elif f.get("finding"):
+        L.append(f["finding"])
+        for c in f.get("candidates") or []:
+            L.append(f"  track {c['track']}: {c['rate_px_s']:.2f} ± {c['err_px_s']:.2f} px/s, "
+                     f"{c['t0']:.2f}-{c['t1']:.2f} s, near ({c['x']:.0f}, {c['y']:.0f}): --at "
+                     f"{c['x']:.0f},{c['y']:.0f}@{c['frame']}")
+    L.append("no plate solve: the rates are in pixels of the first frame's scale; the star map is written for one (IDEAS F53)")
+    return L
+
+
+# ---- files -----------------------------------------------------------------------------------------------------
+def write(F, obj, own, out, fields):
+    """<out>_stars_field.csv, _stars_tracks.csv, _stars_map.csv and, with an object, _stars_object.csv."""
+    import csv
+    files = []
+    with open(f"{out}_stars_field.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["frame", "t_s", "points", "stars_fitted", "miss_rms_px", "zoom", "turn_deg", "dx_px", "dy_px", "part"])
+        o = complex(F.W / 2.0, F.H / 2.0)
+        for i, n in enumerate(F.ns):
+            if F.members[i] is None:
+                w.writerow([n, round(float(F.ts[i]), 4), len(F.dets[i]), 0, "", "", "", "", "", ""])
+                continue
+            at = (o - F.c[i]) / F.q[i]                    # where the first frame's centre is in this frame
+            w.writerow([n, round(float(F.ts[i]), 4), len(F.dets[i]), int(F.fit_n[i]), round(float(F.fit_rms[i]), 3),
+                        round(1 / abs(F.q[i]), 5), round(-math.degrees(np.angle(F.q[i])), 4),
+                        round((at - o).real, 2), round((at - o).imag, 2), int(F.seg[i])])
+    files.append(f"{out}_stars_field.csv")
+    with open(f"{out}_stars_tracks.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["track", "role", "pieces", "frames", "first_frame", "last_frame", "span_s", "mean_x", "mean_y",
+                    "light", "rate_px_s", "err_px_s", "vx_px_s", "vy_px_s", "scatter_px"])
+        cands = {c["track"] for c in fields.get("candidates") or []}
+        for T in F.tracks:
+            if len(T.z) < MIN_FRAMES:
+                continue
+            r = rate_of(F, T)
+            role = ("object" if T.id in (own or ()) else "candidate" if T.id in cands else
+                    "control" if r is not None and followed(F, T) else "short")
+            ks = sorted(T.z)
+            w.writerow([T.id, role, len(T.pieces), len(T.z), F.ns[ks[0]], F.ns[ks[-1]], round(T.span(F.ts), 3),
+                        round(float(np.mean([z.real for z in T.z.values()])), 1),
+                        round(float(np.mean([z.imag for z in T.z.values()])), 1),
+                        round(float(np.mean(list(T.light.values()))), 1) if T.light else "",
+                        *([round(r[k], 4) for k in ("rate_px_s", "err_px_s", "vx_px_s", "vy_px_s", "scatter_px")]
+                          if r else [""] * 5)])
+    files.append(f"{out}_stars_tracks.csv")
+    with open(f"{out}_stars_map.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["x_px", "y_px", "light", "frames", "part"])
+        for T in F.tracks:
+            if T.id in (own or ()) or not followed(F, T):
+                continue
+            ws = np.array(list(T.w.values()))
+            part = int(F.seg[next(iter(T.w))])
+            w.writerow([round(float(np.median(ws.real)), 2), round(float(np.median(ws.imag)), 2),
+                        round(float(np.median(list(T.light.values()))), 1), len(T.w), part])
+    files.append(f"{out}_stars_map.csv")
+    if obj is not None:
+        with open(f"{out}_stars_object.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(["frame", "t_s", "x_px", "y_px", "sky_x_px", "sky_y_px", "stars_fitted"])
+            for i in sorted(obj.z):
+                z = obj.z[i]
+                s = obj.w.get(i)
+                w.writerow([F.ns[i], round(float(F.ts[i]), 4), round(z.real, 2), round(z.imag, 2),
+                            "" if s is None else round(s.real, 3), "" if s is None else round(s.imag, 3),
+                            obj.n_fit.get(i, 0) if hasattr(obj, "n_fit") else 0])
+        files.append(f"{out}_stars_object.csv")
+    return files
+
+
+def draw(F, obj, own, path, fields):
+    """The figure, in the house style: the distance each track moved against the stars from where it was first
+    measured (the object in blue, every star followed CONTROL_S or longer in grey), and the picture's own zoom and turn
+    against the first frame."""
+    from .figures import AMBER, BLUE, MUTED, FigureSize, save, setup
+    plt = setup()
+    fig, (ax, ax2, ax3) = plt.subplots(3, 1, figsize=(FigureSize.NOTE, FigureSize.NOTE * 1.05), sharex=True,
+                                       layout="constrained", gridspec_kw=dict(height_ratios=[1.6, 0.8, 0.8]))
+    top = 1.0
+    first = True
+    for T in F.tracks:
+        if T is obj or T.id in (own or ()) or not followed(F, T):
+            continue
+        ks = sorted(T.w)
+        w = np.array([T.w[i] for i in ks])
+        d = np.abs(w - w[:min(5, len(w))].mean())
+        ax.plot(F.ts[ks], d, "-", color=MUTED, lw=0.6, alpha=0.6, label="Stars (one line each)" if first else None)
+        first = False
+        top = max(top, float(np.percentile(d, 99)))
+    if obj is not None and obj.w:
+        ks = sorted(obj.w)
+        w = np.array([obj.w[i] for i in ks])
+        d = np.abs(w - w[:min(5, len(w))].mean())
+        ax.plot(F.ts[ks], d, ".", color=BLUE, ms=2.5, label="The object")
+        top = max(top, float(d.max()))
+    ax.set_ylim(0, top * 1.45)
+    ax.set_ylabel("Distance against the stars (pixels)")
+    ax.set_title("Against the stars")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(loc="upper left")
+    fitted = [i for i in range(len(F.ns)) if F.members[i] is not None]
+    t = F.ts[fitted]
+    ax2.plot(t, [100.0 * (1.0 / abs(F.q[i]) - 1.0) for i in fitted], "-", color=AMBER, lw=1.2)
+    ax2.set_ylabel("Zoom (%)")
+    ax2.set_title("The picture's zoom, against the first frame")
+    ax3.plot(t, [-math.degrees(np.angle(F.q[i])) for i in fitted], "-", color=AMBER, lw=1.2)
+    ax3.set_ylabel("Turn (degrees)")
+    ax3.set_title("The picture's turn, against the first frame")
+    ax3.set_xlabel("Time in the video (s)")
+    ax3.set_xlim(F.ts[0], F.ts[-1])
+    save(fig, path, dpi=200, quiet=True)
+    plt.close(fig)
+    return str(path)
+
+
+# ---- CLI -------------------------------------------------------------------------------------------------------
+def main():
+    import argparse
+    from . import clip as vclip
+    from . import forensics as vf
+    from . import kinematics as kin
+    from .progress import to_stderr
+    from .report import emit, inputs_of, said_to_stderr
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("video")
+    who = ap.add_mutually_exclusive_group()
+    who.add_argument("--track", help="CSV with frame and x/y columns: the object (mcdonald's autotrack CSV)")
+    who.add_argument("--at", metavar="X,Y@FRAME", help="the object as a place: the point of light nearest pixel (X, Y) "
+                                                       "on frame FRAME, followed as the stars are")
+    ap.add_argument("--n0", type=int)
+    ap.add_argument("--n1", type=int)
+    sc = ap.add_mutually_exclusive_group()
+    sc.add_argument("--fov", type=float, help="the field of view across the picture, degrees: the rates also in degrees "
+                                              "a second (an assumption, and said to be one)")
+    sc.add_argument("--graticule", type=float, help="pixels for each degree, read from the camera's angle marks")
+    ap.add_argument("--asked", type=float, metavar="PX_PER_S",
+                    help="the motion asked about, pixels a second: the stars must be steadier than this to say it holds "
+                         "still (default: how fast the object moved in the picture)")
+    ap.add_argument("--mask", action="append", default=[], metavar="X,Y,W,H",
+                    help="leave a part of the picture out (a caption, a logo, a lit window); give it more than once")
+    ap.add_argument("--workdir")
+    ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
+    ap.add_argument("--json", action="store_true", help="print the measurement as JSON on stdout")
+    args = ap.parse_args()
+    try:
+        at = parse_at(args.at) if args.at else None
+        masks = [tuple(int(float(v)) for v in m.split(",")) for m in args.mask]
+        if any(len(m) != 4 for m in masks):
+            raise ValueError("--mask X,Y,W,H: four numbers")
+    except ValueError as e:
+        ap.error(str(e))
+    with said_to_stderr(args.json) as lines:
+        video, tag, _ = vf.resolve(args.video)
+        track = vf.read_track(args.track) if args.track else None
+        probe = vclip.Clip(video, args.workdir, extract=False)
+        n0, n1 = args.n0, args.n1
+        if track and n0 is None and n1 is None:
+            from .stages import around
+            n0, n1 = around(list(track), probe, seconds=CONTROL_S)
+        clip = vclip.Clip(video, args.workdir, n0, n1)
+        out = vf.out_prefix(args.out, tag, vf.named(n0, n1, clip))
+        mask = None
+        if masks:
+            mask = np.zeros((clip.H, clip.W), bool)
+            for x, y, w, h in masks:
+                mask[max(0, y):y + h, max(0, x):x + w] = True
+        k = k_from = None
+        if args.graticule:
+            k, k_from = kin.AngularScale.from_graticule(args.graticule).k, f"{args.graticule:g} px per degree, read"
+        elif args.fov:
+            k, k_from = kin.AngularScale.from_fov(clip.W, args.fov).k, f"an ASSUMED field of view of {args.fov:g} deg"
+        print(f"{video.name}: {clip.W}x{clip.H}, {clip.fps:.3f} fps, frames {clip.n0}-{clip.n1}")
+        found = measure(clip, track=track, at=at, mask=mask, k=k, k_from=k_from, asked=args.asked, out=out,
+                        progress=to_stderr())
+        print("\n".join(said(found.fields)))
+        for n in found.notes:
+            print(n)
+        for f in found.files:
+            print(f"wrote {f}")
+        for w in found.no_power:
+            print(f"no power: {w[1]}")
+    code = vclip.EXIT_NOTHING if found.no_power else 0
+    if args.json:
+        emit(found.envelope("stars", inputs_of(args), clip, said=lines, exit_code=code,
+                            error=None if not code else found.no_power[0][1]))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -17,6 +17,26 @@ Every version that went out, newest first. The version is written in one place,
   rhythm. The report then says the frames hold about 24 different pictures a second, and `flicker` reads the
   brightness at the pictures' own times. Every video in the data folder, every PURSUE video and every reference case
   reads exactly as before.
+- **Amateur clips: `mcdonald stars`, the stars as the fixed background of a night sky** (`stars.py`; method sections
+  104 and 105; IDEAS.md AM3, F53). A phone held at a night sky shakes, drifts, turns and zooms. So every point of light
+  moves in the picture, and `layers` finds no texture to match on a black sky. On seven phone videos sent to the
+  maintainer, `run` could not say whether the object or the hand had moved. Where stars are in view, they are the
+  fixed background. The new command finds the points of light on each frame. It fits the camera's own shift, turn and
+  zoom to a map of those points. Where the stars show it, it also fits the lens's barrel or pincushion. It then
+  measures a point against a fit made without that point. The point is named by a place (`--at X,Y@FRAME`) or by
+  mcdonald's track of it (`--track`), its position in each frame. Every other point followed for two seconds or more is
+  the comparison. The point `MOVES` against the stars where at most 1 in 20 of them is as fast, and its rate is at
+  least four times its own error. It `HOLDS STILL` where its rate is within the stars' own wander, and that wander is
+  smaller than its motion in the picture. Where fewer than four other points are followed at the same time, the answer
+  is `NO POWER`: too few real stars. The rate is given in pixels a second, and in degrees a second with `--fov` or
+  `--graticule`. The command writes the object's path, the picture's zoom and turn, every track and a figure. It also
+  writes the star map that a plate solve would take; the solve itself is left as a hook (IDEAS F53). On drawn star
+  fields, through x264 too, a point crossing at 13 pixels a second `MOVES` at its rate, and every star holds still.
+  On the phone videos, the circled point of `clip E` moves against the stars at about 17 pixels a second. It does so
+  for 21 seconds, faster than all 69 stars measured beside it. The point an arrow marks in `clip B` cannot be told apart
+  from the lit trees below it: one of its 30 stars there moves as fast. The two videos with no stars, `clip A` and
+  `clip C`, have `NO POWER`. `run` does not call the new command, so no existing report changes. A new suite,
+  `tests/test_stars.py`, adds 34 checks.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the

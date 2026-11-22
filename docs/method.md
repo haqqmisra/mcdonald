@@ -12897,3 +12897,167 @@ own times (after a run at the rate alone, job 17561), `flicker`'s peaks were 1.5
   byte. Each after rerun gives back its case file's numbers, 0 differences on all 35 objects. The PURSUE videos and
   every other video in the data folder read the same rate, note and frame count (section 100's census): on them no
   stage takes another time.
+## 104. The stars as the fixed background (`stars.field`, `stars.judge`; IDEAS.md AM3, F53; added 2026-11-20)
+
+**What it answers.** A phone held at a night sky shakes, drifts, turns and zooms, so every point of light moves in the
+picture, and `layers` has no texture to match on a black sky: on seven phone clips sent to the maintainer, `run` could
+not say whether the object or the hand had moved. Where stars are in view they are the fixed background. Everything far
+and fixed moves in the picture by one common shift, turn and zoom (a hand-held camera mostly turns; its centimetres of
+travel give no parallax at a distance), and a point that moves in the world moves against that motion. `mcdonald stars`
+fits the motion to the points themselves and measures each point against a fit made without it, every other point
+followed long enough being the null. It reads the frames as every stage does (`Clip.grey`, `Clip.t`).
+
+**The points** (`points`, `centre`). The frame less a 25-px running mean, smoothed 3 x 3 (S); the frame's own noise in
+S, 1.4826 times its median absolute deviation, never under QUANT = 1/sqrt(12) grey levels (the rounding of an 8-bit
+picture, the least noise it can carry); a point wherever a connected patch of S rises K_POINT = 5 times above that, one
+point a patch (a defocused disc 20 px across is one point, not a dozen), the 80 brightest kept. Its centre is the
+centroid of the residual, not clipped, under a Gaussian window as wide as the patch, the window moved to each new
+centre five times (SExtractor's windowed positions); its light the residual's sum within three window widths. The
+prototype's centroid (the residual clipped at zero, in a window centred on a whole pixel) pulls a faint point toward
+that pixel: on drawn fields the stars then drifted against each other by 3 to 5 times their stated errors as the hand
+moved them across pixels. Drawn, 30 stars on noise of 2 grey levels: every one found, centres to 0.077 px rms.
+
+The null for K_POINT (drawn frames of noise alone, 100 at 480 x 272; the strand's `scripts/null.py`): Gaussian noise of
+2 grey levels gives 0.23 false points a megapixel at 5 (2.8 at 4.5, 25 at 4). x264 rounds a dark sky's noise flat: its
+deviation is then nothing, and every ripple the codec leaves rose 5 times over the prototype's floor of 0.03 (412 false
+points a megapixel at CRF 23, at any K). With QUANT: 19 a megapixel at CRF 23 (0.15 at 6), none at CRF 28 and 33.
+
+**The common motion, frame to frame** (`pair`, `chance_pairs`, `_chain`). Each frame's points are paired with the frame
+before's by a vote over every pair's offset (2-px bins within 15 % of the frame's width), each pair voting with the
+square root of the product of the two lights (each held under 10 times the frame's median); the vote's peak is moved to
+its weighted centre within 2 px; then three rounds of mutual nearest neighbours within 3 px under a shift, turn and zoom
+fitted to them, weighted the same way. Counted alike and refined by an unweighted mean within 6 px, x264's ripples at
+CRF 28, which sit on its fixed grid of blocks while the sky moves, outvoted the stars on 5 of 125 drawn steps, and the
+chain lost 15 px; weighted, none. A step is taken where its pairs are more than points scattered at random give once in
+a thousand steps: n_p points each find one of n_q within 3 px with the chance n_q pi 3^2 / (W H) (a Poisson count of
+mean lam), the vote looks over about (2 reach)^2 / (pi 3^2) shifts, and the best is taken; the least n with
+shifts x P(count >= n) under 0.001 (7 to 10 pairs on the drawn fields, 3 on a sparse frame). Each frame is paired
+with the frame before and the one before that, and of the steps that pass, the one whose pairs hold the most light
+(`support`: the sum of the pairs' weights in the vote) is taken. Taking the first that passed, or the one with the most
+pairs, two drawn steps through x264 at CRF 28 paired the codec's faint ripples at almost no shift (35 pairs against 25
+pairs of stars a frame further back; the drawn shift was 5 px): every star's track broke there, the two halves of the
+map were never tied together again, and a mover seen only before the break had no stars beside it (NO POWER on 3 of
+40 drawn clips; none since). A frame that pairs with neither is tried against the six before it, and failing that
+starts a part of its own.
+
+**The star map** (`_map_round`, `_converge`). Each piece of a point's track has a place on the sky, in the first fitted
+frame's pixels with the lens's term out; each frame's shift, turn and zoom is fitted onto the map, robustly (a point
+that misses by more than 2.5 px, or four times the frame's typical miss, is left out of that frame's fit), and the map
+made again from the fits, three rounds; then, with the points kept, until no frame's shift moves by a thousandth of a
+pixel (200 rounds at most, vectorised). Three rounds alone leave the map bent by the chain it started from: on drawn
+fields the stars' rates were 3 to 5 times their stated errors (median); converged, 0.97 to 1.27 (a two-dimensional
+rate over its error is 1.18 at the median where the errors are right).
+
+**The lens's radial term** (`_fit_k1`, `_profiled`, and in `field` the test against the controls).
+u = o + (z - o)(1 + k1 r^2), r the distance from the picture's centre over its half-diagonal. k1 is fitted over every
+frame by golden section in +-0.15, the map made again for each k1 tried (holding the map fixed while k1 moves biases it
+to nothing: 0.0005 for 0.03 drawn). It is taken where the misfit falls by more than DIST_CHI2 = 10.83 times its own
+scatter (a chi-squared for one term, 1 in 1,000) and it lies inside the range (one at the end of it is something else
+bending the field), and then kept only where the stars followed two seconds or more drift less against each other with
+it than without: the test against the controls. Drawn k1 0.03: 0.0296 to 0.0304, the stars' median drift 0.004 px/s
+with it against 0.07 without; drawn none: k1 0.0002, its misfit down by 1.6, not taken.
+
+**Tracks across gaps** (`_link`). Pieces seen on 5 frames or more are joined in the sky's coordinates. Each is carried
+on from a line through its last second (the next from a line through its first second), at the mean of the two ends'
+rates where both are half a second long or more (else at the longer one's, or held still), across a gap of at most
+GAP_S = 2 s. The next must start within three times the errors of the two ends' places and of the frames' fits there
+together (2.5 px at least), plus V_TOL = 1.5 px/s and the rate's error for every second of the gap, the two rates
+agreeing within three of their errors and V_TOL; best first, one before and one after each. Three things this rests
+on, each found on a clip. With 80 points of noise a frame (clip A, a phone's dark sky) some point lies within a few
+pixels of wherever a piece is carried in two seconds, and pieces of one to four frames were chained into "tracks" seen
+on a sixth of their span: hence the 5 frames. clip E's point speeds from 15 to 18 px/s against the stars, and a line
+through a whole 11-s piece ended 4 to 7 px from where the point was at the gap: hence the end lines. Where the camera
+pans at 50-60 px/s the stars smear and the frames' fits miss by 2-3 px against 1.4 elsewhere: hence the fits' misses in
+the tolerance.
+
+**Each track against the others** (`place_without`, `measure_track`, `rate_of`). In every frame the frame's fit is made
+again without the track's point, any point within 5 px of it, and the points of the tracks that are the object itself
+(`_own`: tracks seen on half their frames within 1.5 times the object's width of it; a defocused disc breaks into two
+points), and the point carried onto the sky by that fit. A straight line in time through those places gives its rate;
+the error is the slope's least-squares one per axis, widened by sqrt((1 + rho) / (1 - rho)) for the residuals' lag-one
+autocorrelation (0 to 0.95), along the rate's direction.
+
+**The verdict** (`judge`), for the object (`--at` a place, or `--track` mcdonald's track). The controls are every other
+track *followed*: two seconds or more (CONTROL_S), seen on at least half the frames of its span (COVER), each measured
+over the frames it shares with the object (where those span at least half the object's span, 2 s at most), so that both
+are read on the same frames and fits.
+
+- **NO POWER** where fewer than MIN_CONTROLS = 4 other followed tracks are in view at the same time (`at_once`: at any one
+  frame, how many followed tracks' spans hold it), or fewer than 4 share the object's frames: too few stars. Without an
+  object the field needs 5 at once (a point and four others). The rule on drawn noise-only clips (48: 12 seeds, raw and
+  through x264 at CRF 23, 28 and 33): no track followed in any (the longest track 1.96 s, seen on too few of its
+  frames), none at once. On the two night clips with no stars: clip A at most 2 followed at
+  once, both pieces of its one light; clip C at most 1. On the two with stars: clip E 46, clip B 31. A count of
+  tracks over the whole stretch was not enough: on clip A the one light, in pieces at different times, made 4.
+- **MOVES** where at most one in 20 of the controls is as fast (ALPHA, a rank test: p = (1 + as fast) / (1 + n), so 19
+  controls are needed to say it) and its rate is Z = 4 of its own errors from none (a two-dimensional rate's chance from
+  noise alone e^-8, 1 in 3,000).
+- **HOLDS STILL** where its rate is within the stars' own wander, WANDER = 2.08 times the controls' median rate (a
+  two-dimensional normal scatter's 95th percentile over its median), or within Z of its own errors; and that wander,
+  and its rate with two errors, are less than the motion asked about (`--asked`, else the object's own speed in the
+  picture: the motion to be explained). The wander is read from the median so that a few controls that move themselves
+  cannot widen it: on clip B two of 18 controls among the street-lit trees moved 18-20 px/s, and the controls' 95th
+  percentile, the first rule, called a point moving 17 px/s against the rest "holds still".
+- **CANNOT TELL** otherwise, saying which part failed (`reason`): faster than all its stars but too few to say it at 1 in
+  20 ("few"); faster than the stars' wander but some stars as fast ("as fast"); its own error too large ("error"); the
+  stars wander as much as it moved in the picture ("wander").
+
+On drawn fields (20 seeds, raw and through x264 at CRF 28; 40 clips; the strand's `scripts/null.py`, arthur job
+18167): of 1,243 stars judged against the others, 1 was called MOVES (0.08 %), 1,233 HOLDS STILL and 9 CANNOT TELL;
+their rates over their stated errors are 1.17 at the median (1.18 where the errors are right) and 2.74 at the 95th
+percentile (2.45). The mover, crossing at 13 px a second, MOVES on 33 of the 40 and is CANNOT TELL on the other 7, each
+for want of stars (16 to 18 controls, where the rank test needs 19: the drawn picture is 480 x 272); it is within one
+of its errors of the drawn rate on 30 of 40 (68 % if the errors are right) and within two on 39 (95 %).
+
+A picture whose median grey is over NIGHT = 50 of 255 gets a note, not a verdict: "not a night sky", its points may be
+features of the scene. All 15 reference stretches are such (66 to 121, thermal pictures whose points are scenery and
+symbology); the phone clips 1.6 to 3.6.
+
+**Held.** tests/test_stars.py, 34 checks on drawn data (arthur job 18166) (the points and their centres; a mover across a shaken, zooming,
+turning field through a lens, every star holding still, the lens's term, zoom and turn recovered; no lens term where
+none was drawn; gaps bridged; noise and a lone light NO POWER; ten stars too few to say it moves; the same through x264
+at CRF 28; the plate solve's hook; the command with `--at`, `--track`, `--fov`, `--json` and exit 5; a bright picture
+said).
+
+## 105. The stars: what was measured and left (`stars`; IDEAS.md AM3, F53; added 2026-11-20)
+
+**On the phone clips sent to the maintainer** (a development check from the strand's scratch; numbers only). Times are
+the package's (`Clip.t`): 30 a second on the header for clip B, clip A and clip C, whose frames come 25 a second,
+so their rates in pixels a second are 20 % high until the clock's strand gives `Clip.t` the frames' own times.
+
+| clip, frames | points a frame | followed at once | the stars' drift, median | the object | verdict |
+|---|---|---|---|---|---|
+| clip E 1-951 (1920 x 1080, 25 a second) | 80 (the most kept) | 45 | 0.34 px/s (19 in 20 under 1.3) | the circled point (`--at 665,443@57`): 17.24 +- 0.15 px/s from 1.0 to 22.2 s, 460 frames, joined across five gaps; toward 101 degrees clockwise from up (to the right against the stars) | MOVES: faster than all 69 stars beside it, 116 of its errors |
+| clip E, no object named | | 45 | | 1 of 89 tracks moves against the others: the same point, 1.0-22.2 s | |
+| clip B 188-662 (1280 x 720) | 41 | 32 | 0.95 px/s | the arrowed point (`--at 1047,413@244`): 18.3 +- 0.8 px/s on the header's clock (about 15 on the frames' own) over 4.0 s | CANNOT TELL: faster than the stars' own wander (2.5 px/s), but 1 of its 30 stars, among the street-lit trees, is as fast (p 0.065) |
+| clip A 1-470 | 80 | 2 (both pieces of its one light) | | the light, from its track | NO POWER: at most 1 other point followed at once |
+| clip C 90-300 (and 1-300) | 80 | 1 | | the light, from its track | NO POWER: no other point followed at once |
+
+The lens's term: clip E k1 -0.129, kept by both tests (its misfit down by 177,000 of its scatter; the stars drift less
+with it); on the three 720p clips it ran to the end of the range and was not taken. clip E's camera turned 21 degrees
+about its axis over the clip and panned a third of the frame; clip B's turned 13. Times: clip E 6 min for its two
+runs (one with the object, one without) on four CPUs, 0.5 GB at most; the four 720p runs 2.4 min. The direction is the
+point's against the stars, checked on drawn fields (67.0 degrees for 67.4 drawn); an earlier prototype had clip E's
+point moving left, from a sum of the misses with their sign turned.
+
+**Left, and why.**
+- *A plate solve* (IDEAS F53): `stars.plate(star_map, width, height, solver)` is the hook, empty. `<tag>_stars_map.csv`
+  holds the map a solver takes: each star followed two seconds or more, its place in the first fitted frame's pixels,
+  its light, its frames. With k from a solve the rates turn into degrees a second as they do with `--fov`.
+- *The camera's turn across its view as a projective motion.* A camera that turns about an axis across its view moves
+  the sky in the picture by a homography, not a similarity: clip E's camera turned 21 degrees about its axis and panned
+  a third of the frame, and the radial term took k1 -0.13 (kept by both tests), more than a phone's lens leaves. A
+  rotation model with the focal length fitted as k1 is (four numbers a frame, as now) would register a long pan better,
+  and its focal length would be k from the stars' own motion. Not built, not tested.
+- *Parts of the field that share no stars* (a cut, a title card, a pan too fast to pair) are measured each on its own,
+  not joined.
+- *Rates in the first fitted frame's pixels*: after a zoom the picture's own pixels are another size; the field's zoom
+  is written beside them (`_stars_field.csv`).
+- *`run` does not call `stars`.* Where `layers` had no power, a line saying what the object did against the stars would
+  belong beside the guards strand's sentence (AM4) on the picture's motion being the camera's and the object's together.
+  A guard on darkness (median grey under NIGHT) would keep it off every reference case: all 15 are 66 to 121 grey. Left
+  for the maintainer's word and for after AM4 is merged (the same lines of the report).
+- *Overlays drawn in editing* (clip E's ellipse, clip B's arrow) are points to `stars` while they are drawn; `--mask`
+  leaves a part of the picture out by hand, and the edits strand's masks (AM10) would do it from the clip.
+- *Blind mode's list* (no object named) tests each track against the others in turn: with many tracks some stars are
+  listed (at the stated rate, a few in a hundred). It is a list of places to name with `--at`, not of findings.
