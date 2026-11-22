@@ -1187,7 +1187,9 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   families and held series -- known at full resolution, none with another line within 2 Hz (two lines that close beat
   in the band read). Each is mixed to zero, averaged over 10-ms blocks, low-passed to 1 Hz (Butterworth, forward and
   back) and read every 0.05 s. A carrier whose jumps scatter by more than 0.8 rad (median absolute deviation) is no
-  clock; the steadiest three a family, eight in all, are kept.
+  clock; three a family, eight in all, are kept, the steady ones lowest first. Carriers are taken only under 1.2 kHz
+  (`STEP_MAX_HZ`): a line at 2-4 kHz knows dt only within its 0.25-0.5-ms period and, with no lower line to place it,
+  read a planted 0.74- or 2-ms join as none (the planted-join study on FLIR and Puerto Rico, 2026-11-22).
 - *Jumps* (`_jumps`): at every instant, straight lines fitted to the phase over 1.0 s on each side, 0.4 s away (the
   low-pass smears a step over about +-0.4 s, and fits inside that read it short), extrapolated to the instant. A
   carrier's noise is the running median of its fits' scatter over +-10 s (at a step the local scatter rises and would
@@ -1236,6 +1238,9 @@ named:
   a denser comb (F / m, m = 2-8, half its places between F's harmonics filled: a T56 comb on 67.5 Hz is every sixth
   member of a CH-47's), and neither its harmonics (half of them) nor its tone sit on a comb already read in the record
   (an MV-22 cockpit's 16.6-Hz comb and its 5.5-Hz shaft orders had made a CH-47 comb on 11.07 Hz, its tone on their 41st).
+  Its fundamental, where in band, must be at least half its harmonics' median height (loudest at its blade-pass, as in
+  its own cabin), and the tone must stand 6 times the spread around it: with 4, weak real tones of PR111 completed a T56
+  from a planted MQ-9-like comb, and PR107's own lines near 100 Hz stood in for a planted comb's missing fundamental.
 - *Read* (2026-11-22): it finds the CH-47 in held-out spans the lines miss (DVIDS 971765 at 400-700 s, 152565 whole) and
   the MV-22 in four of its gunnery clips (749465, 525296, 770489, 431732 whole), the H-60 heard from outside (833893);
   it names nothing on any PURSUE or AARO sound track. The capped statistic, the denser-comb and the other-comb rules
