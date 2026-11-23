@@ -1600,7 +1600,10 @@ def timing(x, fams, ls=(), fs=FS):
         witness = [q for q in on if abs((om[q] * dt + np.pi) % (2 * np.pi) - np.pi) >= 3 * S[q, i]]
         fams_ag = sorted({keep[q]["family"] for q in agree if q in witness})
         against = sorted({keep[q]["family"] for q in witness if q not in set(agree)})
+        lowest = min((keep[q]["hz"] for q in agree), default=None)
         steps.append(dict(t_s=round(float(t[i]), 2), dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
+                          ambiguity_ms=None if not lowest else round(1e3 / lowest, 3),   # dt is known modulo this: the
+                          # period of the lowest carrier that agrees (a 3.3-ms cut on PR113's 176.6-Hz lines read -2.7)
                           z=round(float(np.sqrt(lr0)), 1),
                           chi2_p=float(f"{chi2.sf(chi, max(1, len(agree) - 1)):.3g}"), carriers=int(len(on)),
                           agree=int(len(agree)), families=fams_ag, against=against,
@@ -1668,8 +1671,9 @@ def timing_said(r):
     if timing_:
         dts = ", ".join(format(q["dt_ms"], "+.3f") for q in timing_[:6])
         ats = ", ".join(format(q["t_s"], ".1f") for q in timing_[:6])
+        amb = min((q.get("ambiguity_ms") or 1e9) for q in timing_[:6])
         txt += (f", {len(timing_)} of them on lines of independent sources -- the sound itself was cut or rejoined "
-                f"(dt {dts} ms at {ats} s)")
+                f"(dt {dts} ms at {ats} s; each known only modulo the period of its lowest line, here {amb:.2f} ms or more)")
     else:
         txt += " but each on one source's lines only (a timing step, or that source's own jump: one source cannot tell)"
     if pr:

@@ -1202,7 +1202,8 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   A carrier *bears witness* only where the wrapped jump it is asked to show stands 3 of its errors out (a step of a
   whole number of a carrier's periods moves its phase by nothing it can show). A *timing* step has witnesses from two
   independent families; one family's step is "a timing step, or that source's own jump". Steps within 2.8 s of each
-  other cannot be told apart. dt is known only within the lowest carrier's period.
+  other cannot be told apart. dt is known only within the period of the lowest carrier that agrees (`ambiguity_ms`, on
+  each step): the redesigned join study read a 3.3-ms cut on PR113's 176.6-Hz lines as -2.7 ms, one period off.
 - *A period* (`_period`): three steps or more at offset + n P (each within 0.3 s), the P with the most steps on it and
   then the fewest marks missed, refitted on them.
 - *What it cannot see*: `floor_ms`, six times the error of a step read by all carriers at their median noise, is said
