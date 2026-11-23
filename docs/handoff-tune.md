@@ -361,6 +361,11 @@ had relayed the same the hour before; a relayed word was not taken as the word f
   and 20 more suites with no failure when the tag went on, and their footage lane was still running; Windows run 131
   (03fc2ee) and Mac run 130 (55db510, one commit before: the Windows fix changes nothing on a Mac) were under way.
   Their ends are recorded below when they come in.
+- **How they ended, all green:** the Linux lanes on 03fc2ee (job 22701): ALL SUITES PASS, 29 suites, 4,463 checks,
+  the footage 266 of 266 with nothing skipped. Mac run 130 (55db510): every suite, test_cli 162 with the check that
+  had failed; 3,405 s of suites, inside its 60-minute limit by three minutes. Windows run 131 (03fc2ee): every
+  suite, test_cli 162; 4,982 s of suites (83 minutes). GitHub's own Linux run on `main` (83, on 9271e75): green.
+  `tune-06` 0a60dcc with the data (job 22697): 32 suites, 4,921 checks, 2 skips, none failed.
 - **A new environment from PyPI** (`/scratch/mcdonald/venv-0.5.10`, `mcdonald[gui]==0.5.10`): 0.5.10, `setup
   --no-desktop` Ready, PR169 downloads and opens. Jacob's menu entry untouched.
 - **What Jacob asked for after it (2026-11-23):** the suites job fails loudly where `golden` is asked for and the data
@@ -392,7 +397,14 @@ folder and the counts compared automatically.
   to the test, so the counts agree and the comparison can hold both.
 - **Release tests on arthur, side by side.** This is in the maintainer's own cluster tools, not in the repository
   (`mcdonald-test --release` of the `harvard` skill): arthur's lanes with the footage lane, every exercise page a
-  job of its own, the same data check and count comparison; it waits and prints one summary.
+  job of its own, the same data check and count comparison; it waits and prints one summary. Its first run, on the
+  released code with these changes (jobs 22706 to 22710): 29 suites, 4,464 checks, "every suite as recorded"; the
+  four pages pass in 198, 145, 75 and 453 s; 17 minutes in all, the footage lane (16.6 minutes) the longest, where
+  the sequential job had taken an hour. A trap met on the way: that helper is a shell script, and editing it while
+  an earlier call of it was still waiting made that call end on a syntax error after it had printed its results.
+- **Not on `main` yet:** this commit and the one before it are on `tune` (the maintainer's window from 2026-11-20
+  was still open). `git -C /hugespace/models/mcdonald merge --ff-only tune`, then a push, on his word: tools, tests
+  and docs only, nothing the wheel holds, so no version.
 - **What the Linux side cannot shorten:** the Mac's and Windows' runs, 55 and 75 minutes of suites one after another
   at 0.5.10. The Mac's job has a 60-minute limit, and its suites took 55.6 in run 128. Splitting those two jobs into
   lanes (`--part` for test_measurement, a matrix for the rest) is the next saving; not done, and the workflow is
