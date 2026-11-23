@@ -60,7 +60,83 @@ WANTED = []
 PATIENCE = float(os.environ.get("MCDONALD_TEST_PATIENCE", "1"))
 
 
+# A tooltip -- the box that appears when the pointer rests on something -- is one short sentence at most (Jacob,
+# 2026-11-22: "make sure any of the yellow box "hover over" text is one short sentence at most"): TIP_WORDS words or
+# fewer, counted as a reader does, one line, no second sentence, no "X: Y; Z" chain, no table or list. A key named
+# after it in parentheses, "(Ctrl+O)", or the command line's option, is not counted. A path, a frame range or a name
+# alone is less than a sentence, and fine; so is none.
+TIP_WORDS = 15
+TIPS_SEEN = {}                # every tooltip that broke the rule since the last driver's own check: {text: why, where}
+TIPS_WALKED = [0.0]           # when the widgets were last walked: at a check, at most every TIPS_EVERY seconds
+TIPS_EVERY = 0.2              # ... a walk is some 40 ms of several thousand widgets, and a burst of checks is one state
+
+
+def tip_breaks(text):
+    """Why a tooltip's text breaks the rule, or None."""
+    import re
+    if not text or not text.strip():
+        return None
+    if re.search(r"<\s*(table|tr|td|li|ul|ol|br|p)\b", text, re.I):
+        return "a table, a list or a break"
+    plain = re.sub(r"<[^>]+>", "", text).strip()
+    if "\n" in plain:
+        return "more than one line"
+    body = re.sub(r"\s*\([^()]*\)\s*$", "", plain)            # a key, or the command line's option, named after it
+    if re.search(r"[.!?]\s+\S", body):
+        return "more than one sentence"
+    if "; " in body or re.search(r":\s", body):
+        return "a chain of clauses (a colon or a semicolon)"
+    n = len(body.split())
+    return f"{n} words" if n > TIP_WORDS else None
+
+
+def long_tips():
+    """Every tooltip there is at this moment that breaks the rule: [(text, why, where)], over every widget of every
+    window of the package's, every action of each, every item of each table, list and choice. (A status tip is the
+    status bar's line, not a tooltip, and is not read.)
+
+    Only the package's own windows and what is inside them, found from the top-level widgets. Not
+    `QApplication.allWidgets()`: the figures' drawing makes matplotlib's own figure window and toolbar in this
+    process, on the thread that measures, and never shows them; reading those from here while that thread made or
+    closed one left a stopped measuring hanging (2026-11-22, one run in three). A toolbar of matplotlib's put inside a
+    window of the package's would be read, as its child."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        return []
+    from PySide6 import QtCore, QtWidgets
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        return []
+    role = QtCore.Qt.ItemDataRole.ToolTipRole
+    out = []
+    tops = [t for t in app.topLevelWidgets() if type(t).__module__.startswith("mcdonald")]
+    for w in [x for t in tops for x in [t] + t.findChildren(QtWidgets.QWidget)]:
+        tips = [(w.toolTip(), type(w).__name__ + (f" {w.objectName()!r}" if w.objectName() else ""))]
+        tips += [(a.toolTip(), f"action {a.text()!r}") for a in w.actions() if a.toolTip() != a.text().replace("&", "")]
+        if isinstance(w, QtWidgets.QTableWidget):
+            tips += [(w.item(r, c).toolTip(), f"table cell {r},{c}") for r in range(w.rowCount()) for c in range(w.columnCount())
+                     if w.item(r, c) is not None]
+        elif isinstance(w, QtWidgets.QListWidget):
+            tips += [(w.item(i).toolTip(), f"list row {i}") for i in range(w.count())]
+        elif isinstance(w, QtWidgets.QComboBox):
+            tips += [(str(w.itemData(i, role) or ""), f"choice {i}") for i in range(w.count())]
+        for text, where in tips:
+            why = tip_breaks(text)
+            if why:
+                out.append((text, why, where))
+    return out
+
+
+def see_tips(now=False):
+    """Walk the tooltips there are (`long_tips`) and keep those that break the rule for the driver's own check: at
+    every check, but not more often than every TIPS_EVERY seconds unless `now`."""
+    if now or time.monotonic() - TIPS_WALKED[0] >= TIPS_EVERY:
+        for text, why, where in long_tips():
+            TIPS_SEEN.setdefault(text, (why, where))
+        TIPS_WALKED[0] = time.monotonic()
+
+
 def check(cond, label, detail=""):
+    see_tips()                                        # held as the suite goes: every state it reaches
     print(f"  {'PASS' if cond else 'FAIL'}  {label}{'  ' + detail if detail else ''}", flush=True)
     if not cond:
         FAIL.append(label)
@@ -868,11 +944,10 @@ def drive_jewels(rig):
     m = rig.m
     j = mark_qt.Jewels()
     j.set(["one", "two", "three"], 1)
-    tip = j.toolTip().split("\n")
-    check(j.lit() == ["done", "now", "todo"] and tip[0].startswith("✓") and "(now)" in tip[1] and tip[2].startswith("·"),
-          "one lit, one under way, one to come, and the tooltip says which is which", " | ".join(tip))
+    check(j.lit() == ["done", "now", "todo"] and j.toolTip() == "two, 2 of 3",
+          "one lit, one under way, one to come, and the tooltip names the one under way in a few words", j.toolTip())
     j.set(["one", "two", "three"], 7)
-    check(j.lit() == ["done"] * 3, "a count past the end lights them all, and no more")
+    check(j.lit() == ["done"] * 3 and j.toolTip() == "all 3 done", "a count past the end lights them all, and no more")
     words = list(measure_qt.STAGE_WORDS.values()) + list(mark_qt.PART_WORDS.values())
     found = [(pat, w) for w in words for pat in TRADE_WORDS if re.search(pat, w, re.I)]
     check(set(measure_qt.STAGE_WORDS) == set(stages.ORDER) and not found,
@@ -1370,8 +1445,11 @@ def drive_the_player(d, truth):
     tips = {k: b.toolTip() for k, b in d.buttons_by_id.items()}
     check(all("(" in t for t in tips.values()) and "space" in tips["play"] and "[" in tips["start"],
           "there is no menu here, so every button's tip names its key", tips["play"])
-    tip = next(b for b in d.findChildren(QtWidgets.QToolButton) if b.text() == "Shortcuts").toolTip()
-    check(all(k in tip for k in ("space", "shift", "Home", "[ and ]")), "and Shortcuts lists the keys that have no button")
+    shortcuts = next(b for b in d.findChildren(QtWidgets.QToolButton) if b.text() == "Shortcuts")
+    check(all(k in d.keys_table for k in ("space", "shift", "Home", "[ and ]")) and tip_breaks(shortcuts.toolTip()) is None
+          and "<table" not in shortcuts.toolTip() and "keys" in shortcuts.toolTip(),
+          "and Shortcuts, pressed, lists the keys that have no button; its own tooltip is one short sentence, not the list",
+          shortcuts.toolTip())
     d.last.setValue(44)
 
 
@@ -1396,7 +1474,8 @@ def drive_getting_in(td):
     d = mark_qt.RangeChooser(clip)
     d.show()
     check(d.chosen() == (1, 90) and "Needs about" in d.cost.text() and "free" in d.cost.text()
-          and "90 of 90 frames still have to be saved" in d.cost.toolTip() and clip.dir.name in d.cost.toolTip(),
+          and "90 of 90 frames still have to be saved" in d.cost.toolTip() and clip.dir.name in d.cost.toolTip()
+          and tip_breaks(d.cost.toolTip()) is None,
           "the range chooser opens on the whole clip and says in a few words what extracting it costs; its tip says where",
           repr(d.cost.text()))
     d.first.setValue(30)
@@ -1413,7 +1492,8 @@ def drive_getting_in(td):
     clip.cost = lambda a=None, b=None: {**real(a, b), "bytes": 10 ** 15}
     d.first.setValue(21)
     ok = d.buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Open)
-    check(not ok.isEnabled() and d.cost.text().startswith("Too large") and "more than there is room for" in d.cost.toolTip(),
+    check(not ok.isEnabled() and d.cost.text().startswith("Too large") and "Choose a shorter segment" in d.cost.text()
+          and "frames still have to be saved" in d.cost.toolTip(),
           "a range that will not fit cannot be opened, and says why", repr(d.cost.text()))
     d.close()
     clip.cost = real
@@ -1626,8 +1706,10 @@ def drive_getting_in(td):
                                     "how": {"object": {"12": "agent: candidate 1 of 3 at 9 px"}}}), encoding="utf-8")
     w.open_marks(str(by_agent))
     shown = {w.table.item(r, 1).text(): w.table.item(r, 4).text() for r in range(w.table.rowCount())}
-    check(shown == {"12": "agent", "15": "hand", "80": "hand"} and "candidate 1 of 3" in w.table.item(0, 4).toolTip(),
-          "a mark an agent placed is shown as an agent's, with its reason, to the person who opens the file", str(shown))
+    check(shown == {"12": "agent", "15": "hand", "80": "hand"} and w.table.item(0, 4).toolTip() == mark_qt.HOW_TIPS["agent"]
+          and "candidate 1 of 3" in (w.ms.how_of("object", 12) or "") and not w.table.item(1, 4).toolTip(),
+          "a mark an agent placed is shown as an agent's to the person who opens the file, its tooltip saying so in a short "
+          "sentence; its reason stays in the record", f"{shown}; {w.table.item(0, 4).toolTip()!r}")
     check(w.ms.marks["object"] == {12: (101.0, 51.0), 15: (90.0, 60.0), 80: (5.0, 5.0)} and "1 of them are on frames outside" in w.note.text(),
           "File -> Open marks continues from a marks file, and says which of its marks this range cannot show", repr(w.note.text()[:60]))
     check(" * — " in w.windowTitle(), "they are not this case's saved marks, so the window counts them unsaved")
@@ -1992,7 +2074,8 @@ def drive_measuring(td):
           "Measure opens a panel; with nothing linked it says nothing of an object will be measured, and what to do", repr(p.what.text()[:60]))
     check(p.avoid.isHidden() and not p.others(), "with no other object followed in the video, there is nothing to keep its apertures clear of")
     rows = {k.name: k for k in stages.KNOWN}
-    check(set(p.fields) == set(rows) and all(p.fields[n].toolTip() == f"{k.help} (command line: {k.flag})" for n, k in rows.items())
+    check(set(p.fields) == set(rows) and all(p.fields[n].toolTip() == stages.tip(k) and k.flag in stages.tip(k)
+                                              and tip_breaks(stages.tip(k)) is None for n, k in rows.items())
           and all(p.fields[n].parentWidget().objectName() == "technical" for n in rows),
           "its form has a field for every row of stages.KNOWN, with the row's help and flag under the pointer, in the part "
           "that may use the trade's terms", f"{len(rows)} rows")
@@ -2191,6 +2274,35 @@ def drive_measuring(td):
     check(pics and all(float(wd) <= measure_qt.PICTURE_WIDTH for _, wd in pics) and any("_all_frames" in src for src, _ in pics),
           "the pictures the steps drew are in the report page, under their step, the track sheet among them, none wider than "
           "the page", f"{len(pics)} pictures: " + ", ".join(src for src, _ in pics[:4]))
+    # The page is a sheet of paper in the dark window (Jacob, 2026-11-22: "the white border of the plot makes it look like
+    # it was pasted in ... or just make the background color of the report white"): a plot is drawn on white, and its white
+    # is the page's, so nothing frames it.
+    from urllib.parse import unquote
+    from PySide6 import QtGui
+    from mcdonald import paper
+    sheet = p.report.page
+    base, ink = (sheet.palette().color(QtGui.QPalette.ColorRole.Base), sheet.palette().color(QtGui.QPalette.ColorRole.Text))
+    plot = next((case / unquote(src) for src, _ in pics if src.endswith(".png") and (case / unquote(src)).exists()), None)
+    corner = QtGui.QImage(str(plot)).pixelColor(0, 0) if plot is not None else None
+    shown = sheet.viewport().grab().toImage()
+    check(sheet.paper and base.name() == paper.SHEET == "#ffffff" and ink.lightness() < 60 and corner is not None
+          and corner.rgb() == base.rgb() and shown.pixelColor(3, 3).rgb() == base.rgb(),
+          "the report's page is a sheet of paper in the window, dark ink on white, and a plot's own white is the page's: "
+          "no border round it", f"page {base.name()}, ink {ink.name()}, {plot.name if plot else 'no plot'} "
+          f"{corner.name() if corner else ''}")
+    doc_ = sheet.document()
+    blocks = [doc_.findBlockByNumber(i) for i in range(doc_.blockCount())]
+    figures = [b for b in blocks if "\ufffc" in b.text()]
+    check(figures and all(b.blockFormat().alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter for b in figures),
+          "and each picture is set in the middle of the column, as a figure is in print", f"{len(figures)} pictures")
+    # The window's figures are files, drawn with Agg whatever screen there is (`figures.setup`, 2026-11-22): with
+    # matplotlib's Qt backend each one built a window and a toolbar of matplotlib's own on the thread that measures.
+    import matplotlib
+    from PySide6 import QtWidgets as _QW
+    theirs = [type(t).__name__ for t in _QW.QApplication.topLevelWidgets() if type(t).__module__.startswith("matplotlib")]
+    check(matplotlib.get_backend().lower() == "agg" and not theirs,
+          "the figures the window measured were drawn as files (Agg): matplotlib made no window of its own in this process",
+          f"backend {matplotlib.get_backend()}; {theirs[:3]}")
     from PySide6 import QtWidgets as QW
     keep_where, asked = measure_qt.where_to_save, []
     measure_qt.where_to_save = lambda parent, start: asked.append(start) or str(case.parent / "saved report")
@@ -2326,6 +2438,7 @@ def drive_measuring(td):
     heads = [h for h, _ in actions.first_run()]
     check(w.first_run_page.isVisible() and all(h in text for h in heads) and text.index("Two clicks") < text.index("Link") < text.index("Measure"),
           "Help -> Getting started walks through the job in the order it is done", ", ".join(heads))
+    check(not w.first_run_page.page.paper, "Help is the window's own page, in the window's colours: only a case's pages are paper")
     named = {a.id: mark_qt.native_keys(actions.spoken(a.keys[0])) if a.keys else f"{a.menu} -> {a.text}"
              for a in actions.ACTIONS}                # ⌘ on a Mac; a row with no key is named by its menu
     import re
@@ -2458,6 +2571,7 @@ def drive_several(td):
     text = page.page.toPlainText() if page is not None else ""
     check("Object 1" in text and "Object 2" in text and text.count("not looked at yet") == 2,
           "Open the list shows one page that lists them, each with its track sheet not yet looked at", text[:60].replace("\n", " "))
+    check(page is not None and page.page.paper, "the list is on paper too, as the reports it leads to")
     d = sp.open_report(1)
     check(d is not None and d.banner.isVisible(), "an object's report opens as any report does, with the line at its top that "
                                                   "nobody has said its track sheet shows the object")
@@ -2955,6 +3069,8 @@ def drive_one_button(td):
           and w.mode_button.isVisible() and w.mode_button.text() == "Advanced Mode",
           "the side panel opens simple: one button, Begin, under one line, the three steps hidden, its tip naming its key, "
           "and Advanced Mode under it (Jacob, 2026-10-21)", f"{card.button.text()!r} {w.mode_button.text()!r}")
+    check(card.over_row.isHidden() and card.ask.isHidden() and not w.acts["start_over"].isEnabled(),
+          "with nothing saved for the segment there is no Start over on the card, and the File menu's is greyed")
     row = next(a for a in actions.ACTIONS if a.id == "auto")
     check(row.menu == "Track" and "Nothing is asked" in row.help and next(a for a in actions.ACTIONS if a.id == "advanced").check,
           "it is a row of the table, in the Track menu with its line of help; Advanced is a row of View, ticked or not")
@@ -2964,6 +3080,7 @@ def drive_one_button(td):
           and card.jewels.names == w.steps[0].jewels.names and card.jewels.y() >= card.busy.y() + card.busy.height(),
           "pressed, it is finding the object: a moving bar, a Stop, and under the bar no line but Find's jewels, one for "
           "each of its bars (Jacob, 2026-10-20)", f"{card.jewels.lit()} {card.state.text()[:40]!r}")
+    check(card.over_row.isHidden() and not w.acts["start_over"].isEnabled(), "and no Start over while it runs: Stop is the one button")
     check(card.command.isVisible() and card.command.text() == "look" and card.busy.height() == card.command.height(),
           "with the command beside the bar, as the step's card names it, the bar as tall as the oval",
           f"{card.command.text()} {card.busy.height()}/{card.command.height()} px")
@@ -3013,18 +3130,16 @@ def drive_one_button(td):
           "a badge and the label, the one sentence, the numbers found, More folded, and the full report a press away",
           d.headline.text()[:80])
     import re                                        # the function imports it lower down, which makes it local throughout
+    from PySide6 import QtWidgets
     from mcdonald.report import ANSWERS, CHECKS
-    checks = [(d.checks_grid.itemAtPosition(r, 0).widget(), d.checks_grid.itemAtPosition(r, 1).widget())
-              for r in range(d.checks_grid.rowCount()) if d.checks_grid.itemAtPosition(r, 0)]
-    said = [t for q, a in checks for t in (q.text(), a.text(), a.toolTip())]
-    check(d.checks.isVisible() and len(checks) >= 3 and all(q.text() in CHECKS.values() and a.text() in ANSWERS and a.toolTip() and q.toolTip() == a.toolTip()
-                                                            for q, a in checks)
-          and {a.text() for q, a in checks if q.text().startswith("Has a person checked")} == {"Not yet"}
-          and not [(w, t) for t in said for pat in TRADE_WORDS for w in [re.search(pat, t, re.I)] if w]
-          and d.layout().indexOf(d.checks) < d.layout().indexOf(d.facts),
-          "the checks as rows above the numbers: each test as a question in plain words, its answer in a word, why in the tooltip, "
-          "the track not yet checked by eye said so (the report's checklist; Ravi, 2026-11-01)",
-          "; ".join(f"{q.text()[:30]}: {a.text()}" for q, a in checks)[:160])
+    rows = d.case.checklist()                        # the report's own table: on the full report's page, not on the card
+    on_card = lambda card: [x.text() for x in card.findChildren(QtWidgets.QLabel) if x.text() in CHECKS.values() or x.text() in ANSWERS]
+    check(len(rows) >= 3 and not on_card(d) and not hasattr(d, "checks") and not hasattr(d, "checks_grid")
+          and {r["answer"] for r in rows if r["test"].startswith("Has a person checked")} == {"Not yet"}
+          and d.layout().indexOf(d.banner) < d.layout().indexOf(d.facts) < d.layout().indexOf(d.more),
+          "the card does not show the checks: no test's question and no answer in a word is on it, only the conclusion, the "
+          "numbers found and More (Jacob, 2026-11-22: the Yes/No rows on the full report alone)",
+          f"{len(rows)} rows in the case; on the card: {on_card(d)[:3]}")
     from mcdonald import report
     bird = report.Case("t", "/tmp/x.mp4")            # a beat at a wingbeat's rate: the label, and a bird drawn as its badge
     report.Found("flicker", {"finding": "it beats"}, fields=dict(beats=True, finding="it beats", beat={"object": dict(
@@ -3121,13 +3236,15 @@ def drive_one_button(td):
           repr(sw["Straight and steady"]))
     words = [x for n in shown for k, v, _ in shown[n] for x in (k, v) if k in ("Along the track", "Turn", "Straight and steady",
                                                                                  "Moves in a frame", "Time to the camera")]
-    check(all(tip for n in shown for k, _, tip in shown[n] if k != "Followed")
-          and not [w for w in words if any(re.search(pat, w.replace("px/frame", ""), re.I) for pat in TRADE_WORDS)],
-          "every row says how it was found when the pointer is held over it, and the new rows' words are plain (their unit is "
-          "the speed row's own)", "; ".join(words)[:120])
+    check(all(tip and tip == report_qt.gloss(k) and tip_breaks(tip) is None for n in shown for k, _, tip in shown[n])
+          and not [w for w in words if any(re.search(pat, w.replace("px/frame", ""), re.I) for pat in TRADE_WORDS)]
+          and all(tip_breaks(t) is None and t for t in list(report_qt.GLOSS.values()) + list(report_qt.DRAWN.values())),
+          "every row says what it is, in one short sentence, when the pointer is held over it (Jacob, 2026-11-22), and the new "
+          "rows' words are plain (their unit is the speed row's own)", "; ".join(words)[:120])
     # the four unknowns (the ledger, ROADMAP 0.4 objective 6): all four on a card with a rate, found, bounded or not known,
     # in the summary's order, each with what would give it where it is not found
-    tips = {n: {k: tip for k, _, tip in shown[n]} for n in shown}
+    # how each was found, or how to find it, is the full report's (`facts` still gives it): too long for a tooltip
+    tips = {n: {k: how for k, _, how in report_qt.facts(c)} for n, c in (("near", near), ("bent", bent))}
     four = ["Scale", "Range", "Aspect", "Camera's speed"]
     check([k for k in keys if k in four] == four and a["Scale"].endswith(" px/rad, a guess") and a["Range"] == report_qt.NOT_KNOWN
           and a["Camera's speed"] == report_qt.NOT_KNOWN and b["Scale"] == report_qt.NOT_KNOWN and b["Aspect"] == report_qt.NOT_KNOWN
@@ -3142,17 +3259,24 @@ def drive_one_button(td):
     d._fill(bent)
     cells = {d.grid.itemAtPosition(r, 0).widget().text(): d.grid.itemAtPosition(r, 1).widget()
              for r in range(d.grid.rowCount()) if d.grid.itemAtPosition(r, 0)}
-    check(cells["Range"].text() == "2.5 km to 57 km" and "mcdonald horizon" in cells["Range"].toolTip()
+    check(cells["Range"].text() == "2.5 km to 57 km" and cells["Range"].toolTip() == report_qt.GLOSS["Range"]
+          and "mcdonald horizon" in {k: how for k, _, how in report_qt.facts(bent)}["Range"]
           and "bold" in cells["Range"].styleSheet() and report_qt.MUTED in cells[four[3]].styleSheet()
           and "bold" not in cells[four[3]].styleSheet(),
           "a range the horizon and the focus bound is shown from one to the other; what is not known is written quietly",
           f"{cells['Range'].text()!r}; {cells[four[3]].styleSheet()!r}")
     d._fill(report.Case("t", "/tmp/x.mp4"))
     check(not {d.grid.itemAtPosition(r, 0).widget().text() for r in range(d.grid.rowCount()) if d.grid.itemAtPosition(r, 0)} & set(four)
-          and d.checks.isHidden() and d.checks_grid.count() == 0,
-          "a case with no rate to turn into a speed says nothing of them, and one with nothing measured has no checks")
+          and d.facts.isHidden(),
+          "a case with no rate to turn into a speed says nothing of them, and one with nothing measured has no rows at all")
     d.refresh(force=True)
     check(d.label.text() == "No physical conclusion" and d.badge.text() == "≈", "and the card's own case comes back", d.label.text())
+    d.more.click()                                   # what the conclusion rests on is still a press away, on the card
+    more = d.more_text.text()
+    check(d.more_text.isVisible() and d.case.bottom_line() in more and (not d.case.grade() or d.case.grade()["said"] in more)
+          and all(r["said"] in more for r in d.case.reasons()),
+          "More still holds the reasoning: how sure the conclusion is, what it rests on, and the paragraph", more[:90])
+    d.more.click()
     check(card.state.isHidden() and card.button.text() == "Measure again",
           "the one-button card says nothing more: the report's card speaks for itself", card.state.text())
     d.looked.click()
@@ -3163,6 +3287,16 @@ def drive_one_button(td):
     text = w.report_page.page.toPlainText() if w.report_page is not None else ""
     check(w.report_page is not None and w.report_page.isVisible() and text.index("Conclusion") < text.index("Summary of variables")
           and not w.report_page.banner.isVisible(), "Full report opens the whole report over the video, its conclusion first")
+    rows = report.Case.load(case / "planted_case.json").checklist()
+    flat = " ".join(text.split())
+    check(len(rows) >= 3 and "What was checked" in flat and "Answer" in flat and all(r["test"] in flat for r in rows)
+          and all(r["test"] in CHECKS.values() and r["answer"] in ANSWERS for r in rows)
+          and text.index("Conclusion") < text.index("What was checked") < text.index("Summary of variables")
+          and not [(m, r["test"]) for r in rows for pat in TRADE_WORDS for m in [re.search(pat, r["test"] + " " + r["said"], re.I)] if m]
+          and not on_card(d),
+          "and the full report has the checks the card leaves out: its table under the conclusion, each test as a question in "
+          "plain words with its answer in a word (the report's checklist; Ravi, 2026-11-01)",
+          "; ".join(f"{r['test'][:30]}: {r['answer']}" for r in rows)[:160])
     w.report_page.close()
     check(w.track_strip is None and bool(w._strips) and not w.note.quiet and w.note.isHidden() and w.work.isHidden(),
           "through the run nothing was put under the video -- not the track's check either -- and nothing said over it")
@@ -3188,6 +3322,67 @@ def drive_one_button(td):
     QtTest_wait(lambda: not w.auto.running() and not mp.running(), 180)
     check(not w.auto.running() and w.auto.why == "Stopped." and card.state.text() == "Stopped.", "and Stop stops it, and says so",
           card.state.text())
+    # Start over (Jacob, 2026-11-22, after PR169: "a way to "clear" the memory of a specific case, if they want to start
+    # over"): a quiet button at the foot of the card once something is saved; its question in the card, never in a dialog;
+    # on yes the results set aside (`clear.set_aside`), and the window as when the video was first opened
+    from mcdonald import auto_qt, clear, segments
+    from mcdonald import several
+    others = lambda: [x for x in QtWidgets.QApplication.topLevelWidgets() if x.isVisible() and not isinstance(x, mark_qt.QtMarker)]
+    row = next(a for a in actions.ACTIONS if a.id == "start_over")
+    busy = card.over_row.isVisible()                 # there at once, greyed until the window has heard that the measuring ended
+    QtTest_wait(lambda: card.over.isEnabled(), 30)
+    QtTest_wait(lambda: False, 0.2)                  # ... and the column is laid out with it
+    saved = sorted(x.name for x in case.iterdir())
+    check(busy and card.over_row.isVisible() and card.over.isEnabled() and card.over.text() == "Start over" and card.ask.isHidden()
+          and card.over_row.y() > card.lights.y() > card.button.y() and w.acts["start_over"].isEnabled() and row.menu == "File"
+          and card.over.toolTip() == actions.tip(row) and "Nothing is deleted" in row.help,
+          "with results saved, a quiet Start over is at the foot of the card, under the button and its lights, and in the "
+          "File menu with its line of help", f"{len(saved)} names saved; {card.over.text()!r}")
+    card.over.click()
+    check(card.ask.isVisible() and card.over_row.isHidden() and card.ask_text.text() == auto_qt.OVER_ASKS
+          and "set aside in a folder named earlier" in auto_qt.OVER_ASKS and "Nothing is deleted" in auto_qt.OVER_ASKS
+          and [b.text() for b in (card.yes, card.keep)] == ["Start over", "Keep them"] and card.yes.isVisible() and card.keep.isVisible()
+          and not others() and sorted(x.name for x in case.iterdir()) == saved,
+          "pressed, it asks in the card -- one sentence, then Start over or Keep them -- with no dialog, and nothing has "
+          "changed yet", card.ask_text.text()[:60])
+    QtTest_wait(lambda: False, 0.2)
+    check(not too_tall(w), "the card with its question is as tall as what it holds", "; ".join(too_tall(w)))
+    card.keep.click()
+    check(card.ask.isHidden() and card.over_row.isVisible() and sorted(x.name for x in case.iterdir()) == saved and w.ms.count()
+          and w.links.get(0) is not None and d.isVisible() and card.button.text() == "Measure again",
+          "Keep them: the question goes, and nothing has changed in the folder or in the window")
+    w.set_advanced(True)
+    w.do("start_over")
+    asked = not w.advanced and card.isVisible() and card.ask.isVisible() and not others()
+    card.keep.click()
+    check(asked and w.advanced and card.ask.isHidden() and card.isHidden() and w.steps_box.isVisible(),
+          "File -> Start this segment over… in Advanced Mode brings the card back to ask, and Keep them puts the three steps back")
+    w.set_advanced(False)
+    card.over.click()
+    card.yes.click()
+    aside = case / clear.EARLIER
+    dated = sorted(aside.iterdir()) if aside.is_dir() else []
+    check(len(dated) == 1 and sorted(x.name for x in dated[0].iterdir()) == saved and [x.name for x in case.iterdir()] == [clear.EARLIER]
+          and "planted_case.md" in saved and "planted_marks.json" in saved and "planted_autotrack.csv" in saved,
+          "Start over: everything saved for the segment -- the marks, the track, the report, every step's files -- is moved into "
+          "earlier/<date>_<time>/ in its results folder, and nothing is deleted",
+          f"{len(saved)} names into {dated[0].name if dated else '?'}; left: {[x.name for x in case.iterdir()]}")
+    check(card.button.text() == "Begin" and card._now is True and card.lights.stages == ["todo"] * 3 and not w.ms.count() and not w.links
+          and w.find_panel is None and w.several_panel is None and w.measure_panel is None and not w.report_card.isVisible()
+          and not w.object_cards and card.over_row.isHidden() and card.ask.isHidden() and not w.acts["start_over"].isEnabled()
+          and w.mode_button.isVisible() and not w.advanced and w.clip is not None and (w.clip.n0, w.clip.n1) == (1, 24)
+          and w.stack.currentWidget() is w.split and Path(w.out) == case / "planted" and not others(),
+          "and the window is as when the video was first opened: no marks, no track, no list from Find, no report card, the "
+          "three lights off, the button Begin and teal, the video in front, and no dialog",
+          f"{card.button.text()!r} {card.lights.stages} marks {w.ms.count()}")
+    where = Path(clear.EARLIER) / dated[0].name if dated else "?"
+    check(card.state.isVisible() and card.state.text() == auto_qt.ASIDE.format(where=where) == w.auto.why
+          and card.state.text().startswith("The results from before were set aside in earlier") and not too_tall(w),
+          "the card says, once, where the results went: a line under the button, in a card still as tall as what it holds",
+          card.state.text())
+    check(segments.listed(case, "planted") == [] and several.things(case) == [] and not clear.holds(case, "planted"),
+          "and the folder they went into is no segment and no object: the window, `segments` and `several` see a case with "
+          "nothing saved")
     w._closing = True
     w.close()
 
@@ -3228,6 +3423,10 @@ def drive_one_button(td):
           and not w3.report_card.isVisible() and w3.stack.currentWidget() is w3.split,
           "and the column has a report card for each, the track not yet checked by eye on either, the video still in sight",
           str({k: c.label.text() for k, c in w3.object_cards.items()}))
+    check(all(c.case is not None and len(c.case.checklist()) >= 3 and not on_card(c) and c.facts.isVisible() and c.more.isVisible()
+              and c.case.bottom_line() in c.more_said(c.case) for c in w3.object_cards.values()),
+          "an object's card leaves the checks to its full report too: the numbers found, and More with the reasoning",
+          str({k: on_card(c)[:2] for k, c in w3.object_cards.items()}))
     both = [n for n in range(1, 25) if all(n in t for t in w3.object_tracks.values())]
     w3.goto(both[0] if both else 8)
     check(sorted(w3.object_tracks) == [1, 2] and sorted(w3._object_paths) == [1, 2] and sorted(w3.object_boxes) == [1, 2]
@@ -3257,6 +3456,120 @@ def drive_one_button(td):
           str(sorted(w3.object_cards)))
     w3._closing = True
     w3.close()
+    JOIN.update(video=video2, case=home / "two-case-join", frames=frames2)      # a copy, for drive_same_object
+    shutil.copytree(case2, JOIN["case"])
+    # The count is not ignored (Jacob, 2026-11-22: he opened PR169 again and said 1, "but it still found 2" -- the press
+    # had measured the old folders again). The saved objects here are the press's own choice, made when no count was said:
+    # opened with the same count the press measures them again, as before; told 1, it starts over by itself
+    w7 = mark_qt.open_session(str(video2), 1, 24, out=str(case2), workdir=str(frames2))
+    w7.show()
+    c7 = w7.auto_card
+    check(w7.objects_expected is None and not w7.auto.outdated() and c7.over_row.isVisible() and c7.over.isEnabled()
+          and sorted(w7.object_cards) == [1, 2],
+          "opened again with the same count (none said), the saved objects are not outdated, and Start over is at the card's "
+          "foot", f"asked before: {several.asked_before(case2)}")
+    check(w7.several_panel is None and c7.button.text() == "Measure again" and c7._now is False and c7.lights.stages == ["done"] * 3,
+          "and the card knows the objects of an earlier day: Measure again, quietly, the three lights lit -- not Begin over "
+          "their report cards, as it said until 2026-11-22", f"{c7.button.text()!r} {c7.lights.stages}")
+    c7.button.click()
+    check(w7.auto.running() and w7.auto.stage == "several" and len(several.things(case2)) == 3 and not (case2 / clear.EARLIER).exists()
+          and c7.over_row.isHidden() and w7.auto.aside == "",
+          "pressed, it measures the objects in their folders again, as before, and sets nothing aside", str(w7.auto.stage))
+    w7.auto.stop()
+    QtTest_wait(lambda: not w7.auto.running() and not w7.several_panel.running(), 300)
+    w7._closing = True
+    w7.close()
+    w8 = mark_qt.open_session(str(video2), 1, 24, out=str(case2), workdir=str(frames2))
+    w8.show()
+    w8.objects_expected = 1
+    was = sorted(x.name for x in case2.iterdir())
+    w8.say_steps()
+    c8 = w8.auto_card
+    check(w8.auto.outdated() and sorted(w8.object_cards) == [1, 2] and c8.button.text() == "Begin" and c8._now is True
+          and c8.lights.stages == ["todo"] * 3 and c8.over_row.isVisible(),
+          "told 1 where the press followed several: what is saved is outdated, and the card says what the press will do -- "
+          "Begin, in colour, the lights off -- over the report cards of before", f"{c8.button.text()!r} {c8.lights.stages}")
+    w8.auto_card.button.click()
+    got = QtTest_wait(lambda: w8.auto.stage in ("link", "measure") or not w8.auto.running(), 300)
+    dated = sorted((case2 / clear.EARLIER).iterdir()) if (case2 / clear.EARLIER).is_dir() else []
+    check(got and w8.auto.running() and len(dated) == 1 and sorted(x.name for x in dated[0].iterdir()) == was
+          and {"object-1", "object-2", "object-3", "two_objects.md", "two_objects.json"} <= set(was) and several.things(case2) == []
+          and w8.ms.count() and not w8.object_cards and not w8.object_tracks and w8.objects_expected == 1 and not w8.advanced
+          and all("one-press run" in (w8.ms.how_of("object", n) or "") for n in w8.ms.frames("object")),
+          "the press starts over by itself: the old objects' folders and their list set aside, Find run afresh, and the first "
+          "row alone taken as a single case, as for a video just opened and told 1", f"{w8.auto.stage}; {w8.auto.why}; {[x.name for x in dated]}")
+    where = Path(clear.EARLIER) / dated[0].name if dated else "?"
+    check(w8.auto.aside == auto_qt.ASIDE.format(where=where) and w8.auto_card.state.isHidden(),
+          "what it will say of them is kept until it ends: nothing under the bar while it runs", w8.auto.aside)
+    w8.auto.stop()
+    QtTest_wait(lambda: not w8.auto.running() and not w8.linking() and not (w8.measure_panel is not None and w8.measure_panel.running()), 180)
+    check(w8.auto.why == "Stopped." and w8.auto_card.state.text() == f"Stopped. {w8.auto.aside}" and w8.auto_card.state.isVisible()
+          and "set aside in earlier" in w8.auto_card.state.text() and not too_tall(w8),
+          "and when it ends, the card says where the results from before went, after what it ended with", w8.auto_card.state.text())
+    w8._closing = True
+    w8.close()
+    # ... and only the press's own choices: what a person chose is never set aside without the question
+    case9 = home / "two-case-hand"
+    w9 = mark_qt.open_session(str(video2), 1, 24, out=str(case9), workdir=str(frames2))
+    w9.show()
+    taken = lambda by: f"proposed: 1 of 2 spots found moving against the background in frames 1–24 (bright, about 9 pixels wide); {by}"
+    spots = {3: (100.0, 120.0), 9: (160.0, 150.0)}
+    w9.objects_expected = 2
+    for n, (x, y) in spots.items():
+        w9.ms.add("object", n, x, y)                # by hand
+    w9.marks_changed()
+    by_hand, offered = w9.auto.outdated(), w9.auto_card.over_row.isVisible() and not clear.holds(case9, "two")
+    for n, (x, y) in spots.items():
+        w9.ms.add("object", n, x, y, how=taken(auto_qt.TAKEN))
+    said = {}
+    for now in (None, 1, 2, 3):
+        w9.objects_expected = now
+        said[now] = w9.auto.outdated()
+    check(not by_hand and offered and said == {None: False, 1: False, 2: True, 3: True} and auto_qt.PRESS in auto_qt.TAKEN
+          and auto_qt.PRESS in auto_qt.TAKEN_SEVERAL,
+          "the window's own object: marks put by hand are never outdated, whatever the count (Start over is offered for them); "
+          "the press's own choice of one object is outdated only when two or more are looked for", f"by hand {by_hand}; the press's {said}")
+    for n in spots:
+        w9.ms.remove_last("object", n)
+    w9.marks_changed()
+    for k, dx in ((1, 0.0), (2, 40.0)):
+        several.place(w9.clip, "two", case9, {n: (x + dx, y) for n, (x, y) in spots.items()}, taken(auto_qt.TAKEN_SEVERAL), video=str(video2))
+    several.index(case9)
+    for now in (None, 1, 2, 3):
+        w9.objects_expected = now
+        said[now] = w9.auto.outdated()
+    several.index(case9, objects=2)
+    again = {}
+    for now in (None, 1, 2, 3):
+        w9.objects_expected = now
+        again[now] = w9.auto.outdated()
+    check(several.asked_before(case9) == 2 and said == {None: False, 1: True, 2: True, 3: True}
+          and again == {None: True, 1: True, 2: False, 3: True},
+          "objects in folders, all the press's own: outdated when the count said now is not the one their list was written "
+          "for (none said is a count too), and not when it is", f"list for none: {said}; list for 2: {again}")
+    several.index(case9, objects=1)                 # as the press before 2026-11-22 left PR169: the list written again under the new count
+    w9.objects_expected = 1
+    legacy = w9.auto.outdated()
+    several.place(w9.clip, "two", case9, {n: (x, y + 60.0) for n, (x, y) in spots.items()},
+                  taken("accepted at the window by a person looking at its strip"), video=str(video2))
+    several.index(case9, objects=3)
+    w9.objects_expected = 1
+    check(legacy and not w9.auto.outdated() and len(several.things(case9)) == 3,
+          "more objects of the press's than are looked for now are outdated even where the list says the same count (a list "
+          "written again by the press of before); and with one a person ticked among them, nothing is outdated")
+    # marks put by hand and not saved yet: saved first, then set aside with the rest -- not lost
+    w9._undo.push(mark_qt._Put(w9, "object", 5, (120.0, 130.0)))
+    w9.marks_changed()
+    unsaved = not w9._undo.isClean() and not (case9 / "two_marks.json").exists() and w9.can_start_over()
+    got = w9.auto.start_over()
+    kept = Path(got["into"]) / "two_marks.json" if got and got.get("into") else Path("?")
+    check(unsaved and kept.exists() and mark.MarkSet("two", str(video2), 30.0).load(kept).marks.get("object") == {5: (120.0, 130.0)}
+          and got["objects"] == 3 and not w9.ms.count() and w9.objects_expected == 1 and several.things(case9) == []
+          and w9.auto_card.button.text() == "Begin" and w9.auto_card.state.text().startswith("The results from before were set aside in earlier"),
+          "Start over with a mark put by hand and not yet saved: it is saved first and set aside with the rest, not lost; what "
+          "was said on the segment step (1 object) stays said", str(kept))
+    w9._closing = True
+    w9.close()
     # told how many to look for (the segment step, 2026-10-08): one is the single path, the first row only; three is the queue
     # of what there is, the count held against it in the run's last line
     case5, frames5 = home / "two-case-one", home / "two-frames"
@@ -3288,6 +3601,153 @@ def drive_one_button(td):
     w6._closing = True
     w6.close()
     mark_qt.complain, find_qt.complain, measure_qt.complain = keep
+
+
+JOIN = {}                     # drive_one_button's two-object case, copied for drive_same_object: video, case, frames
+
+
+def drive_same_object(td):
+    """Jacob, 2026-11-22: "it would also be nice if the GUI had an option to indicate that two different found objects
+    are actually the same one". Find lists what it saw, and one object seen twice is two rows, two folders and two
+    cards. Held here, on the drawn video of two discs: an object's card has a quiet "Same object as…", which asks in
+    the card (one line, a choice of the other objects, Join them, Cancel) with no dialog; Join them makes one folder
+    of the two (`several.join`), sets the old ones aside, follows and measures the one object as a press does, and
+    leaves one card, one report that says on its face what was done, and the list written again. And at Find's list,
+    two ticked rows can be taken as one object: the marks of both, each saved as proposed, with the record that a
+    person took them as one, which an undo takes back with the marks."""
+    print("\nsame object: two found objects said to be one")
+    from PySide6 import QtWidgets
+    from mcdonald import clear, find_qt, mark_qt, measure_qt, several, several_qt
+    if not JOIN:
+        print("  SKIP  the two-object case of the one button's checks was not made")
+        return
+    video, case, frames = JOIN["video"], JOIN["case"], JOIN["frames"]
+    others = lambda: [x for x in QtWidgets.QApplication.topLevelWidgets() if x.isVisible() and not isinstance(x, mark_qt.QtMarker)]
+    said = []
+    keep = mark_qt.complain, find_qt.complain, several_qt.complain, measure_qt.complain
+    mark_qt.complain = find_qt.complain = several_qt.complain = measure_qt.complain = lambda parent, text: said.append(text)
+    try:
+        shutil.rmtree(case / "object-3", ignore_errors=True)      # the copy of object 1 that drive_one_button made
+        several.index(case)
+        w = mark_qt.open_session(str(video), 1, 24, out=str(case), workdir=str(frames))
+        w.show()
+        w.measure_panel = measure_qt.MeasurePanel(w)              # the slow checks off: the join is what is held here
+        w.measure_panel.hide()
+        for b in w.measure_panel.slow.values():
+            b.setChecked(False)
+        QtTest_wait(lambda: False, 0.3)
+        cards = dict(w.object_cards)
+        marks = {t.k: mark.MarkSet("two", str(video), 30.0).load(t.marks) for t in several.things(case)}
+        check(sorted(cards) == [1, 2] and all(c.same.isVisible() and c.same.isEnabled() and c.same.text() == "Same object as…"
+                                               and c.same_box.isHidden() for c in cards.values())
+              and w.report_card.same is None,
+              "each object's card has a quiet Same object as…; the window's own report card has none")
+        c2 = cards[2]
+        c2.same.click()
+        QtTest_wait(lambda: False, 0.2)
+        names = [c2.same_as.itemText(i) for i in range(c2.same_as.count())]
+        check(c2.same_box.isVisible() and names == ["Object 1"] and [b.text() for b in (c2.same_join, c2.same_cancel)] == ["Join them", "Cancel"]
+              and not others() and not too_tall(w) and len(several.things(case)) == 2,
+              "pressed, the card asks in one line -- This is the same object as, the other object to choose, Join them or "
+              "Cancel -- with no dialog, the card as tall as what it holds, and nothing changed yet", f"{names}; {'; '.join(too_tall(w))}")
+        c2.same_cancel.click()
+        check(c2.same_box.isHidden() and len(several.things(case)) == 2 and not (case / clear.EARLIER).exists(), "Cancel: nothing changes")
+        c2.same.click()
+        c2.same_join.click()
+        now = several.things(case)
+        dated = sorted((case / clear.EARLIER).iterdir()) if (case / clear.EARLIER).is_dir() else []
+        ms = mark.MarkSet("two", str(video), 30.0).load(now[0].marks) if now else None
+        rec = (ms.joined or [{}])[-1] if ms is not None else {}
+        both = sorted(set(marks[1].marks["object"]) & set(marks[2].marks["object"]))
+        check([t.k for t in now] == [1] and len(dated) == 1 and {"object-1", "object-2"} <= {x.name for x in dated[0].iterdir()}
+              and (dated[0] / "object-2" / "two_case.md").exists() and not (case / "object-2").exists()
+              and sorted(x.name for x in (case / "object-1").iterdir()) == ["two_marks.csv", "two_marks.json", "two_marks.png"],
+              "Join them: one folder where there were two -- object 1's, made again with its marks alone -- and the two old "
+              "folders, reports and all, set aside in earlier/<date>_<time>/", str([x.name for x in dated]))
+        check(ms is not None and set(ms.marks["object"]) == set(marks[1].marks["object"]) | set(marks[2].marks["object"])
+              and all("one-press run" in (ms.how_of("object", n) or "") for n in ms.marks["object"])
+              and rec.get("what") == "objects" and rec.get("of") == [1, 2] and rec.get("by") == several.BY_WINDOW
+              and rec.get("both") == [n for n in both if marks[1].marks["object"][n] != marks[2].marks["object"][n]]
+              and sorted(n for v in rec.get("marks", {}).values() for n in v) == sorted(ms.marks["object"]),
+              "its marks are the marks of both, each still recorded as the press's own choice, and the file says that a person "
+              "in the window said they are one object, and which marks came from which", f"{len(ms.marks['object']) if ms else 0} marks; by {rec.get('by')!r}")
+        card = w.auto_card
+        check(w.auto.running() and w.auto.stage == "several" and card.button.text() == "Stop" and card.busy.isVisible()
+              and card.lights.stages == ["done", "busy", "busy"] and not w.object_cards and not others(),
+              "and the one object is followed and measured as a press does it: the bar, Stop, the lights; no card until its "
+              "report is written, and no dialog", f"{w.auto.stage} {card.lights.stages} cards {sorted(w.object_cards)}")
+        done = QtTest_wait(lambda: not w.auto.running(), 900)
+        QtTest_wait(lambda: sorted(w.object_cards) == [1], 10)
+        md = (case / "object-1" / "two_case.md").read_text(encoding="utf-8") if (case / "object-1" / "two_case.md").exists() else ""
+        line = next((ln for ln in md.splitlines() if ln.startswith("> **Objects 1 and 2 were made one object")), "")
+        check(done and not said and sorted(w.object_cards) == [1] and w.object_cards[1].isVisible() and line
+              and md.index(line) < md.index("## Conclusion") and "because a person, in the window, said they are the same object" in line
+              and ("The track does not join them at frame" in line or "passes through the marks of both" in line)
+              and "No test here checks that they are one object. Look at the track sheet." in line,
+              "when it ends there is one card, and its report says on its face that objects 1 and 2 were made one because a "
+              "person said so, and what the track did where their marks meet", (line or "; ".join(said) or w.auto.why)[:230])
+        page = (case / "two_objects.md").read_text(encoding="utf-8")
+        where = Path(clear.EARLIER) / dated[0].name if dated else "?"
+        check("- **made one object:** Objects 1 and 2 were made one object" in page and "## Object 2" not in page and "# TWO: 1 object" in page
+              and card.state.isVisible() and "Objects 1 and 2 are now object 1" in card.state.text()
+              and f"set aside in {where}, and nothing was deleted" in card.state.text() and card.button.text() == "Measure again"
+              and not others() and not too_tall(w),
+              "the list is written again with the one object and what was said of it, and the line under the button says once "
+              "which objects are now which and where the old folders went", card.state.text()[:160])
+        # an object made one is not offered anything to be the same as, with no other object left
+        c1 = w.object_cards.get(1)
+        check(c1 is not None and c1.same.isHidden() and c1.same_box.isHidden(), "with one object left, its card offers nothing to join")
+        w._closing = True
+        w.close()
+        # at Find's list: two ticked rows taken as one object
+        home = Path(td) / "same-object"
+        home.mkdir()
+        w = mark_qt.open_session(str(video), 1, 24, out=str(home / "case"), workdir=str(frames))
+        w.mode_button.click()
+        w.show()
+        w.do("find")
+        p = w.find_panel
+        got = QtTest_wait(lambda: not p.running() and len(p.proposals) >= 2 and p.go.isEnabled(), 240)
+        if not check(got, "Find lists the two discs", f"{len(p.proposals)} rows"):
+            return
+        p.rows[0].tick.setChecked(True)
+        one = p.one_go.isVisible()
+        p.rows[1].tick.setChecked(True)
+        QtTest_wait(lambda: False, 0.2)
+        check(not one and p.one_go.isVisible() and p.one_go.text() == find_qt.AS_ONE == "They are one object" and p.several_go.isVisible()
+              and p.one_go.x() < p.several_go.x() and not others(),
+              "with two rows ticked, a second button beside Follow and measure the ticked ones: They are one object (one row "
+              "ticked has none: that is This is it)", p.one_go.text())
+        seeds = [dict(p.proposals[i].seeds()) for i in (0, 1)]
+        p.one_go.click()
+        obj = w.ms.marks.get("object", {})
+        rec = (w.ms.joined or [{}])[-1]
+        hows = [w.ms.how_of("object", n) or "" for n in obj]
+        check(set(obj) == set(seeds[0]) | set(seeds[1]) and all(obj[n] == seeds[0][n] for n in seeds[0])
+              and {w.ms.kind("object", n) for n in obj} == {"proposed"} and all("who took rows 1 and 2 as one object" in h for h in hows)
+              and rec.get("what") == "rows" and rec.get("of") == [1, 2] and rec.get("by") == several.BY_FIND
+              and sorted(n for v in rec.get("marks", {}).values() for n in v) == sorted(obj) and not several.things(home / "case")
+              and (w.linking() or w.links.get(0) is not None),
+              "pressed, the marks of both rows are the window's own object, each saved as proposed and as taken by a person, "
+              "with the record that the rows were taken as one; the link starts, and no object folders are made",
+              f"{len(obj)} marks; {rec.get('of')} by {rec.get('by')!r}")
+        QtTest_wait(lambda: not w.linking(), 240)
+        w.finish(show_strip=False)
+        saved = json.loads((home / "case" / "two_marks.json").read_text(encoding="utf-8"))
+        from mcdonald import report
+        told = report.made_one_said(dict(joins=saved.get("joined")))
+        w._undo.undo()
+        check(saved.get("joined") and saved["joined"][-1]["of"] == [1, 2]
+              and told[0].startswith("Rows 1 and 2 of Find's list were taken as one object because a person, at Find's list in the window, said")
+              and not w.ms.marks.get("object") and not w.ms.joined,
+              "saved, the marks file carries the record, which the report will say (Rows 1 and 2 of Find's list were taken as "
+              "one object ...); and one undo takes the marks back and the record with them", told[0][:120])
+    finally:
+        mark_qt.complain, find_qt.complain, several_qt.complain, measure_qt.complain = keep
+        for x in [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, mark_qt.QtMarker) and x.isVisible() and x.clip is not None
+                  and str(getattr(x, "out", "")).startswith((str(case), str(Path(td) / "same-object")))]:
+            x._closing = True
+            x.close()
 
 
 def drive_sharing(td):
@@ -3363,6 +3823,21 @@ def drive_sharing(td):
         check(w2.home.share_button.text() == "Open a shared file…" and "open_share" in w2.acts and "share" in w2.acts,
               "the first screen and the File menu both open a shared file")
         check(not sc.measured and not hasattr(sc, "again"), "a file of marks alone has nothing measured to measure again, and no button for it")
+        # Start over in a window opened from a shared file (2026-11-22): the sender's marks are set aside, and the thread
+        # stays -- its file in the folder (`clear.KEEP`), and its card in the column, made again with what was typed
+        sc.note.setPlainText("Starting over, to see whether I find the same.")
+        there = Path(w2.out).parent
+        got = w2.auto.start_over() or {}
+        sc2 = w2.share_card
+        check("shared_marks.json" in got.get("moved", []) and got.get("kept") == [f"shared{share.KEPT}"] and not w2.ms.count()
+              and sc2 is not None and sc2 is not sc and sc2.m is not None and sc2.isVisible()
+              and sc2.note.toPlainText() == "Starting over, to see whether I find the same." and sc2.name.text() == "Ravi"
+              and (there / f"shared{share.KEPT}").exists() and [n["by"] for n in share.thread_of(there)[0]][:1] == ["Jacob"]
+              and not [rel for rel, _ in share._case_files(there) if rel.startswith("earlier")]
+              and w2.auto_card.state.text().startswith("The results from before were set aside in earlier"),
+              "Start over in a window opened from a shared file sets the sender's marks aside and keeps the thread: its card is "
+              "there again with what was typed, and a file to send back would carry nothing that was set aside",
+              f"moved {got.get('moved')}; kept {got.get('kept')}")
         # `mcdonald share rerun` in the window (2026-10-17): a file whose object was measured, measured again on its card
         from test_cli import mcdonald as run_cli
         made = home / "measured" / "shared"
@@ -3451,30 +3926,26 @@ def drive(target):
         drive_zoom_and_pan(rig)
         drive_pixels_are_where_the_coordinates_say(rig)
         if qt:
-            drive_the_menus(rig)
-            drive_plain_words(rig)
-            drive_boxes_fit(rig)
-            drive_modes(rig)
-            drive_jewels(rig)
-            drive_the_finder(rig, new_rig)
-            drive_finding(new_rig)
-            drive_extraction(td)
-            drive_getting_in(td)
-            drive_on_its_side(td)
-            drive_one_window(td)
-            drive_opening_another(td)
-            drive_segments(td)
-            drive_the_first_screen_and_memory(td)
-            drive_preferences()
-            drive_the_add_on(td)
-            drive_measuring(td)
-            drive_several(td)
-            drive_sharing(td)
-            drive_remembered_folders(td)
-            drive_one_button(td)
-            drive_what_is_known(td)
-            drive_sound(td)
-            drive_collector()
+            def tips(after):
+                """The tooltips seen at every check since the last call (`check` walks them all, `long_tips`): one
+                check that none broke the rule -- one short sentence at most (Jacob, 2026-11-22)."""
+                see_tips(now=True)
+                bad = dict(TIPS_SEEN)
+                check(not bad, f"every tooltip seen during {after} is one short sentence at most: {TIP_WORDS} words, one line",
+                      "; ".join(f"{why}, {where}: {text[:80]!r}" for text, (why, where) in list(bad.items())[:4]))
+                TIPS_SEEN.clear()
+            tips("the checks both windows share")
+            for driver, args in ((drive_the_menus, (rig,)), (drive_plain_words, (rig,)), (drive_boxes_fit, (rig,)),
+                                 (drive_modes, (rig,)), (drive_jewels, (rig,)), (drive_the_finder, (rig, new_rig)),
+                                 (drive_finding, (new_rig,)), (drive_extraction, (td,)), (drive_getting_in, (td,)),
+                                 (drive_on_its_side, (td,)), (drive_one_window, (td,)), (drive_opening_another, (td,)),
+                                 (drive_segments, (td,)), (drive_the_first_screen_and_memory, (td,)), (drive_preferences, ()),
+                                 (drive_the_add_on, (td,)), (drive_measuring, (td,)), (drive_several, (td,)),
+                                 (drive_sharing, (td,)), (drive_remembered_folders, (td,)), (drive_one_button, (td,)),
+                                 (drive_same_object, (td,)), (drive_what_is_known, (td,)), (drive_sound, (td,)),
+                                 (drive_collector, ())):
+                driver(*args)
+                tips(driver.__name__)
         saved = drive_saving(rig, new_rig)
         # what the two windows put on disk from the same clicks, for the harness to compare
         print(SAVED + json.dumps(saved, sort_keys=True), flush=True)
@@ -3794,6 +4265,11 @@ def drive_preferences():
         d.close()
         gpu.installed = lambda: True
 
+        # Every opening of the page looks for the devices on a thread of its own, and the waits above are met by what the
+        # look before left: one still looking would hand its cards to the next page (seen 2026-11-22, when the checks grew
+        # slower by the tooltips' walk). So: every look over, and what it found handed in, before the stand-in changes
+        QtTest_wait(lambda: not any(t.name == "mcdonald-devices" for t in threading.enumerate()), 20)
+        QtTest_wait(lambda: False, 0.2)
         mark_qt.settings().setValue("sound/device", "Gone (Test)")       # unplugged since it was chosen
         gpu.found = lambda: []
         w.do("preferences")
@@ -3808,6 +4284,8 @@ def drive_preferences():
         check("could not be used" in d.sound_said.text(), "and its test tone says it could not be used", d.sound_said.text())
         check(not d.gpu.isEnabled() and items(d.gpu) == ["None found"] and d.gpu_said.text() == "No graphics card (GPU) was found on this computer.",
               "with no graphics card, the choice is greyed out, and the page says none was found", str(items(d.gpu)))
+        QtTest_wait(lambda: not any(t.name == "mcdonald-devices" for t in threading.enumerate()), 20)     # as above: every look over
+        QtTest_wait(lambda: False, 0.2)
         gpu.found = lambda: [dict(name="Apple M2", vendor="106b", compute=True, cuda=False)]   # a Mac's: it computes, but not for mcDonald yet
         d.close()
         w.do("preferences")
@@ -4430,6 +4908,7 @@ def drive_sound(td):
               and d.picture.parent.resolve() == Path(w.out).parent.resolve(),
               "the page says why (two tones agree), and shows the picture of the sound, saved in the results folder",
               str(d.picture))
+        check(d.page.paper, "the sound's page is on paper, as a report's is: its picture's white is the page's")
         words = [text] + [x.text() for x in d.findChildren(QtWidgets.QAbstractButton)] + [d.head.text()]
         bad = [t_[:60] for t_ in words if not plain(t_)]
         check(not bad, "in plain words", "; ".join(bad))
@@ -4630,6 +5109,72 @@ def _run_child(backend, host, open_within=25, finish_within=180):
     if hung:
         out += f"\n(ended by the harness after {time.monotonic() - began:.0f} s)\n"
     return p.returncode, out, hung
+
+
+def test_tooltips_are_one_short_sentence():
+    """Jacob, 2026-11-22: "make sure any of the yellow box "hover over" text is one short sentence at most". The windows
+    are held to it as they run (`long_tips`, at every check of the Qt window's drivers). Here, with no window: no
+    `setToolTip` in the package is given a string over the rule; every row of `actions.ACTIONS` has a short form within
+    it (`actions.tip`), with and without its key; and so have `stages.KNOWN`'s rows (`stages.tip`), the plain form's
+    boxes (`known_qt.TIPS`, read from its source: no toolkit here), the report card's rows and badges, and a mark's."""
+    print("\ntooltips: one short sentence at most")
+    import ast
+    import re
+    from mcdonald import actions, stages
+    check(tip_breaks("") is None and tip_breaks("frames 3, 9, 15") is None and tip_breaks("/a/path with a space/x.mp4") is None
+          and tip_breaks("go on one frame (.)") is None and tip_breaks("stop after the step (command line: --each DIR)") is None
+          and tip_breaks("a b c d e f g h i j k l m n o") is None and tip_breaks("a b c d e f g h i j k l m n o p") == "16 words"
+          and tip_breaks("One sentence. And another.") and tip_breaks("the spot size: how big") and tip_breaks("stop; keep")
+          and tip_breaks("one\ntwo") and tip_breaks("<table><tr><td>k</td></tr></table>"),
+          f"the rule: {TIP_WORDS} words at most, one sentence, one line, no colon or semicolon chain, no table; a key or an "
+          "option in parentheses at the end is not counted; a path, a frame range or nothing is fine")
+    root = Path(__file__).resolve().parent.parent / "src" / "mcdonald"
+    bad, seen, tables = [], 0, {}
+
+    def whole(arg):
+        """The texts an argument gives whole: a string, or the strings on each side of an `if ... else`."""
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            return [arg.value]
+        if isinstance(arg, ast.IfExp):
+            return whole(arg.body) + whole(arg.orelse)
+        return []
+    for p in sorted(root.glob("*.py")):
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "setToolTip" and node.args:
+                seen += 1
+                for t in whole(node.args[0]):          # a text given whole (also each side of an if): the rule
+                    if tip_breaks(t):
+                        bad.append(f"{p.name}:{node.lineno} {tip_breaks(t)}: {t[:60]!r}")
+                if not whole(node.args[0]):            # a text built at run time: no piece of it too long, or a line break, or a table
+                    for t in [n.value for n in ast.walk(node.args[0]) if isinstance(n, ast.Constant) and isinstance(n.value, str)]:
+                        if len(t.split()) > TIP_WORDS or "\n" in t or "<t" in t:
+                            bad.append(f"{p.name}:{node.lineno} a piece of {len(t.split())} words: {t[:60]!r}")
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                    and node.targets[0].id in ("TIPS", "GLOSS", "DRAWN", "HOW_TIPS", "STAGE_WORDS", "PART_WORDS") \
+                    and isinstance(node.value, ast.Dict):
+                try:
+                    tables[f"{p.stem}.{node.targets[0].id}"] = {ast.literal_eval(k): ast.literal_eval(v)
+                                                                 for k, v in zip(node.value.keys, node.value.values)}
+                except ValueError:                     # not a table of plain strings: not one of these
+                    pass
+    check(seen > 90 and not bad, "no setToolTip in the package is given a string over the rule", f"{seen} calls; " + "; ".join(bad[:4]))
+    rows = {a.id: (actions.tip(a), actions.tip(a, key=True)) for a in actions.ACTIONS}
+    wrong = [f"{i}: {tip_breaks(t) or tip_breaks(k)}" for i, (t, k) in rows.items() if not t or tip_breaks(t) or tip_breaks(k)]
+    check(len(rows) > 50 and not wrong and set(actions.TIPS) <= set(rows)
+          and all(a.help and tip_breaks(a.help) for a in actions.ACTIONS if a.id in actions.TIPS),
+          "every row of actions.ACTIONS has a short form for a tooltip, with its key or without; a row has one of its own "
+          "only where its help is too long for one", "; ".join(wrong[:4]))
+    wrong = [f"{k.name}: {tip_breaks(stages.tip(k))}" for k in stages.KNOWN if tip_breaks(stages.tip(k)) or k.flag not in stages.tip(k)]
+    check(not wrong, "every row of stages.KNOWN has one too: what the form calls it, and its option", "; ".join(wrong[:4]))
+    want = {"known_qt.TIPS", "report_qt.GLOSS", "report_qt.DRAWN", "mark_qt.HOW_TIPS", "actions.TIPS", "measure_qt.STAGE_WORDS",
+            "mark_qt.PART_WORDS"}
+    counted = lambda name, v: v + ", 12 of 12" if name.endswith("_WORDS") else v      # a bar's name, as the jewels' tooltip says it
+    wrong = [f"{name}[{k!r}]: {tip_breaks(counted(name, v))}" for name, d in tables.items() for k, v in d.items()
+             if not v or tip_breaks(counted(name, v))]
+    check(want <= set(tables) and not wrong,
+          "and so has every entry of the tables tooltips are taken from: the plain form's boxes, the report card's rows and "
+          "badges, a mark's record, and the names of the bars the jewels stand for", f"{sorted(tables)}; " + "; ".join(wrong[:4]))
 
 
 def test_help_is_the_table():

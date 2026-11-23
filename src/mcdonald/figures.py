@@ -91,10 +91,19 @@ CLASHES = []
 
 def setup(size=None, family=None):
     """The house rcParams (HOUSE_RC). Call once, before creating a figure. `size` and `family` are kept for the old
-    callers and are not used: one size of type in every figure is the point."""
+    callers and are not used: one size of type in every figure is the point.
+
+    The figures are files, drawn with Agg: where there is no display, and also inside the Qt window's process, whatever
+    display there is. There, matplotlib would otherwise choose its Qt backend, and every `plt.figure()` would build a
+    window and a toolbar of matplotlib's own -- never shown -- on the thread that measures, which is not the thread
+    Qt's widgets may be made on (found 2026-11-22, when a walk over every widget met their tooltips, and reading them
+    from the window's thread while a figure was made left a stopped measuring hanging). On a Mac and on Windows there
+    is no DISPLAY and it was always Agg. The matplotlib marking window (`mark` with no Qt) runs in a process that never
+    loads `mark_qt`, and keeps its screen."""
+    import sys
     import matplotlib
-    if not os.environ.get("DISPLAY"):
-        matplotlib.use("Agg")
+    if not os.environ.get("DISPLAY") or "mcdonald.mark_qt" in sys.modules:
+        matplotlib.use("Agg")                      # nothing to do where it is Agg already
     import matplotlib.pyplot as plt
     from cycler import cycler
     plt.rcParams.update(dict(HOUSE_RC, **{"axes.prop_cycle": cycler(color=HOUSE)}))
@@ -1002,8 +1011,10 @@ def beat(path, fps, ns, curves, seg, scale, beats, tracks, bgs, lines=(), trend=
             ymax = max(ymax, Aw[fw > 1.0].max())
         sp_.set_xlim(0, fps / 2)
         sp_.set_ylim(0, 1.15 * ymax)
-        sp_.set_title(f"{b['hz']:.2f} Hz" + (f" (double {b['double_hz']:.2f})" if b.get("double_hz") else ""), loc="left",
-                      color=col)
+        # A beat with its double is a longer line than this narrow panel is wide: set from the left it ran off the
+        # figure's right edge ("5.93 Hz (double 1", PR169, 2026-11-22). Set from the right it ends at the panel's edge.
+        sp_.set_title(f"{b['hz']:.2f} Hz" + (f" (double {b['double_hz']:.2f})" if b.get("double_hz") else ""),
+                      loc="right" if b.get("double_hz") else "left", color=col)
         if i < len(tracks) - 1:
             sp_.tick_params(labelbottom=False)
     left.supylabel("Brightness change (%)", fontweight="bold", fontsize=LABEL_PT)

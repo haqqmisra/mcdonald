@@ -5,9 +5,7 @@ Object' box, so that the video is still visible in the main window. ... Imagine 
 developers would choose to present content, using minimal words and even icons." So: a small
 caption, a badge and the label (a tick for a conclusion, a question mark for a tentative one, a bird for one that beats like a bird,
 a dash for none), the one sentence, a line with a button when nobody has checked the track by
-eye, the checks as rows -- each test as a question in plain words, its answer in a word, and why
-in the tooltip (`report.Case.checklist`, the report's own table; Ravi Kopparapu, 2026-11-01) --
-then the numbers that were found as label-and-value rows (`facts`: how each was found in its
+eye, then the numbers that were found as label-and-value rows (`facts`: how each was found in its
 tooltip; the four unknowns a real speed needs -- scale, range, aspect and the camera's speed -- on
 every card with a rate, found, bounded or "unknown", with how to find each (the report's ledger;
 Jacob's words, 2026-10-29); the speed band as "Along the track" under the speed, and what the track says with no range,
@@ -15,6 +13,20 @@ field of view or platform speed -- the turn, the straight-and-steady test, the s
 the camera from its size -- in plain words), "More" for the bottom line's paragraph, which says what a
 real speed still needs, and two quiet buttons: the full report (`measure_qt.show_report`, a page over the video)
 and the folder.
+
+The report's checklist -- each test as a question, its answer in a word (`report.Case.checklist`; Ravi Kopparapu,
+2026-11-01) -- is not on the card. It was, above the numbers, from 2026-11-01; Jacob, 2026-11-22, after PR169: "The
+Yes/No questions and answers should only appear on the full report and not on the summary box on the right-hand
+pane; it is too long/cluttered otherwise." A case has up to fifteen such rows, each a wrapped question, and a video
+with several objects has a card for each. The table is where it was in the full report, under the conclusion's
+sentence, and in `run --json` (`results.checklist`); what the conclusion rests on is still under More.
+
+An object's card (one of several: `thing`) has one more quiet button, "Same object as…" (Jacob, 2026-11-22: "an
+option to indicate that two different found objects are actually the same one"). Find lists what it saw, and one
+object seen twice is two rows, two folders and two cards. The button opens one line in the card -- "This is the same
+object as" a choice of the other objects, Join them, Cancel -- and Join them is `QtMarker.join_objects`:
+`several.join` makes their marks one object's and sets their old folders aside, and the queue follows and measures
+it. No dialog. A group's member, and a group whose members are objects, have no such button (`several.can_join`).
 
 Nothing is measured or decided here. The card reads the case back from its `_case.json`
 (`report.Case.load`), the file `mcdonald run` writes, and shows what `Case.conclusion`,
@@ -40,7 +52,7 @@ from . import known_qt, stages
 from .kinematics import band_said, path_said
 from .mark_qt import ACCENT, MUTED, PRIMARY, QUIET, folding_button, heading, media_icon, muted
 from .projective import trend_px
-from .report import ANGLE_NEEDED, BIRD, CONSISTENT, INCONSISTENT, INDETERMINATE, NO, PARTLY, SUBSONIC, SUPERSONIC, YES, Case, _far
+from .report import ANGLE_NEEDED, BIRD, INDETERMINATE, SUBSONIC, SUPERSONIC, Case, _far
 
 # the label of a conclusion: its glyph and colour, as a badge ("bird" and the dials are drawn: `media_icon`)
 LOOK = {"Conclusion": ("✓", ACCENT), "Tentative conclusion": ("?", "#e8a23a"), BIRD: ("bird", "#e8a23a"),
@@ -49,10 +61,41 @@ LOOK = {"Conclusion": ("✓", ACCENT), "Tentative conclusion": ("?", "#e8a23a"),
         "No conclusion": ("–", "#898781"), "No conclusion yet": ("…", "#898781")}
 DRAWN = {"bird": "its brightness beats at the rate of a bird's wingbeat",
          "subsonic": "slower than sound, relative to the camera's aircraft",
-         "supersonic": "faster than sound relative to the camera's aircraft: two aircraft meeting head-on can be that, "
-                       "each slower than sound",
-         "angle": "its speed across the picture is known, and not its motion toward or away from the camera: the angle "
-                  "of its path to the line of sight would give it"}
+         "supersonic": "faster than sound relative to the camera's aircraft, as two aircraft meeting head-on can be",
+         "angle": "its speed across the picture is known, but not its motion toward the camera"}
+# What each row of the card is, in one short sentence, for its tooltip (Jacob, 2026-11-22: a tooltip is one short
+# sentence at most). Until then the tooltip was how the number was found, or how to find it (the summary's `how`, the
+# ledger's "To find it"): sentences of 20 to 60 words, which the full report has in its Summary of variables and its
+# table of the four unknowns. `facts` still returns that text; `gloss` is what the pointer shows.
+GLOSS = {"Followed": "how many frames it was followed on, and which",
+         "Speed, in the picture": "how fast it crosses the picture, in pixels a frame",
+         "Along the track": "whether its speed in the picture held steady or changed",
+         "Along its path": "its speed along its path, and its net speed start to finish",
+         "Field of view": "how wide an angle the camera sees, side to side",
+         "Scale": "the angular scale, how many pixels one radian spans",
+         "Pixels, wide to tall": "the shape of one pixel, its width over its height",
+         "Turn rate": "how fast its direction from the camera turns",
+         "Size, in the picture": "how wide it is in the picture, in pixels",
+         "Range": "the range, the distance from the camera to the object",
+         "Aspect": "the aspect angle, between its path and the line of sight",
+         "Camera's speed": "how fast the camera itself was moving",
+         "Relative speed, across": "its speed across the line of sight, relative to the camera",
+         "Size": "how large the object really is",
+         "Relative speed": "its speed relative to the camera",
+         "Velocity": "its own velocity, with the camera's motion taken out",
+         "Beat": "how many times a second its brightness rises and falls",
+         "Light": "whether it flashes in a regular train, as an aircraft's light does",
+         "Turn": "how tightly its path bends, in its own widths",
+         "Straight and steady": "whether a straight path at a steady speed would draw this track",
+         "Moves in a frame": "how far it moves in one frame, in its own widths",
+         "Time to the camera": "when it would reach the camera at the rate its size grows",
+         "Speed, in its own lengths": "its speed in its own lengths a second, at the least",
+         "Turn, as a load": "the pull of its turn, in multiples of gravity, at the speeds it could have"}
+
+
+def gloss(label):
+    """A row's tooltip: what the row is (`GLOSS`), "" for one with no words of its own."""
+    return "its speed against that part of the background" if label.startswith("Against the ") else GLOSS.get(label, "")
 # the summary's rows, in the fewest words
 SHORT = {"pixel velocity": "Speed, in the picture", "horizontal field of view": "Field of view", "angular scale": "Scale",
          "pixel aspect": "Pixels, wide to tall", "angular rate": "Turn rate", "image extent": "Size, in the picture", "range": "Range",
@@ -218,6 +261,7 @@ class ReportCard(QtWidgets.QFrame):
     def __init__(self, window, thing=None):
         super().__init__()
         self.window_, self.thing, self.case, self.md, self._seen = window, thing, None, None, None
+        self._working = False                         # "Work out the speed" is on its thread: it will write the report again
         self.setObjectName("report")
         self.setStyleSheet("QFrame#report { border: 1px solid #34343a; border-radius: 8px; }")
         self.setToolTip("click to go to the frame where its track starts")
@@ -251,13 +295,10 @@ class ReportCard(QtWidgets.QFrame):
         row = QtWidgets.QHBoxLayout(self.banner)
         row.setContentsMargins(8, 5, 6, 5)
         note = QtWidgets.QLabel("⚠  Track not yet checked by eye")
-        note.setToolTip("the numbers for the object are not yet sure: nobody has said that the track sheet shows the object in "
-                        "every frame. The sheet is in the full report")
+        note.setToolTip("nobody has yet said that the track sheet shows the object in every frame")
         row.addWidget(note, 1)
         self.looked = QtWidgets.QPushButton("I looked")
-        self.looked.setToolTip("the track sheet shows the object ringed on every frame. If you have looked at it, and the ring is "
-                               "on the object in every frame, say so here: the report stops calling the numbers not yet sure. "
-                               "Nothing is measured again")
+        self.looked.setToolTip("say that you looked at the track sheet and the ring is on the object")
         self.looked.setStyleSheet(PRIMARY)
         self.looked.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self.looked.setAutoDefault(False)
@@ -297,9 +338,7 @@ class ReportCard(QtWidgets.QFrame):
         self.cancel_known.clicked.connect(lambda _=False: self.close_known())
         self.work_out = QtWidgets.QPushButton("Work out the speed")
         self.work_out.setStyleSheet(PRIMARY)
-        self.work_out.setToolTip("the speed is worked out again with what you gave, from the track already followed. "
-                                 "Nothing is followed again, and it takes a second or two. The sea's horizon and how far "
-                                 "you could see take a few seconds more, since they are read along the track")
+        self.work_out.setToolTip("work the speed out again from the track already followed, in a second or two")
         self.work_out.clicked.connect(lambda _=False: self.work_it_out())
         for b in (self.cancel_known, self.work_out):
             b.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
@@ -309,16 +348,8 @@ class ReportCard(QtWidgets.QFrame):
         self.close_known()
         lay.addWidget(self.ask)
         self.worked.connect(self._worked)
-        # the checks: each test as a question in plain words and its answer in a word, why in the tooltip -- the rows of the
-        # report's checklist (`Case.checklist`; Ravi, 2026-11-01), before the numbers
-        self.checks = QtWidgets.QWidget()
-        self.checks_grid = QtWidgets.QGridLayout(self.checks)
-        self.checks_grid.setContentsMargins(0, 2, 0, 0)
-        self.checks_grid.setHorizontalSpacing(10)
-        self.checks_grid.setVerticalSpacing(3)
-        self.checks_grid.setColumnStretch(0, 1)          # the questions take the width: an answer is a word
-        lay.addWidget(self.checks)
-        # what was found, as rows: the trade's units are the report's own words (the plain-words test skips "technical")
+        # what was found, as rows: the trade's units are the report's own words (the plain-words test skips "technical").
+        # The report's checklist is not here (Jacob, 2026-11-22: the full report's alone; see the module's words)
         self.facts = QtWidgets.QWidget()
         self.facts.setObjectName("technical")
         self.grid = QtWidgets.QGridLayout(self.facts)
@@ -335,7 +366,7 @@ class ReportCard(QtWidgets.QFrame):
         lay.addWidget(self.more_text)
         buttons = QtWidgets.QHBoxLayout()
         self.full = QtWidgets.QPushButton("Full report")
-        self.full.setToolTip("the whole report, over the video: the numbers, what is missing, the pictures, every step")
+        self.full.setToolTip("the whole report, on a page over the video")
         self.full.clicked.connect(self.open_full)
         self.folder = QtWidgets.QPushButton("Folder")
         self.folder.setToolTip("open the folder with the report, the sheets, the tables of numbers and the pictures")
@@ -345,9 +376,83 @@ class ReportCard(QtWidgets.QFrame):
             b.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
             b.setAutoDefault(False)
             buttons.addWidget(b)
+        self.same = self.same_box = None
+        if thing is not None:                         # one of several objects: it may be another one of them, seen again
+            self.same = QtWidgets.QPushButton("Same object as…")
+            self.same.setToolTip("say that this object and another one found here are the same object")
+            self.same.setStyleSheet(QUIET)
+            self.same.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+            self.same.setAutoDefault(False)
+            self.same.clicked.connect(lambda _=False: self.open_same())
+            self.same.hide()
+            buttons.addWidget(self.same)
         buttons.addStretch(1)
         lay.addLayout(buttons)
+        if thing is not None:
+            self.same_box = Box()
+            self.same_box.setObjectName("same")
+            self.same_box.setStyleSheet("QFrame#same { background: #16262a; border: 1px solid #2c5a5e; border-radius: 6px; }")
+            self.same_box.setCursor(QtCore.Qt.CursorShape.ArrowCursor)
+            sl = QtWidgets.QVBoxLayout(self.same_box)
+            sl.setContentsMargins(8, 6, 8, 8)
+            sl.setSpacing(6)
+            line = QtWidgets.QHBoxLayout()
+            line.addWidget(QtWidgets.QLabel("This is the same object as"))
+            self.same_as = QtWidgets.QComboBox()
+            self.same_as.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+            line.addWidget(self.same_as)
+            line.addStretch(1)
+            sl.addLayout(line)
+            answers = QtWidgets.QHBoxLayout()
+            answers.addStretch(1)
+            self.same_cancel = QtWidgets.QPushButton("Cancel")
+            self.same_cancel.setStyleSheet(QUIET)
+            self.same_cancel.clicked.connect(lambda _=False: self.same_box.hide())
+            self.same_join = QtWidgets.QPushButton("Join them")
+            self.same_join.setStyleSheet(PRIMARY)
+            self.same_join.setToolTip("make the two one object, and follow and measure it from the marks of both")
+            self.same_join.clicked.connect(lambda _=False: self.join())
+            for b in (self.same_cancel, self.same_join):
+                b.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+                b.setAutoDefault(False)
+                answers.addWidget(b)
+            sl.addLayout(answers)
+            lay.addWidget(self.same_box)
+            self.same_box.hide()
         self.hide()
+
+    # -- one of several objects: the same object as another -----------------------------------------
+    def offer_same(self, others, free):
+        """`others` are the other objects this one could be made one with, [(number, name)] -- none for a group's
+        member or a group whose members are objects (`several.can_join`) -- and `free` whether
+        nothing is running (`QtMarker.refresh_report_cards` says both, at every step): the button is there when there
+        is another, greyed while anything runs, and the question goes when it could no longer be answered."""
+        if self.same is None:
+            return
+        can = bool(others)
+        self.same.setVisible(can)
+        self.same.setEnabled(bool(free))
+        if not can or not free:
+            self.same_box.hide()
+        if [self.same_as.itemData(i) for i in range(self.same_as.count())] != [k for k, _ in others]:
+            chosen = self.same_as.currentData()
+            self.same_as.clear()
+            for k, name in others:
+                self.same_as.addItem(name, k)
+            if chosen in [k for k, _ in others]:
+                self.same_as.setCurrentIndex([k for k, _ in others].index(chosen))
+
+    def open_same(self):
+        """Same object as…: the one line, in the card."""
+        if self.same_as.count():
+            self.same_box.show()
+
+    def join(self):
+        """Join them: this object and the one chosen, one object (`QtMarker.join_objects`)."""
+        other = self.same_as.currentData()
+        self.same_box.hide()
+        if other is not None and self.thing is not None:
+            self.window_.join_objects([self.thing.k, int(other)])
 
     def path(self):
         """The case's report, if there is one: the object's, or the window's own."""
@@ -413,29 +518,17 @@ class ReportCard(QtWidgets.QFrame):
         self.older.setText(case.older_said() if case.older() else "")
         self.older.setVisible(bool(case.older()))
         self.banner.setVisible(stages.SHEET_PROVISIONAL in case.notes)
-        for grid in (self.checks_grid, self.grid):
-            while grid.count():
-                item = grid.takeAt(0)
-                if item.widget() is not None:
-                    item.widget().deleteLater()
-        checks = case.checklist()
-        for r, row in enumerate(checks):
-            test = muted(row["test"])
-            answer = QtWidgets.QLabel(row["answer"])
-            answer.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignTop)
-            answer.setStyleSheet("font-weight: bold;" if row["answer"] in (YES, NO, PARTLY, CONSISTENT, INCONSISTENT) else f"color: {MUTED};")   # what could not be decided, quietly
-            for w in (test, answer):
-                w.setToolTip(row["said"])
-            self.checks_grid.addWidget(test, r, 0)
-            self.checks_grid.addWidget(answer, r, 1)
-        self.checks.setVisible(bool(checks))
+        while self.grid.count():
+            item = self.grid.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
         rows = facts(case)
         for r, (k, v, how) in enumerate(rows):
             key = muted(k)
             key.setWordWrap(False)
             value = QtWidgets.QLabel(v)
             for w in (key, value):
-                w.setToolTip(how)
+                w.setToolTip(gloss(k))               # what the row is; how it was found is the full report's
             value.setStyleSheet(f"color: {MUTED};" if v == NOT_KNOWN else "font-weight: bold;")   # the found ones stand out
             value.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignTop)
             value.setWordWrap(True)
@@ -525,7 +618,7 @@ class ReportCard(QtWidgets.QFrame):
         workdir, masks = (str(w.clip.dir) if w.clip is not None else None), (w._masks if same else None)
         self.work_out.setEnabled(False)
         self._say("Working it out…")
-        self._change = change
+        self._change, self._working = change, True
 
         def job():
             try:
@@ -538,8 +631,14 @@ class ReportCard(QtWidgets.QFrame):
                 pass
         threading.Thread(target=job, daemon=True, name="mcdonald-known").start()
 
+    def working(self):
+        """Is the speed being worked out again (`stages.add_known`, on its thread)? It writes the report when it ends,
+        so a start over waits for it (`QtMarker.can_start_over`)."""
+        return self._working
+
     @QtCore.Slot(object)
     def _worked(self, got):
+        self._working = False
         if isinstance(got, BaseException):
             self.work_out.setEnabled(True)
             self._say(f"It could not be worked out: {got}", warn=True)

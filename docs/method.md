@@ -5106,8 +5106,10 @@ first line (2026-11-02): where that line says the object moved "as the camera he
 moved is not measured, in the same words, and not "No" -- on ten of the fourteen reference case files, PR135's six birds
 among them, 0.4.1 had answered No from the held-still share, which is the step's own no-power. The paragraph that was at the top
 is folded under the table (`<details>`: a link on the window's report page, a fold on GitHub, expanded in the PDF), not
-gone; the conclusion's sentence stays first, so the exercise pages, which quote it, stand. The window's report card has
-the same rows above its numbers, the answer in a word and why in the tooltip; `mcdonald run --json` carries them as
+gone; the conclusion's sentence stays first, so the exercise pages, which quote it, stand. The window's report card had
+the same rows above its numbers, the answer in a word and why in the tooltip, until 2026-11-22: the maintainer found the
+card too long with them (up to fifteen wrapped rows, on every object's card), so the table is the full report's alone and
+the card keeps the conclusion, the numbers found and More. `mcdonald run --json` carries the rows as
 `results.checklist`. The rows are read from the stages' fields, as the conclusion and the bottom line are, so a case file
 from an earlier version gets its checklist when its report is opened or written again. Measured: the rows' own words are
 97 % at tier 4, 12 words a sentence; test_gui holds them to the window's plain words (no px, clip, velocity, provisional).
@@ -10375,3 +10377,285 @@ percentile is 42 on the days of even rank and 17 on the odd ones.
 - The second fit starts from the first and may stop at a nearer minimum than the least offsets; the misfit is then
   read too large, never too small for a path that fits.
 - It says nothing of which camera is wrong: the camera asked the most may be the one of three that is right.
+
+## 110. One object found at different times: rows joined on the link's say (`propose.joined`, `link_reaches`; IDEAS.md TU1; added 2026-11-22)
+
+**What it answers.** Find's pieces are chains at constant screen velocity, and its two joiners keep to that: `things`
+joins a later chain that starts where the earlier was heading at much the same velocity, and `distinct` folds a row
+into a better one that it runs on, or that it follows on the earlier's path at the earlier's velocity (section 12's
+steps 3 and 6). An object that turns keeps neither. It is slow where it turns, the double difference at k frames is
+blind to what moves under its own width in 2k frames, and the chain after the turn is not where the chain before was
+heading. PR169 (DOD_112158018, 1280 x 720, 408 frames; the maintainer in the window, 2026-11-21) is one bird that an
+infrared camera follows through two turns in 13.6 s. Find listed it as three rows, frames 261-406 (strong, 15.5),
+68-251 (fair, 8.3) and 3-39 (fair, 7.6); the gaps are 29 and 10 frames, and the bird 45 and 5 px from where it had
+been. The one-press run followed all three, each over its own frames and 2 s either side, and wrote three reports.
+`several.same_things` then said that object 2 was object 1 (their tracks on the same pixels on 107 of 107 shared
+frames) and counted object 3, which shares no frame with object 1, as a second object.
+
+**The test** (`link_reaches`). For two rows that could be one object (below), the package's own link
+(`autolink.link_from_marks`, sections on the link) is started from the last two marks the earlier row would be given
+(`Proposal.seeds`) and left to follow the spot on, *with no mark ahead of it*, as far as the frame of the later row's
+first mark. It is lost where two frames in a row hold no spot like the marked one (`autolink.END_GAP`). `forward` is
+the distance from where it arrives to the later row's first mark. `backward` is the same from the later row's first
+two marks back to the earlier's last. The rows are one object where both are within the link's own tolerance for a
+mark (`autolink.mark_gate`: 6 px, a fifth of the spot's size above 30 px). No new threshold: the evidence is the
+link's -- a spot like the marked one on every frame between, each a step from the last, that ends on a mark it was not
+started from (`Link.arrivals`) -- and its constants are the link's, held to the recorded tracks
+(`tools/find_rank.py --replay`).
+
+A link *between* the two rows' marks is not asked. Over frames where the spot is not seen, a pass that has a mark
+ahead holds the line between its marks (`_link_held`), and would arrive at a second object that came up where the
+first had gone. Drawn (tests/test_measurement.py, `TurningClip`): a spot that is not there for the 15 frames of its
+turn and is there again after it; and one that leaves while another comes up 25 px to the side. In both the link
+from the earlier row loses the spot (`forward` None) and nothing is joined.
+
+**Which pairs are asked** (`one_after_another`). Both among the first 12 rows of the scored list (`JOIN_ROWS`: what a
+list holds when nobody asks for more, so `look --more` has the same first rows as the window); each seen on 6 frames
+or more (`JOIN_SEEN`: the length at which `chains` keeps a chain whatever its size and amplitude do); alike as the
+fold asks (the same polarity, widths within 2.5 times); the later beginning 1 to 60 frames after the earlier ends
+(`JOIN_GAP`: the fold's own reach in time); and beginning no further from the earlier's end than 30 px and 25 px a
+frame (`JOIN_STEP`: the link's gate about where a spot should be), or the faster row's own speed where that is more.
+At most 8 pairs a list are put to the link (`JOIN_TESTS`), the better rows' first and of those the nearest in time.
+These bound the link's work; none of them decides a join.
+
+**What a join does** (`joined`). The better row is lent the other's frames and keeps its place, its score and its
+other numbers; the other leaves the list and the rows under it move up; again until nothing more joins. The row's
+`pieces` are the stretches it was found in, its sentence says so ("found 3 separate times (frames 3-39, 68-251,
+261-406) and taken as one object, because the spot can be followed from each into the next"), and its marks are placed
+stretch by stretch, two at least in each (`Proposal.seeds`): taken as one stretch, PR169's first mark fell on frame
+68, because marks keep 70 px off the frame's edge where two points allow and the bird begins 43-63 px from the
+bottom, and the link from the marks then lost the bird at frame 36 going back. Only the last list of a search is
+joined -- the one after the last block, or the one Stop asks for: the link reads frames, and the pool is the search's
+until then.
+
+**Held to.**
+
+- *PR169.* One row, frames 3-406, seen on 339, in three stretches; `forward` and `backward` 0.4 and 0.3 px at both
+  joins; marks on frames 3, 39, 68, 125, 190, 251, 261, 308, 356 and 406. The link from those marks follows 396 of
+  408 frames, 1-408, arriving within 0.7 px of every mark, and lies within 1 px of each of the three tracks of
+  2026-11-21 on every frame it shares with them (204, 270 and 90 frames). Find's time is as before (19-20 s on 16
+  CPUs; the two questions take about 1.3 s each).
+- *The Find benchmark's development part* (section 78: 441 labelled clips; the held-out third was not run), one CPU a
+  clip, the list before the step and after it from the same search. The link was asked about 566 pairs in 147 clips
+  and joined 25. Of the 25, 20 are two rows on the same labelled object. The other five are one object each: a bird
+  whose label changes its number from one frame to the next (V_BIRD_015: the first labelled track ends on frame 129
+  at (190, 116) and the second begins on 130 at (217, 109)); a bird followed, by eye, across 12 unlabelled frames
+  while the camera centres it again, with the second bird of the clip elsewhere in every frame (V_BIRD_008); rows on
+  the unlabelled frames just before a labelled track and on that track (V_AIRPLANE_020, V_BIRD_014); and two rows on
+  one group of lights on the ground, on no labelled object before or after (IR_AIRPLANE_049). Of the 541 not joined,
+  75 were on two different labelled objects, 89 on one object and on nothing, 165 on nothing, 73 on the frames of an
+  object too short to be scored, and 139 on the same labelled object.
+- *Its score there, before -> after:* first row on the object, infrared 190 -> 190 of 294 and visible 163 -> 164 of
+  286 (the bird of V_BIRD_015, from second); shortlist 238 -> 239 and 248 -> 248; any row unchanged; no object's
+  place on a list is lower; the flyers 5 of 5. Output on nothing by the first row: infrared 0.0277 -> 0.0281 positions
+  a frame, 30 positions in the one clip whose first row was on the ground lights before and is longer now; visible
+  0.0228 -> 0.0228. Labelled objects that the one-press run would follow as two objects or more
+  (`one_press_rows`): infrared 6 -> 3 of 210 followed, visible 17 -> 15 of 208.
+- *Its cost there:* 742 s of the 18,291 s that Find and the step took together (4.1 %); a question about 1 s at the
+  median and 9 s at most, on one CPU; the most for one clip 24.6 s.
+- *The recorded tracks* (`tools/find_rank.py --link`, 11 cases): every line the same, rank, score, the frames linked
+  and what the link said; no row of a recorded object was joined to another.
+- *The two bounds, each tried at one other value.* With the reach from the rows' own speeds (in place of
+  `JOIN_STEP`) 356 pairs were asked and 20 joined: a camera that centres its target again carries it across the
+  screen faster than it ever moved while it was held (IR_BIRD_017: two rows at 1 px a frame, the second beginning
+  65 px from the first's end 24 frames on), and such pairs were never asked. With `JOIN_GAP` 150 frames 812 pairs
+  were asked and 38 joined, 31 on the same labelled object, but a helicopter lost its shortlist row
+  (V_HELICOPTER_008: the row on it joined, across 64 frames, to a row outside its box), so 60 stands.
+
+**What it does not do.**
+
+- Pieces more than 60 frames apart, or with two frames between them on which the spot is not seen, stay two rows
+  (of the 18 development objects still followed twice, seven are such small objects). `several.same_things` still
+  says so after they are followed, where their tracks meet.
+- A large body found as several parts at the same time stays several rows (ten helicopters and an airplane of those
+  18): the parts are different spots, and this step is about one spot at different times.
+- A link can go from one object to another where they cross. For a false join it must do so going forward and going
+  back. None was seen in the 566 pairs; flocks whose members cross are where to look.
+- `mcdonald batch` asks for its lists without the step (`join=False`): what is one object in a batch is its own rule
+  (`long_lived`, `merged`), recorded with what it made, and the tables made so far are held to it.
+- The lists shown while a search goes on are not joined; the last is.
+
+## 111. Starting a case over, and the count the one press keeps to (`mcdonald clear`, `clear.set_aside`, `auto_qt.AutoRun.outdated`; IDEAS.md TU2, TU3; added 2026-11-22)
+
+Not a measurement: what a case remembers, and when it is forgotten. The maintainer opened PR169 in the window (0.5.9).
+The one press followed its one bird as three objects. He opened the video again, said on the segment step that he was
+looking for 1 object, and pressed the button, which by then said Measure again: it measured the three old folders
+again, and its last line read "You looked for 1 object: 2 were followed". The cause was one line of
+`auto_qt.AutoRun._next`: with no marks in the window and object folders in the results folder, measure those again,
+whatever was said. So the folder decided what the press did, the count was ignored, and nothing in the window let a
+person clear the folder. ("It may be helpful for the user to have a way to "clear" the memory of a specific case, if
+they want to start over.") That Find lists the bird as three rows is another strand's (section 110).
+
+**What a case remembers** is its results folder: a video's (`<tag>/`), a segment's (`<tag>/segment-A-B/`) or the one
+`--out` named. `mark`, `run`, `run --each` and the window go on from the marks, the track and the objects' folders
+they find there.
+
+**`clear.set_aside(folder, tag=None, delete=False, dry_run=False)`** moves that out of the way. One function, no
+interface: `mcdonald clear` and the window's Start over both call it. The rule is from what writes there, not from a
+list of file names that a new stage would outdate:
+
+| in the results folder | what happens | why |
+|---|---|---|
+| every file named `<tag>_...` | moved | every command writes through one prefix, `<folder>/<tag>` (`clip.out_prefix`): the marks and their strip (`mark.save_all`), the automatic track (`autolink.save_track`), every stage's tables and pictures and the report (`stages.run_case`), the list of objects (`several.index`), the sound's reading, a PDF `report --pdf` wrote |
+| every `object-N` folder | moved, whole | each is a case this one made (`several`) |
+| `<tag>_zoom.json` | stays | `mcdonald zoom`'s states, which a later `run` reads as given, and a segment's `run` reads from the video's folder: moved, a case started over would be measured without them, silently |
+| `<tag>_share.json` | stays | a shared file's thread (`share.KEPT`): correspondence, not a measurement |
+| `segment-A-B` folders | stay | other cases |
+| `earlier` | stays | what was set aside before |
+| anything not named for the case | stays | someone's notes, a PDF saved under a name of their own |
+| the video, the frames | not there | the work folder is elsewhere, and its caches are keyed by content |
+
+The results go into `earlier/<date>_<time>/` inside the folder (local time, to the minute; `-2`, `-3` for a second in
+that minute), so a slip is undone by moving them back. `--delete` removes them for good and is the command's alone,
+never the window's. All of it moves or none: where one move fails, those made are put back and the error is raised.
+The tag is given by the window (the open video's); a command given a folder reads the tags from the files a case is
+known by (`<tag>_marks.json`, `<tag>_case.json`, `<tag>_objects.json`, there or in an object's folder), else takes the
+folder's own name. `several.things` reads `object-N` and `segments.listed` reads `segment-A-B`, so neither takes
+`earlier` for an object or a segment; `share` leaves it out of a file to send (`share.SKIP_DIRS`). It returns fields:
+`moved`, `into`, `kept`, `left`, and the counts `objects`, `marks`, `tracks`, `reports`, `files`.
+
+**In the window.** A quiet Start over at the foot of the one button's card, shown when the window holds marks or the
+open segment's folder holds anything `set_aside` would move (`QtMarker.saved_before`), and File -> Start this segment
+over…. It asks in the card, never in a dialog. On yes (`QtMarker.begin_again`): marks not saved yet are saved, so that
+they are set aside with the rest and not lost; the folder's results are set aside; and the same frames are loaded
+again (`load`), so the window is as when the video was first opened. What was said on the segment step (the count,
+what is known) stays said. The card says once where the results went.
+
+**The count.** `AutoRun.outdated` is asked at each press, and by the card for what its button says. A press that finds
+it true starts over by itself (`begin_again`), then runs Find afresh, and says where the old results went when it ends. "The press's own" below
+means that every mark of the object says it was taken by a one-press run (`auto_qt.PRESS`, in `TAKEN` and
+`TAKEN_SEVERAL`).
+
+| what the window and the segment's folder hold | the count said now | the press |
+|---|---|---|
+| nothing | any | Find; the first row and each other at least fair, or the N likeliest; follow; measure (as before) |
+| the window's own object, the press's own | none, or 1 | goes on: follows it if it has no track here, and measures it (as before) |
+| the window's own object, the press's own | 2 or more | **starts over**: one object is not what a press told N leaves |
+| the window's own object, a person's or an agent's (by hand, snapped, typed, a row said yes to, marks opened from a file, `mark --set`) | any | goes on from it (as before); the count is not used |
+| objects in folders, all the press's own; their list written for the count said now, and no more objects than it | the same (none both times, or the same N) | measures them again (as before) |
+| objects in folders, all the press's own; their list written for another count, or more objects than are looked for now | another | **starts over** |
+| objects in folders, one or more a person's ticks or an agent's | any | measures them again (as before); the last line holds the count against them |
+| the window gone into one of several objects ("Open in the window") | as the list's two rows | as those rows say; with a mark added by hand, goes on (as before) |
+
+"None said" is a count: a list written with none said is outdated when 1 is said, and the reverse. The list records
+the count it was last written for (`several.asked_before`). The second half of the sixth row -- more objects, their
+groups' members apart, than are looked for -- is for lists the press of 0.5.9 wrote again under a new count: PR169's
+own folder says `asked: 1` over three objects, and a press told N takes at most N rows (`propose.one_press_rows`).
+The window's own object has no record of the count it was chosen under, so the rule there reads what a press can
+leave: one object, for none said or for 1.
+
+**Judgement calls** (each for the maintainer).
+1. *Only the press's own choices are set aside by the press.* The brief for this strand had any saved results started
+   over on a changed count. Read in the code, that would set a person's hand marks aside at a press of the one button
+   whenever 2 or more had been said on the segment step before they were made (the window's own object keeps no record
+   of the count), and an agent's `run --each` folders at a press of Measure again. So a person's or an agent's choice
+   is left, the last line still holds the count against it, and Start over is there to press.
+2. *What the button says.* Where the press will start over the card says Begin, in colour, with its lights off, over
+   the report cards of before (`AutoCard.say` asks `outdated` whenever it is not running): the button says what the
+   press will do. And a video opened again over objects' folders of an earlier day now says Measure again with its
+   lights lit. Until now it said Begin there with the lights off, because the card read the queue's panel, which is
+   not made until asked for; the press measured the old objects again all the same.
+3. *The count is remembered for a video, not for a segment* (`mark_qt.remembered_objects`): a count said for one
+   segment is the count the segment step shows for the next one opened. With this rule a press-made case of the
+   second segment starts over on it. Nothing is lost, and the card says so; a count kept for each segment would end it.
+4. *`KEEP`:* the zoom states and a shared file's thread stay. The sound's reading (`<tag>_audio…`) goes with the rest,
+   so the Measure the sound card is in colour again after a start over.
+5. *Where the results go:* inside the results folder, so they travel with it and no other folder has to be writable.
+   Nothing ever empties `earlier`: each start over keeps a track sheet of a few megabytes for each object.
+
+**How it fails.**
+- A folder that holds only one stage's files under a tag that is not the folder's name (`mcdonald layers X --out Y`
+  alone) gives the command no tag to read: it says nothing is saved. The window always knows its tag.
+- A file held open by another program on Windows stops the move: everything is put back, and the card or the command
+  says why.
+- What writes into the folder on a thread of its own must be over first: Start over is greyed, and refused, while a
+  step runs, while the sound is read, or while a report's speed is worked out again (`QtMarker.can_start_over`). A
+  command run from a terminal at the same time on the same folder is not known to the window.
+- A press that would start over by itself while the sound is read, or a speed worked out, does not start: its line
+  says "Something is already running. Let it end, or stop it, and press again."
+
+**Held to.** test_cli `test_a_case_started_over_is_set_aside` (the names the commands wrote are the names moved, to
+the byte and the time; what stays; `--dry-run`, `--delete`; `segments`, `run --each` and `share` on the folder after;
+two starts over in one minute; a move that fails) and test_gui `drive_one_button` (the button's place, the question
+with no dialog, Keep them, the File menu from Advanced Mode, the window after a yes, the line that says where; an
+unchanged count measures again, a changed one starts over; the table above on drawn marks; a mark not yet saved).
+
+## 112. Two found objects said to be the same one (`several.join`, `run --each --same`, the window's "Same object as…"; IDEAS.md TU6; added 2026-11-22)
+
+Not a measurement either: a person's judgment, recorded. The maintainer, while this round ran: "it would also be nice
+if the GUI had an option to indicate that two different found objects are actually the same one". Find lists what it
+saw. One object seen twice -- more than 60 frames apart, or with frames between where it was not seen -- is two rows
+(section 110), and Find will always miss some. Each row taken is a folder, a track and a report. `several.same_things`
+notices by itself only after following, and only where two tracks lie on the same pixels on 10 frames or more.
+
+**What a join is** (`several.join(clip, base, objects, by)`; no interface in it). The lowest-numbered object is kept.
+Its marks become the marks of all of them: each keeps what it was recorded as (`how`), so the report's "Did a person
+pick out the object by eye?" answers as it would have for each. Where two of them have a mark on the same frame at
+different places, they were not on the same pixels there: the lower-numbered one's mark is kept and the frame is
+recorded. The frames it was seen on (`MarkSet.seen`) become the first to the last of any of them, so `run_each`
+measures it over all of them and 2 s either side. The marks file gains a record (`MarkSet.joined`, one for each
+time): `what` ("objects", or "rows" for Find's ticked rows taken as one), `of` (their numbers), `by` (who said so:
+"a person, in the window"; "a person, at Find's list in the window"; "someone at the command line (`mcdonald run
+--each --same`), a person or an agent"), `when`, `marks` (which frames came from which) and `both`. The objects' old
+folders, with everything measured in them, and a copy of the list go into one dated folder under the results folder's
+`earlier` (`clear.aside`, section 111); nothing is deleted, and nothing is measured. A member of a group split by the
+queue is one of that group's points by the way it was made, and a group whose members are objects is what they were
+split from: both are refused (`several.can_join`).
+
+**What the report says, and where.** `stages.run_case` reads the record with the marks and sets `Case.made_one`
+(only such a case's file has the field). Above the conclusion, in a quoted paragraph (`report.made_one_said`): which
+objects were made one, because who said so, and when; whose marks the track was followed from; a frame more than one
+had marked; then what the track did at each seam, and "No test here checks that they are one object. Look at the
+track sheet." The list page says the same on the object's line.
+
+**A seam** (`stages.seams`) is a pair of marked frames next to each other whose marks came from different objects.
+At each, three things are read, by the link's own gate for a mark (`autolink.mark_gate`, the gate its concerns use;
+no new threshold): whether the track has a position on the second frame; how far that is from the mark there; and how
+far from the mark the link from the mark before arrived (`autolink.Link.arrivals`; read back from the track file's
+header where the link was made earlier, `autolink.arrivals_of`). A link is anchored at every mark, so the track lies
+on each mark whatever it joins: it is the arrival that says whether following one object's marks leads to the other's.
+All within the gate: "Followed from those marks, the track passes through the marks of both." Otherwise: "The track
+does not join them at frame 15. Followed from object 1's mark on frame 10, it does not reach object 3's mark on frame
+15." (or "passes 14 pixels from"). Frames between the two with no position are said as "the object was not seen
+there". Nothing is decided by any of this. The person's word made them one, as a hand mark says which spot is the
+object, and the report does not hide what the link found.
+
+**The three shells.** `mcdonald run VIDEO --each DIR --same N,M` joins before it measures (`--json`:
+`results.joined`). In the window, each object's card has a quiet "Same object as…", which asks in the card (a choice
+of the other objects, Join them, Cancel; no dialog); Join them is `QtMarker.join_objects`: the join, then the queue's
+run for the one object as a press does it (`AutoRun.rest`), and the line under the button says once which objects are
+now which and where the old folders went. At Find's list, with two or more rows ticked, "They are one object" takes
+their marks together as the window's own object (`QtMarker.take_as_one`), each saved as proposed, with the record;
+one undo takes the marks and the record back.
+
+**Judgement calls** (each for the maintainer).
+1. *The kept mark on a frame both had marked* is the lower-numbered object's. The other is dropped from the marks and
+   named in the record and the report.
+2. *Who a command's join is by* is not known: the record says "someone at the command line, a person or an agent",
+   where `mark --set` says "agent" unless `--typed`.
+3. *A joined object counts as a person's choice* for the one press (`auto_qt.by_the_press`): a changed count does not
+   set it aside by itself (section 111).
+4. *The card shows nothing of the join*: the report's face, the list and the line under the button say it. A mark on
+   the card where the track does not join the objects would be one more line on a card just made shorter.
+5. *No undo is built.* The old folders are in `earlier`, whole, and are moved back by hand.
+
+**How it fails.**
+- Two things made one are one object in every number after: a speed, a beat and a turn are read over the track of
+  both. The report's first lines say so; the numbers do not.
+- "The track passes through the marks of both" is weak evidence that they are one object. The link goes from one mark
+  toward the next at the velocity between the two, and holds through 40 frames with no spot (`max_gap`), so it arrives
+  wherever a spot is under the next mark: on the drawn video of two discs, one disc's marks joined with the other's,
+  five frames on, are "passed through" (test_cli holds what the report says there). "The track does not join them" is
+  the strong reading: no spot under the other object's mark, or a link lost on the way. Hence the sentence that no
+  test here checks that they are one object.
+- A seam is read only where the marks of two objects are next to each other in time. Marks that interleave make a
+  seam at every change, each said.
+- A track given with `--track` and no link's header has no arrivals: the seam is then read from the track's distance
+  to the marks alone, which is zero where the track was linked from them.
+
+**Held to.** test_cli `test_two_found_objects_said_to_be_one` (a disc marked in two folders and joined: the marks,
+their `how`s, the record, the frame both marked, `seen`, the folders set aside, the report's paragraph above the
+conclusion with "passes through the marks of both"; then joined with the other disc: "The track does not join
+them"; a group's member, a group with members, a number that is no object and `--same` without `--each` refused)
+and test_gui `drive_same_object` (the card's button and its one line with no dialog, Cancel, Join them, the run, one
+card and one report after, the list, the line under the button; Find's two ticked rows taken as one, saved, undone).

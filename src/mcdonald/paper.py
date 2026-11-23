@@ -25,6 +25,10 @@ DETAILS = re.compile(r"<details><summary>(.*?)</summary>(.*?)</details>", re.S)
 PICTURE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 # the conclusion's band, the tables' rules, and the headings' and links' colour, on paper (the window's are its own)
 PAPER = ("#e3eeee", "#c2c2c2", "#1b6b73")
+# the sheet itself, its ink, and the quieter ink of a picture's caption: the PDF's, and since 2026-11-22 the window's
+# pages that show a case's pictures (`mark_qt.ReadingView(paper=True)`): a plot is drawn on white, and on a white page
+# its white is the page's
+SHEET, INK, FAINT = "#ffffff", "#1c1c1e", "#5c5b57"
 MARGIN_MM = 22           # round the text: what Qt's printing gives a document (2 cm), and the paper's 2 mm it sets where none are
 BODY_PT = 9.5
 MOST_PAGES = 6           # a picture longer than this many pages (a long track's sheet) is named, not printed;
@@ -43,18 +47,92 @@ def application():
     return app
 
 
-def dress(doc, size_pt, band, rule, accent):
+def dress(doc, size_pt, band, rule, accent, faint=None):
     """A report's Markdown, already in `doc`, set for reading: room round the headings, which stand out
     (the second level in `accent`), lines not packed tight, the conclusion as a card -- `band` behind its
     lines, under its heading (Jacob, 2026-10-07: first on the page) -- links in `accent`, and tables ruled
     lightly in `rule` and as wide as the text. `size_pt` is the body's size; the headings' go from it.
-    The window's report page (`measure_qt.render`) and the PDF (`write`) are dressed by this one function."""
-    from PySide6 import QtGui
-    block = doc.begin()
+    The window's report page (`measure_qt.render`) and the PDF (`write`) are dressed by this one function.
+
+    A picture is set as a figure is in print (Jacob, 2026-11-22: "make the plots more embedded into the report"): in
+    the middle of the column, with room above it, and the line of italics under it -- its caption, where the report
+    gives one -- close beneath, a little smaller and in `faint`, with the room after that."""
+    from PySide6 import QtCore, QtGui
+    # the conclusion, first on the page (Jacob, 2026-10-07), as a card: `band` behind its lines, under its heading. One
+    # frame round each run of them, so that the band is whole: a band behind each paragraph left the page showing
+    # between them, as stripes, which on a white page were plain to see (2026-11-22). The checklist's table, between
+    # two runs, is ruled, not banded.
+    runs, run, in_conclusion, block = [], None, False, doc.begin()
+    while block.isValid():
+        level = block.blockFormat().headingLevel()
+        if level:
+            in_conclusion, run = level == 2 and block.text().strip() == "Conclusion", None
+        elif in_conclusion and QtGui.QTextCursor(block).currentTable() is not None:
+            run = None
+        elif in_conclusion and block.text().strip():
+            if run is None:
+                run = [block.position(), None]
+                runs.append(run)
+            run[1] = block.position() + block.length() - 1
+        block = block.next()
+    for start, end in reversed(runs):               # from the last, so that the earlier ones' places stand
+        cur = QtGui.QTextCursor(doc)
+        cur.setPosition(start)
+        cur.setPosition(end, QtGui.QTextCursor.MoveMode.KeepAnchor)
+        card = QtGui.QTextFrameFormat()
+        card.setBackground(QtGui.QColor(band))
+        card.setBorder(0)
+        card.setPadding(12)
+        card.setMargin(0)
+        card.setTopMargin(4)
+        card.setBottomMargin(8)
+        cur.insertFrame(card)
+
+    def carded(b):
+        """Is this block one of the conclusion's card?"""
+        if not b.isValid():
+            return False
+        c = QtGui.QTextCursor(b)
+        return c.currentTable() is None and c.currentFrame().parentFrame() is not None
+    block, pictured = doc.begin(), False
     while block.isValid():
         fmt = block.blockFormat()
         level = fmt.headingLevel()
         cur = QtGui.QTextCursor(block)
+        picture = "\ufffc" in block.text()
+        if not block.text() and not carded(block) and (carded(block.previous()) or carded(block.next())):
+            # the empty line a frame leaves before it and after it: no height, or the card stands off from its heading
+            fmt.setTopMargin(0)
+            fmt.setBottomMargin(0)
+            fmt.setLineHeight(1, QtGui.QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+            cur.setBlockFormat(fmt)
+            small = QtGui.QTextCharFormat()
+            small.setFontPointSize(1)
+            cur.setBlockCharFormat(small)
+            block = block.next()
+            continue
+        if picture:                                # a figure: centred, close to its caption
+            fmt.setAlignment(QtCore.Qt.AlignmentFlag.AlignHCenter)
+            fmt.setTopMargin(14)
+            fmt.setBottomMargin(4)
+            cur.setBlockFormat(fmt)
+            block, pictured = block.next(), True
+            continue
+        if pictured and not level and block.text().strip() and _all_italic(block):      # its caption
+            fmt.setNonBreakableLines(False)
+            fmt.setLineHeight(125, QtGui.QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+            fmt.setBottomMargin(16)
+            cur.setBlockFormat(fmt)
+            cur.select(QtGui.QTextCursor.SelectionType.BlockUnderCursor)
+            ch = QtGui.QTextCharFormat()
+            ch.setFontPointSize(size_pt * 0.93)
+            if faint:
+                ch.setForeground(QtGui.QColor(faint))
+            cur.mergeCharFormat(ch)
+            block, pictured = block.next(), False
+            continue
+        if block.text().strip():
+            pictured = False
         if level:
             fmt.setTopMargin({1: 4, 2: 22}.get(level, 14))
             fmt.setBottomMargin(8)
@@ -72,22 +150,6 @@ def dress(doc, size_pt, band, rule, accent):
                 fmt.setLineHeight(135, QtGui.QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
             fmt.setBottomMargin(max(fmt.bottomMargin(), 6))
             cur.setBlockFormat(fmt)
-        block = block.next()
-    # the conclusion, first on the page (Jacob, 2026-10-07), as a card: a band behind its lines, under its heading
-    in_conclusion, first, block = False, True, doc.begin()
-    while block.isValid():
-        level = block.blockFormat().headingLevel()
-        if level:
-            in_conclusion, first = level == 2 and block.text().strip() == "Conclusion", True
-        elif in_conclusion and block.text().strip() and QtGui.QTextCursor(block).currentTable() is None:   # the checklist's cells are ruled, not banded
-            fmt = block.blockFormat()
-            fmt.setBackground(QtGui.QColor(band))
-            fmt.setLeftMargin(14)
-            fmt.setRightMargin(14)
-            fmt.setTopMargin(10 if first else 0)
-            fmt.setBottomMargin(10)
-            QtGui.QTextCursor(block).setBlockFormat(fmt)
-            first = False
         block = block.next()
     it = doc.begin()                              # links in the accent: Markdown import fixes them in the palette's blue
     while it.isValid():
@@ -113,6 +175,19 @@ def dress(doc, size_pt, band, rule, accent):
             tf.setCellSpacing(0)
             tf.setWidth(QtGui.QTextLength(QtGui.QTextLength.Type.PercentageLength, 100))    # its columns wrap, not the page
             frame.setFormat(tf)
+
+
+def _all_italic(block):
+    """Is every piece of text in this block in italics (a picture's caption, as the report writes one)?"""
+    it, any_text = block.begin(), False
+    while not it.atEnd():
+        f = it.fragment()
+        if f.text().strip():
+            any_text = True
+            if not f.charFormat().fontItalic():
+                return False
+        it += 1
+    return any_text
 
 
 def letter_here():
@@ -202,7 +277,7 @@ def write(report_md, pdf=None, letter=None):
                 cur.setCharFormat(im)
             it += 1
         block = block.next()
-    dress(doc, BODY_PT, *PAPER)
+    dress(doc, BODY_PT, *PAPER, faint=FAINT)
     doc.print_(writer)
     del writer                                     # the file is finished when the writer goes
     if not pdf.exists() or pdf.stat().st_size == 0:
