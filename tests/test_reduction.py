@@ -4646,7 +4646,7 @@ def test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_i
     check(kf["turn"]["r_turn_over_D"] == 23.0 and kf["breaks"]["t_s"] == 4.93 and kf["models"]["kept"] == ["projective"]
           and "**about 23**" in phone_.markdown(),
           "every number stays in the case's fields and its table: only the words change")
-    # clip A's shape: the pairs held still and 3 of 7 blocks read a motion -- on a phone's clip that is Can't tell, not Yes
+    # Clip A's shape: the pairs held still and 3 of 7 blocks read a motion -- on a phone's clip that is Can't tell, not Yes
     part, part_s = _phone_case(under=(3, 7, False)), _phone_case(overlay=True, under=(3, 7, False))
     pr, ps = rows(part), rows(part_s)
     check(part.nothing_behind() and pr["camera"]["answer"] == CANT

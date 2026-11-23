@@ -41,14 +41,14 @@ the improvements to mcdonald learned from this."
 
 | clip | before (0.5.9) | on `amateur` |
 |---|---|---|
-| clip A (`run` 1-470, agent marks) | 30 fps, 15.7 s; "moves against the background: Can't tell, ... so did the background"; "Did the camera move? Yes"; bottom line on a turn like a quadcopter's and a sudden change at 6.1 s; reason: thermal set "2.7 times as common on aircraft" | 25 fps, 18.8 s, every px/s and Hz x25/30 (line's rate 9.2 -> 7.6 px/s); both rows Can't tell, "that is the camera's motion and the object's together"; focus hunting named (frames 145-213, x4.1) and kept out of size; the thermal set given no weight; a line that the file is an Apple copy, with the request for the original; `edits`: card 632-756, replay 757-1106 of 5-348 at x2.5 |
-| clip C (`run` 90-300) | 30 fps; "moves against the background? Yes ... which held still"; "a pigeon turning at twice the pull of gravity"; "velocity changed suddenly at 4.9 s"; "straight flight toward or away predicts best" | 25 fps (21.0 -> 17.5 px/s); Can't tell, the guard's sentence in place of the turn, pigeon, change and model comparison; focus hunting 183-205 (x3.4); `edits`: the unlabelled replay 306-475 of 136-304 at x3.1, from 12.2 s |
-| clip E | no background: nothing could be said of the point | `stars --at 665,443@57`: **MOVES**, 17.24 +- 0.15 px/s for 21.2 s on 460 frames, faster than all 69 stars, 116 times its own error, toward 101 deg clockwise from up; `edits`: the ellipse 29-56 round the point at (664, 442) |
-| clip B | -- | `stars --at 1047,413@244` (188-662): 15.2 +- 0.7 px/s, CANNOT TELL (1 of its 34 stars, among lit trees, as fast); `edits`: arrow 192-226, card 667-727, 728-1345 each picture shown 4 times |
-| clip D | Find never lists the object; the spot link holds 283 of 415 frames and reaches no later mark | `mark --link --follow template` from three marks: 445 of 525 frames (256-780), each loss a pole, lamp, bridge or the frame's edge; `run --follow template` runs every stage. Its report still answers "moves against the background? Yes, about 20 px/s" (the whole scene: lorries, walls and clouds; 9 px/s against the clouds alone) and still weighs the thermal set -- see decision 10 |
-| clip E, plate solve (`stars`, no time or place) | -- | solved: 49 stars (Deneb, Schedar, Caph, Alderamin ...), **27.50 +- 0.03 px/deg, field 62.7 x 37.8 deg**, centre RA 334.5, Dec +54.4; the lens term -0.026 (the -0.129 before was the camera's 22-degree turn); the mover **0.626 +- 0.003 deg/s toward 98 deg** east of north on the sky, RA 303.1 -> 324.8 over 21 s |
-| clip B, plate solve | -- | solved in two parts (Vega, Altair ...; 18.45 px/deg); the arrowed point 0.747 +- 0.009 deg/s, still CANNOT TELL against the stars |
-| clip G, clip F | -- | `edits`: clip G's arc, card, two slowed stretches, a slowed replay and stickers; nothing on telegram |
+| Clip A (`run` 1-470, agent marks) | 30 fps, 15.7 s; "moves against the background: Can't tell, ... so did the background"; "Did the camera move? Yes"; bottom line on a turn like a quadcopter's and a sudden change at 6.1 s; reason: thermal set "2.7 times as common on aircraft" | 25 fps, 18.8 s, every px/s and Hz x25/30 (line's rate 9.2 -> 7.6 px/s); both rows Can't tell, "that is the camera's motion and the object's together"; focus hunting named (frames 145-213, x4.1) and kept out of size; the thermal set given no weight; a line that the file is an Apple copy, with the request for the original; `edits`: card 632-756, replay 757-1106 of 5-348 at x2.5 |
+| Clip C (`run` 90-300) | 30 fps; "moves against the background? Yes ... which held still"; "a pigeon turning at twice the pull of gravity"; "velocity changed suddenly at 4.9 s"; "straight flight toward or away predicts best" | 25 fps (21.0 -> 17.5 px/s); Can't tell, the guard's sentence in place of the turn, pigeon, change and model comparison; focus hunting 183-205 (x3.4); `edits`: the unlabelled replay 306-475 of 136-304 at x3.1, from 12.2 s |
+| Clip E | no background: nothing could be said of the point | `stars --at 665,443@57`: **MOVES**, 17.24 +- 0.15 px/s for 21.2 s on 460 frames, faster than all 69 stars, 116 times its own error, toward 101 deg clockwise from up; `edits`: the ellipse 29-56 round the point at (664, 442) |
+| Clip B | -- | `stars --at 1047,413@244` (188-662): 15.2 +- 0.7 px/s, CANNOT TELL (1 of its 34 stars, among lit trees, as fast); `edits`: arrow 192-226, card 667-727, 728-1345 each picture shown 4 times |
+| Clip D | Find never lists the object; the spot link holds 283 of 415 frames and reaches no later mark | `mark --link --follow template` from three marks: 445 of 525 frames (256-780), each loss a pole, lamp, bridge or the frame's edge; `run --follow template` runs every stage. Its report still answers "moves against the background? Yes, about 20 px/s" (the whole scene: lorries, walls and clouds; 9 px/s against the clouds alone) and still weighs the thermal set -- see decision 10 |
+| Clip E, plate solve (`stars`, no time or place) | -- | solved: 49 stars (Deneb, Schedar, Caph, Alderamin ...), **27.50 +- 0.03 px/deg, field 62.7 x 37.8 deg**, centre RA 334.5, Dec +54.4; the lens term -0.026 (the -0.129 before was the camera's 22-degree turn); the mover **0.626 +- 0.003 deg/s toward 98 deg** east of north on the sky, RA 303.1 -> 324.8 over 21 s |
+| Clip B, plate solve | -- | solved in two parts (Vega, Altair ...; 18.45 px/deg); the arrowed point 0.747 +- 0.009 deg/s, still CANNOT TELL against the stars |
+| Clip G, clip F | -- | `edits`: clip G's arc, card, two slowed stretches, a slowed replay and stickers; nothing on telegram |
 | (all) | `phone`: "no timed-metadata track" | `phone`: the writer (Apple Core Media, or an ffmpeg-based app's blank template), a dropped sound track, that the time is the copy's, and the request for the original |
 
 ## Decisions for Jacob, each with a recommendation
@@ -83,7 +83,7 @@ the improvements to mcdonald learned from this."
 9. **The phone population's container check** (a phone record, or no overlay and a file written by consumer software):
    "no overlay" alone reached 30 PURSUE windows (FBI and police video, cropped clips, windows of PR051 and PR113).
    *Recommendation:* keep the container check.
-10. **clip D falls outside that population.** The symbology step "solves" a north pointer by colour on 59 of its 175
+10. **Clip D falls outside that population.** The symbology step "solves" a north pointer by colour on 59 of its 175
     frames (radius 377 px, turning 13 deg/s) on a phone's daytime clip, so the clip counts as having an overlay: no guard,
     no copy line, and the thermal set still weighs it. *Recommendation:* a next fix: a burned-in display must hold across
     the clip before it takes a consumer-software file out of the population, and the chroma pointer needs a test of its
@@ -105,7 +105,7 @@ the improvements to mcdonald learned from this."
     detector for very dark video (clip E shows none).
 15. **CI before any push.** `.github/workflows/suites.yml` does not run test_edits, test_stars or test_phone.
 16. **Scratch to clear after reading** (private clips' outputs): `/scratch/mcdonald/amateur-2026-11-20/coord/amateur_final`,
-    the follow strand's `clip_D/`, `home/` and merlin's `/scratch/mcdonald/amateur-2026-11-20/follow-merlin/`; the edits
+    the follow strand's `clip D/`, `home/` and merlin's `/scratch/mcdonald/amateur-2026-11-20/follow-merlin/`; the edits
     census scans (2.4 GB, public data only).
 17. **`stars` solves the plate by default on the command line** (`--no-plate` to skip; off in the function, so no caller's
     numbers move). It costs about 30 s on a clip with no stars. *Recommendation:* keep it on.

@@ -12687,7 +12687,7 @@ that is twice it, the field rate: FLIR1's 2007 copy). The container holds each f
 and the two agree on every camera's and sensor's file. They do not on a phone clip that went through an editing app and
 a messenger. Four of the seven phone clips sent to the maintainer on 2026-11-20 say 30 a second, time base 1/600, while
 their presentation times step 20, 20, 20, 20, 40 ticks: 25 frames a second laid on a 30-a-second clock, the long step
-exactly every fifth frame through each whole file (clip A 1,106 frames in 44.20 s; clip B, clip C, the Telegram
+exactly every fifth frame through each whole file (clip A 1,106 frames in 44.20 s; clip B, clip C, clip F
 copy the same). `mcdonald run` took 30, so every px/s and Hz in their reports was 20 % high, and clip A's segment
 1-470 read 15.7 s where the file's own times give 18.8 s.
 
@@ -12722,7 +12722,7 @@ after the last one moves twice as far. On the four clips it does not. The bright
 step is 1.12 times its step across a 33-ms one on clip A and 1.02 times on clip C (medians 1.34 and 1.14), and the
 picture's change (the median of its mean absolute difference from the frame before) 1.05 and 0.99 times (the uap
 case's `frames/*_frames.csv`, the prototype's `t` and `diff`). The track `mcdonald run` linked on clip A 1-470 and
-clip C 90-300 (before the change; repeated positions left out) steps 0.95 and 1.32 times as far across a long step
+Clip C 90-300 (before the change; repeated positions left out) steps 0.95 and 1.32 times as far across a long step
 (medians 0.82 and 1.10), on 46 and 39 long steps. A camera's own stamps would give about 2. Their pictures are even in
 frame number; the clock is the editor's. Read on its times, kinematics would see the object slow to half its speed
 every fifth frame, a 5-Hz rhythm the pictures do not have. So a `rounded` clock is
@@ -12733,7 +12733,7 @@ its own frames is the case this cannot tell from an editor's; none is known (wha
 (144 PURSUE, 34 AARO, 650 of Svanström's set, the 5 Galileo flyers, the balloon, the three FLIR1 copies, Hellfire,
 Santa Barbara, PR051's two), PURSUE release 8's three, and every other video in the uap repository's external folder
 (22, IMG_5611 among them): 875 videos, read before (7531ede) and after. 871 have the same fps, fps_note and frame count;
-the four phone clips go from 30 to 25. 869 are `even`, the 2007 FLIR1 MPEG (two copies) `unread`, the four `rounded`. clip E and clip G
+the four phone clips go from 30 to 25. 869 are `even`, the 2007 FLIR1 MPEG (two copies) `unread`, the four `rounded`. Clip E and clip G
 (an even 25) and clip D (an even 30) are `even`: their header holds.
 
 **`Rate`: each frame's own time, for a stage that can use it.** On an `uneven` clock `Clip.fps` is a `Rate`: a float
@@ -12745,7 +12745,7 @@ n)` (a label's) read the same way. On every other clock `Clip.fps` is a plain fl
 
 **The pictures' own rate.** A phone filming 24 pictures a second in the dark, made into 25 by an editor, repeats one
 picture a second: frames 16, 41, 66, 90, ... of clip A, 12, 37, 62, ... of clip C, and once a second in clip E and
-clip G (an even 25). integrity's survey finds repeated frames (`forensics.repeats`); `picture_rate` reads whether they keep
+Clip G (an even 25). integrity's survey finds repeated frames (`forensics.repeats`); `picture_rate` reads whether they keep
 a rhythm. For each trial period P (in steps of 0.01 frame, within 1.5 frames of the repeats' median gap) and each repeat
 taken as the phase, it counts the repeats within a frame of a multiple of P; the best is refitted by least squares, and
 it is a rhythm where RHYTHM_MIN (5) repeats or more and RHYTHM_SHARE (80 %) of all found lie on it, RHYTHM_FOUND (60 %)
@@ -12846,10 +12846,10 @@ rhythm of repeats are used by `flicker` alone: the band drops a repeat only wher
 (`_band_points`), and `layers`, integrity and the rest read a repeated frame as a frame.
 
 **The development check on the real clips** (scratch only, nothing of them in the repository: `mcdonald run` on
-clip A frames 1-470 and clip C frames 90-300 with their case folders' agent marks; before 7531ede, arthur job
+Clip A frames 1-470 and clip C frames 90-300 with their case folders' agent marks; before 7531ede, arthur job
 17536; after 31b4167, job 17648):
 
-| | clip A before | after | clip C before | after |
+| | Clip A before | after | Clip C before | after |
 |---|---|---|---|---|
 | rate used | 30 | 25 | 30 | 25 |
 | segment | 0:00.00-0:15.63, 15.7 s | 0:00.00-0:18.76, 18.8 s | 0:02.97-0:09.97, 7.0 s | 0:03.56-0:11.96, 8.4 s |
@@ -12866,8 +12866,8 @@ Every rate is 25/30 of what it was; the conclusions, grades and checklist answer
 them. On clip A the position's rhythm at the brightness's strongest peak becomes a reading ("rises and falls at 1.62
 ± 0.12 Hz by 1.00 pixels ... may be the camera's shake"): at 1.6 Hz on its own seconds it is no longer read in the
 same place as at 1.9 on 30's. Every repeat the survey found lies on the rhythm (clip A: 14 of its 19 places;
-clip C: 8 of 8); the four-and-one pattern of steps is in every frame of both files. On the even-25 clips (frames 1-300,
-the survey alone, arthur job 17675) clip G's 10 repeats all lie on one in 24.9: 24.0 pictures a second. clip E, a frame
+Clip C: 8 of 8); the four-and-one pattern of steps is in every frame of both files. On the even-25 clips (frames 1-300,
+the survey alone, arthur job 17675) clip G's 10 repeats all lie on one in 24.9: 24.0 pictures a second. Clip E, a frame
 of mean grey 1.7, gives the survey's detector no repeat at all (`forensics.repeats` holds a difference under 0.2 of its
 neighbours' and under 0.35 grey levels; the prototype's, on a quarter-size picture, found one a second), so nothing is
 said of its pictures: a detector for repeats in the dark is left. Without the re-timing by the pictures'
@@ -13040,16 +13040,16 @@ run across a jump is told of a cut).
   as 2 times from frame 251); an ellipse drawn round a star of a jittering star field over half a second (frames 41-90,
   its box, white, drawn over 0.36 s, marking the star); `run` on frames in the replay (the case names frames 1-99), in
   the original footage and on a clean clip (no `edits` stage, no note); and the command's `--json` envelope.
-- *The seven phone clips* (development data, scratch only; numbers, no pictures). clip A: card 632-756 (25.2-30.2 s),
+- *The seven phone clips* (development data, scratch only; numbers, no pictures). Clip A: card 632-756 (25.2-30.2 s),
   replay 757-1106 of frames 5-348 enlarged 2.49 times at speed 1.000 (the prototype's two replays, 30.43-36.48 s of
   0.10-6.20 and 38.43-44.19 of 8.11-13.88, x2.48 and x2.51, here followed through the 2 s between them and joined: one
-  mapping). clip C: replay 306-475 of 136-304, x3.12, speed 1.00 -- from 12.2 s, where the point jumps (the prototype
-  matched from 12.70 s). clip B: an orange arrow 192-226 (7.6-9.0 s), the "same slow" card 667-727 (26.6-29.0 s),
-  and 728-1373 showing each picture 4 times. clip E: a white-grey ellipse 29-56 (1.1-2.2 s) marking the point at
-  (664, 442) -- the point the case found crossing the stars, at (665, 443) at 2.24 s. clip G: an arc 214-271
+  mapping). Clip C: replay 306-475 of 136-304, x3.12, speed 1.00 -- from 12.2 s, where the point jumps (the prototype
+  matched from 12.70 s). Clip B: an orange arrow 192-226 (7.6-9.0 s), the "same slow" card 667-727 (26.6-29.0 s),
+  and 728-1373 showing each picture 4 times. Clip E: a white-grey ellipse 29-56 (1.1-2.2 s) marking the point at
+  (664, 442) -- the point the case found crossing the stars, at (665, 443) at 2.24 s. Clip G: an arc 214-271
   (8.5-10.8 s), the "same slow" card 2911-3018 (116.4-120.7 s), 2-times stretches 3098-3691 and 3815-3925 (after the
   card and beside the replay: an editor's), a replay 3692-3814 of frames 2758-2819 enlarged 4.0 times and slowed 2.0
-  times, two red stickers 3911-3944 and 3954-3985, and a plain frame held 1696-1710 (67.8-68.4 s). clip F and clip D: no edit; clip D's
+  times, two red stickers 3911-3944 and 3954-3985, and a plain frame held 1696-1710 (67.8-68.4 s). Clip F and clip D: no edit; clip D's
   burst of change at 18.6-19.5 s (a lorry passing close) is no cut.
 - *Nulls* (`nulls.py` in the strand's scratch, on the scans of the 19 development videos: the seven clips, PR27,
   PR057a, PR34, PR117, PR113, PR135, PR051 and its YouTube copy, PR144, FLIR1, the Hellfire clip, Galileo flyer 1).
@@ -13208,7 +13208,7 @@ together (2.5 px at least), plus V_TOL = 1.5 px/s and the rate's error for every
 agreeing within three of their errors and V_TOL; best first, one before and one after each. Three things this rests
 on, each found on a clip. With 80 points of noise a frame (clip A, a phone's dark sky) some point lies within a few
 pixels of wherever a piece is carried in two seconds, and pieces of one to four frames were chained into "tracks" seen
-on a sixth of their span: hence the 5 frames. clip E's point speeds from 15 to 18 px/s against the stars, and a line
+on a sixth of their span: hence the 5 frames. Clip E's point speeds from 15 to 18 px/s against the stars, and a line
 through a whole 11-s piece ended 4 to 7 px from where the point was at the gap: hence the end lines. Where the camera
 pans at 50-60 px/s the stars smear and the frames' fits miss by 2-3 px against 1.4 elsewhere: hence the fits' misses in
 the tolerance.
@@ -13270,14 +13270,14 @@ so their rates in pixels a second are 20 % high until the clock's strand gives `
 
 | clip, frames | points a frame | followed at once | the stars' drift, median | the object | verdict |
 |---|---|---|---|---|---|
-| clip E 1-951 (1920 x 1080, 25 a second) | 80 (the most kept) | 45 | 0.34 px/s (19 in 20 under 1.3) | the circled point (`--at 665,443@57`): 17.24 +- 0.15 px/s from 1.0 to 22.2 s, 460 frames, joined across five gaps; toward 101 degrees clockwise from up (to the right against the stars) | MOVES: faster than all 69 stars beside it, 116 of its errors |
-| clip E, no object named | | 45 | | 1 of 89 tracks moves against the others: the same point, 1.0-22.2 s | |
-| clip B 188-662 (1280 x 720) | 41 | 32 | 0.95 px/s | the arrowed point (`--at 1047,413@244`): 18.3 +- 0.8 px/s on the header's clock (about 15 on the frames' own) over 4.0 s | CANNOT TELL: faster than the stars' own wander (2.5 px/s), but 1 of its 30 stars, among the street-lit trees, is as fast (p 0.065) |
-| clip A 1-470 | 80 | 2 (both pieces of its one light) | | the light, from its track | NO POWER: at most 1 other point followed at once |
-| clip C 90-300 (and 1-300) | 80 | 1 | | the light, from its track | NO POWER: no other point followed at once |
+| Clip E 1-951 (1920 x 1080, 25 a second) | 80 (the most kept) | 45 | 0.34 px/s (19 in 20 under 1.3) | the circled point (`--at 665,443@57`): 17.24 +- 0.15 px/s from 1.0 to 22.2 s, 460 frames, joined across five gaps; toward 101 degrees clockwise from up (to the right against the stars) | MOVES: faster than all 69 stars beside it, 116 of its errors |
+| Clip E, no object named | | 45 | | 1 of 89 tracks moves against the others: the same point, 1.0-22.2 s | |
+| Clip B 188-662 (1280 x 720) | 41 | 32 | 0.95 px/s | the arrowed point (`--at 1047,413@244`): 18.3 +- 0.8 px/s on the header's clock (about 15 on the frames' own) over 4.0 s | CANNOT TELL: faster than the stars' own wander (2.5 px/s), but 1 of its 30 stars, among the street-lit trees, is as fast (p 0.065) |
+| Clip A 1-470 | 80 | 2 (both pieces of its one light) | | the light, from its track | NO POWER: at most 1 other point followed at once |
+| Clip C 90-300 (and 1-300) | 80 | 1 | | the light, from its track | NO POWER: no other point followed at once |
 
 The lens's term: clip E k1 -0.129, kept by both tests (its misfit down by 177,000 of its scatter; the stars drift less
-with it); on the three 720p clips it ran to the end of the range and was not taken. clip E's camera turned 21 degrees
+with it); on the three 720p clips it ran to the end of the range and was not taken. Clip E's camera turned 21 degrees
 about its axis over the clip and panned a third of the frame; clip B's turned 13. Times: clip E 6 min for its two
 runs (one with the object, one without) on four CPUs, 0.5 GB at most; the four 720p runs 2.4 min. The direction is the
 point's against the stars, checked on drawn fields (67.0 degrees for 67.4 drawn); an earlier prototype had clip E's
@@ -13307,10 +13307,10 @@ point moving left, from a sum of the misses with their sign turned.
 ## 106. A phone's video with nothing behind the object: the hand-held guard, and the thermal set it is not drawn from (`report.Case.consumer`, `Case.nothing_behind`; IDEAS.md AM4, AM5; added 2026-11-20)
 
 **What it answers.** Seven phone clips sent to the maintainer (2026-11-20) were run through 0.5.9. Two of them,
-clip A and clip C, are one bright point on a black night sky, filmed hand-held at high zoom. With no stars and
+Clip A and clip C, are one bright point on a black night sky, filmed hand-held at high zoom. With no stars and
 no lit ground in the picture, `layers` had nothing to follow: on clip C "the scene is held still on screen even over
 30 frames in 94% of pairs" and "no one-second window had enough frame pairs with a consensus background motion"; on
-clip A the pairs held still in 100 % of the pairs and 3 of 7 blocks of frames read a motion of about 2.4 px a frame
+Clip A the pairs held still in 100 % of the pairs and 3 of 7 blocks of frames read a motion of about 2.4 px a frame
 (method 41). The report then read the hand's shake as the object's flight. The checklist said "Does the object move
 against the background? **Yes** -- about 21 pixels a second across the picture, which held still" (clip C) and "Did
 the camera move? **Yes**" from 3 of 7 blocks (clip A). The bottom line said "a turn whose radius is about 23 times
@@ -13361,7 +13361,7 @@ Every number stays in the case's fields and its tables (the turn's radius, the b
 the words a reader quotes change. A threshold is not involved: the gate is the symbology step's, set from IMG_5611 and
 PR44 / PR113 (0.4.1), and the layers step's own no-power.
 
-**AM5: the thermal set on a consumer camera's video** (`Case.reasons`, `Case.grade`, the labelled set's figure). clip A's
+**AM5: the thermal set on a consumer camera's video** (`Case.reasons`, `Case.grade`, the labelled set's figure). Clip A's
 conclusion rested partly on "On 432 labelled tracks of thermal infrared video, it was about 2.7 times as common on
 aircraft, drones and helicopters as on birds" (clip C's: "such answers were about 4.5 times as common on birds"). A
 point of light at night through a phone is not that set's population: band, sensor, range and faintness all differ.
@@ -13709,7 +13709,7 @@ where given. Held, each against a `git archive` of 7531ede run on the same input
 
 The last commit of code (b83bcae, the early-frame rule) changes `_template_pass` alone, which only `follow_by_template`
 calls: find_rank and the reference cases, run on 2f5e6b5, do not reach it. The drawn tests (19 of 19, job 17775) and
-clip D above are b83bcae's.
+Clip D above are b83bcae's.
 
 **What is left.**
 - *Pieces stitched across gaps* (the rest of S2). Where no frame is held by both passes about a mark (clip D's
@@ -14234,15 +14234,15 @@ being the copies'):
 
 | clip, frames | the blind solve | k and the field | over the clip | the object on the sky |
 |---|---|---|---|---|
-| clip E 1-951 (`--at 665,443@57`) | frame 212, the first tried: 49 stars beyond chance (5e-49 against 2e-4, ALPHA over 5 tries, H 187,815), Deneb, Schedar, Caph, Alderamin and 45 more of Cygnus, Cepheus, Cassiopeia and Lacerta, missing by 1.98 px typically | 27.50 +- 0.03 px/deg; 62.7 x 37.8 degrees (a phone's main camera at 1920 x 1080); the centre RA 334.48, Dec +54.41 (+- 0.9'); the lens's term -0.026, kept | 925 of 951 frames placed by 170 named tracks (24 stars a frame, typical miss 2.75 px); the axis turned 22.4 degrees, the picture's up turned 12.6 degrees against north; f 27.50 to 27.92 px/deg (`stars`' own zoom 0.997 to 1.009) | 0.626 +- 0.003 (+- 0.001 from k) deg/s toward 98 degrees east of north, from RA 303.13, Dec +53.33 to RA 324.77, Dec +51.67, over 460 frames (21 s); its rate in pixels a second over k, 17.24 / 27.35 = 0.631 |
-| clip B 188-662 (`--at 1047,413@244`) | two parts that share no stars, both solved: 358-662 on frame 626 (38 stars: Vega, Altair, Deneb, Sadr ...; 6e-35 against 1e-4) and 191-338 on frame 223 (29: Deneb, Sadr, Alderamin ...; 4e-21) | 18.45 +- 0.04 and 18.51 px/deg; 62.4 x 37.6 degrees (1280 x 720); the lens's term -0.019, kept | 449 of 475 frames placed by 129 named tracks (17 stars a frame, 1.69 px); the axis moved 37 degrees between the parts, from Cepheus to the Summer Triangle | 0.747 +- 0.009 (+- 0.001 from k) deg/s toward 151 degrees, RA 309.23, Dec +37.33 to RA 311.29, Dec +34.07, over 94 frames placed (3.8 s) in the first part; its rate in pixels a second over the part's k, 15.2 / 18.66 = 0.82 over 4.8 s; against the stars still CANNOT TELL (one of its 34 stars, among the lit trees, as fast) |
-| clip A 1-470 | refused on all 5 frames tried: 80 points a frame of the one light, noise and the codec; the best 3 to 5 stars beyond a triangle where chance gives 0.1 to 0.6, against under 1e-9 needed | -- | -- | NO POWER against the stars, as before |
-| clip C 1-300 | refused on all 5: the best 3 to 5 where chance gives 0.13 to 0.69 | -- | -- | NO POWER, as before |
+| Clip E 1-951 (`--at 665,443@57`) | frame 212, the first tried: 49 stars beyond chance (5e-49 against 2e-4, ALPHA over 5 tries, H 187,815), Deneb, Schedar, Caph, Alderamin and 45 more of Cygnus, Cepheus, Cassiopeia and Lacerta, missing by 1.98 px typically | 27.50 +- 0.03 px/deg; 62.7 x 37.8 degrees (a phone's main camera at 1920 x 1080); the centre RA 334.48, Dec +54.41 (+- 0.9'); the lens's term -0.026, kept | 925 of 951 frames placed by 170 named tracks (24 stars a frame, typical miss 2.75 px); the axis turned 22.4 degrees, the picture's up turned 12.6 degrees against north; f 27.50 to 27.92 px/deg (`stars`' own zoom 0.997 to 1.009) | 0.626 +- 0.003 (+- 0.001 from k) deg/s toward 98 degrees east of north, from RA 303.13, Dec +53.33 to RA 324.77, Dec +51.67, over 460 frames (21 s); its rate in pixels a second over k, 17.24 / 27.35 = 0.631 |
+| Clip B 188-662 (`--at 1047,413@244`) | two parts that share no stars, both solved: 358-662 on frame 626 (38 stars: Vega, Altair, Deneb, Sadr ...; 6e-35 against 1e-4) and 191-338 on frame 223 (29: Deneb, Sadr, Alderamin ...; 4e-21) | 18.45 +- 0.04 and 18.51 px/deg; 62.4 x 37.6 degrees (1280 x 720); the lens's term -0.019, kept | 449 of 475 frames placed by 129 named tracks (17 stars a frame, 1.69 px); the axis moved 37 degrees between the parts, from Cepheus to the Summer Triangle | 0.747 +- 0.009 (+- 0.001 from k) deg/s toward 151 degrees, RA 309.23, Dec +37.33 to RA 311.29, Dec +34.07, over 94 frames placed (3.8 s) in the first part; its rate in pixels a second over the part's k, 15.2 / 18.66 = 0.82 over 4.8 s; against the stars still CANNOT TELL (one of its 34 stars, among the lit trees, as fast) |
+| Clip A 1-470 | refused on all 5 frames tried: 80 points a frame of the one light, noise and the codec; the best 3 to 5 stars beyond a triangle where chance gives 0.1 to 0.6, against under 1e-9 needed | -- | -- | NO POWER against the stars, as before |
+| Clip C 1-300 | refused on all 5: the best 3 to 5 where chance gives 0.13 to 0.69 | -- | -- | NO POWER, as before |
 
 On clip E the stars' own fit (section 105) took a radial term of -0.129 and kept it by both of its tests; the solve,
 which puts each frame through a pinhole camera turned onto the sky, reads the lens as -0.026: section 105's suspicion
 holds, the rest was the camera's 22-degree turn seen through a similarity. The typical miss per frame, 2.7 px on
-clip E against 0.1-0.4 on drawn fields, is the phone: its rows are read over tens of milliseconds while the hand
+Clip E against 0.1-0.4 on drawn fields, is the phone: its rows are read over tens of milliseconds while the hand
 moves (rolling shutter), and its codec. Times on merlin (about a quarter of arthur's speed): clip E 8 min 42 s on six
 CPUs, the stars stage and the solve together; clip B 1 min 21 s on four; the two refused clips 2.5 to 3 minutes each,
 most of it the five blind tries (17-28 s each there).

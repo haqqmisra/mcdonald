@@ -124,10 +124,10 @@ Every version that went out, newest first. The version is written in one place,
   `--graticule`. The command writes the object's path, the picture's zoom and turn, every track and a figure. It also
   writes the star map that a plate solve would take; the solve itself is left as a hook (IDEAS F53). On drawn star
   fields, through x264 too, a point crossing at 13 pixels a second `MOVES` at its rate, and every star holds still.
-  On the phone videos, the circled point of `clip E` moves against the stars at about 17 pixels a second. It does so
-  for 21 seconds, faster than all 69 stars measured beside it. The point an arrow marks in `clip B` cannot be told apart
-  from the lit trees below it: one of its 30 stars there moves as fast. The two videos with no stars, `clip A` and
-  `clip C`, have `NO POWER`. `run` does not call the new command, so no existing report changes. A new suite,
+  On the phone videos, the circled point of clip E moves against the stars at about 17 pixels a second. It does so
+  for 21 seconds, faster than all 69 stars measured beside it. The point an arrow marks in clip B cannot be told apart
+  from the lit trees below it: one of its 30 stars there moves as fast. The two videos with no stars, clip A and
+  clip C, have `NO POWER`. `run` does not call the new command, so no existing report changes. A new suite,
   `tests/test_stars.py`, adds 34 checks.
 - **Amateur clips: an object the camera keeps in view is followed by its own picture** (`autolink.follow_by_template`;
   `mark --no-window --link --follow template`, `run --follow template`; method sections 108 and 109; IDEAS.md AM14,
@@ -219,7 +219,7 @@ Every version that went out, newest first. The version is written in one place,
   fields), none matched. Where nothing matches, the command says why and leaves the scale unknown. On a real camera's
   test frames from the European Space Agency's tetra3, it reads 89.3 pixels a degree; the lens predicts 88.5. On two of
   the phone clips sent to the maintainer it names Deneb, Schedar and dozens of other stars. There, the circled point of
-  `clip E` crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
+  clip E crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
   match out. A new suite, `tests/test_sky.py`, adds 101 checks.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So

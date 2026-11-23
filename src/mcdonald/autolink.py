@@ -624,7 +624,7 @@ def follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep
 
 
 # ---- an object wider than a spot, held by the camera over a moving scene: follow its own picture -------------------
-# clip D (seven phone clips sent to the maintainer, 2026-11-20; IDEAS AM14, the beginning of S2): filmed from a car, a
+# Clip D (seven phone clips sent to the maintainer, 2026-11-20; IDEAS AM14, the beginning of S2): filmed from a car, a
 # dark lens-shaped object some 115 x 35 px that the phone keeps near the middle of an overcast sky while walls, lamp poles
 # and lorries sweep across, and that grows about 5.5 times as the phone zooms. It moves WITH the clouds round it, so no
 # motion-based search lists it, and the spot link has no spot to hold. What does hold it is its own picture: the pixels
