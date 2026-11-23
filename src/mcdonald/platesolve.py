@@ -746,10 +746,41 @@ def path_rate(ts, xyz):
     sn = np.hypot(a, b)
     sn = np.where(sn > 0, sn, 1.0)
     w = th * (a / sn) + 1j * th * (b / sn)
-    got = _line(np.asarray(ts, float), w)
+    ts = np.asarray(ts, float)
+    got = _line(ts, w)
     if got is None:
         return None
-    v, err, rms, _ = got
+    v, err, rms, w0 = got
     ra, dec = sky.radec(c)
-    return dict(rate_deg_s=abs(v), err_deg_s=err, heading_deg=float(math.degrees(math.atan2(v.real, v.imag)) % 360.0),
-                scatter_deg=rms, ra_mid_deg=float(ra), dec_mid_deg=float(dec))
+    out = dict(rate_deg_s=abs(v), err_deg_s=err, heading_deg=float(math.degrees(math.atan2(v.real, v.imag)) % 360.0),
+               scatter_deg=rms, ra_mid_deg=float(ra), dec_mid_deg=float(dec))
+    out.update(_line_middle(ts, w, v, w0, c, e, n))
+    return out
+
+
+def _line_middle(ts, w, v, w0, c, e, n):
+    """For the satellite match (method section 116): the line's own place at the middle time (the mean of ts, J2000;
+    `ra_mid_deg` is the path's mean direction, a little off it on a long path), that time, the place's error there
+    (degrees, one axis) and the heading's (degrees): each axis's slope error as `stars._line` makes it (the
+    residuals' lag-one autocorrelation widening it), the place's from it by sqrt(Sxx / n), the heading's from the part
+    across the motion."""
+    tm = float(ts.mean())
+    dt = ts - tm
+    sxx = float((dt ** 2).sum())
+    res = w - (w0 + v * dt)
+    errs = []
+    for part in (res.real, res.imag):
+        s2 = float((part ** 2).sum() / max(1, len(ts) - 2))
+        rho = float(np.corrcoef(part[:-1], part[1:])[0, 1]) if len(ts) > 4 and part.std() > 0 else 0.0
+        rho = min(max(0.0 if not np.isfinite(rho) else rho, 0.0), 0.95)
+        errs.append(math.sqrt(s2 / sxx) * math.sqrt((1 + rho) / (1 - rho)))
+    ex, ey = errs
+    rate = abs(v)
+    across = math.sqrt((v.imag * ex) ** 2 + (v.real * ey) ** 2) / rate if rate > 0 else math.hypot(ex, ey)
+    th = math.radians(abs(w0))
+    d = (w0.real * e + w0.imag * n) / abs(w0) if abs(w0) > 0 else e
+    xyz = math.cos(th) * c + math.sin(th) * d
+    ra, dec = sky.radec(xyz)
+    return dict(t_mid_s=tm, ra_at_mid_deg=float(ra), dec_at_mid_deg=float(dec),
+                err_place_deg=math.hypot(ex, ey) / math.sqrt(2) * math.sqrt(sxx / len(ts)),
+                err_heading_deg=math.degrees(across / rate) if rate > 0 else 180.0)

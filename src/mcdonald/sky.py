@@ -3,7 +3,8 @@ and the bright stars, each with its bearing, its height and its rate across the 
 with the chance of so close a body on a random line of sight; and the least height at which that direction is sunlit.
 
   mcdonald sky --time UTC --place LAT,LON[,HEIGHT_M] [--at AZ,ALT | --field STARS_JSON] [--radius DEG | --fov DEG]
-               [--rate DEG_S --heading DEG] [--vmax V] [--json]
+               [--rate DEG_S --heading DEG] [--vmax V] [--elements celestrak|spacetrack|FILE | --tle FILE]
+               [--plate STARS_JSON [--time-error S] [--place-error KM]] [--json]
 
 The positions come from Astronomy Engine (Don Cross, MIT licence; vendored unchanged as `mcdonald._vendor.astronomy`,
 version 2.1.19, held to JPL Horizons in tests/test_sky.py): the Sun, the Moon and the planets as the engine gives them,
@@ -20,11 +21,16 @@ star and planet crosses the sky at the Earth's turning, about 0.004 degrees a se
 
 **Sunlit or not** (IDEAS AM17): for a direction, the least height at which a point on that line of sight is in sunlight
 (`sunlit`): the Earth a sphere of the radius under the place, the Sun from the engine, no air. A satellite that shines by
-reflected sunlight cannot be below it. Satellites themselves (orbital elements and SGP4) are the next piece of work (the
-maintainer's choice, 2026-11-22): `satellites` is where their positions plug in -- a source gives each one's geocentric
-J2000 place at a time, and it becomes a body of the sky like a planet, listed, searched near a direction with its
-chance, and told lit or in the Earth's shadow (`lit_point`). `--tle FILE` calls `tle_source`, the stub SGP4 replaces;
-in this version it says satellites are not part of it, and the `sgp4` package is not a dependency.
+reflected sunlight cannot be below it.
+
+**Satellites** (IDEAS AM18-AM19; the module `satellites`, method sections 116 and 117): with orbital elements
+(`--elements celestrak` for the current ones, `spacetrack` for a past date, or a file; `--tle FILE` is the same as a
+file), every catalogued object becomes a body of the sky like a planet (`satellites` here: SGP4, vendored, turned to
+J2000), listed above the horizon, searched near a direction with its chance, and told lit or in the Earth's shadow
+(`lit_point`). With `--plate` (what `mcdonald stars --json` printed for a clip whose stars were identified, with the
+object's path on the sky), the object is matched against every one of them on its place, its rate and its direction
+together, over the stretch of time the stated time allows (`--time-error`), with the chance of so good a match from
+random tracks in the same sky (`satellites.match`). A satellite is named only where all three match.
 
 With no time or no place there is NO POWER: nothing in the sky can be placed (exit code 5).
 """
@@ -454,20 +460,23 @@ def sunlit(t, place, az, alt):
 
 # ---- satellites: where their positions plug in (the next strand) ---------------------------------------------------
 def tle_source(path):
-    """Where SGP4 plugs in: a source made from the orbital elements in `path`, as `satellites` takes one, or (None,
-    why). In this version it is a stub: the file is not read, and why says so (and whether `sgp4` is installed)."""
-    import importlib.util
-    have = importlib.util.find_spec("sgp4") is not None
-    return None, ("satellites from orbital elements (SGP4) are not part of this version: the --tle file was not read"
-                  + ("" if have else "; the sgp4 package is not installed"))
+    """A source made from the orbital elements in `path` (TLE or OMM JSON; `satellites.read_file`), as `satellites`
+    takes one: SGP4 (vendored) on each object's set nearest the time, turned from TEME to J2000. (source, None), or
+    (None, why) where the file cannot be read or holds no elements."""
+    from . import satellites as orbits
+    try:
+        sets, _ = orbits.read_file(path)
+    except orbits.Refused as e:
+        return None, str(e)
+    return orbits.source(sets), None
 
 
 def satellites(t, place, source):
     """The satellites a `source` gives, as bodies of the sky at t from the place, in `body`'s form, so that `measure`
     lists them and `near` searches them as it does the planets. A source is a callable, source(t) -> an iterable of
     (name, xyz_km): each satellite's geocentric place in km in the J2000 equator's frame (EQJ, the engine's) at the
-    engine Time t. SGP4 gives TEME of date; turning that to J2000 (precession, nutation, the equinox) is the source's
-    work. Each body: `body`, bearing and height as seen (`az_deg`, `alt_deg`, refracted; `alt_geometric_deg`), its J2000
+    engine Time t (`satellites.source` makes one from orbital elements: SGP4, turned from TEME of date to J2000). Each
+    body: `body`, bearing and height as seen (`az_deg`, `alt_deg`, refracted; `alt_geometric_deg`), its J2000
     place as seen from the place (`ra_j2000_deg`, `dec_j2000_deg`), `range_km`, `height_km` above R_EARTH_KM, its rate
     across the sky and its direction from its place SAT_DT later (`rate_deg_s`, `heading_deg`, as the planets'), and
     `lit` (`lit_point`). Light time (under 0.1 s) and the place's own speed (diurnal aberration, 0.3 arcsecond) are
@@ -524,13 +533,17 @@ def centre_at(centre, t, place):
 
 # ---- the stage -------------------------------------------------------------------------------------------------
 def measure(t=None, place=None, at=None, radius=None, fov=None, rate=None, heading=None, vmax=VMAX, tle=None,
-            source=None):
+            source=None, sets=None, sets_said="", sets_why=None, track=None, track_why=None, time_error=None,
+            place_error=None, n_null=None, shifts=None, sets_label=""):
     """The sky for a time (engine Time) and a place (engine Observer): a Found. With `at` (az, alt), the bodies near
     that direction with their chances, and the least sunlit height on that line. `source`: satellites' places
     (`satellites`), listed above the horizon and searched near `at`; `tle`: a file of orbital elements, handed to
-    `tle_source` (a stub in this version)."""
+    `tle_source`; `sets`: element sets already read (`satellites.load`), said as `sets_said`, or `sets_why` where they
+    could not be had (a NO POWER for the satellites). `track`: the object's
+    path on the sky (`satellites.track_from`; `track_why` where the plate held none): with sets, it is matched against
+    every one of them (`satellites.match`, the time known to time_error seconds and the place to place_error km)."""
     fields = dict(time=None, place=None, sun=None, twilight=None, moon=None, planets=[], stars=[], at=None, near=[],
-                  sunlit=None, satellites=None)
+                  sunlit=None, satellites=None, match=None)
     res, npw, needs, notes = {}, [], [], []
     if t is None or place is None:
         miss = " and ".join(w for w, v in (("the time", t), ("the place", place)) if v is None)
@@ -550,16 +563,37 @@ def measure(t=None, place=None, at=None, radius=None, fov=None, rate=None, headi
     fields["stars"] = stars_up(t, place, vmax=vmax)
     fields["vmax"] = vmax
     why_not = None
-    if tle and source is None:
+    if sets and source is None:
+        from . import satellites as orbits
+        source = orbits.source(sets)
+    elif tle and source is None:
         source, why_not = tle_source(tle)
     sats = satellites(t, place, source)
     if tle or source is not None:
-        import importlib.util
         fields["satellites"] = dict(tle=None if tle is None else str(tle), built=source is not None,
-                                    sgp4_installed=importlib.util.find_spec("sgp4") is not None,
-                                    up=[b for b in sats if b["alt_deg"] > 0])
+                                    elements=sets_said or None, up=[b for b in sats if b["alt_deg"] > 0])
         if why_not:
             needs.append(why_not)
+    if track is not None or track_why:
+        from . import satellites as orbits
+        if track is None:
+            fields["match"] = dict(verdict="NO POWER", why=track_why)
+        elif not sets:
+            fields["match"] = dict(verdict="NO POWER", why=sets_why or why_not or "no orbital elements were given")
+            if not sets_why:
+                needs.append("orbital elements for the satellites: --elements celestrak for the current ones, "
+                             "--elements spacetrack for a past date, or a file")
+        else:
+            kw = {} if n_null is None else dict(n_null=n_null)
+            if shifts is not None:
+                kw["shifts"] = shifts
+            fields["match"] = orbits.match(track, t, place, sets, orbits.TIME_S[0] if time_error is None else time_error,
+                                           orbits.PLACE_KM[1] if place_error is None else place_error,
+                                           source_said=sets_said, source_label=sets_label, **kw)
+        if fields["match"]["verdict"] == "NO POWER":
+            npw.append(("satellites", "no satellite can be matched: " + fields["match"]["why"]))
+    elif sets_why:
+        npw.append(("satellites", sets_why))
     if at is not None:
         az, alt = at
         rad = radius if radius is not None else (fov / 2.0 if fov else RADIUS)
@@ -628,6 +662,9 @@ def said_result(f):
             else:
                 res["sunlight"] = (f"Along that line of sight, sunlight starts {_n(sl['least_height_km'], 3)} km above the "
                                    "ground. A satellite lit by the Sun would have to be higher than that.")
+    if f.get("match"):
+        from . import satellites as orbits
+        res["satellites"] = orbits.said_result(f["match"])
     return res
 
 
@@ -684,17 +721,32 @@ def said(f):
     sat = f.get("satellites")
     if sat:
         if not sat["built"]:
-            L.append("satellites: not part of this version (--tle is the hook)")
+            L.append("satellites: none (the element file could not be read)")
         else:
+            if sat.get("elements"):
+                L.append(f"elements: {sat['elements']}")
             L.append(f"{len(sat['up'])} satellites above the horizon:")
             for b in sat["up"][:40]:
                 L.append(f"  {b['body']}: height {b['alt_deg']:.2f} deg, bearing {b['az_deg']:.1f} deg, {b['range_km']:,.0f} km "
                          f"away, {'lit' if b['lit'] else 'in the Earth shadow'}"
                          + ("" if b["rate_deg_s"] is None else f", {b['rate_deg_s']:.4f} deg/s toward {b['heading_deg']:.0f} deg"))
+            if len(sat["up"]) > 40:
+                L.append(f"  ... and {len(sat['up']) - 40} more (all in --json)")
+    if f.get("match"):
+        from . import satellites as orbits
+        L += orbits.said(f["match"])
     return L
 
 
 # ---- CLI -------------------------------------------------------------------------------------------------------
+def satellites_default(which):
+    """The match's defaults as the help says them."""
+    from . import satellites as orbits
+    if which == "time":
+        return f"{orbits.TIME_S[0]:g} s where the time gives seconds, else {orbits.TIME_S[1]:g} s"
+    return f"from the digits of --place: half a unit of the last, at least {orbits.PLACE_KM[0] * 1000:g} m"
+
+
 def main():
     import argparse
     from .report import emit, inputs_of, said_to_stderr
@@ -713,9 +765,25 @@ def main():
     ap.add_argument("--heading", type=float, metavar="DEG",
                     help="the direction it crossed in, degrees clockwise from straight up as seen facing it")
     ap.add_argument("--vmax", type=float, default=VMAX, help=f"the faintest star listed (default {VMAX:g})")
-    ap.add_argument("--tle", metavar="FILE", help="orbital elements for satellites: the hook, not part of this version")
+    el = ap.add_mutually_exclusive_group()
+    el.add_argument("--elements", metavar="SOURCE",
+                    help="where the orbital elements come from. These are the numbers that fix each satellite's orbit. "
+                         "'celestrak' gives today's, with no account. 'spacetrack' gives a past date's, with your own "
+                         "login in ~/.config/mcdonald/spacetrack.ini; keep its data to yourself. A file of them works "
+                         "too (TLE or OMM JSON)")
+    el.add_argument("--tle", metavar="FILE", help="a file of orbital elements (TLE or OMM JSON): the same as --elements FILE")
+    ap.add_argument("--plate", metavar="STARS_JSON",
+                    help="the JSON that `mcdonald stars --json` printed for a video whose stars were identified, with "
+                         "the object followed. Its path on the sky is matched against every satellite on place, rate "
+                         "and direction. Needs --elements, and --time for the video's first frame")
+    ap.add_argument("--time-error", type=float, metavar="S",
+                    help="how many seconds the time may be off, either way. The match searches that whole stretch "
+                         f"(default {satellites_default('time')})")
+    ap.add_argument("--place-error", type=float, metavar="KM",
+                    help=f"how many km the place may be off (default {satellites_default('place')})")
     ap.add_argument("--json", action="store_true", help="print the measurement as JSON on stdout")
     args = ap.parse_args()
+    track = track_why = None
     try:
         t = parse_time(args.time) if args.time else None
         place = parse_place(args.place) if args.place else None
@@ -728,15 +796,42 @@ def main():
             if t is not None and place is not None:
                 at = centre_at(centre, t, place)
                 radius = radius if radius is not None else diag / 2.0
+        if args.plate:
+            from . import satellites as orbits
+            try:
+                track = orbits.track_from(args.plate)
+            except ValueError as e:
+                if "not the JSON" in str(e):
+                    raise
+                track_why = str(e).split(": ", 1)[1]
+        for v, name in ((args.time_error, "--time-error"), (args.place_error, "--place-error")):
+            if v is not None and not v >= 0:
+                raise ValueError(f"{name}: give a number of zero or more")
     except ValueError as e:
         ap.error(str(e))
+    sets, sets_said, sets_label, refused = None, "", "", None
     with said_to_stderr(args.json) as lines:
-        found = measure(t, place, at, radius, args.fov, args.rate, args.heading, args.vmax, args.tle)
-        if found.no_power:
-            for w in found.no_power:
-                print(f"no power: {w[1]}")
-        else:
+        spec = args.elements or args.tle
+        if spec and t is not None and place is not None:
+            from . import satellites as orbits
+            try:
+                sets, sets_said = orbits.load(spec, t, say=print)
+                sets_label = orbits.label(spec)
+            except orbits.Refused as e:
+                refused = str(e)
+                print(f"refused: {refused}")
+        time_error, place_error = args.time_error, args.place_error
+        if args.plate and args.time and args.place:
+            from . import satellites as orbits
+            time_error = orbits.time_error_of(args.time) if time_error is None else time_error
+            place_error = orbits.place_error_of(args.place) if place_error is None else place_error
+        found = measure(t, place, at, radius, args.fov, args.rate, args.heading, args.vmax, sets=sets,
+                        sets_said=sets_said, sets_label=sets_label, sets_why=refused, track=track, track_why=track_why,
+                        time_error=time_error, place_error=place_error)
+        if found.fields["time"] is not None:
             print("\n".join(said(found.fields)))
+        for w in found.no_power:
+            print(f"no power: {w[1]}")
         for n in found.needs:
             print(f"needs: {n}")
     code = EXIT_NOTHING if found.no_power else 0

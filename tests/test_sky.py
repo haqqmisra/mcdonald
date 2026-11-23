@@ -14,7 +14,7 @@ and the sunlit height right, and does the plate solve name the stars of a drawn 
 - The command: NO POWER with no time or place; with them the Sun, the Moon and the planets; a direction at Jupiter
   finds Jupiter, with its chance; an object's rate set beside the body's.
 - Satellites, the hook: a drawn source of geocentric places becomes bodies of the sky, lit or in the shadow, found
-  near a direction; the --tle stub says satellites are not part of this version.
+  near a direction; --tle naming a file that is not there says it cannot be read (SGP4 itself: test_satellites).
 - The plate solve (`platesolve.solve`) on drawn fields of the shipped catalogue at a known centre, roll, k and lens,
   with noise and a phone-like spread of light, raw and through x264 at CRF 23, 28 and 33: the centre, roll and k
   recovered within stated errors; random points, mirrored fields and fields with their points moved are refused.
@@ -273,9 +273,9 @@ def test_the_command():
           "and the least sunlit height on that line, the Sun 40 degrees down", f"{sl and sl['least_height_km']:.0f} km")
     check(any(line.strip().startswith("Jupiter (planet") for line in r["said"]), "it prints Jupiter near the direction")
     rc, d2, err = _run("--time", PLACES["C"][3], "--place", "35.7,139.7,40", "--tle", "elements.txt")
-    check(rc == 0 and d2 is not None and d2["results"]["satellites"]["built"] is False
-          and any("satellites" in n and "not part of this version" in n for n in d2["needs"]),
-          "--tle: the hook says satellites are not part of this version", str(d2 and d2["needs"]))
+    check(rc == EXIT_NOTHING and d2 is not None and "cannot be read" in (d2["error"] or "") and "Traceback" not in err,
+          "--tle naming a file that is not there: no power for the satellites, saying it cannot be read",
+          str(d2 and d2["error"]))
     with tempfile.TemporaryDirectory() as td:
         fake = Path(td) / "stars.json"
         fake.write_text(json.dumps({"results": {"plate": {"solved": True, "ra_deg": HORIZONS[("C", "Jupiter")][2],
@@ -301,7 +301,7 @@ def test_the_satellite_hook():
     and one 20,000 km straight above it, both carried round with the Earth. Each becomes a body of the sky: straight up, at its range; the low one
     in the Earth's shadow and the high one lit, as the line of sight's least sunlit height (about 1,950 km there) says;
     the low one's rate across the sky 7 / 500 radians a second; `near` finds both at the zenith with their chance;
-    `measure` lists them; with no source and --tle the hook says satellites are not part of this version."""
+    `measure` lists them; --tle naming a file that is not there: no satellites, and the need says it cannot be read."""
     print("\nsky: satellites, the hook")
     t, pl = place("C")
 
@@ -337,8 +337,8 @@ def test_the_satellite_hook():
     check(sat["built"] and {b["body"] for b in sat["up"]} == {"LOW", "HIGH"} and f.fields["near"][0]["kind"] == "satellite",
           "measure lists them above the horizon, and the nearest body to the zenith is one", str(f.fields["near"][0]["name"]))
     g = sky.measure(t, pl, tle="elements.txt")
-    check(not g.fields["satellites"]["built"] and any("not part of this version" in n for n in g.needs),
-          "--tle without a source: the stub says satellites are not part of this version", str(g.needs))
+    check(not g.fields["satellites"]["built"] and any("cannot be read" in n for n in g.needs),
+          "--tle naming a file that is not there: no satellites, and the need says it cannot be read", str(g.needs))
 
 
 # ---------------------------------------------------------------- the plate solve on drawn fields
