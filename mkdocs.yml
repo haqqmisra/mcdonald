@@ -70,6 +70,12 @@ watch:
   - CONTRIBUTING.md
   - tools/site_hooks.py
 
+# Built and published, but kept out of the menu: thanks.md is reached only from the Zeffy form, after a gift;
+# field-card.md only from a link Jacob sends. Their front matter also leaves them out of the site's search.
+not_in_nav: |
+  thanks.md
+  field-card.md
+
 exclude_docs: |
   handoff-*.md
   history/
@@ -99,7 +105,7 @@ nav:
   - Install: install.md
   - Exercises:
       - exercises/README.md
-      - exercises/01-pr44.md
+      - exercises/01-pr169.md
       - exercises/02-pr149.md
       - exercises/03-pr113.md
       - exercises/04-pr135.md

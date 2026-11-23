@@ -94,7 +94,9 @@ def capture(clip, masks=None, procs=None, keep=KEEP, video=""):
 
     propose.things, propose.order = things, order
     try:
-        props = propose.find(clip, vf.static_masks(clip) if masks is None else masks, procs=procs, keep=keep)
+        # join=False: the capture is of the order (`propose.order`), which a replay makes again from the chains. The step
+        # after it, rows made one on the link's say (`propose.joined`, method section 110), reads frames; a replay has none.
+        props = propose.find(clip, vf.static_masks(clip) if masks is None else masks, procs=procs, keep=keep, join=False)
     finally:
         propose.things, propose.order = things0, order0
     return dict(chains=kept.get("chains", []), found=kept.get("found", {}), still=kept.get("still", {}), vbg=kept.get("vbg", {}),

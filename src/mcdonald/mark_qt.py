@@ -68,7 +68,7 @@ from .reel import Reel
 MASKS = autolink.MASKS                             # one sentence, wherever that wait is met
 FOLLOW_SHORT = {"masks": "Static masks", "scale": "Spot size"}   # step 2's line; the linking stage says its own
 # what each of the bars of steps 1 and 2 is for, in the tooltip of the jewels under them (Jewels)
-PART_WORDS = {"masks": "Working out which parts of the picture never change, such as words on the screen",
+PART_WORDS = {"masks": "Working out which parts of the picture never change",
               "search": "Looking for what moves against the background",
               "scale": "Choosing the spot size from the marks",
               "follow": "Following it from frame to frame"}
@@ -979,10 +979,9 @@ class SoundControl(QtCore.QObject):
         b = self.button
         on = b.isChecked()
         b.setIcon(media_icon("sound" if on else "mute"))
-        b.setToolTip("This video has sound, but ffplay, which plays it, was not found. It comes with ffmpeg: install "
-                     "ffmpeg as the install notes say, then open the video again." if not b.isEnabled() else
-                     "the sound plays with the video: press to turn it off" if on else
-                     "the sound is off: press to hear it as the video plays")
+        b.setToolTip("the sound cannot play because ffplay, which comes with ffmpeg, was not found" if not b.isEnabled() else
+                     "the sound plays with the video, press to turn it off" if on else
+                     "the sound is off, press to hear it as the video plays")
 
 
 class Page(QtWidgets.QFrame):
@@ -1108,8 +1107,7 @@ class HomePage(QtWidgets.QWidget):
         row = QtWidgets.QHBoxLayout(box)
         row.setContentsMargins(12, 8, 8, 8)
         self.where = muted()
-        self.where.setToolTip("Downloaded videos go in its videos folder, each video's frames saved as pictures in its "
-                              "frames folder, and what you save for a video in a folder named for it")
+        self.where.setToolTip("it holds downloaded videos, their frames, and a folder of results for each video")
         self.change = QtWidgets.QPushButton("Change…")
         self.change.setStyleSheet(QUIET)
         self.change.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1144,7 +1142,7 @@ class HomePage(QtWidgets.QWidget):
                 b.setCursor(Qt.CursorShape.PointingHandCursor)
                 b.setStyleSheet("QPushButton { text-align: left; padding: 4px 6px; border-radius: 4px; } "
                                 "QPushButton:hover { background: #2a2a2f; }")
-                b.setToolTip(path + ("\nopens on the frames chosen last time" if part else ""))
+                b.setToolTip(path)                    # where it is; the frames it opens on are in its name, beside it
                 b.clicked.connect(lambda _=False, p=path: self.window_.open_clip(p))
                 self.recent_col.addWidget(b)
                 self.recent_buttons.append(b)
@@ -1162,11 +1160,19 @@ class HomePage(QtWidgets.QWidget):
 
 class ReadingView(QtWidgets.QTextBrowser):
     """Text to read -- the report, the list of objects, Help -- in a column no wider than a page, centred
-    when the window is wider: a line of 150 characters is not read, it is scanned."""
+    when the window is wider: a line of 150 characters is not read, it is scanned.
+
+    With `paper` the page is a sheet of paper in the dark window: dark ink on white, as the PDF of a report is
+    (`paper.SHEET`, `paper.INK`). A report's plots are drawn on white, for paper, and on the window's dark page each
+    stood in a white rectangle of its own (Jacob, 2026-11-22: "the white border of the plot makes it look like it was
+    pasted in ... or just make the background color of the report white"). On a white page a plot's white is the
+    page's, and it sits in the text with no border. The pages that show a case's pictures or lead to them are paper:
+    the report, the list of objects, the sound's page. Help is the window's own and stays dark."""
     WIDTH = 1000
 
-    def __init__(self):
+    def __init__(self, paper=False):
         super().__init__()
+        self.paper = bool(paper)
         self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         self.setMaximumWidth(self.WIDTH)
         # everything wraps to the column and a picture is never wider than it (measure_qt.fit_pictures), and a
@@ -1174,7 +1180,14 @@ class ReadingView(QtWidgets.QTextBrowser):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
         pal = self.palette()
-        pal.setColor(QtGui.QPalette.ColorRole.Link, QtGui.QColor(ACCENT))    # the default blue is not read on a dark page
+        if self.paper:
+            from . import paper as sheet
+            for group in (QtGui.QPalette.ColorGroup.Active, QtGui.QPalette.ColorGroup.Inactive, QtGui.QPalette.ColorGroup.Disabled):
+                pal.setColor(group, QtGui.QPalette.ColorRole.Base, QtGui.QColor(sheet.SHEET))
+                pal.setColor(group, QtGui.QPalette.ColorRole.Text, QtGui.QColor(sheet.INK))
+                pal.setColor(group, QtGui.QPalette.ColorRole.Link, QtGui.QColor(sheet.PAPER[2]))
+        else:
+            pal.setColor(QtGui.QPalette.ColorRole.Link, QtGui.QColor(ACCENT))    # the default blue is not read on a dark page
         self.setPalette(pal)
 
     def setHtml(self, html):
@@ -1375,6 +1388,21 @@ class _Put(QtGui.QUndoCommand):
 # ---- the window -------------------------------------------------------------------------
 
 
+class _Joined(QtGui.QUndoCommand):
+    """The record that the marks just placed are several rows of Find's list taken as one object (`MarkSet.joined`):
+    undone with them, so that marks taken back do not leave it said."""
+
+    def __init__(self, window, record):
+        super().__init__("say that the rows are one object")
+        self.w, self.record = window, record
+
+    def redo(self):
+        self.w.ms.joined = list(self.w.ms.joined) + [self.record]
+
+    def undo(self):
+        self.w.ms.joined = [j for j in self.w.ms.joined if j is not self.record]
+
+
 class Stripes(QtWidgets.QWidget):
     """A bar that says the computer is working: diagonal stripes that move while how far it has got is not
     known (Jacob, 2026-09-25: a still bar did not say so), and once it is -- `fraction` set -- a plain bar
@@ -1470,8 +1498,9 @@ class Jewels(QtWidgets.QWidget):
         if (names, done) == (self.names, self.done):
             return
         self.names, self.done = names, done
-        self.setToolTip("\n".join(f"{'✓' if i < done else '→' if i == done else '·'} {name}" + (" (now)" if i == done else "")
-                                  for i, name in enumerate(names)))
+        # one short sentence (Jacob, 2026-11-22), where it listed every bar on a line of its own: which bar is under way
+        self.setToolTip(f"{names[done]}, {done + 1} of {len(names)}" if done < len(names) else
+                        f"all {len(names)} done" if names else "")
         self.update()
 
     def lit(self):
@@ -1564,7 +1593,7 @@ class Command(QtWidgets.QLabel):
     def say(self, name):
         """Show the command `name`; nothing (None, "") hides the oval."""
         self.setText(name or "")
-        self.setToolTip(f"what the window is doing now is what “mcdonald {name}” does, typed in a terminal" if name else "")
+        self.setToolTip(f"the command that does this in a terminal is “mcdonald {name}”" if name else "")
         self.setVisible(bool(name))
 
 
@@ -1676,11 +1705,19 @@ class Step(QtWidgets.QFrame):
 
 
 ROWS = {a.id: a for a in actions.ACTIONS}
+# A mark's tooltip in the table of marks: who placed it, in one short sentence (Jacob, 2026-11-22). Its record, as
+# long as its reason, is the marks file's and the report's ("Where the marks came from"), not a tooltip's.
+HOW_TIPS = {"proposed": "the computer proposed this mark, and it was taken",
+            "snapped": "snapped to the spot the computer found there",
+            "agent": "placed by an agent from the command line, with its reason in the marks file",
+            "typed": "typed as numbers by a person",
+            "other": "not placed by hand on the frame"}
 # What a key or a menu entry needs: nothing (ANYTIME); a video open, and the video in front rather than a page
 # over it (the rest) -- a key pressed on the report page must not play the video behind it; or a video open,
 # whatever is in front (PAGE_OK: these open their own page, or bring the video back)
 ANYTIME = {"open_clip", "open_id", "quit", "first_run", "keys", "about", "check_update", "advanced", "preferences"}
-PAGE_OK = {"whole_video", "open_marks", "save", "save_to", "report", "folder", "several", "auto", "find", "measure", "sound"}
+PAGE_OK = {"whole_video", "open_marks", "save", "save_to", "start_over", "report", "folder", "several", "auto", "find", "measure",
+           "sound"}
 
 
 class QtMarker(QtWidgets.QMainWindow):
@@ -1908,7 +1945,7 @@ class QtMarker(QtWidgets.QMainWindow):
         """A button for a row of the table: its help and its key are the tooltip."""
         b = QtWidgets.QToolButton()
         b.setText(text)
-        b.setToolTip(f"{ROWS[act].help} ({actions.spoken(ROWS[act].keys[0])})")
+        b.setToolTip(actions.tip(ROWS[act], key=True))
         b.setCheckable(checkable)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.clicked.connect(lambda _=False: self.do(act))
@@ -1947,11 +1984,10 @@ class QtMarker(QtWidgets.QMainWindow):
             b.setAutoDefault(False)
             b.clicked.connect(go or (lambda _=False: self.do(act)))
             return b
-        self.find_button = step_button("Find the object", "find", rows["find"].help)
+        self.find_button = step_button("Find the object", "find", actions.tip(rows["find"]))
         self.link_button = step_button("Follow the object", "link",
-                                       "the computer follows the object from its marks, forward and backward, and draws "
-                                       "the track as it grows")
-        self.measure_button = step_button("Measure", "measure", rows["measure"].help, go=lambda _=False: self.measure_step())
+                                       "the computer follows the object from its marks and draws the track as it grows")
+        self.measure_button = step_button("Measure", "measure", actions.tip(rows["measure"]), go=lambda _=False: self.measure_step())
         self.report_button = QtWidgets.QPushButton("Open the report")
         self.report_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.report_button.setAutoDefault(False)
@@ -1964,14 +2000,14 @@ class QtMarker(QtWidgets.QMainWindow):
             Step(3, "Measure", "Works out how the object moved, and writes a report.", self.measure_button)]
         self.steps[2].add_button(self.report_button)
         self.several_button = QtWidgets.QPushButton("Show the objects")
-        self.several_button.setToolTip(rows["several"].help)
+        self.several_button.setToolTip(actions.tip(rows["several"]))
         self.several_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.several_button.setAutoDefault(False)
         self.several_button.clicked.connect(lambda _=False: self.do("several"))
         self.several_button.hide()
         self.steps[2].add_button(self.several_button)
         self.check_button = QtWidgets.QPushButton("Check the track")
-        self.check_button.setToolTip("small pictures along the track: is the box on the object in every one?")
+        self.check_button.setToolTip("small pictures along the track, to check the box is on the object")
         self.check_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.check_button.setAutoDefault(False)
         self.check_button.clicked.connect(lambda _=False: self._show_track_strip(self._strips))
@@ -2015,8 +2051,7 @@ class QtMarker(QtWidgets.QMainWindow):
         # by hand: the classes, the loupe, the marks, the detector's settings
         self.hand_toggle = QtWidgets.QToolButton()
         self.hand_toggle.setText("Mark the object by hand")
-        self.hand_toggle.setToolTip("when the computer does not find the object: click it yourself on two or more frames, "
-                                    "then Follow it")
+        self.hand_toggle.setToolTip("click the object yourself on two or more frames when the computer cannot find it")
         self.hand_toggle.setCheckable(True)
         self.hand_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.hand_toggle.setArrowType(Qt.ArrowType.RightArrow)
@@ -2064,14 +2099,14 @@ class QtMarker(QtWidgets.QMainWindow):
         hand.addWidget(self.table, 1)
         det = QtWidgets.QHBoxLayout()
         self.cand_box = QtWidgets.QCheckBox(f"show spots ({key_of('candidates')})")
-        self.cand_box.setToolTip(rows["candidates"].help)
+        self.cand_box.setToolTip(actions.tip(rows["candidates"]))
         self.cand_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cand_box.toggled.connect(self.set_candidates)
         self.size_box = QtWidgets.QSpinBox()
         self.size_box.setRange(3, 60)
         self.size_box.setValue(9)
         self.size_box.setSuffix(" pixels")
-        self.size_box.setToolTip("the spot size: how big a spot the computer looks for")
+        self.size_box.setToolTip("how big a spot the computer looks for")
         self.size_box.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.size_box.setKeyboardTracking(False)
         self.size_box.valueChanged.connect(lambda _: (self._candidates_stale(), self.view is not None and self.view.setFocus()))
@@ -2081,7 +2116,7 @@ class QtMarker(QtWidgets.QMainWindow):
         self.dark_box.toggled.connect(lambda _: self._candidates_stale())
         self.auto_box = QtWidgets.QCheckBox("choose for me")
         self.auto_box.setChecked(True)
-        self.auto_box.setToolTip("when following, let the computer choose the spot size, and bright or dark, from your marks")
+        self.auto_box.setToolTip("let the computer choose the spot size, and bright or dark, from your marks")
         self.auto_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         det.addWidget(self.cand_box)
         det.addWidget(self.size_box)
@@ -2197,8 +2232,9 @@ class QtMarker(QtWidgets.QMainWindow):
         bar.addStretch(1)
         self.speed_label = QtWidgets.QComboBox()
         self.speed_label.addItems([f"{v}× speed" for v in SPEEDS])
-        self.speed_label.setToolTip(f"how fast it plays ({actions.spoken(rows['slower'].keys[0])} and "
-                                    f"{actions.spoken(rows['faster'].keys[0])})")
+        self._speed_tip = (f"how fast it plays ({actions.spoken(rows['slower'].keys[0])} and "
+                           f"{actions.spoken(rows['faster'].keys[0])})")
+        self.speed_label.setToolTip(self._speed_tip)
         self.speed_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.speed_label.activated.connect(lambda i: self.change_speed(i - self._speed))
         bar.addWidget(self.speed_label)
@@ -2285,6 +2321,7 @@ class QtMarker(QtWidgets.QMainWindow):
         loaded = self.clip is not None
         for i, act in self.acts.items():
             act.setEnabled(i in ANYTIME or (loaded and (on_video or i in PAGE_OK)))
+        self.acts["start_over"].setEnabled(self.can_start_over())     # ... and only with something saved to start over from
 
     def set_advanced(self, on):
         """Advanced Mode: the three steps and marking by hand in place of the one button's card (View -> Advanced Mode,
@@ -2298,8 +2335,8 @@ class QtMarker(QtWidgets.QMainWindow):
             return
         self.advanced = on
         self.mode_button.setText("Auto Mode" if on else ROWS["advanced"].text)
-        self.mode_button.setToolTip("back to the one button that finds, follows and measures the object, in place of the "
-                                    "three steps" if on else ROWS["advanced"].help)
+        self.mode_button.setToolTip("back to the one button that finds, follows and measures the object" if on else
+                                    actions.tip(ROWS["advanced"]))
         self.auto_card.setVisible(not on)
         self.steps_box.setVisible(on)
         if on:
@@ -2433,7 +2470,7 @@ class QtMarker(QtWidgets.QMainWindow):
         do so when pressed, not here: the window may be built before any video is open."""
         h = {"open_clip": self.open_clip, "open_id": self.open_by_id, "whole_video": self.whole_video, "open_marks": self.open_marks,
              "open_share": self.open_share, "share": self.share_for_review,
-             "save_to": self.save_to,
+             "save_to": self.save_to, "start_over": self.start_over,
              "save": self.finish, "quit": self.save_and_quit, "undo": lambda: self._undo.undo(), "redo": lambda: self._undo.redo(),
              "delete": self.delete_here, "fit": lambda: self.view.fit(), "overview": self.open_overview,
              "candidates": lambda: self.set_candidates(not self._cand_on), "other_frames": self.toggle_other_frames,
@@ -2579,8 +2616,8 @@ class QtMarker(QtWidgets.QMainWindow):
             for k, text in enumerate((c, str(n), f"{x:.2f}", f"{y:.2f}", self.ms.kind(c, n))):
                 it = QtWidgets.QTableWidgetItem(text)
                 it.setForeground(QtGui.QColor(COLOURS[CLASSES.index(c)]))
-                if how:
-                    it.setToolTip(how)
+                if how:                               # who placed it, in a short sentence: the record itself is the file's
+                    it.setToolTip(HOW_TIPS.get(self.ms.kind(c, n), HOW_TIPS["other"]))
                 self.table.setItem(r, k, it)
         self._rows = rows
         self._say_link()
@@ -2820,7 +2857,7 @@ class QtMarker(QtWidgets.QMainWindow):
     def _follow_jewels(self):
         """(what each bar of the follow is for, how many are over), for the jewels under step 2's bar."""
         many = len({ci for ci, _ in self._follow_parts if ci != "masks"}) > 1
-        return ([(f"{CLASSES[ci]}: " if many and ci != "masks" else "") + PART_WORDS[what if ci != "masks" else "masks"]
+        return ([(f"{CLASSES[ci]}, " if many and ci != "masks" else "") + PART_WORDS[what if ci != "masks" else "masks"]
                  for ci, what in self._follow_parts], self._follow_part)
 
     # -- marks -----------------------------------------------------------------------------
@@ -2936,9 +2973,8 @@ class QtMarker(QtWidgets.QMainWindow):
 
     def _say_speed(self):
         self.speed_label.setCurrentIndex(self._speed)
-        self.speed_label.setToolTip(self.speed_label.toolTip().split(" — ")[0]
-                                    + (f" — last played: {self.shown} frames shown, {self.skipped} skipped"
-                                       if self._playing or self.shown else ""))
+        self.speed_label.setToolTip(f"last played {self.shown} frames, {self.skipped} skipped" if self._playing or self.shown
+                                    else self._speed_tip)
 
     def _tick(self):
         due = self._play_from + int(Fraction(self._clock.nsecsElapsed(), 10 ** 9) * self.fps * self.speed())
@@ -3253,7 +3289,7 @@ class QtMarker(QtWidgets.QMainWindow):
         words.addWidget(tip)
         top.addLayout(words, 1)
         no = QtWidgets.QPushButton("No, it goes off the object")
-        no.setToolTip("then click the object yourself on a frame where the box is wrong, and follow again")
+        no.setToolTip("click the object yourself on a frame where the box is wrong, then follow again")
         yes = QtWidgets.QPushButton("Yes, it is on the object")
         yes.setStyleSheet(PRIMARY)
         for b in (no, yes):
@@ -3349,6 +3385,7 @@ class QtMarker(QtWidgets.QMainWindow):
                       "A mark is a place on the frames of one video. Do you still want to open them on this one?"):
             return
         self.ms.marks, self.ms.how = other.marks, other.how
+        self.ms.joined = other.joined                 # ... with their record of objects made one, where the file has it
         self._undo.clear()
         self._undo.resetClean()                       # they are not what this case directory holds: closing asks
         outside = sum(1 for c in other.marks.values() for n in c if not self.clip.n0 <= n <= self.clip.n1)
@@ -3481,6 +3518,38 @@ class QtMarker(QtWidgets.QMainWindow):
         if not self._link_busy:
             self.do("link")
 
+    def take_as_one(self, items):
+        """The person said that several rows of Find's list are one object (Jacob, 2026-11-22: "an option to indicate
+        that two different found objects are actually the same one"): marks of the object along each of them, as one
+        step to undo, each saying which row was proposed and that a person took it; the record that they were taken as
+        one, by whom and when (`MarkSet.joined`), which the report says on its face; then the link, as after "This is
+        it" for one row. `items` is [(row number, Proposal, how its marks are recorded)], the likeliest first: where two
+        rows have a spot on the same frame at different places, the likelier row's is the mark, and the frame is recorded."""
+        from datetime import datetime
+        self.show_proposal(None)
+        self.set_class(0)
+        came, both, placed = {}, [], {}
+        self._undo.beginMacro("take several rows as one object")
+        for i, p, how in items:
+            for n, (x, y) in sorted(p.seeds().items()):
+                if n in placed:
+                    if placed[n] != (x, y):
+                        both.append(n)
+                    continue
+                placed[n] = (x, y)
+                self._undo.push(_Put(self, CLASSES[0], n, (x, y), how=how))
+                came.setdefault(i, []).append(n)
+        self._undo.push(_Joined(self, dict(what="rows", of=[i for i, _, _ in items], by=several.BY_FIND,
+                                           when=datetime.now().astimezone().isoformat(timespec="seconds"),
+                                           marks={str(i): v for i, v in came.items()}, both=sorted(set(both)))))
+        self._undo.endMacro()
+        self.goto(min(placed))
+        self.note.setText(f"{len(placed)} marks were put along the {len(items)} rows, as one object, and saved as proposed. "
+                          "Linking has started from them. When it ends, look at the strip, and click the object on any frame "
+                          "where the track is wrong.")
+        if not self._link_busy:
+            self.do("link")
+
     # -- more than one object ---------------------------------------------------------------
     def take_several(self, items, quiet=False):
         """Find's ticked rows -- or the rows the one-press run chose (`quiet`: nothing shown) -- each an object with a
@@ -3500,6 +3569,67 @@ class QtMarker(QtWidgets.QMainWindow):
         folder = Path(self.out).parent
         return folder.parent if several.NAME.match(folder.name) else folder
 
+    # -- starting over ---------------------------------------------------------------------
+    # Jacob, 2026-11-22, after PR169 (one bird, followed as three objects, and measured as three again when he had
+    # said 1): "It may be helpful for the user to have a way to "clear" the memory of a specific case, if they want to
+    # start over." What the case remembers is in its results folder, and `clear.set_aside` moves it out of the way
+    # (`mcdonald clear` is the same function). The question is asked in the one button's card (`auto_qt.AutoCard`).
+    def saved_before(self):
+        """Is there anything to start over from: marks in the window, or results in the open segment's folder
+        (marks, a track, a report, objects' folders: `clear.holds`)?"""
+        from . import clear
+        return self.clip is not None and (bool(self.ms.count()) or clear.holds(self.several_base(), self.ms.tag))
+
+    def free(self):
+        """Is nothing running that writes into the results folder: no step, the sound not being read, no report's
+        speed being worked out again?"""
+        cards = [self.report_card] + list(self.object_cards.values())
+        return (self.clip is not None and not self.auto.running() and not self.auto.busy_elsewhere()
+                and self._listener is None and not any(c.working() for c in cards))
+
+    def can_start_over(self):
+        """... and is nothing running that would write there meanwhile?"""
+        return self.free() and self.saved_before()
+
+    def start_over(self):
+        """File -> Start this segment over…, and the card's quiet button: asked in the card, never in a dialog."""
+        if self.clip is None:
+            return
+        if self.can_start_over():
+            self.auto_card.ask_over()
+        elif self.saved_before():
+            self.note.setText("Something is still running. Let it end, or stop it, and then start over.")
+        else:
+            self.note.setText("Nothing is saved for this segment yet, so there is nothing to start over from.")
+
+    def begin_again(self):
+        """Start over, said yes to: what is saved for the open segment is set aside (`clear.set_aside`: moved into
+        `earlier/<date>_<time>/` in its results folder, nothing deleted), and the video is in the window as if just
+        opened -- no marks, no track, no list from Find, no objects, no report -- by loading the same frames again
+        (`unload`, `load`: whatever the window held for the video goes with them, so nothing is left to forget).
+        Marks not saved yet are saved first: they are set aside with the rest, not lost. What the person said on the
+        segment step stays said (how many objects, what is known), and a shared file's card stays, made again from
+        its file with what was typed in it. Returns what `set_aside` did. Where the results cannot be moved it raises
+        the OSError with nothing changed, in the folder or in the window. For a caller that has seen `can_start_over`
+        (nothing is running that writes there)."""
+        from . import clear
+        base, tag = self.several_base(), self.ms.tag
+        if not self._undo.isClean():
+            self.finish(show_strip=False)
+        got = clear.set_aside(base, tag)
+        clip, video, fps = self.clip, self.ms.video, self.ms.fps
+        said, card = (self.objects_expected, dict(self.known_values)), self.share_card
+        self.load(clip, MarkSet(tag, video, fps, f"{base / tag}_marks.json"), str(base / tag))
+        self.objects_expected, self.known_values = said
+        if card is not None and card.m:               # it came with a shared file: the thread and the answer stay
+            from . import share_qt
+            again = share_qt.ShareCard(self, card.m, card.folder, card.check)
+            for box in ("note", "stretches"):
+                getattr(again, box).setPlainText(getattr(card, box).toPlainText())
+            again.name.setText(card.name.text())
+            self.show_share(again)
+        return got
+
     def refresh_report_cards(self):
         """The report's card for the window's own case, and one for each of the video's objects that has a report
         (a queue of several: the one-press run's, or Find's ticks), in the right column."""
@@ -3507,6 +3637,8 @@ class QtMarker(QtWidgets.QMainWindow):
         self.report_card.refresh()
         own = self.report_card.path()
         all_things = several.things(self.several_base()) if self.clip is not None else []
+        joinable = [t for t in all_things if several.can_join(all_things, t) is None]     # for "Same object as…" on each card
+        free = self.free()
         twice = several.same_things(all_things)           # followed on what another was: its list row says so, and no card
         all_things = [t for t in all_things if t.k not in twice]
         self._refresh_object_tracks(all_things)
@@ -3523,6 +3655,50 @@ class QtMarker(QtWidgets.QMainWindow):
                 self.object_cards_box.addWidget(card)
             card.thing = t
             card.refresh()
+            card.offer_same([(u.k, f"Object {u.k}") for u in joinable if u.k != t.k] if t in joinable else [], free)
+
+    def join_objects(self, objects):
+        """An object's card said that it and another are the same object ("Same object as…", Join them): `several.join`
+        makes their marks one object's, the lower-numbered one's, and sets their folders aside in the results folder's
+        `earlier`; then the queue follows and measures it -- as a press does, with its bar, jewels and oval, in Auto
+        Mode (`AutoRun.rest`), or on step 3's card in Advanced Mode -- and the cards and the list follow. The line
+        under the button says once which objects are now which and where the old folders went. Refused while
+        anything runs. Returns what `join` did, or None."""
+        if not self.free():
+            self.note.setText("Something is still running. Let it end, or stop it, and then join them.")
+            return None
+        base = self.several_base()
+        inside = several.NAME.match(Path(self.out).parent.name)
+        try:
+            got = several.join(self.clip, base, objects, by=several.BY_WINDOW)
+        except (ValueError, OSError) as ex:
+            if self.advanced:                         # the one button's card is not in sight: over the video
+                self.note.setText(f"The objects could not be made one: {ex}")
+            else:
+                self.auto.why = f"The objects could not be made one: {ex}"
+            self.say_steps()
+            return None
+        said = several.joined_said(got, base)
+        if inside and int(inside.group(1)) in got["of"]:      # the window had gone into one of them: that folder is set aside
+            clip, tag, video, fps = self.clip, self.ms.tag, self.ms.video, self.ms.fps
+            keep = self.objects_expected, dict(self.known_values), self.advanced
+            self.load(clip, MarkSet(tag, video, fps, f"{base / tag}_marks.json"), str(base / tag))
+            self.objects_expected, self.known_values = keep[:2]
+        for k in [k for k in self.object_tracks if k in got["of"]]:       # their tracks go from the video until it is followed again
+            self.object_tracks.pop(k, None)
+            self._object_seen.pop(k, None)
+        self._draw_object_paths()
+        if self.advanced:
+            from . import several_qt
+            if self.several_panel is None:
+                self.several_panel = several_qt.SeveralPanel(self)
+            self.several_panel.refresh()
+            self.several_panel.start()
+            self.note.setText(said)
+        else:
+            self.auto.rest(said)
+        self.say_steps()
+        return got
 
     def _refresh_object_tracks(self, things):
         """Each object's automatic track (`object-N/<tag>_autotrack.csv`, written when its link ends), read when the
@@ -3589,6 +3765,7 @@ class QtMarker(QtWidgets.QMainWindow):
             complain(self, f"{Path(thing.marks).name} could not be opened: {ex}")
             return
         self.ms.marks, self.ms.how = other.marks, other.how
+        self.ms.joined = other.joined                 # ... and that they are several found objects' made one, where its file says so
         self._undo.clear()
         self._undo.setClean()                         # they are what that folder holds
         self.out = str(thing.prefix)
@@ -3762,7 +3939,7 @@ class QtMarker(QtWidgets.QMainWindow):
         row.addWidget(d.storage)
         d.change = QtWidgets.QPushButton("Change…")
         d.change.setAutoDefault(False)
-        d.change.setToolTip("choose another folder to save data in; remembered for next time")
+        d.change.setToolTip("choose another folder to save data in")
         d.change.clicked.connect(lambda _=False: self.change_storage())
         row.addWidget(d.change)
         row.addStretch(1)
@@ -3784,10 +3961,7 @@ class QtMarker(QtWidgets.QMainWindow):
         box.setSpecialValueText(cores_by_default(have))
         box.setSuffix(f" of {have}")
         box.setKeyboardTracking(False)
-        box.setToolTip("Fewer leaves more of the computer for other work while a video is measured, and the "
-                       "measuring takes longer. The answers are the same either way."
-                       + (f" More than {progress.MOST_WORKERS} measure no sooner: each one takes time to start."
-                          if have > progress.MOST_WORKERS else ""))
+        box.setToolTip("fewer leaves more of the computer for other work, and the measuring takes longer")
         chosen = int(os.environ.get(progress.CPUS_VAR, "0") or 0)
         box.setValue(0 if chosen >= have else chosen)
         fixed = bool(os.environ.get(CPUS_FROM_OUTSIDE, ""))
@@ -3798,7 +3972,10 @@ class QtMarker(QtWidgets.QMainWindow):
         d.body.addLayout(row)
         d.body.addWidget(muted(
             f"This was set to {chosen} before the window opened ({progress.CPUS_VAR}), and cannot be changed here."
-            if fixed else "Remembered for next time. A step already under way keeps what it has; the next one uses this."))
+            if fixed else "Remembered for next time. A step already under way keeps what it has; the next one uses this. "
+                          "The answers are the same with any number."         # said in the box's tooltip until 2026-11-22
+                          + (f" More than {progress.MOST_WORKERS} measure no sooner, because each one takes time to start."
+                             if have > progress.MOST_WORKERS else "")))
         d.body.addSpacing(12)
 
         d.body.addWidget(heading("Sound", 1.1))
@@ -3807,7 +3984,7 @@ class QtMarker(QtWidgets.QMainWindow):
         box = d.sound_device = QtWidgets.QComboBox()
         box.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         box.setMinimumContentsLength(34)              # a device's name can be long; the list shows the whole of it
-        box.setToolTip("where the sound of a video plays: the computer's own choice, or headphones or speakers you choose")
+        box.setToolTip("choose where a video's sound plays, such as headphones or speakers")
         box.activated.connect(self.choose_sound)
         row.addWidget(box)
         d.sound_test = QtWidgets.QPushButton("Play a test sound")
@@ -3828,14 +4005,13 @@ class QtMarker(QtWidgets.QMainWindow):
         box = d.gpu = QtWidgets.QComboBox()
         box.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         box.setMinimumContentsLength(34)
-        box.setToolTip("the graphics card the slow steps run on; they give the same measurement on the CPU")
+        box.setToolTip("the graphics card the slow steps run on")
         box.activated.connect(self.choose_gpu)
         row.addWidget(box)
         d.gpu_install = QtWidgets.QPushButton("Install the add-on")      # there only where a card waits for it (`_say_gpu`)
         d.gpu_install.setAutoDefault(False)
         d.gpu_install.setStyleSheet(SECONDARY)        # a job still to do, beside the main one: teal, quietly
-        d.gpu_install.setToolTip("download the add-on for this graphics card and put it in place; nothing already on "
-                                 "this computer is replaced")
+        d.gpu_install.setToolTip("download the add-on for this graphics card and put it in place")
         d.gpu_install.clicked.connect(lambda _=False: self.install_addon())
         d.gpu_install.hide()
         row.addWidget(d.gpu_install)
@@ -3850,7 +4026,7 @@ class QtMarker(QtWidgets.QMainWindow):
         box = d.find_card = QtWidgets.QComboBox()
         for words, value in FIND_CARD_CHOICES:
             box.addItem(words, value)
-        box.setToolTip("Find gives the same list on the card and on the CPU; only the time it takes differs")
+        box.setToolTip("the list Find gives is the same on the card and on the CPU")     # one short sentence (the rule of TU7)
         box.activated.connect(self.choose_find_card)
         row.addWidget(box)
         row.addStretch(1)
@@ -4145,7 +4321,7 @@ def extract_with_progress(clip, parent=None, watch=None):
     total = clip.n1 - clip.n0 + 1
     box = BusyCard(parent if isinstance(parent, QtMarker) else None, "Saving the frames as pictures",
                    f"Saving {total} frames from {clip.video.name}", total, fmt="%v of %m frames", command="mark")
-    box.label.setToolTip(f"Done once for this video, with nothing lost. They are kept in {clip.dir}")   # one line, nothing else (2026-10-21)
+    box.label.setToolTip(f"done once for this video, and kept in {clip.dir}")   # one line, nothing else (2026-10-21)
     show_busy(parent, box)
     stop, result = threading.Event(), {}
 
@@ -4444,7 +4620,7 @@ class AddOn(QtCore.QObject):
         self.words = dict(card=offer["card"], gb=offer["download_mb"] / 1000)
         self.card = BusyCard(window, ADDON_TITLE, ADDON_WORDS["looking"].format(**self.words), int(offer["download_mb"]),
                              fmt="%v of %m MB", command="setup", stays=True)
-        self.card.command.setToolTip("what the window is doing now is what “mcdonald setup --install-gpu” does, typed in a terminal")
+        self.card.command.setToolTip("the command that does this in a terminal is “mcdonald setup --install-gpu”")
         self.card.cancel_button.setToolTip("stop the download, and install nothing")
         self.card.cancel_button.clicked.connect(self.drop)
         self.ended.connect(self._ended)
@@ -4835,7 +5011,7 @@ class RangeChooser(Page):
         name, fps = clip.video.name, float(self.fps)
         self.setWindowTitle(f"Select a segment of the video ({name})")
         self.back.hide()                              # its own Open and Cancel are the way out (Esc is Cancel)
-        self.head.setToolTip(f"{name}: {total} frames, {clock(total / fps)} long, {fps:.4g} frames a second, {clip.W}×{clip.H}")
+        self.head.setToolTip(f"{name}, {total} frames, {clock(total / fps)} long, {fps:.4g} frames a second, {clip.W}×{clip.H}")
         # the card of questions: in the window's right column, or beside the player when there is no window
         self.panel = QtWidgets.QFrame()
         self.panel.setObjectName("segment")
@@ -4884,7 +5060,7 @@ class RangeChooser(Page):
 
         def button(text, act, kind=QtWidgets.QToolButton, icon=None):
             """A button for a move, its tip the row's help and its first key."""
-            do, tip = (moves[act], rows[act].help) if act in moves else own[act]
+            do, tip = (moves[act], actions.tip(rows[act])) if act in moves else own[act]
             b = self.buttons_by_id[act] = kind()
             b.setText(text)
             if icon is not None:
@@ -4928,7 +5104,7 @@ class RangeChooser(Page):
         right.addStretch(1)
         self.speed_box = QtWidgets.QComboBox()
         self.speed_box.addItems([f"{v}× speed" for v in SPEEDS])
-        self.speed_box.setToolTip("how fast it plays: slower to find the object's first and last frames "
+        self.speed_box.setToolTip("how fast it plays, slower to find the object's first and last frames "
                                   f"({native_keys(actions.spoken(keys_of('slower')[0]))} and "
                                   f"{native_keys(actions.spoken(keys_of('faster')[0]))})")
         self.speed_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -4944,10 +5120,13 @@ class RangeChooser(Page):
                  ("Home and End", "the first and the last frame"), ("shift and Home", "stop, and back to the first frame"),
                  ("[ and ]", "start or end the segment here"), ("Enter", "open the segment"),
                  ("P", "play the segment")]
-        shortcuts.setToolTip("<table>" + "".join(f"<tr><td><b>{escape(k)}</b>&nbsp;&nbsp;</td><td>{escape(v)}</td></tr>"
-                                                  for k, v in lines) + "</table>")
+        # Pressed, it shows the page's keys as a table under itself. That is not a tooltip: its tooltip, what the pointer
+        # shows at rest, is one short sentence like every other (Jacob, 2026-11-22), and the table is `keys_table`
+        shortcuts.setToolTip("press to see the keys that work on this page")
+        self.keys_table = ("<table>" + "".join(f"<tr><td><b>{escape(k)}</b>&nbsp;&nbsp;</td><td>{escape(v)}</td></tr>"
+                                               for k, v in lines) + "</table>")
         shortcuts.clicked.connect(lambda: QtWidgets.QToolTip.showText(
-            shortcuts.mapToGlobal(QtCore.QPoint(0, shortcuts.height())), shortcuts.toolTip(), shortcuts))
+            shortcuts.mapToGlobal(QtCore.QPoint(0, shortcuts.height())), self.keys_table, shortcuts))
         right.addWidget(shortcuts)
         ctl.addLayout(right, 1)
         lay.addLayout(ctl)
@@ -4961,7 +5140,7 @@ class RangeChooser(Page):
             box.setValue(n)
             box.setPrefix("frame ")
             box.setKeyboardTracking(False)
-            box.setToolTip(tip + ": type a frame number, or use the button at the frame on the screen")
+            box.setToolTip(tip + ", typed here or set with the button beside it")
             box.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
             grid.addWidget(button(text, act, QtWidgets.QPushButton), r, 0)
             grid.addWidget(box, r, 1)
@@ -4999,8 +5178,7 @@ class RangeChooser(Page):
         self.count.setSpecialValueText("I don't know")
         self.count.setKeyboardTracking(False)
         self.count.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.count.setToolTip("Leave it if you don't know: the run then follows every likely thing it finds. With a number, "
-                              "it follows that many of the likeliest things, and says how many it found against it.")
+        self.count.setToolTip("how many objects to follow, or leave it to follow every likely one")
         self.count.editingFinished.connect(self.preview.setFocus)
         count.addWidget(self.count)
         count.addStretch(1)
@@ -5084,7 +5262,7 @@ class RangeChooser(Page):
             said = QtWidgets.QLabel(f"<b>{clock((seg.n0 - 1) / fps)} to {clock((seg.n1 - 1) / fps)}</b><br>"
                                     + escape(seg.label or ("No report yet" if not seg.reports else "Report")))
             said.setWordWrap(True)
-            said.setToolTip(f"frames {seg.n0}–{seg.n1}, in {seg.folder}" + (f"\n\n{seg.headline}" if seg.headline else ""))
+            said.setToolTip(f"frames {seg.n0}–{seg.n1}, in {seg.folder}")      # what its report says is its label, and its report
             rows.addWidget(said, r, 0)
             again = QtWidgets.QPushButton("Open")
             again.setToolTip("open this segment again, with its marks and its report")
@@ -5173,7 +5351,7 @@ class RangeChooser(Page):
         c = self.clip.cost(a, b)
         fits = c["bytes"] <= 0.8 * c["free"]
         self.cost.setText(short_cost(c))
-        self.cost.setToolTip(vf.cost_text(c))
+        self.cost.setToolTip(cost_tip(c))
         self.cost.setStyleSheet("" if fits else "color: #e8a23a;")
         self.buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Open).setEnabled(fits)
         self.bar.part = (a, b)
@@ -5359,6 +5537,14 @@ class RangeChooser(Page):
         if self._done is None:                        # closed without an answer (Esc, the window going): none
             self.done(0)
         super().closeEvent(e)
+
+
+def cost_tip(c):
+    """clip.cost_text in one short sentence, for the tip of the range chooser's foot: how many frames are still to be
+    saved, and where. The size and the room are the foot's own words (`short_cost`); the whole sentence is the
+    command line's."""
+    return (f"all {c['frames']} frames are already saved, in {c['dir']}" if not c["missing"] else
+            f"{c['missing']} of {c['frames']} frames still have to be saved, in {c['dir']}")
 
 
 def short_cost(c):

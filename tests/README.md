@@ -579,6 +579,27 @@ and the speed away and keeps the field of view; giving and forgetting one thing
 at once, or `--diameter` (which changes more than the speed), is exit 2; and
 `report --help` lists every option that can be given afterwards.
 
+**A case started over** (`test_a_case_started_over_is_set_aside`, 2026-11-22): a case as the commands make it --
+the whole video's marks, link and report, two objects' folders and their list, a segment with marks of its own --
+with a stranger's notes, a PDF under a name of its own, zoom states and a shared file's thread beside it.
+`mcdonald clear DIR --dry-run` changes nothing and names what would move: the folder's listing as the commands left
+it. `clear DIR` moves exactly those names into `earlier/<date>_<time>/`, every file to the byte and the time; the
+other segment's folder, the frames, the video, the notes, the zoom states and the thread are as they were.
+`segments` lists the other segment alone, `run --each` finds no object (exit 5), and `share` sends nothing from
+`earlier`. Asked again with nothing saved it says so and exits 0. `clear VIDEO --n0 --n1` finds the segment's
+folder; `--delete` removes for good and leaves what was set aside before. On the function alone: two starts over
+in one minute are two folders, and where a move fails the ones made are put back.
+
+**Two found objects said to be one** (`test_two_found_objects_said_to_be_one`, 2026-11-22): on the two-disc video,
+the first disc marked in two folders (one frame marked in both, 4 px apart) and the second in a third.
+`run --each --same 1,2` makes the two one object before it measures: four marks, each with the reason it was
+recorded with, object 1's mark kept on the frame both had, the frames it was seen on carried, the record of who said
+so in the marks file, the two old folders whole under `earlier/`, and nothing deleted. Its report says above the
+conclusion that the objects were made one and that the track passes through the marks of both; the list says so on
+its line; no other case's file has the field. Joined then with the other disc, the report says "The track does not
+join them at frame 15", and that objects 1 and 2 had been made one before. A group's member, a group whose member is
+an object, a number that is no object and `--same` without `--each` are exit 2 with a sentence.
+
 ## `test_share.py` — does one file to send someone open where its sender left off?
 
 Portable, needs ffmpeg and no video data (test_cli's drawn clip); 25 checks in about three
@@ -834,6 +855,47 @@ track sheet; Advanced shows the three steps, step 2 with the track's pictures
 behind "Check the track"; pressed again it measures again, and Stop stops it;
 and on a part where nothing moves it stops with a sentence that points at
 Advanced.
+
+**Starting over, and the count** (`drive_one_button`, 2026-11-22). The report's card
+shows no test's question and no answer in a word, on the window's own case or on
+an object's; the full report's page has the table. With nothing saved there is no
+Start over; with results saved it is at the foot of the card, greyed while a step
+runs. Pressed, the card asks in one sentence with Start over and Keep them, no
+other window opens, and the card is as tall as what it holds; Keep them changes
+nothing; from the File menu in Advanced Mode the card comes back to ask, and
+Keep them puts the three steps back. On yes every name saved for the segment is in
+`earlier/<date>_<time>/`, the window has no marks, track, list from Find or
+report card, the lights are off, the button says Begin, and one line says where
+the results went; `segments` and `several` see nothing saved. A two-object case
+the press made with no count said: opened with none said, the card says Measure
+again with its lights lit, and the press measures the folders again and sets
+nothing aside; told 1, the card says Begin with its lights off, and the press sets them aside, runs Find
+afresh, takes the first row as a single case, and says where the old results went
+when it ends. On drawn marks: hand marks are never outdated; the press's own one
+object is outdated from 2 up; the press's own folders when their list's count is
+not the one said, or when there are more of them than are looked for; never with
+a person's tick among them. A mark put by hand and not yet saved is saved, then
+set aside with the rest.
+
+**The same object** (`drive_same_object`, 2026-11-22). On the two-object case the press made: each object's card
+has a quiet "Same object as…" and the window's own card none; pressed, the card asks in one line with the other
+object to choose, Join them and Cancel, no other window opens, and the card is as tall as what it holds; Cancel
+changes nothing. Join them leaves one folder with its marks alone, the two old folders whole under `earlier/`, the
+marks of both with the record that a person in the window said they are one, and the one object followed and
+measured as a press does it. Then there is one card, a report that says above its conclusion what was done and what
+the track did where the marks meet, the list written again, and the line under the button saying where the old
+folders went. At Find's list, two ticked rows show "They are one object" beside the other button (one tick does
+not); pressed, the marks of both are the window's own object, each saved as proposed, with the record; saved, the
+file carries it; one undo takes back the marks and the record.
+
+**Tooltips** (2026-11-22). A tooltip is one short sentence at most: 15 words, one line, no second sentence, no colon
+or semicolon chain, no table; a key or the command line's option in parentheses at its end is not counted
+(`tip_breaks`). Every `check` of the Qt window's drivers first walks every widget of the application, each widget's
+actions, every table cell, list row and choice (`long_tips`), and after each driver one check says that no tooltip
+seen during it broke the rule, so every state the suite reaches is held. `test_tooltips_are_one_short_sentence`
+holds the same with no window: no `setToolTip` in the package is given a string over the rule, and every row of
+`actions.ACTIONS` (`actions.tip`), of `stages.KNOWN` (`stages.tip`) and of the tables tooltips are taken from has a
+short form within it.
 
 **What is known of the video** (`drive_what_is_known`, 2026-10-09). The segment
 step asks, folded under the count until opened, in plain words and the units a
