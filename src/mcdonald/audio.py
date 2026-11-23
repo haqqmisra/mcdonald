@@ -2031,6 +2031,10 @@ def mains_search(x, fams, fs=FS, ls=()):
         a, b, c = np.log(E[j - 1] + 1e-12), np.log(E[j] + 1e-12), np.log(E[j + 1] + 1e-12)
         d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
         F = (f[j] + np.clip(d, -0.5, 0.5) * res) / k
+    if abs(F / nominal - 1) > MAINS_STRAY:
+        # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's 59.72 Hz;
+        # searching 1 % wide instead found more combs that are not the mains, and read the true ones less well)
+        return None
     return dict(nominal_hz=nominal, f0_hz=round(float(F), 4), z=round(float(z), 1), ks=ks, weak=True)
 
 
@@ -2299,7 +2303,7 @@ def finding(fields):
                     "generator, an inverter, a ship's power) or a copy retimed by that much.")
                    + (" At 59.94 Hz it may instead be an NTSC chain's field rate (the file has no video to tell)."
                       if m.get("field_rate_if") else "")
-                   + (f" (Faint: no line stands out, but its comb summed over the record does, z {m['search_z']:.0f}.)"
+                   + (f" (Found by its comb summed over the whole record, z {m['search_z']:.0f}, not by single lines.)"
                       if m.get("weak") else ""))
     for sb in fam.get("sidebands", []):
         say.append(f"Lines at {sb['hz'][0]:.2f} and {sb['hz'][1]:.2f} Hz are sidebands of {sb['of']} (x{sb['k']}, "
