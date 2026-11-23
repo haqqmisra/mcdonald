@@ -2214,8 +2214,13 @@ def mains_search(x, fams, fs=FS, ls=(), nominals=None):
     taken = [L["hz"] for L in ls if L.get("is") is not None]
     free = [L["hz"] for L in ls if L.get("is") is None]
 
+    every = [L["hz"] for L in ls]
+
     def heights(F):
+        # a harmonic in another line's main lobe (two bins, not on the comb) is that line's leakage: PR-002's 59.723-Hz
+        # line stood 35 times over its surroundings in the 60.0-Hz bin
         return [(k, 0.0 if any(abs(k * F - t) <= max(0.3, 3e-3 * t) for t in taken)
+                 or any(max(res / 2, 5e-4 * k * F) < abs(k * F - t) <= 2 * res for t in every)
                  else _peak_near(f, E, k * F, max(res / 2, 5e-4 * k * F)))
                 for k in range(1, MAINS_SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
 
