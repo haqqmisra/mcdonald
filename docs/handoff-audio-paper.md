@@ -12,6 +12,36 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
+## START HERE (next session, from 2026-11-23)
+
+0.5.10 is released (main 9271e75, tag v0.5.10, version DOI 10.5281/zenodo.24471817). Jacob, 2026-11-23: finishing
+`mcdonald audio` and its paper is the next priority; this branch is released later, with the paper.
+
+1. **Bring the branch up to the release.** Merge `main` (9271e75) into `audio-paper` (ab2a557). Expect a clean merge:
+   0.5.10's tune work touched report.py, report_qt, run.py, case_cli.py, several.py and clear; this branch touches
+   audio.py, sound_qt.py (closing paragraph), tests/test_audio.py, tests/test_golden.py (test_audio_cases only), and
+   docs. Then run the FULL suites on the tip through Slurm (`~/.claude/skills/harvard/scripts/mcdonald-test --on
+   arthur --golden`, or the slurm skill). Note: sound_qt's `ReportView(paper=True)` / `paper.FAINT` came from tune earlier.
+2. **Freeze the numbers.** The final code is bf14774 (logic) + docs. The paper's numbers must come from ONE frozen
+   snapshot after the merge. Rerun, on that snapshot, everything the paper quotes: the planted-signal study
+   (`analysis/tools/audio_validate.sbatch airframes clocks edge timing real joins` -> new `audio_validate_<commit>/`),
+   ENF-WHU (`audio_enf_whu.sbatch`), the tracks' mains (`audio_track_mains.py`), the corpus (`audio_corpus.py
+   --tag=`), and optionally the Argyle 593 pieces on Cannon (scripts in `analysis/corpus/argyle_audio_pilot/scripts/`,
+   ~1.5 CPU-h on `test`). Sweeps at nice >= 5000. Paths in the uap repo.
+3. **Draft the paper** in `manuscript/audio/` (Overleaf git repo: pull, edit, commit, push; never force). The outline
+   is in main.tex (comments); refs.bib entries marked CHECK must be checked against their sources. House rules: neutral,
+   not debunking; serial comma; American spelling; plain words, every symbol defined; figures at printed width.
+   The validation leads with REAL-recording plants (lines 15/28 % at 18/24 dB; with search 26/39 %), not the
+   synthetic upper bound; held-out cabins 19 right / 0 wrong / 19 none of 38; ENF-WHU mains 98/130, none of 50 false
+   (rules set on ENF-WHU + the 36 tracks -- say so); Argyle outdoor microphone; known limits listed below.
+4. **Before the release:** CHANGELOG entry, README-technical suite counts, IDEAS Ac3-Ac9 status cells, then Jacob's
+   word on merge/tag/push (CI on macOS/Windows first; version DOI into CITATION.cff).
+
+Known limits to state, not fix: 400 vs 400/1.001 undecided (council ask: an on-screen GPS/IRIG clock, or the native
+export frame rate); one-source timing steps on outdoor mains lines; planted cuts in phone recordings found 75/208 with
+a +0.16 ms bias; 38 Argyle pieces with only x6 + x10 mains lines; no microphone position at Argyle (ask Galileo); the
+P-3's 23.385x tone and the C-130H-with-NP2000 not in the table.
+
 ## What the paper needs from the tool, in order
 
 | # | item | port | status |
