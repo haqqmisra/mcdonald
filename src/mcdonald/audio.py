@@ -1977,7 +1977,7 @@ MAINS_SEARCH_Z = 6.0
 MAINS_SEARCH_PRESENT = 3      # harmonics standing SEARCH_PRESENT (4 dB) on average, of the first MAINS_SEARCH_K
 
 
-def mains_search(x, fams, fs=FS):
+def mains_search(x, fams, fs=FS, ls=()):
     """The mains, where no line rule found it: {nominal_hz, f0_hz, z, present, ks, weak: True} or None. Not where its
     fundamental is the video's field rate (59.94 beside an NTSC frame comb), nor where its comb is part of a denser one
     (a rotor's: F / m, m = 2-8, half the places between its harmonics filled)."""
@@ -1986,9 +1986,14 @@ def mains_search(x, fams, fs=FS):
         return None
     res = f[1] - f[0]
 
+    # a harmonic on a line another family explains is no evidence of the mains (PR107's wandering 99.9-Hz series and its
+    # 400-Hz power had made a "50-Hz mains" at x2, 4, 6, 8)
+    taken = [L["hz"] for L in ls if L.get("is") is not None]
+
     def heights(F):
-        return [(k, _peak_near(f, E, k * F, max(res / 2, 5e-4 * k * F))) for k in range(1, MAINS_SEARCH_K + 1)
-                if BAND[0] <= k * F <= COMB_TOP]
+        return [(k, 0.0 if any(abs(k * F - t) <= max(0.3, 3e-3 * t) for t in taken)
+                 else _peak_near(f, E, k * F, max(res / 2, 5e-4 * k * F)))
+                for k in range(1, MAINS_SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
 
     def score(F):
         h = heights(F)
@@ -2188,7 +2193,7 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     fams, ls = families(ls, fields["sample_rate"], rate, peaks, used, platform=platform)
     if not fams.get("mains") and not fams.get("hum"):
         try:
-            w = mains_search(x, fams)
+            w = mains_search(x, fams, ls=ls)
         except Exception as e:                      # the lines stand without it
             w, fams["mains_search_error"] = None, str(e)
         if w:
