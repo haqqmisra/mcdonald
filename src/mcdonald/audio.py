@@ -2034,12 +2034,17 @@ def airframe_search(x, fams, fs=FS):
 MAINS_SEARCH_K = 8
 MAINS_SEARCH_Z = 6.0
 MAINS_SEARCH_PRESENT = 3      # harmonics standing SEARCH_PRESENT (4 dB) on average, of the first MAINS_SEARCH_K
+MAINS_LINE_Z = 3.0            # ... or, with one free line on a harmonic, this z
+MAINS_LINE_PRESENT = 4        # ... and this many standing (ENF-WHU: 61 -> 93 of 130, none of 50 without, none on our tracks)
 
 
 def mains_search(x, fams, fs=FS, ls=()):
-    """The mains, where no line rule found it: {nominal_hz, f0_hz, z, present, ks, weak: True} or None. Not where its
-    fundamental is the video's field rate (59.94 beside an NTSC frame comb), nor where its comb is part of a denser one
-    (a rotor's: F / m, m = 2-8, half the places between its harmonics filled)."""
+    """The mains, where no line rule found it: {nominal_hz, f0_hz, z, ks, line_k, weak: True} or None. Its comb summed
+    over the record stands MAINS_SEARCH_Z out of the null with MAINS_SEARCH_PRESENT harmonics standing; or, where one
+    line no other family explains sits on a harmonic k F (k <= MAINS_SEARCH_K: the supply rule needs two, at k <= 3),
+    MAINS_LINE_Z with MAINS_LINE_PRESENT standing. Not where its fundamental is the video's field rate (59.94 beside an
+    NTSC frame comb), nor where its comb is part of a denser one (a rotor's: F / m, m = 2-8, half the places between
+    its harmonics filled), nor where its peak lies outside the range searched."""
     f, E, n = _mean_excess(x, fs)
     if f is None or n < 3:
         return None
@@ -2048,6 +2053,7 @@ def mains_search(x, fams, fs=FS, ls=()):
     # a harmonic on a line another family explains is no evidence of the mains (PR107's wandering 99.9-Hz series and its
     # 400-Hz power had made a "50-Hz mains" at x2, 4, 6, 8)
     taken = [L["hz"] for L in ls if L.get("is") is not None]
+    free = [L["hz"] for L in ls if L.get("is") is None]
 
     def heights(F):
         return [(k, 0.0 if any(abs(k * F - t) <= max(0.3, 3e-3 * t) for t in taken)
@@ -2061,40 +2067,121 @@ def mains_search(x, fams, fs=FS, ls=()):
     null = np.array([score(F) for F in np.geomspace(9.0, 400.0, 2500)])
     med = float(np.median(null))
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
-    best = None
+    cands = []
     for nominal, _ in MAINS:
         grid = np.arange(nominal * (1 - MAINS_STRAY), nominal * (1 + MAINS_STRAY), min(res / 4, 5e-5 * nominal))
         vals = [score(F) for F in grid]
         i = int(np.argmax(vals))
-        z = (vals[i] - med) / mad
-        if best is None or z > best[1]:
-            best = (nominal, z, float(grid[i]))
-    nominal, z, F = best
-    h = heights(F)
-    ks = [k for k, v in h if v >= SEARCH_PRESENT]
-    if z < MAINS_SEARCH_Z or len(ks) < MAINS_SEARCH_PRESENT:
-        return None
+        cands.append((nominal, (vals[i] - med) / mad, float(grid[i])))
     fr = fams.get("frame")
-    if fr and nominal == 60.0 and abs(F - 2 * fr["hz"]) <= 0.05:
-        return None                                       # the field rate, not the mains
-    for m in range(2, 9):                                 # part of a denser comb: a rotor's, not the mains
-        g = F / m
-        spots = [j * g for j in range(1, MAINS_SEARCH_K * m) if j % m and BAND[0] <= j * g <= MAINS_SEARCH_K * F]
-        if len(spots) >= 4 and np.mean([_peak_near(f, E, q, max(res / 2, 5e-4 * q)) >= SEARCH_PRESENT for q in spots]) >= 0.5:
-            return None
-    # its frequency from its strongest harmonic's peak in the mean spectrum, between bins (refine() may do better)
-    k = max(ks or [q for q, _ in h], key=lambda k: dict(h)[k])
-    sel = np.flatnonzero(np.abs(f - k * F) <= max(res, 5e-4 * k * F))
-    j = sel[int(np.argmax(E[sel]))]
-    if 0 < j < len(E) - 1:
-        a, b, c = np.log(E[j - 1] + 1e-12), np.log(E[j] + 1e-12), np.log(E[j + 1] + 1e-12)
-        d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
-        F = (f[j] + np.clip(d, -0.5, 0.5) * res) / k
-    if abs(F / nominal - 1) > MAINS_STRAY:
-        # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's 59.72 Hz;
-        # searching 1 % wide instead found more combs that are not the mains, and read the true ones less well)
+    for nominal, z, F in sorted(cands, key=lambda c: -c[1]):
+        if z < min(MAINS_SEARCH_Z, MAINS_LINE_Z):
+            continue
+        h = heights(F)
+        ks = [k for k, v in h if v >= SEARCH_PRESENT]
+        if len(ks) < min(MAINS_SEARCH_PRESENT, MAINS_LINE_PRESENT):
+            continue
+        if fr and nominal == 60.0 and abs(F - 2 * fr["hz"]) <= 0.05:
+            continue                                      # the field rate, not the mains
+        dense = False
+        for m in range(2, 9):                             # part of a denser comb: a rotor's, not the mains
+            g = F / m
+            spots = [j * g for j in range(1, MAINS_SEARCH_K * m) if j % m and BAND[0] <= j * g <= MAINS_SEARCH_K * F]
+            if len(spots) >= 4 and np.mean([_peak_near(f, E, q, max(res / 2, 5e-4 * q)) >= SEARCH_PRESENT for q in spots]) >= 0.5:
+                dense = True
+                break
+        if dense:
+            continue
+        # its frequency from its strongest harmonic's peak in the mean spectrum, between bins (refine() may do better)
+        k = max(ks, key=lambda k: dict(h)[k])
+        sel = np.flatnonzero(np.abs(f - k * F) <= max(res, 5e-4 * k * F))
+        j = sel[int(np.argmax(E[sel]))]
+        if 0 < j < len(E) - 1:
+            a, b, c = np.log(E[j - 1] + 1e-12), np.log(E[j] + 1e-12), np.log(E[j + 1] + 1e-12)
+            d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
+            F = (f[j] + np.clip(d, -0.5, 0.5) * res) / k
+        if abs(F / nominal - 1) > MAINS_STRAY:
+            # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's
+            # 59.72 Hz; searching 1 % wide instead found more combs that are not the mains, and read them less well)
+            continue
+        line_k = sorted({round(L / F) for L in free if 1 <= round(L / F) <= MAINS_SEARCH_K
+                         and abs(L - round(L / F) * F) <= max(SUPPLY_FLOOR, SUPPLY_TOL * L)})
+        if (z >= MAINS_SEARCH_Z and len(ks) >= MAINS_SEARCH_PRESENT) or \
+                (line_k and z >= MAINS_LINE_Z and len(ks) >= MAINS_LINE_PRESENT):
+            return dict(nominal_hz=nominal, f0_hz=round(float(F), 4), z=round(float(z), 1), ks=ks, line_k=line_k,
+                        weak=True)
+    return None
+
+
+# ---- mains from its harmonics wandering together ----------------------------------------------------------------
+# A grid's frequency wanders (tens of mHz over minutes) and every harmonic of its hum wanders with it, k times as far;
+# noise at k x 50 Hz does not. The peak near each k F (k = 1-8) is followed through 8-s windows (2-s hop, zero-padded
+# 4 times, between bins), each read as f_k / k, and the three best agreements between harmonics (correlation) are
+# scored against the same at 60 fundamentals off the grid, 0.8-1.2 F, in the same record. On ENF-WHU the 50 recordings
+# without mains scored at most 2.9; the 36 PURSUE/AARO tracks at most 4.8 (AARO Puerto Rico at 59.94: its field rate).
+COH_W, COH_HOP, COH_PAD, COH_FS = 8.0, 2.0, 4, 4000
+COH_Z = 5.0
+COH_NULL = 60
+
+
+def mains_coherence(x, fams, fs=FS):
+    """The mains, where neither lines nor `mains_search` found it, from its harmonics wandering together:
+    {nominal_hz, f0_hz, z, k, weak: True, coherence: True} or None."""
+    from scipy.signal import resample_poly
+    if fs % COH_FS:
         return None
-    return dict(nominal_hz=nominal, f0_hz=round(float(F), 4), z=round(float(z), 1), ks=ks, weak=True)
+    y = resample_poly(np.asarray(x, float), 1, fs // COH_FS)
+    nw, nh = int(COH_W * COH_FS), int(COH_HOP * COH_FS)
+    if len(y) < nw + 10 * nh:
+        return None
+    nf = COH_PAD * nw
+    df = COH_FS / nf
+    top = int((MAINS_SEARCH_K * 60.0 * 1.25 + 3) / df)
+    win = np.hanning(nw)
+    L = np.array([np.log(np.abs(np.fft.rfft(y[s:s + nw] * win, nf)[:top]) ** 2 + 1e-30)
+                  for s in range(0, len(y) - nw + 1, nh)], dtype=np.float32)
+    rows = np.arange(len(L))
+
+    def traces(F):
+        out = {}
+        for k in range(1, MAINS_SEARCH_K + 1):
+            c = k * F
+            lo, hi = int((c * (1 - MAINS_STRAY) - 2 * df) / df), int((c * (1 + MAINS_STRAY) + 2 * df) / df) + 1
+            bl, bh = int((c - 2.5) / df), int((c + 2.5) / df)
+            if hi + 1 >= top or lo < 1 or c < BAND[0] / 2:
+                continue
+            seg = L[:, lo:hi]
+            j = np.clip(np.argmax(seg, axis=1), 1, seg.shape[1] - 2)
+            a, b, cc = seg[rows, j - 1], seg[rows, j], seg[rows, j + 1]
+            den = a - 2 * b + cc
+            d = np.where(den != 0, 0.5 * (a - cc) / np.where(den != 0, den, 1), 0.0)
+            out[k] = ((lo + j + np.clip(d, -0.5, 0.5)) * df / k, seg.max(axis=1) - np.median(L[:, bl:bh], axis=1))
+        return out
+
+    def stat(F):
+        tr = traces(F)
+        ks = sorted(tr)
+        rs = sorted((float(np.corrcoef(tr[a][0], tr[b][0])[0, 1]) for i, a in enumerate(ks) for b in ks[i + 1:]
+                     if np.std(tr[a][0]) > 0 and np.std(tr[b][0]) > 0), reverse=True)
+        return (float(np.mean(rs[:3])) if rs else 0.0), tr
+
+    rng = np.random.default_rng(5)
+    best = None
+    fr = fams.get("frame")
+    for nominal, _ in MAINS:
+        s0, tr = stat(nominal)
+        null = np.array([stat(G)[0] for G in rng.uniform(0.8 * nominal, 1.2 * nominal, COH_NULL)
+                         if min(abs(G - 50.0), abs(G - 60.0)) / G >= 0.01])
+        z = (s0 - null.mean()) / (null.std() + 1e-9)
+        if not tr:
+            continue
+        k = max(tr, key=lambda q: float(np.median(tr[q][1])))
+        F = float(np.median(tr[k][0]))
+        if fr and nominal == 60.0 and abs(F - 2 * fr["hz"]) <= 0.05:
+            continue                                      # the field rate, not the mains
+        if z >= COH_Z and (best is None or z > best["z"]):
+            best = dict(nominal_hz=nominal, f0_hz=round(F, 4), z=round(float(z), 1), k=int(k), weak=True, coherence=True)
+    return best
 
 
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
@@ -2256,16 +2343,18 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     fams, ls = families(ls, fields["sample_rate"], rate, peaks, used, platform=platform)
     if not fams.get("mains") and not fams.get("hum"):
         try:
-            w = mains_search(x, fams, ls=ls)
+            w = mains_search(x, fams, ls=ls) or mains_coherence(x, fams)
         except Exception as e:                      # the lines stand without it
             w, fams["mains_search_error"] = None, str(e)
         if w:
             nom, f0 = w["nominal_hz"], w["f0_hz"]
-            fams["mains"] = dict(nominal_hz=nom, f0_hz=f0, members=[dict(k=k, hz=None) for k in w["ks"]],
+            fams["mains"] = dict(nominal_hz=nom, f0_hz=f0, members=[dict(k=k, hz=None) for k in w.get("ks") or [w["k"]]],
                                  speed=round(f0 / nom, 5),
                                  speed_range=(round(f0 / (nom * (1 + MAINS_STRAY)), 4), round(f0 / (nom * (1 - MAINS_STRAY)), 4)),
                                  field_rate_if=(nom == 60.0 and abs(f0 - FIELD) <= FIELD_RATE_IF),
-                                 grid=abs(f0 / nom - 1) <= GRID_REL, weak=True, search_z=w["z"])
+                                 grid=abs(f0 / nom - 1) <= GRID_REL, weak=True, search_z=w["z"],
+                                 how="coherence" if w.get("coherence") else ("line and comb" if w.get("line_k") and w["z"] < MAINS_SEARCH_Z
+                                                                            else "comb"), line_k=w.get("line_k"))
     try:
         refine(x, fams)
     except Exception as e:                          # the 4-s reading stands without it
@@ -2362,8 +2451,11 @@ def finding(fields):
                     "generator, an inverter, a ship's power) or a copy retimed by that much.")
                    + (" At 59.94 Hz it may instead be an NTSC chain's field rate (the file has no video to tell)."
                       if m.get("field_rate_if") else "")
-                   + (f" (Found by its comb summed over the whole record, z {m['search_z']:.0f}, not by single lines.)"
-                      if m.get("weak") else ""))
+                   + ({"comb": f" (Found by its comb summed over the whole record, z {m.get('search_z', 0):.0f}, not by single lines.)",
+                       "line and comb": f" (Found by one line, at x{', x'.join(str(k) for k in (m.get('line_k') or []))}, with its comb summed "
+                                        f"over the whole record, z {m.get('search_z', 0):.0f}.)",
+                       "coherence": f" (Found by its harmonics wandering together through the record, z {m.get('search_z', 0):.0f}, "
+                                    f"not by single lines.)"}.get(m.get("how", "comb"), "") if m.get("weak") else ""))
     for sb in fam.get("sidebands", []):
         say.append(f"Lines at {sb['hz'][0]:.2f} and {sb['hz'][1]:.2f} Hz are sidebands of {sb['of']} (x{sb['k']}, "
                    f"-+{sb['offset_hz']:.2f} Hz): the hum modulated at {sb['offset_hz']:.2f} Hz, as by a tape transport.")
