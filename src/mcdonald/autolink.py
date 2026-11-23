@@ -167,6 +167,7 @@ class Link:
     boxes: dict = field(default_factory=dict)       # a template link's {frame: (w, h)}, the object's box in px
     scores: dict = field(default_factory=dict)      # ... {frame: how well the template matched there}
     scales: dict = field(default_factory=dict)      # ... {frame: the box's width over its width at the first mark}
+    scale_errs: dict = field(default_factory=dict)  # ... {frame: that scale's error, in the scale's own units (`_scale_errors`)}
     template: dict = None                           # ... its floor and that floor's null, its boxes at the marks, its level
 
     def worst(self):
@@ -654,6 +655,7 @@ TEMPLATE_DROP = 3.0             # ... and a frame is held only within this many 
 TEMPLATE_SPREAD = 0.01          # ... the spread taken as at least this (a drawn clip's scores can agree to the third decimal)
 TEMPLATE_REFRESH = 0.1          # the share of a confident match (at or over the object's level) blended into the template
 TEMPLATE_AGREE = (2.0, 0.1)     # two passes agree on a frame within this many px, or this share of the box's smaller side
+TEMPLATE_JITTER = 7             # frames either side over which a frame's scale's own jitter is read (`_scale_errors`)
 FOLLOW = (None, "spot", "template", "auto")     # the ways `link_from_marks` may follow (its `follow`); None and "spot" are one
 
 
@@ -940,6 +942,42 @@ def _merge_template(passes, marks_at, n_lo, n_hi):
     return track, source, boxes, arrivals, tied
 
 
+def _scale_errors(passes, marks_at, scales):
+    """Each frame's scale's error (method section 120): ({frame: error, in the scale's own units}, how). Two readings of
+    it, the larger kept. The passes' disagreement: where the forward pass from one mark and the backward pass from the
+    next both hold a frame, each has followed the object's size from its own mark, the one from before and the other from
+    after, so their log ratio's spread about its median (1.4826 MAD over every frame both hold, the median taken out mark
+    by mark, as `_tie` takes it out), over sqrt 2, is one pass's error -- its slow wander as well as its jitter; one number
+    for the track. And the scale's own jitter round each frame: its log's second differences over the held frames
+    TEMPLATE_JITTER either side, 1.4826 MAD over sqrt 6 -- where something passes in front of the object, more than the
+    passes' spread. Where no frame is held by two passes (one mark, or marks never tied) the jitter alone, and `how`
+    says so: the wander is then not measured."""
+    ns = sorted(marks_at)
+    res = []
+    for a, b in zip(ns, ns[1:]):
+        fwd, back = passes.get((a, b), {}), passes.get((b, a), {})
+        d = np.array([np.log(fwd[n][2] / back[n][2]) for n in fwd if n in back and a < n < b])
+        if len(d):
+            res.append(d - np.median(d))
+    shared = int(sum(len(d) for d in res))
+    wander = None
+    if res:
+        r = np.concatenate(res)
+        wander = float(1.4826 * np.median(np.abs(r - np.median(r))) / np.sqrt(2.0))
+    fr = sorted(scales)
+    L = {n: float(np.log(scales[n])) for n in fr}
+    d2 = {n: L[n + 1] - 2 * L[n] + L[n - 1] for n in fr if n - 1 in L and n + 1 in L}
+    allj = np.array(list(d2.values()))
+    whole = float(1.4826 * np.median(np.abs(allj - np.median(allj))) / np.sqrt(6.0)) if len(allj) else 0.0
+    out = {}
+    for n in fr:
+        near = np.array([v for m, v in d2.items() if abs(m - n) <= TEMPLATE_JITTER])
+        j = float(1.4826 * np.median(np.abs(near - np.median(near))) / np.sqrt(6.0)) if len(near) >= 3 else whole
+        out[n] = max(j, wander or 0.0) * scales[n]
+    how = dict(wander=wander, shared_frames=shared, jitter=whole)
+    return out, how
+
+
 def follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap=40, dark=None):
     """The link's third way: each mark's own picture followed frame by frame, for an object wider than a spot that the
     camera holds while the scene sweeps past it (method section 108). A generator of `Link`s like `link_from_marks`, whose
@@ -996,12 +1034,14 @@ def follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap=40, dark
     lost_at = max(on) if on and not stopped and max(on) < hi_end else None
     lost_before = min(back) if back and not stopped and min(back) > lo_end else None
     scores = {n: rec[5] for n, rec in boxes.items()}
+    scales = {n: rec[4] for n, rec in boxes.items()}
+    errs, err_how = _scale_errors(passes, at, scales)
     size = float(np.median([np.sqrt(rec[2] * rec[3]) for rec in boxes.values()]))
     link = Link("done", "", track=track, source=source, arrivals=arrivals, residuals=res, n_lo=min(looked), n_hi=max(looked),
                 lost_at=lost_at, lost_before=lost_before, stopped=stopped, size=round(size, 1), dark=dark, done=True,
                 follow="template", boxes={n: (rec[2], rec[3]) for n, rec in boxes.items()}, scores=scores,
-                scales={n: rec[4] for n, rec in boxes.items()},
-                template=dict(floor=floor, null_windows=n_null,
+                scales=scales, scale_errs=errs,
+                template=dict(floor=floor, null_windows=n_null, scale_error=err_how,
                               null_quantile=TEMPLATE_NULL_Q if n_null >= 1.0 / (1.0 - TEMPLATE_NULL_Q) else 1.0,
                               boxes_at_marks={n: [round(at[n]["w"], 1), round(at[n]["h"], 1)] for n in ns},
                               tied=tied,
@@ -1560,6 +1600,25 @@ def boxes_of(track_csv):
     return {int(float(r["frame"])): (float(r["w_px"]), float(r["h_px"])) for r in rows if r["w_px"] not in ("", "nan")}
 
 
+def template_of(track_csv):
+    """{frame: (w, h, scale, scale_err)}, the object's box, its scale against the box at the first mark, and that scale's
+    error, where the track file is a template link's (`write_track_csv`'s w_px, h_px, scale and scale_err columns;
+    scale_err None in a file made before it was written, 2026-11-22); None for any other track. What the camera stage
+    checks against the scene round the object (method section 120)."""
+    import csv
+    try:
+        with open(track_csv, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(ln for ln in f if ln.strip() and not ln.startswith("#")))
+    except (OSError, TypeError):
+        return None
+    if not rows or not {"w_px", "h_px", "scale"} <= set(rows[0]):
+        return None
+    num = lambda v: None if v in (None, "", "nan") else float(v)
+    out = {int(float(r["frame"])): (float(r["w_px"]), float(r["h_px"]), float(r["scale"]), num(r.get("scale_err")))
+           for r in rows if num(r["w_px"]) is not None and num(r["scale"]) is not None}
+    return out or None
+
+
 def detector_at_marks(clip, marks_json, masks, rows=None, cls="object", procs=None):
     """(size, dark): the spot size and polarity the marks choose (`pick_detector`), as a link from them would, with no link
     made: for a track given beside them that does not say its own. None where no spot sits at the marks."""
@@ -1633,6 +1692,16 @@ def write_track_csv(path, link, video, fps, how=None):
                 f.write("# each mark's centroid and box in the first mark's terms, from the frames the passes on either side of "
                         "it share -- " + ", ".join(f"{n}: {k} frames" if k else f"{n}: none, its own"
                                                     for n, k in sorted(t["tied"].items())) + "\n")
+            e = t.get("scale_error")
+            if e and link.scale_errs:                  # the column scale_err (method section 120)
+                f.write("# scale_err, each frame's scale's error -- "
+                        + (f"one pass's, {e['wander']:.4f} of the scale, from the passes' disagreement on the {e['shared_frames']} "
+                           "frames two passes hold (1.4826 MAD of their log ratio over sqrt 2), or the scale's own jitter round "
+                           f"the frame where that is more (its log's second differences over {TEMPLATE_JITTER} frames either "
+                           "side, 1.4826 MAD over sqrt 6)" if e["wander"] is not None else
+                           f"the scale's own jitter round the frame (its log's second differences over {TEMPLATE_JITTER} frames "
+                           "either side, 1.4826 MAD over sqrt 6): no frame is held by two passes, so its slow wander is not "
+                           "measured") + "\n")
         elif link.source and all(v == "motion" for v in link.source.values()):
             f.write(f"# followed by its motion (autolink.follow_by_motion), no spot size having held the marks: each frame less "
                     f"the median of its four neighbours brought onto its background, a peak at least {MOTION_MIN:g} x the noise "
@@ -1653,7 +1722,8 @@ def write_track_csv(path, link, video, fps, how=None):
                 f"lost after frame {link.lost_at}" if link.lost_at is not None else f"searched on to frame {link.n_hi}"]
         f.write(f"# {'; '.join(ends)}{'; stopped before it had finished' if link.stopped else ''}\n")
         f.write("# CHECK the track strip before building anything on this\n")
-        f.write("frame,t_s,x_px,y_px,source" + (",w_px,h_px,scale,score" if tpl else "") + "\n")
+        errs = tpl and bool(link.scale_errs)
+        f.write("frame,t_s,x_px,y_px,source" + (",w_px,h_px,scale,score" if tpl else "") + (",scale_err" if errs else "") + "\n")
         at = getattr(fps, "at", None)                   # each frame's own time, on an uneven clock (clip.Rate)
         for n in sorted(link.track):
             x, y = link.track[n]
@@ -1662,5 +1732,7 @@ def write_track_csv(path, link, video, fps, how=None):
             if tpl:
                 w, h = link.boxes[n]
                 more = f",{round(w, 2)},{round(h, 2)},{round(link.scales[n], 4)},{round(link.scores[n], 4)}"
+                if errs:
+                    more += f",{round(link.scale_errs[n], 5)}"
             f.write(f"{n},{t},{round(x, 2)},{round(y, 2)},{link.source.get(n, '')}{more}\n")
     return path

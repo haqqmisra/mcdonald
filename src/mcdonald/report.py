@@ -253,6 +253,49 @@ FIGURE_CAPTIONS = (
 )
 
 
+def template_extent(tc):
+    """(p, how): the image extent of an object followed by its own picture, from the camera stage's check of its scale on
+    the scene round it (`camera.template_check`, method section 120). Where the scene grew with it, its box with the
+    camera's zoom taken out; where the scene held its scale, or the box held its size, its box on the median frame; where
+    whether the camera zoomed is not measured, none: a size from a picture that grew for a reason not known is no size."""
+    grew = tc["hi"] / tc["lo"]
+    box = "the object's box, followed by its own picture"
+    if tc["verdict"] == "zoom":
+        return tc["size_px"], f"{box}: its median over the track with the camera's zoom taken out, in its first frame's pixels"
+    if tc["verdict"] == "own":
+        return tc["size_px"], (f"{box}, on the median frame. It grew {grew:.1f} times along the track while the scene round it "
+                               "held its scale")
+    if tc["verdict"] == "held":
+        return tc["size_px"], f"{box}, on the median frame"
+    return None, (f"not measured: its picture grew {grew:.1f} times along the track, and whether the camera zoomed or it came "
+                  "nearer is not measured")
+
+
+def template_tau(tc):
+    """The tau reading of an object followed by its own picture (`camera.template_check`, method section 120): where the
+    scene round it held its scale, `kinematics.tau_of` on its box's size; otherwise none, with why, and `said`, the
+    checklist's line. A growth the scene shared is the camera's zoom, and one not set against the scene is neither a
+    zoom nor an approach: nothing reads a time to contact from it."""
+    if tc["verdict"] == "own":
+        return tc.get("tau")
+    grew = tc["hi"] / tc["lo"]
+    if tc["verdict"] == "zoom":
+        said = (f"its picture grew {grew:.1f} times as the scene round it did, so the camera zoomed. With the zoom taken out, "
+                f"its size held to within {tc['own_within']:.{2 if tc['own_within'] < 1.1 else 1}f} times, so no approach or "
+                "retreat shows in it")
+        return dict(route=None, said=said, why=(
+            f"its size held to within {tc['own_within']:.2f} times once the camera's zoom is taken out. Over the {tc['read']} "
+            f"frame pairs where the scene round it was read, the scene grew {tc['scene']:.2f} times and its picture "
+            f"{tc['object']:.2f} times. So no approach or retreat shows in it"))
+    if tc["verdict"] == "held":
+        said = f"its picture held its size along the track, to within {grew:.2f} times, so no approach or retreat shows in it"
+        return dict(route=None, said=said, why=said)
+    return dict(route=None, said=(f"its picture grew {grew:.1f} times along the track, but whether the camera zoomed or it came "
+                                  "nearer is not measured"),
+                why=(f"its picture grew {grew:.1f} times along the track. Whether the camera zoomed or it came nearer is not "
+                     f"measured. {tc['why'][0].upper() + tc['why'][1:]}"))
+
+
 def plainer(text):
     """A stage's own words with the trade's units and names made plain, for a checklist row's line."""
     for pat, to in ((r"\bclips?\b", "video"), (r"\bpx/s\b", "pixels a second"), (r"\bpx\b", "pixels"), (r"\bfps\b", "frames a second")):
@@ -815,7 +858,10 @@ class Case:
                              + (f", θ = {pj['psi_deg']:.0f}°" if pj.get("psi_deg") is not None else ""),
                              f"the speed is about R / {abs(pj['T']):.2f} s at the {'last' if pj['T'] > 0 else 'first'} frame, for a range R there; "
                              f"straight to {pj['straight_rms']:.1f} px, {pj['rms']:.1f} px rms against a free quadratic's {pj['rms_quad']:.1f}"
-                             + held_to(pj)))
+                             + held_to(pj)
+                             + (f"; but its picture also grew {self.template()['hi'] / self.template()['lo']:.1f} times, and a zoom, "
+                                "not measured here, draws the same path" if (self.template() or {}).get("verdict") in
+                                ("not measured", "partly") else "")))
             elif pj["closing"] is False:
                 dep = pj.get("depth")
                 rows.append(("constant velocity, as a pinhole draws it", "1/(t_z − t)", "passes, no closing seen"
@@ -911,6 +957,9 @@ class Case:
         if res.get("object_fwhm_px"):
             return res["object_fwhm_px"], "measured: the object's width at half its peak"
         default = tf.get("object_size_from") == "default"
+        tc = cf.get("template")                              # a box followed by its own picture (method section 120)
+        if tc and tf.get("object_size_from") != "given":
+            return template_extent(tc)
         if tf.get("object_size_px") and not default:          # a spot the marks or --size set: read first, as before
             return tf["object_size_px"], SPOT_SIZE
         lengths = (cf.get("size_trend") or {}).get("stretches_px")
@@ -1122,9 +1171,18 @@ class Case:
         band = kf.get("band") or {}
         return band["v_end"][1] * (kf.get("square_per_px") or 1.0) / k if band.get("v_end") and k else None
 
+    def template(self):
+        """The camera stage's check of a template link's scale on the scene round the object (`camera.template_check`,
+        method section 120): dict(verdict, why, lo, hi, ...), or None for a track not followed by its own picture."""
+        return ((self.stages.get("camera") or {}).get("fields") or {}).get("template")
+
     def tau_reading(self):
-        """The flicker stage's tau reading for the object (`kinematics.tau_of`, method section 33): the track named
-        "object", else the first; None where the stage read none."""
+        """The object's tau reading (`kinematics.tau_of`, method section 33): for a track followed by its own picture, its
+        box's size as the camera stage read it against the scene round it (`template_tau`); else the flicker stage's, the
+        track named "object", else the first; None where neither read one."""
+        tc = self.template()
+        if tc:
+            return template_tau(tc)
         taus = (self.stages.get("flicker", {}).get("fields") or {}).get("tau") or {}
         return taus.get("object") or next(iter(taus.values()), None)
 
@@ -1149,7 +1207,8 @@ class Case:
         is not taken: its size changed with the lens, not the range (AM6)."""
         r = self.tau_reading()
         if r and r.get("route") and not self.focus_runs():
-            return {"tau_s": r["tau_s"], "tau_err_s": r.get("tau_err_s"), "from": r["route"]}
+            return {"tau_s": r["tau_s"], "tau_err_s": r.get("tau_err_s"), "from": r["route"],
+                    **({"stage": "camera"} if self.template() else {})}
         lm = (self.stages.get("kinematics", {}).get("fields") or {}).get("looming") or {}
         if lm.get("tau_last") is not None:
             band = lm.get("t_z_band")
@@ -2005,6 +2064,10 @@ class Case:
                      f"It passed the camera {-T:.2f} s before its first frame.")
             S.append(f"Its speed is then about {pj['v_over_R']:.2f} times its range at the last frame, each second"
                      + (f", at {pj['psi_deg']:.0f}° to the line of sight." if pj.get("psi_deg") is not None else "."))
+            tc = self.template() or {}
+            if tc.get("verdict") in ("not measured", "partly"):     # its picture grew, a zoom not told from an approach (section 120)
+                S.append(f"But its picture also grew {tc['hi'] / tc['lo']:.1f} times, and whether the camera zoomed is not measured. "
+                         "A zoom draws the same path, spreading out from the middle of the picture.")
         elif pj and pj.get("closing") is False:
             S.append("The track fits a straight line at a steady speed across the line of sight, with no closing seen.")
             if pj.get("depth"):
@@ -2405,6 +2468,9 @@ class Case:
             longer = hs.get("again_over_frames") or hs.get("over_frames")
             zooms = [z for z in (st("camera").get("zoom_steps") or []) if z.get("applied", True)]
             zoom = ("; the picture zoomed " + {1: "once", 2: "twice"}.get(len(zooms), f"{len(zooms)} times")) if zooms else ""
+            tc = st("camera").get("template") or {}
+            if tc.get("taken_out"):                      # the object's own picture and the scene round it (method section 120)
+                zoom += f". The camera zoomed {tc['hi'] / tc['lo']:.1f} times: the object and the scene round it grew together"
             both = "a camera following it over an empty sky and a still camera over a slow scene both give"
             if under and guard:
                 add("camera", "layers", CANT, f"the frame pairs found nothing behind the object to follow, and only {under['read']} of "
@@ -2467,13 +2533,16 @@ class Case:
                                                       + (f", and {path}" if bends or loops else f", though {path}" if path else "") + camera)
         ta, tr = self.tau(), self.tau_reading()
         dep = pj.get("depth")
+        unknown = (self.template() or {}).get("verdict") in ("not measured", "partly")
         if ta:
             t = ta["tau_s"]
-            add("closing", "flicker" if ta.get("from") == "looming" else "kinematics", YES,
+            add("closing", ta.get("stage") or ("flicker" if ta.get("from") == "looming" else "kinematics"), YES,
                 f"coming closer: its size grows along the track as a straight approach would; it would reach the camera's distance "
                 f"about {abs(t):.1f} s after its last frame" if t > 0 else
                 f"going away: its size shrinks along the track as a straight retreat would; it was at the camera's distance about "
                 f"{abs(t):.1f} s before its last frame")
+        elif unknown:                                   # its picture grew, by a zoom or an approach not told apart (section
+            add("closing", "camera", CANT, tr["said"])  # 120): a path that spreads out from the middle is either one too
         elif pj.get("closing") is True and pj.get("fits"):
             add("closing", "kinematics", YES, f"its path fits a straight approach: it would reach the camera's distance about {abs(pj['T']):.1f} s "
                                               "after its last frame" if pj["T"] > 0 else
@@ -2484,6 +2553,8 @@ class Case:
         elif self.focus_runs() and tr:                  # its size changed with the lens (AM6): no approach is read from it
             add("closing", "camera", CANT, "its image swelled and shrank back, most likely as the camera's focus changed, so its "
                                            "size says nothing of an approach or a retreat")
+        elif tr and tr.get("said"):                     # a box followed by its own picture (method section 120)
+            add("closing", "camera", CANT, tr["said"])
         elif tr and tr.get("why"):
             why = tr["why"]
             add("closing", "flicker", CANT, "its size held along the track, so no approach or retreat shows in it" if why.startswith("its size held") else
