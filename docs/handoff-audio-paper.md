@@ -239,3 +239,13 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
     has no suite-count table to update; method §11's "Tested" counts are old (54/25) -- update from the suite logs.
   * Paper: draft 1 in uap manuscript/audio/main.tex (all sections, three tables, five figures from
     analysis/tools/audio_paper_figs.py -> analysis/corpus/audio_paper/). Numbers marked CHECK await the reruns.
+  * HELD-OUT ON THE FINAL CODE (uap analysis/tools/audio_heldout.py -> analysis/corpus/audio_heldout_63c185f/): 38 spans
+    of table airframes -> **16 right, 0 wrong, 22 none** (CH-47 6/11, MV-22 3/12, C-130J 3/6, T56 MC-130H 1/3, H-60 3/6);
+    13 spans of airframes not in the table -> none. The 19/0/19 was measured on the live worktree BEFORE 5864c2a. Lost:
+    MV-22 673626 80+150 (search z 29.3, tone z 7.1) to SEARCH_FIRST (7788771, the CH-47 -> C-130J fix: this MV-22's
+    fundamental is weaker than its x2); CH-47 787980 57+36 and MV-22 389015 90+20 already on 5864c2a: the 0.05 % grid
+    puts F 0.3 % off on a comb heard from x2, and the tone (61.44 x F) is then looked for ~1.8 Hz away, past
+    COMPANION_TOL. Diagnostic: /scratch/mcdonald/audio-paper-2026-11-22/diag/. NOT fixed, on purpose: tuning on these
+    spans would spend the held-out set. Ideas for a later version, tested on a NEW held-out set: SEARCH_FIRST for
+    fixed-wing propellers only (its own reason is a propeller cabin's loud blade-pass; the false naming was a C-130J);
+    the tone's window widened by ratio x the comb's own F uncertainty, or F refined from the tone.
