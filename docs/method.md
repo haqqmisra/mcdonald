@@ -12732,7 +12732,7 @@ its own frames is the case this cannot tell from an editor's; none is known (wha
 **The census** (arthur jobs 17352, 17354 and 17433; the strand's `census/` folder). Every video in the data folder
 (144 PURSUE, 34 AARO, 650 of Svanström's set, the 5 Galileo flyers, the balloon, the three FLIR1 copies, Hellfire,
 Santa Barbara, PR051's two), PURSUE release 8's three, and every other video in the uap repository's external folder
-(22, IMG_5611 among them): 875 videos, read before (7531ede) and after. 871 have the same fps, fps_note and frame count;
+(22, among them clip W, a witness's phone clip sent to the maintainer): 875 videos, read before (7531ede) and after. 871 have the same fps, fps_note and frame count;
 the four phone clips go from 30 to 25. 869 are `even`, the 2007 FLIR1 MPEG (two copies) `unread`, the four `rounded`. Clip E and clip G
 (an even 25) and clip D (an even 30) are `even`: their header holds.
 
@@ -13359,7 +13359,7 @@ the camera's motion, and the case is as before. Where it holds:
   together" where it said "the camera moved".
 
 Every number stays in the case's fields and its tables (the turn's radius, the break's date, the models' set): only
-the words a reader quotes change. A threshold is not involved: the gate is the symbology step's, set from IMG_5611 and
+the words a reader quotes change. A threshold is not involved: the gate is the symbology step's, set from clip W and
 PR44 / PR113 (0.4.1), and the layers step's own no-power.
 
 **AM5: the thermal set on a consumer camera's video** (`Case.reasons`, `Case.grade`, the labelled set's figure). Clip A's
