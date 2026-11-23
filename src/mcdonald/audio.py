@@ -2024,7 +2024,7 @@ def mains_search(x, fams, fs=FS, ls=()):
         if len(spots) >= 4 and np.mean([_peak_near(f, E, q, max(res / 2, 5e-4 * q)) >= SEARCH_PRESENT for q in spots]) >= 0.5:
             return None
     # its frequency from its strongest harmonic's peak in the mean spectrum, between bins (refine() may do better)
-    k = max(ks, key=lambda k: dict(h)[k])
+    k = max(ks or [q for q, _ in h], key=lambda k: dict(h)[k])
     sel = np.flatnonzero(np.abs(f - k * F) <= max(res, 5e-4 * k * F))
     j = sel[int(np.argmax(E[sel]))]
     if 0 < j < len(E) - 1:
