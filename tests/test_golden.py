@@ -2119,7 +2119,8 @@ def test_audio_cases():
               f"{r and (r.get('steps'), r.get('floor_ms'), r.get('clear_share'))}")
     # the targeted search (2026-11-22): spans the lines miss, found by the comb summed over the record; none on PURSUE
     for name, kw, frame, what in (("dvids_971765.m4a", dict(t0=400, seconds=300), "CH-47", "CH-47 cabin and ramp, five minutes (held out)"),
-                                  ("dvids_749465.m4a", dict(t0=36, seconds=64), "MV-22/CV-22", "MV-22 door gunner, 396 rpm")):
+                                  ("dvids_749465.m4a", dict(t0=36, seconds=64), "MV-22/CV-22", "MV-22 door gunner, 396 rpm"),
+                                  ("dvids_1016683.m4a", dict(t0=226, seconds=90), "C-2A", "C-2A in flight, its blade-pass wandering 0.2-0.3 %")):
         p = reference_data.aircraft_audio() / name
         if not p.exists():
             SKIP.append(f"audio search {name}")
@@ -2195,7 +2196,8 @@ def test_audio_cases():
                 ("dvids_1009490.m4a", dict(t0=265, seconds=136), "MV-22/CV-22", 55.49, "MV-22 cockpit, refuelling, airplane mode"),
                 ("dvids_431732.m4a", dict(t0=5, seconds=79), "MV-22/CV-22", 55.49, "MV-22 ramp gunner, rotors at 396 rpm"),
                 ("dvids_1009490.m4a", dict(t0=30, seconds=75), None, None, "MV-22 at 409 rpm on takeoff and landing: not in "
-                                                                          "the table, no reading")]
+                                                                          "the table, no reading"),
+                ("dvids_778962.m4a", dict(t0=24, seconds=216), "C-2A", 3.749, "C-2A cabin, ramp open, in flight (NP2000, 147.5 Hz)")]
     for name, kw, frame, ratio, what in controls:
         path = reference_data.aircraft_audio() / name
         if not path.exists():

@@ -176,7 +176,10 @@ ROUND_CHANCE = 0.01   # ... and counts as a mark only where a match that close c
 
 # Known airframes: what their propellers sound like. Each entry carries its sources; add one only with them.
 PROPELLERS = [
-    dict(name="C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130, P-3)",
+    # Not the P-3, though it has the same T56 and four-bladed 54H60s near 68 Hz: two DVIDS P-3 cabins (CBP 403628, Navy
+    # 160670) carry no 8.13x tone but one at 23.385x (held-out sourcing, 2026-11-22). Nor a C-130H re-fitted with eight-
+    # bladed NP2000s (one line at 135.9 Hz; 165th, 182nd, 302nd AW), whose rpm is not sourced.
+    dict(name="C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)",
          plain=("a C-130 with four-bladed propellers", "T56 engines: the older C-130s, and the AC-130H, U and W gunships"),
          blades=4, rpm=1020.0,
          measured_flight_hz=(68.00, 68.25), measured_ground_hz=(66.25, 70.75),
@@ -231,6 +234,17 @@ PROPELLERS = [
          sources="Schiff, AOPA Pilot, November 2009: 397 rpm in helicopter mode. Measured on DVIDS 431732, 749465, 525296, "
                  "967062, 930394, 971712, 770489 (ramp and cabin gunnery in flight): blade-pass 19.800-19.830 Hz (396 rpm). "
                  "On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone to say"),
+    dict(name="C-2A Greyhound with T56 engines and eight-bladed NP2000 propellers at 1,106 rpm (also the E-2C/D)",
+         plain=("a C-2A Greyhound with eight-bladed propellers", "the Navy's carrier transport, and the E-2 Hawkeye"),
+         blades=8, rpm=1106.0,
+         measured_flight_hz=(147.37, 147.52), measured_ground_hz=None,
+         companion=dict(ratio=3.749, what="a steady tone at 3.749 x the blade-pass (553 Hz at 147.5 Hz)",
+                        measured="3.747-3.751 in three spans of two DVIDS C-2A clips (VRC-40 2026, VRC-30 2020)"),
+         sources="US 5,961,067 (Hall & Meade, Allison, 1999): the E-2C's T56 propeller at 1,106 rpm; Jamison, MS thesis, "
+                 "University of Tennessee, 2006 (trace.tennessee.edu/utk_gradthes/1704): the NP2000 kept that speed. Measured "
+                 "on DVIDS 1016683 and 778962 (cockpit, and cabin with the ramp open, in flight): blade-pass 147.37-147.52 Hz. "
+                 "Its tone, like the T56 C-130's 8.129x, sits at 2.4015 x the engine's own shaft speed (the gearbox's 13.54:1 on "
+                 "the C-130, NASA TM-87014): the second tone follows the engine. No E-2 recorded on board was found"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
@@ -1919,7 +1933,9 @@ def airframe_search(x, fams, fs=FS):
         if a["name"] in named:
             continue
         bpf = a["blades"] * a["rpm"] / 60
-        grid = np.arange(bpf * (1 - MATCH), bpf * (1 + MATCH), res / 4)
+        # a step of a twentieth of a per cent: in steps of res/4 a CH-47's 11.25 Hz was never tried (0.56 % apart), and
+        # its tone, 61.44 times further out, was looked for 2.5 Hz off (held-out sourcing, 2026-11-22)
+        grid = np.arange(bpf * (1 - MATCH), bpf * (1 + MATCH), min(res / 4, 5e-4 * bpf))
         vals = [comb(F)[0] for F in grid]
         i = int(np.argmax(vals))
         F = float(grid[i])

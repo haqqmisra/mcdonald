@@ -1053,6 +1053,17 @@ a sourced rotor speed and a second tone measured on DVIDS cabin clips (the refer
   (Schiff, AOPA Pilot 2009; Karem, US 6,641,365), measured 16.59-16.62 and 19.80-19.83 Hz, the same second tone at
   55.41-55.55x at both. On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone
   to enter the table.
+A fourth entry came with the held-out sourcing of the same evening: the *C-2A Greyhound* (T56s with eight-bladed NP2000s
+at 1,106 rpm -- US 5,961,067; Jamison 2006 -- blade-pass 147.37-147.52 Hz, a second tone at 3.749x in three spans of two
+clips). Its tone, like the T56 C-130's 8.129x, is 2.4015 times the engine's own shaft speed (the C-130's gearbox is
+13.54:1, NASA TM-87014): the second tone follows the engine through the gearbox, not the propeller. The P-3, with the
+same T56 and four-bladed 54H60s near 68 Hz, is not in the T56 entry: two P-3 cabins carry no 8.13x tone but one at
+23.385x. Nor are C-130Hs re-fitted with eight-bladed NP2000s (one line at 135.9 Hz), whose rpm is not sourced.
+**Held out** (`aircraft_audio/heldout_2026-11-22/`: on-board clips from units and dates not used to set the table): on
+38 spans of the table's airframes the tool named 19 right and none wrong (CH-47 7 of 10, MV-22 5 of 11, C-130J 3 of 6,
+MC-130H 1 of 3 -- the P-3s missing --, H-60 3 of 6); on 15 spans of airframes not in the table (UH-1Y, CH-53E, NP2000
+C-130H) nothing. The targeted search's frequency grid was made finer after it: in steps of a quarter bin it never tried
+a CH-47's 11.25 Hz (0.56 % apart) and looked for its tone 2.5 Hz off; now 0.05 %.
 Three traps came with them:
 - *A fundamental under the band.* The CH-47's blade-pass lies under the 12-Hz band, so its comb is heard from x2; with
   fundamentals looked for from 15 Hz it was read as 22.5 Hz and its odd members left over. Series fundamentals are now
