@@ -146,3 +146,20 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   GPS/IRIG clock ticking >= 60 s (to ~70 ppm), or AARO/NORTHCOM giving the native export's frame rate -- a council ask.
   MIL-STD-704F copy at bus400/refs/dl704/atec704f.pdf (Table I: 393-407 Hz steady, 4 Hz/min modulation).
   Recorders: TEAC V-80AB-F tape -> MDR-80 (MPEG-2) on C/D and E/F; Mercury HD ordered 2022.
+- 2026-11-22 night, HELD-OUT cabin clips (an agent; scratch airframes2/, kept in /models/data/mcdonald/aircraft_audio/
+  heldout_2026-11-22/ with spans.tsv, measurements.json, rpm_sources_notes.txt): 38 held-out on-board spans of the
+  table's airframes -> 19 right, 0 wrong, 19 none (CH-47 7/10, MV-22 5/11, C-130J 3/6, MC-130H 1/3, H-60 3/6); 15 spans
+  of airframes not in the table -> nothing. Misses: fundamental not heard (4), tone z < 6 (2), sparse comb (2).
+  Built from it (5864c2a): the C-2A entry (NP2000, 1,106 rpm, 3.749x; goldens 778962 lines, 1016683 search); P-3 out of
+  the T56 entry (its cabins carry 23.385x, not 8.13x); the search grid 0.05 % steps (it never tried 11.25 Hz).
+  The second tone follows the ENGINE: C-130 8.129 x 4 / 13.54 = C-2A 3.749 x 8 / 12.50 = 2.4015 x the engine shaft.
+  Not ready: UH-1Y (rpm "about 300" only), CH-53E (tail 2.20-2.24x scatter), C-130H with NP2000 (rpm unsourced), AH-64
+  (no on-board sound).
+- 2026-11-22 night, ENF-WHU (Hua et al. 2021, MIT; scratch /hugespace/scratch/mcdonald/enf_whu/, uap
+  analysis/tools/audio_enf_whu.py -> analysis/corpus/audio_enf_whu/; baseline on 394daad kept as
+  audio_enf_whu_baseline_394daad/): mains found H1 55/130 -> 63/130 with the new `mains_search` (fb098fc); H0 0/50
+  both; wandering hum claimed in 7/50 H0 (false hum readings -- look at it); error median +1 mHz where found right;
+  recordings 016-024 carry a 60.29-60.31-Hz device hum on the 50-Hz grid (read off-grid, as FLIR's 60.32). Dating by
+  the hum against the day's true frequency: 45-46/120 within 5 s (shorter records better). Planted cuts in
+  mains-only recordings: 75/208 found, dt biased +0.16 ms (unexplained); 33 steps in the 130 uncut recordings (false,
+  or the phones' own dropped samples -- cannot tell). Threshold ROC for mains_search: job 19880 -> enf_whu/roc.json.
