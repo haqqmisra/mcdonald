@@ -371,3 +371,29 @@ had relayed the same the hour before; a relayed word was not taken as the word f
   his word, so the hashes of that line written earlier in this file (0c55fa5, 7f2b709, d02cd36, 350231f, 0a9b3d7) no
   longer exist. `tune-06` 0a60dcc holds TU9 on the old amateur line, for whoever merges the main line into it. The
   C-TAP benchmark is offered after a release that changes Find, as this one does.
+
+## After the release: the test job (2026-11-23)
+
+Jacob, asked whether the pre-release tests could be sped up: "yes, do those two after the release; and also make
+testing on arthur with side-by-sides the default for release tests". The two were a loud failure for a missing data
+folder and the counts compared automatically.
+
+- **No data, said at once.** `tools/suites.sbatch golden` asks tests/reference_data.py where the data is. If the
+  folder is missing or empty it prints NO REFERENCE DATA with the line to submit, and exits 2 before any suite runs
+  (tried from a copy of the tree, job 22705). Without `golden` it says that the checks that read the data will skip.
+- **The counts, compared by the job.** `tools/suite_counts.py LOGS JOB` reads each suite's log (a suite's parts added
+  up), sets PASS and SKIP against `tools/suite_counts.tsv` (the counts of record: arthur, CPUs, with the data, job
+  22696 at 0.5.10: 29 suites, 4,464 checks, 1 skip) and fails where a suite made fewer checks or skipped more. More
+  checks than the record is said, not failed, and `--update` writes the new record. `--note` says and never fails:
+  the suites job uses it where there is no data or the job was given a card. Tried on the morning's logs: the good
+  job is "every suite as recorded"; the job without the data fails on test_drift (359 for 373) and test_controls.
+- **A suite's parts add up to its whole.** test_reduction's new last check made one check fewer in a part than in a
+  whole run (743 for 744 across two lanes). It now asks its question in a part too, where it holds without being put
+  to the test, so the counts agree and the comparison can hold both.
+- **Release tests on arthur, side by side.** This is in the maintainer's own cluster tools, not in the repository
+  (`mcdonald-test --release` of the `harvard` skill): arthur's lanes with the footage lane, every exercise page a
+  job of its own, the same data check and count comparison; it waits and prints one summary.
+- **What the Linux side cannot shorten:** the Mac's and Windows' runs, 55 and 75 minutes of suites one after another
+  at 0.5.10. The Mac's job has a 60-minute limit, and its suites took 55.6 in run 128. Splitting those two jobs into
+  lanes (`--part` for test_measurement, a matrix for the rest) is the next saving; not done, and the workflow is
+  Jacob's to change on a day that is not a release's.
