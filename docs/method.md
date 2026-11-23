@@ -14292,3 +14292,252 @@ tests/test_stars.py keeps its 34.
   the catalogue); placed with a time and place it is said to sit at the planet's place. Without a time there is no
   planet to place.
 - *A mirrored picture* does not solve (by design: no camera writes one, but a front camera's preview can).
+
+## 116. Satellites: SGP4, element sets past and present, and the match on place, rate and direction (`satellites`, `sky --plate`; IDEAS.md AM18, AM19, F37; added 2026-11-22)
+
+**What it answers.** A light crossing a night clip whose stars were identified (section 114) has a path on the sky: its
+place, its rate in degrees a second and its direction. With the time and the place the clip was filmed, is there a
+cataloged satellite on that path, at that rate and in that direction, and how often would so good a match turn up by
+chance? The maintainer, 2026-11-22: "I do want satellites"; then (handoff decision 18): sgp4's pure-Python form vendored,
+the current element sets from CelesTrak, the past ones from Space-Track through a login file he makes.
+
+**SGP4, vendored** (IDEAS AM18). Brandon Rhodes' `sgp4` 2.27 (MIT), the sdist as released on PyPI (SHA-256
+06d37247c6985739b707b8b39b6b83e06e8af783b2531e31965501ba983985f9, uploaded 2026-07-03), read with `python -I` and never
+built: its pure-Python modules (`propagation`, `earth_gravity`, `io`, `ext`, `functions`, `alpha5`, `model`, `api`,
+`omm`, `__init__`), its license and the verification set it ships (`SGP4-VER.TLE`, `tcppver.out`) are
+`src/mcdonald/_vendor/sgp4/`. Not the C++ extension. One change: the 11 lines `from sgp4.X import` in five files were
+made `from .X import`, so that the copy imports itself and never an installed sgp4 (whose C++ form, under skyfield say,
+would otherwise be mixed with it); the files' sums before and after are in THIRD_PARTY_NOTICES.md and the test. SGP4
+in pure Python costs 2.5 microseconds a call near the Earth and 4.6 in deep space on arthur (CPython 3.14), 17
+microseconds to read a TLE.
+
+**TEME to J2000** (`teme_to_eqj`). SGP4 gives a place in TEME: the true equator of date and an equinox that moves
+uniformly, whose x-axis lies at a right ascension of date equal to the equation of the equinoxes (Vallado et al. 2006,
+section on TEME). So r_TOD = R3(-EqEq) r_TEME, EqEq = delta psi cos(mean obliquity) (the engine's IAU 2000B nutation,
+`Time._etilt`), and r_EQJ from r_TOD by the engine's `Rotation_EQD_EQJ` (precession IAU 2006 and the same nutation).
+One rotation serves a stretch of time (it moves under 0.01 arcsecond in an hour). No sidereal time enters, so UT1 does
+not either; UT1 enters only the place's own turn with the Earth, where the engine takes UTC as UT1: |UT1 - UTC| is
+under 0.9 s by definition and under 0.1 s in 2024-2026, so the place sits at most 0.4 km, recently 0.05 km, from where
+it was (0.05 and 0.006 degrees at 500 km). Against astropy 7.2's TEME -> GCRS (ERFA; GCRS is J2000's axes to 0.02
+arcsecond): within 0.11 arcsecond at 2000, 2010, 2026 and 2035 (the strand's `scripts/frame_vs_astropy.py`).
+
+**How a satellite is seen.** Its direction is geometric (no light time: 2 ms; no refraction: the plate solve fits the
+stars as the catalog gives them, so a light seen through the same air lands at its unrefracted place to first order).
+The object's place from the plate solve is in the catalog's frame, the stars without the annual aberration; a
+satellite moves with the Earth and shows none, so the object's place is aberrated (`sky.aberrated`, up to 20
+arcseconds) before it is set beside a satellite's direction. Each satellite's angular velocity across the line of sight
+is (v - u (u . v)) / range, from SGP4's velocity less the place's (`ObserverState`). Lit or not: `sky.lit_point` (the
+Sun's center past a sphere of the Earth's mean radius, no air); and the least sunlit height on the object's own line of
+sight (`sky.sunlit`).
+
+**Element sets** (`load`: `--elements celestrak|spacetrack|FILE`, `--tle FILE` the same as a file).
+- *A file*: TLE (two lines an object, with a name line before them or not: 'NAME' or '0 NAME') or OMM as JSON (a list
+  of records with the CCSDS names, numbers as numbers or strings: CelesTrak's and Space-Track's), read by the vendored
+  `twoline2rv` and `omm.initialize`. A line or record SGP4 refuses is counted, not fatal; a file with none is refused.
+- *CelesTrak* (`celestrak`): its GP service, no account, the groups `active` (16,904 objects on 2026-11-22, 11,199 of
+  them Starlink) and `visual` (157 of the brightest; 128 of them not in `active`: rocket bodies), as OMM JSON, joined on
+  the catalog number (17,032 objects). Kept in `<storage>/elements/celestrak/<group>_<UTC date>.json` (the owner's
+  alone): a day's file is used for the rest of that day, and nothing is fetched within CELESTRAK_HOURS = 2 of the last
+  fetch even across midnight (CelesTrak's rule: the same data no more than once in about two hours). CelesTrak serves
+  no debris and no rocket bodies beyond `visual`'s: a bright tumbling rocket body may be missing from a current search.
+- *Space-Track* (`spacetrack`): its `gp_history` class, one query a case: every object's sets with epochs from the UTC
+  date 3 days before the clip to the end of the day after it (`/class/gp_history/EPOCH/<a>--<b>/predicates/<the 18
+  OMM fields SGP4 needs and the name and type>/format/json`), after a login (`/ajaxauth/login`, a form) and before a
+  logout. Kept as `<storage>/elements/spacetrack/gp_history_<a>_<b>.json` (the owner's alone); a later clip whose
+  window a kept file covers asks nothing. The login is read only here, at run time, from
+  `~/.config/mcdonald/spacetrack.ini` or the file `$MCDONALD_SPACETRACK` names: a section `[spacetrack]` with
+  `identity` and `password`; on a system with file modes it must be the owner's alone (mode 600), or it is refused.
+  Each refusal says why and what to do, never the password and never the file's contents: no file (how to make it),
+  a file others can read (`chmod 600`), a file without its identity or password, a login refused (Space-Track's
+  `{"Login":"Failed"}`, or 401/403), its rate limit (429, or its message), an answer that is not JSON or not element
+  sets; nothing is kept from a refused query. **Space-Track's user agreement limits passing its data on**: the kept
+  sets stay in the storage folder, never in a case's share file (`.mcdonald`), a test or a published package, and the
+  match's output carries a set's name, number, epoch and age, not its elements. No agent makes the login file or runs
+  a live query: the maintainer makes the file and runs the first fetch himself.
+- Per object the set whose epoch is nearest the clip's time (`nearest`), its age said; an object whose nearest set is
+  more than AGE_MAX_DAYS = 30 days off is left out and counted (`usable`): CelesTrak's current sets for a clip a year
+  old leave nothing, and say so (NO POWER, give Space-Track's).
+
+**The object's path** (`track_from`, from `stars --json`). `platesolve.path_rate` now also gives the straight line's
+own place at the mean time of the frames it was fitted on (`ra_at_mid_deg`, `dec_at_mid_deg`, `t_mid_s`; the older
+`ra_mid_deg` is the path's mean direction, a little off it on a long path) and two errors: the place's there, each
+axis's slope error (as `stars._line` makes it, widened by the residuals' lag-one autocorrelation) times
+sqrt(Sxx / n); and the heading's, from the part of the error across the motion. `stars` adds the path's first and last
+times. The match's errors for the object, one axis each:
+- place: the frames' typical miss on the named stars over k (the poses' own error where the object is: clip E's
+  2.75 px at 27.5 px/deg is 0.10 degree, which holds the phone's rolling shutter), with the line's place error and
+  the solve's center error;
+- rate: the line's error with k's own (`err_k_deg_s`), and the typical miss times sqrt(2) over k over the path's span
+  (the poses' error may differ between its two ends: clip E 0.0067 deg/s beside the line's 0.0033);
+- direction: the line's heading error with the solve's roll error, and that same end-to-end miss over the path's
+  length (clip E: 0.61 degree beside the line's 0.11).
+The satellite's own errors, at its range rho: its element set's error across the orbit and in height, CROSS_KM =
+0.5 km at its epoch and 0.5 km more a day, added in quadrature to the place's error (`--place-error`; by default half
+a unit of the last digit written of the latitude or longitude, at least 10 m), over rho, onto the place (and the rate
+times the same ratio onto the rate); its error along the orbit, ALONG_KM = 1 km at its epoch and 3 km more a day, as
+time (that over its speed, at most 30 s) added to the stretch it may be found in. These are allowances of the order
+the literature gives for element sets near the Earth (about a kilometer at epoch, along-track errors growing by
+kilometers a day with drag; Vallado and Cefola 2012; Flohrer et al. 2008), not measured here; they set the
+tolerances, and the null below says what the tolerances cost.
+
+**The search** (`match`, `_search`). The time of the video's first frame (`--time`, as `stars --time`), known to
+within W seconds either way (`--time-error`; by default 1 s where the time gives seconds, 60 s where it gives minutes
+only). The object's middle time is t_mid = first frame + `t_mid_s`; the object was at its place at some t_mid + delta,
+|delta| <= W. Every usable object is carried over [-W - 30 - step, W + 30 + step] about t_mid (`Window`): SGP4 at nodes
+NODE_S = 60 s apart, turned to J2000, and cubic Hermite interpolation on places and velocities between them (the error
+scales as h^4 omega^4 r / 384: under a meter near the Earth). Steps of step = STEP_DEG / rate (1 degree of the object's
+own motion; 0.1 to 10 s): at each, the place's position, velocity and zenith from the engine, and for every object
+that could be up in that minute (within PRUNE_DEG = 15 degrees below the horizon at one of the minute's ends), its
+direction, angular velocity, range and height above the horizon. Kept (`Samples`): those above the horizon whose rate
+lies within Z = 3 of its error of the object's (the object's rate error with the satellite's range term). Each kept
+step is scored against the object (`score_pairs`): the satellite's own closest approach to the object's place within
+the step about it (a straight line on the sky from its angular velocity, held inside its own stretch of time); there
+its miss in place, the difference of its rate and of its direction, each over its error (z_pos, z_rate, z_head). A
+match: all three within Z = 3. The score: z_pos^2 + z_rate^2 + z_head^2; the best per object. The first few
+candidates are then found again with SGP4 itself (no interpolation, no straight steps; `_exact`): Newton's steps on
+the angular velocity to the closest approach, and the path over the object's own frames fitted by the same straight
+line in time as the object's (`path_rate`). **A satellite is named only where both say all three match.**
+
+**The chance** (F37: never a name on place alone). Two nulls, each scored exactly as the object is, over the same
+stretch of time, so that a longer stretch costs what it should (the look-elsewhere effect):
+- *Random paths* (`_random_probes`): NULL_N = 20,000 places spread evenly over the sky above ALT_MIN = 10 degrees
+  (above the horizon where the object is lower) at t_mid, each with a random direction and the object's own rate and
+  errors. The chance is the share of them whose best match scores as well as the object's or better; where the object
+  matched nothing, the share with any match: the search's own false-match rate, what a match would have been worth.
+- *The object's own path at other times* (`chance_shifted`): NULL_SHIFTS = 20 stretches of the same length, shifted
+  by multiples of 2W + 2 x the largest allowance + the path's span + 120 s either side, the object's place and
+  direction turned with the sky (the same bearing, height and direction against the horizon), each searched in full.
+  It counts how many of the 20 match as well.
+Words (`said_result`, sciencespeak; "path", since the glossary's "track" is the object's own frames): "The object
+matches the satellite NAME (catalog number N) in its place, its rate and its direction across the sky"; where it was
+and how fast it crossed; "So good a match turns up by chance for K of 20,000 random paths across this sky, over the
+same W either side"; where K is CHANCE_WORTH =
+1 % of them or more, "That is too common for the match to say the object was this satellite"; lit by the Sun and how
+high, or in the Earth's shadow "so it could be the light only if it carries a light of its own"; and where the orbits
+came from. With no match: what the search covered (objects, the stretch, the tolerances) and its false-match rate. NO
+POWER (exit 5) with no time, no place, no solved field or no path, no usable element set, or elements refused.
+
+## 117. Satellites: what they were held to, and what was left (`satellites`; IDEAS.md AM18, AM19; added 2026-11-22)
+
+**SGP4 against its verification set** (tests/test_satellites.py, no network). Vallado, Crawford, Hujsak and Kelso
+(2006), "Revisiting Spacetrack Report #3" (AIAA 2006-6753): the 33 element sets of `SGP4-VER.TLE` (near-Earth, deep
+space, resonant, decaying and broken ones), each carried over its own span and printed as the C++ reference program
+prints them, against the reference output `tcppver.out`: all 700 lines, time, position and velocity within 2e-7 km and
+km/s (sgp4's own tolerance; the file prints 1e-8 km), the orbital elements printed after them the same as text, and the
+seven cases that must stop stopping with the reference's error codes (1, 1, 6, 6, 4, 3, 6).
+
+**The frame chain.** TEME to J2000 against astropy 7.2 (ERFA's TEME -> ITRS -> GCRS, which passes through UT1 and polar
+motion and so is independent of the equation of the equinoxes used here): five vectors at 2000, 2026 and 2035, within
+0.11 arcsecond (stored in the test; within 0.5 required). The ISS against JPL Horizons' own trajectory for it ('iss',
+the API, fetched 2026-11-22 21:51 UTC, stored in the test): CelesTrak's element set of epoch 2026-11-22 13:24:24 UTC
+carried by SGP4 to four times 30 minutes before to 50 minutes after it, its geocentric place within 0.29 to 0.37 km of
+Horizons', and seen from four places (the South Pacific, the Atlantic, Russia, New Guinea; 473 to 646 km away) through
+`sky.satellites` within 0.26 to 0.37 km at its range (0.023 to 0.043 degrees), the range within 0.03 to 0.22 km; 1 km
+is required, what SGP4 on fresh elements allows (Vallado and Cefola 2012).
+
+**The clients** on answers written by hand in the test (no network; made-up login files in a temporary folder, the
+real one never read): CelesTrak's two groups fetched once and kept by date for the owner alone, nothing fetched again
+the same day or within two hours across midnight, a network failure, an answer not a list and one not JSON refused with
+nothing kept; Space-Track's login file missing, readable by others (on systems with modes) and without its password,
+each refused saying how to make it and nothing asked; a good file: one login (the form), one query for epochs from
+2026-11-19 to 2026-11-24 for a clip on 2026-11-22, one logout, the sets kept for the owner alone, and a second clip in
+that window asking nothing; a login refused (`{"Login":"Failed"}`, 401), a rate limit (at the query, its message with a
+500; at the login, 429), an answer not JSON and JSON not element sets: each refused, nothing kept; no message of the
+nine holds the password.
+
+**A drawn known answer, end to end.** The ISS's real element set (CelesTrak, the one above) over northern Poland (54.59
+N, 17.17 E, 100 m) from 16:54:22 UTC on 2026-11-22, 3.5 hours after the set's epoch: 49 degrees up in the south, in
+Pegasus, 543 km away, lit, the Sun 18.8 degrees down (the strand's `scripts/find_pass.py`). Drawn: 100 frames at 25 a
+second, 640 x 360, a still camera 40 degrees across pointed 3 degrees from the path's middle, the shipped catalog's
+stars to V 5 (test_sky's drawing), and the ISS at its place in every frame (its direction from SGP4, the annual
+aberration taken off, as the catalog's stars are drawn without it). Searched: the ISS and 3,000 drawn orbits (heights
+350 to 1,200 km, nearly round, inclinations as launches give them). `stars` identified the field and measured the path:
+0.7786 +- 0.0083 deg/s against 0.7786 drawn (job 20430). The match, the time given to the second (1 s either way) and the place to
+10 m: the ISS, 0.0001 degree from the object's place at 0.0006 s from the time given, its rate and direction from SGP4
+itself 0.01 and 0.05 of their errors off; lit, 414 km up; so good a match on none of 20,000 random paths and on none of
+the object's own path at 20 other times; 0.8 s. Made wrong four ways, each NO MATCH, and no random path matching at all
+among 20,000: the mover's direction turned 90 degrees (the ISS passes the same place at the same time, 0.06 degree
+off, and fails on direction), its rate doubled, the time given 10 s late with 2 allowed, the place moved 1,000 km north.
+
+**The look-elsewhere effect on drawn orbits.** A path measured more roughly (its place to 0.2 degree, its rate to 0.01
+degree a second, its direction to 2 degrees) at 0.6 degrees a second among the same 3,001 orbits: the share of 5,000
+random paths with a match rises with the stretch searched: none at 1 s, 0.06 % at a minute and 0.22 % at 10 minutes
+either side (arthur job 20430).
+
+**The false-match rate on the real catalog** (development, the strand's `scripts/dev_match.py` and `null_study.sbatch`,
+arthur array 20404, one CPU each): CelesTrak's 17,032 objects of 2026-11-22 at four made-up night skies within a day of
+their epochs (Boulder 40.0 N, 105.3 W at 03:00 UTC on 2026-11-23; Rome 41.9 N, 12.5 E at 18:00 UTC on 2026-11-22;
+Tokyo 35.7 N, 139.7 E at 11:00; Cape Town 33.9 S, 18.4 E at 20:00), the place known to 0.1 km, with the measured paths
+of clip E (0.626 deg/s; three errors: place 0.31 degree, rate 0.023 deg/s, direction 1.9 degrees) and clip B (0.747
+deg/s; place 0.29 degree, rate 0.085 deg/s, direction 6.5 degrees): how many of 20,000 random paths find any match, by
+the stretch of time searched either side. The place's own error and each set's: 0.88 km at the median, at each
+object's range.
+
+| stretch either side | clip E's path: Boulder, Rome, Tokyo, Cape Town | clip E, all four | clip B's path: the same four | clip B, all four |
+|---|---|---|---|---|
+| 1 s | 0, 1, 0, 0 | 1 of 80,000 (0.001 %) | 1, 3, 1, 2 | 7 (0.009 %) |
+| 1 minute | 3, 5, 4, 2 | 14 (0.018 %) | 53, 52, 26, 21 | 152 (0.19 %) |
+| 10 minutes | 53, 40, 33, 28 | 154 (0.19 %) | 425, 357, 290, 221 | 1,293 (1.6 %) |
+| 1 hour | 280, 209, 239, 183 | 911 (1.1 %) | 1,636, 1,427, 1,352, 1,038 | 5,453 (6.8 %) |
+
+Each cell is how many of 20,000 random paths found any match. The objects up and near the path's rate somewhere in the
+stretch: 21 to 37 at 1 s, 42 to 86 at a minute, 241 to 467 at 10 minutes, 1,393 to 2,289 at an hour. The rate grows
+about in proportion to the stretch searched: that is the look-elsewhere effect, and the reason the chance is always
+computed over the stretch searched, never at the best time alone. It grows faster with a rougher path: clip B's
+five-second path, a quarter of clip E's span, allows 3.8 times the rate error and 3.5 times the direction error,
+and matches by chance 6 to 10 times as often.
+
+**The stretch beyond which a match is not worth reporting.** A match is worth reporting where its chance is under
+CHANCE_WORTH = 1 % (the words say "too common" at 1 % or more). By the table, a path measured as well as clip E's
+(21 s, its direction to 1.9 degrees at three errors) reaches 1 % at about 50 minutes either side; one like clip B's
+(5 s, 6.5 degrees) at about 6 minutes. A time read from a phone's own record, good to the second, is far inside both;
+a time remembered to the hour is outside both, and the chance printed with any match says so. The stretch is not
+capped: the chance is computed for each case, and it is the judge.
+
+**Time and size** (arthur array 20422; the whole search with both nulls, 20,000 random paths and 20 other stretches).
+CelesTrak's 17,032 objects: 1 minute either side in 7.9 to 8.1 s on one CPU (the other stretches in this process:
+their SGP4 work is under SHIFT_POOL), 0.2 GB; 1 hour either side in 64 to 69 s on eight CPUs (the 20 other stretches
+in a pool of eight processes), 0.43 GB in the first process. 30,032 objects (those and 13,000 drawn orbits, as the
+whole catalog's size): 13.4 s on one CPU at a minute, 0.27 GB; 120 s on eight at an hour, 0.67 GB. Without the other
+stretches, an hour on 17,032 objects is 9 to 17 s on one CPU (array 20421). Reading the 17,032 sets takes 0.5 to 0.8 s.
+The cache: CelesTrak's two files are 7.2 MB a day (`active` 7.09 MB, `visual` 0.07 MB). Space-Track's for one case is
+not known before the first fetch: at CelesTrak's 420 bytes a record, two to three sets a day for each of about 30,000
+objects over the five or six days asked would be 100 to 200 MB.
+
+**The phone clips at made-up times** (development only: no time or place is known for any of them, so these are not
+results). Against CelesTrak's sets at Boulder, 03:00 UTC on 2026-11-23 (array 20422): clip E's path matched nothing,
+over a minute or an hour either side. Clip B's matched nothing over a minute; over an hour it matched LEMUR-2-CAEL
+(58903), 0.31 degree off and in the Earth's shadow, with so good a match on 1,276 of 20,000 random paths (6.4 %), so the
+words called it too common to say anything. That is what an hour does to a five-second path, and why the chance is
+printed with every match. Clip B at 02:00 UTC with a minute either side (job 20343): no match, 4 of 20,000.
+
+**Nothing else changes.** `run` calls neither `sky` nor `stars`: no module a case report uses imports `sky`,
+`satellites`, `platesolve` or `stars` (only `cli.py` names `stars` and `sky`, as commands). The changes outside the new
+module are additive: `platesolve.path_rate` gains the line's middle and its errors, `stars` the path's first and last
+times, `sky` its options and the match; `sky.tle_source` is built where it was a stub, so two checks of test_sky that
+held the stub's sentence now hold the built behaviour (a file that is not there: NO POWER for the satellites, saying it
+cannot be read; test_sky keeps its 101). The 15 staged reference files rerun on snap_final1 (arthur array 20427, `tools/rerun_cases.py --strict`) against the
+coordinator's run of c6f1cfc (array 19884), by the follow strand's `compare_ref.py` (case fields, JSON key by key,
+Markdown and CSV line by line with paths masked, figures pixel by pixel): 0 differences in 812 files, and each file's
+own rerun verdict as before (the five that do not rerun to their own numbers on this line, pr113, pr135, pr144, pr149
+and pr43, by design, as before); 7,738 s in all against 7,788. The suites on snap_final1 (the branch's code and tests, before the test's checksums were read with line endings as
+LF; arthur job 20426): ALL SUITES PASS, 34 suites, every count as on c6f1cfc (job 19882: test_measurement 851,
+test_reduction 755, test_cli 174, test_gui 879 + 1 skip, test_gpu 203 + 1 skip, test_stars 34, test_phone 53,
+test_sky 101, test_golden 266, and the rest), and test_satellites new with 128. On the commit itself (9f34956, a `git
+archive`; arthur job 20430): test_satellites 128, test_sky 101, test_stars 34.
+
+**Left, and why.**
+- *Rocket bodies and debris now.* CelesTrak's GP groups hold active satellites and the brightest objects (`visual`, 157);
+  a bright tumbling rocket body or a piece of debris outside them is not in a current search. Space-Track's past sets
+  hold every object.
+- *Brightness.* No magnitude is predicted for a satellite (its size, shape and attitude are not in its elements); lit
+  or in shadow is said. A satellite's flare (a sunlit panel's glint) is not modeled.
+- *A train of satellites.* Starlink's fresh launches fly in a line along one orbit; each is matched alone. A row of
+  lights at one rate along their own path is the look-alike to add (method section S6 of the single-camera survey).
+- *Maneuvers.* An element set says nothing of a burn after its epoch (Starlink's satellites adjust often): the
+  nearest set in time is used and its age said; Space-Track's past sets bracket the clip.
+- *The allowances for an element set's error* (CROSS_KM, ALONG_KM) are the literature's order, not measured here
+  against precise orbits; the chance from the null holds whatever they are.
+- *UT1* is taken as UTC (up to 0.4 km of the place, recently under 0.05).
+- *ADS-B* (F38) and *`stars` in `run`* stay as section 115 left them.
+- *The first live Space-Track query* is the maintainer's: no agent made the login file or asked Space-Track anything.

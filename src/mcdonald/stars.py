@@ -1152,7 +1152,7 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
             ra, dec = sky.radec(xyz)
             pr = ps.path_rate(F.ts[ks], xyz) if len(ks) >= MIN_FRAMES else None
             p["object"] = dict(frames=len(ks), ra_deg=[float(ra[0]), float(ra[-1])], dec_deg=[float(dec[0]), float(dec[-1])],
-                               **(pr or {}))
+                               t_first_s=float(F.ts[ks[0]]), t_last_s=float(F.ts[ks[-1]]), **(pr or {}))
             if pr:                     # the scale's own error: every angle is read through f
                 p["object"]["err_k_deg_s"] = pr["rate_deg_s"] * b["errors"]["k_rel"]
             got["object_path"] = (ks, xyz)
