@@ -372,6 +372,80 @@ def test_the_command():
               "noise: exit code 5, no power, too few stars", f"exit {rc3}: {d3 and d3['error']}")
 
 
+def test_run_asks_the_stars_on_a_dark_sky():
+    """`stars` as a stage of `run` (the amateur handoff's decision 7, Jacob 2026-11-22; method section 118): on a drawn
+    dark star field with a point crossing it, in a file Apple's software wrote (a phone's copy), given with the point's
+    track, `run` asks the stars where the layers step gave the object no rate against the background and the picture's
+    grey level is under NIGHT. The stage is recorded with its own command, the point MOVES against the stars, and the
+    report's row of the object's motion answers Yes from them. The same field drawn bright (a picture over NIGHT), the
+    same dark field in a file no phone or consumer program wrote (a sensor's), and the stage skipped give no stars stage."""
+    print("\nstars: a stage of run, on a dark sky")
+    from mcdonald import planted
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    only = ["ingest", "symbology", "track", "layers", "stars", "kinematics", "report"]
+    home = os.environ.get("MCDONALD_HOME")
+    with tempfile.TemporaryDirectory() as td:
+        os.environ["MCDONALD_HOME"] = td
+        try:
+            _run_asks(td, only)
+        finally:
+            if home is None:
+                os.environ.pop("MCDONALD_HOME", None)
+            else:
+                os.environ["MCDONALD_HOME"] = home
+
+
+def _run_asks(td, only):
+    """The test above, in a folder of its own as MCDONALD_HOME."""
+    from mcdonald import stages
+    clip, truth, _ = draw(seed=9, shake=30.0)          # a hand that shakes 30 px: the layers step finds no consensus a second
+    plain = Path(td) / "plain.mp4"
+    _video(clip, plain)
+    video = Path(td) / "night.mov"                     # as Apple's software writes a phone's copy: a consumer camera's video
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0",
+                    "handler_name=Core Media Video", str(video)], check=True)
+    trk = Path(td) / "track.csv"
+    trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.2f},{y:.2f}\n" for n, (x, y) in truth.items()))
+    case, _, files = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"), out=str(Path(td) / "case"),
+                                     only=only, say=lambda *a: None, procs=0)
+    lay = case.stages.get("layers") or {}
+    st = case.stages.get("stars")
+    check(lay and case.rate()[1] != "against the background" and st is not None,
+          "the layers step gave no rate against the background on a dark sky, and run asked the stars",
+          f"layers rate {case.rate()}; stages {list(case.stages)}")
+    if st is None:
+        return
+    f = st["fields"]
+    check(f["verdict"] == "MOVES" and f["median_grey"] < stars.NIGHT and abs(f["object"]["rate_px_s"] - 13.0) < 3 * f["object"]["err_px_s"] + 0.5
+          and any(c.startswith("mcdonald stars ") and "--track" in c for c in case.commands) and not st["needs"],
+          "the point MOVES against the stars at about its drawn 13 pixels a second; the stage's own command is recorded, and its "
+          "need of a scale is left to the scale step", f"{f['verdict']}, {f['object'].get('rate_px_s')}, grey {f['median_grey']:.1f}")
+    rows = {r["key"]: r for r in case.checklist()}
+    check(rows["moves"]["answer"] == "Yes" and rows["moves"]["stage"] == "stars" and "against the stars" in rows["moves"]["said"]
+          and "Against the stars, which show the camera's own motion" in case.bottom_line()
+          and any(str(x).endswith("night_stars_object.csv") for x in files),
+          "the report's row of the object's motion answers from the stars, and the bottom line says what they found",
+          rows["moves"]["said"])
+    skipped, _, _ = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"), out=str(Path(td) / "skip"),
+                                    only=[s for s in only if s != "stars"], say=lambda *a: None, procs=0)
+    bright = {n: g + 70.0 for n, g in clip._f.items()}
+    lit0, lit = Path(td) / "lit.mp4", Path(td) / "lit.mov"
+    _video(Frames(bright), lit0)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(lit0), "-c", "copy", "-metadata:s:v:0",
+                    "handler_name=Core Media Video", str(lit)], check=True)
+    day, _, _ = stages.run_case(str(lit), track=str(trk), workdir=str(Path(td) / "frames_lit"), out=str(Path(td) / "lit"),
+                                only=only, say=lambda *a: None, procs=0)
+    sensor, _, _ = stages.run_case(str(plain), track=str(trk), workdir=str(Path(td) / "frames_plain"), out=str(Path(td) / "plain"),
+                                   only=only, say=lambda *a: None, procs=0)
+    check("stars" not in skipped.stages and "stars" not in day.stages and "layers" in day.stages and "stars" not in sensor.stages
+          and not sensor.consumer() and case.consumer(),
+          "with the stage left out, on the same field drawn bright (grey over NIGHT), and on the same dark field in a file that "
+          "no phone or consumer program wrote (a sensor's: ffmpeg alone), run asks no stars",
+          f"{list(skipped.stages)}; {list(day.stages)}; {list(sensor.stages)}")
+
+
 def main():
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

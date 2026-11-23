@@ -43,7 +43,7 @@ from . import symbology as sym
 from .progress import Stopped
 from .report import STOPPED_BEFORE, Case, Found
 
-STAGES = ["ingest", "survey", "symbology", "track", "verify", "layers", "scale",
+STAGES = ["ingest", "survey", "symbology", "track", "verify", "layers", "stars", "scale",
           "kinematics", "camera", "groups", "flicker", "tether", "integrity", "report"]
 
 
@@ -328,7 +328,7 @@ ORDER = STAGES[:STAGES.index("integrity")] + list(OPTIONAL) + STAGES[STAGES.inde
 # command of their own are `run`'s; the track is linked from marks as `mark --link` links it, and scale's k is
 # `kinematics`' --fov and --graticule.
 COMMAND = dict(ingest="run", survey="run", symbology="symbology", track="mark", verify="tracksheet", layers="layers",
-               scale="kinematics", kinematics="kinematics", camera="camera", groups="groups", flicker="flicker", tether="tether",
+               stars="stars", scale="kinematics", kinematics="kinematics", camera="camera", groups="groups", flicker="flicker", tether="tether",
                comotion="comotion", horizon="horizon", haze="haze", focus="focus", integrity="integrity", report="report")
 
 
@@ -1566,13 +1566,14 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         say("[symbology] the overlay: boresight, north pointer, corner brackets")
         try:
             from . import symbology
+            # a phone's or a consumer program's file: a pointer read there is tested, and the display must hold across the
+            # clip before it takes the file out of the phone population (decision 10, 2026-11-22; method 119)
             f = symbology.measure(clip, step=3, out=prefix, say=lambda line: None, progress=at("symbology"), stop=stop,
-                                  procs=procs, masks=masks)
+                                  procs=procs, masks=masks, phone=bool(phone_found) or ph.consumer_file(video, clip.info))
             f.into(case, command=f"mcdonald symbology {shlex.quote(video_arg)}" + window)
             files += f.files
-            if f.fields.get("method") == "none" and f.fields.get("overlay"):     # nothing drawn: a consumer camera's clip,
-                from . import phone as ph                                        # whose file's history the ingest keeps (AM7)
-                h = ph.history_into(case, video, clip.info)
+            if not symbology.display_holds(f.fields):     # nothing drawn, or no display across a consumer's clip: the file's
+                h = ph.history_into(case, video, clip.info)   # history the ingest keeps (AM7)
                 if h and h["line"]:
                     say(f"  {h['line']}")
             rot = f.fields["rotation"][0] if f.fields["rotation"] else None
@@ -1647,6 +1648,20 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             files += f.files
         except Exception as e:
             failed("layers", e)
+
+    # ---- 4b the stars, where the background gave nothing and the sky is dark (decision 7, 2026-11-22; method 118) --
+    if trk and "layers" in case.stages:
+        from . import stars
+        dark_sky, grey = stars.wanted(case, clip)
+        if dark_sky and "stars" in want:
+            say(f"[stars] the object against the stars (the picture's brightness {grey:.1f} of 255)")
+            try:
+                f = stars.in_run(clip, trk, out=prefix, procs=procs, progress=at("stars"), stop=stop)
+                f.into(case, command=f"mcdonald stars {shlex.quote(video_arg)}" + _flags(track=track) + window)
+                files += f.files
+                say("  " + (f.result.get("against the stars") or f.fields.get("finding") or ""))
+            except Exception as e:
+                failed("stars", e)
 
     # ---- the phone's record checked on the pictures, and its k (the phone scope's WP4) --------------
     # Where the record's zoom moves, the object's size must follow it (`camera.record_check`); a record that disagrees

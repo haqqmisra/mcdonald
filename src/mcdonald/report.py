@@ -177,6 +177,13 @@ NOTHING_BEHIND = ("With nothing behind the object to measure against, its motion
                   "object's together, and nothing here separates them.")
 NOT_READ = "So the bends, the sudden changes and the ways of moving its track shows are not read as the object's."
 NOTHING_BEHIND_HEAD = "Nothing behind it could be measured against, so that is the camera's motion and the object's together."
+# ... and where the stars stood in for that background (`stars` in `run`, the amateur handoff's decision 7; method section
+# 118): the frames still had nothing to follow, and the stars' own sentences follow these (`Case.stars_said`)
+NOTHING_FOLLOWED = ("Nothing behind the object could be followed from frame to frame, so its motion in the picture is the "
+                    "camera's and the object's together.")
+STARS_HEAD = {"MOVES": "That is the camera's motion and the object's together; against the stars, it moves about {r} pixels a second.",
+              "HOLDS STILL": "That is the camera's motion and the object's together; against the stars, it holds still.",
+              "CANNOT TELL": "That is the camera's motion and the object's together, and the stars cannot tell the two apart."}
 # The labelled set the beat is weighed on (IDEAS AM5, method section 106): thermal infrared video from other cameras, which
 # a phone's or a consumer camera's video is not drawn from
 OTHER_CAMERAS = ("The labelled tracks that would weigh it are thermal infrared video from other cameras, not a phone's or a "
@@ -1042,12 +1049,19 @@ class Case:
         `phone.history`'s `consumer`: a camera's tags, Apple's Core Media, an editing app's blank credits list). The
         second half is asked because "no overlay" alone is found on some PURSUE videos (a middle window of 301 frames
         drew nothing on 15 or more of the 144), all of them written by DVIDS' transcoder. Every PURSUE reference case
-        reads its display's pointer by chroma or by hue. A case file from before has no history, and is read as not."""
+        reads its display's pointer by chroma or by hue. A case file from before has no history, and is read as not.
+
+        Since 2026-11-22 (the amateur handoff's decision 10; method section 119) a display takes such a file out of the
+        population only where it holds across the clip (`symbology.display_holds`: something stays drawn across it, or a
+        pointer passed its test on a phone's video). Clip D's symbology step "solved" a pointer by color on 59 of its
+        175 frames, colored things of a daytime scene, and the clip was kept out: no guard, no copy line, and the
+        thermal set still weighed it."""
         ing = (self.stages.get("ingest") or {}).get("fields") or {}
         if ing.get("phone"):
             return True
+        from .symbology import display_holds
         sy = (self.stages.get("symbology") or {}).get("fields") or {}
-        return sy.get("method") == "none" and bool(sy.get("overlay")) and bool((ing.get("history") or {}).get("consumer"))
+        return bool(sy) and not display_holds(sy) and bool((ing.get("history") or {}).get("consumer"))
 
     def copy_said(self):
         """The report's one line near its top for a phone's or a consumer camera's clip (`consumer`) with no camera record
@@ -1078,6 +1092,86 @@ class Case:
             return False
         under = self.moved_under()
         return not (under and under["most"])
+
+    def against_stars(self):
+        """Where `run`'s stars stage judged the object against the stars (the amateur handoff's decision 7; method
+        section 118): (verdict, the object's dict, the stage's fields) for MOVES, HOLDS STILL or CANNOT TELL; None where
+        the stage did not run (every case before it, and any whose background gave a rate or whose picture is not a
+        night's), had no power (too few stars: clip A and clip C), or found no object. A case file from before has no
+        such stage, and reads as it did."""
+        sf = (self.stages.get("stars") or {}).get("fields") or {}
+        o, v = sf.get("object"), sf.get("verdict")
+        if not o or v not in ("MOVES", "HOLDS STILL", "CANNOT TELL") or o.get("rate_px_s") is None:
+            return None
+        return v, o, sf
+
+    def stars_row(self):
+        """(answer, words) for the checklist's "Does the object move against the background?" where the stars judged
+        it (`against_stars`), else None: Yes where it moves against them, No where it holds still with them, Can't tell
+        with the part of the test that failed."""
+        got = self.against_stars()
+        if not got:
+            return None
+        from .stars import _n
+        v, o, sf = got
+        r, n = _n(o["rate_px_s"]), o.get("controls") or 0
+        fast = int(round((o.get("share_as_fast") or 0) * n))
+        deg = ((sf.get("plate") or {}).get("object") or {}).get("rate_deg_s", o.get("rate_deg_s"))
+        on_sky = f" ({_n(deg)} degrees a second on the sky)" if deg is not None else ""
+        if v == "MOVES":
+            return YES, (f"about {r} pixels a second against the stars{on_sky}, faster than "
+                         + (f"all {n} stars" if not fast else f"all but {fast} of the {n} stars") + " measured over the same frames")
+        if v == "HOLDS STILL":
+            return NO, (f"it holds still with the stars, to within {_n(max(o.get('wander_px_s') or 0, o['rate_px_s']))} pixels a "
+                        "second, so its motion in the picture was the camera's")
+        why = {"few": f"only {n} stars were measured with it, and 19 are needed to say it moves",
+               "as fast": f"{fast} of the {n} stars measured over the same frames moved as fast",
+               "wander": "the stars themselves wander as much as it moved in the picture"}.get(o.get("reason"),
+                                                                                                "its own error is too large to tell")
+        return CANT, f"about {r} pixels a second against the stars{on_sky}, but {why}"
+
+    def guard_head(self):
+        """The first line's sentence under the hand-held guard: NOTHING_BEHIND_HEAD, or where the stars judged the object
+        (`against_stars`), what they said (STARS_HEAD)."""
+        got = self.against_stars()
+        if not got:
+            return NOTHING_BEHIND_HEAD
+        from .stars import _n
+        return STARS_HEAD[got[0]].format(r=_n(got[1]["rate_px_s"]))
+
+    def stars_said(self):
+        """The bottom line's sentences on the object against the stars, where they judged it (`against_stars`); and,
+        where the stars were identified, the picture's scale they give and the object's rate on the sky. [] otherwise."""
+        got = self.against_stars()
+        if not got:
+            return []
+        from .stars import _heading_words, _n
+        v, o, sf = got
+        n = o.get("controls") or 0
+        fast = int(round((o.get("share_as_fast") or 0) * n))
+        same = f"{'None' if not fast else fast} of the {n} stars measured over the same frames moved as fast."
+        moved = (f"Against the stars, which show the camera's own motion, it moves about {_n(o['rate_px_s'])} pixels a "
+                 f"second, give or take {_n(o['err_px_s'])}.")
+        if v == "MOVES":
+            L = [moved, same]
+        elif v == "HOLDS STILL":
+            L = [f"It holds still with the stars, to within {_n(max(o.get('wander_px_s') or 0, o['rate_px_s']))} pixels a "
+                 "second, so its motion in the picture was the camera's."]
+        else:
+            why = o.get("reason")
+            L = [moved, "The stars cannot tell whether that is its own motion: " + (
+                same[0].lower() + same[1:] if why == "as fast" else
+                f"only {n} stars were measured with it, and 19 are needed to say it moves." if why == "few" else
+                "the stars themselves wander as much as it moved in the picture." if why == "wander" else
+                "its own error is too large to tell.")]
+        p = sf.get("plate") or {}
+        if p.get("solved"):
+            L.append(f"The stars were identified, which puts the picture's scale at about {_n(p['k_px_per_deg'])} pixels a degree.")
+            po = p.get("object") or {}
+            if po.get("rate_deg_s") is not None and v != "HOLDS STILL":
+                L.append(f"On the sky, it moves about {_n(po['rate_deg_s'])} degrees a second, toward the "
+                         f"{_heading_words(po['heading_deg'])}.")
+        return L
 
     def not_against_said(self):
         """The first line's sentence or two on why the rate is not one against the background: the picture behind held
@@ -1760,7 +1854,7 @@ class Case:
             bits.append(self.at_each_distance())
         elif rate is not None:                       # what is missing is said in the paragraph under it, once
             bits.append(f"The object moved about {rate:.0f} pixels a second {against}."
-                        + (" " + NOTHING_BEHIND_HEAD if self.nothing_behind() else    # the hand-held guard (AM4)
+                        + (" " + self.guard_head() if self.nothing_behind() else    # the hand-held guard (AM4)
                            " " + self.not_against_said() if against == self.AS_HELD else "")
                         + " Its real speed and size cannot be found from this video alone.")
         beats = own_beats(ff)
@@ -2334,9 +2428,11 @@ class Case:
             if missing:
                 L += self._missing_said(missing)
 
+        sky = self.stars_said()                      # the stars as the background, where `run` asked them (decision 7)
         if self.nothing_behind():                    # the hand-held guard (AM4): the path is the camera's and the object's
-            L += [NOTHING_BEHIND, NOT_READ] + self.track_said(motion=False)
+            L += ([NOTHING_FOLLOWED] + sky if sky else [NOTHING_BEHIND]) + [NOT_READ] + self.track_said(motion=False)
         else:
+            L += sky
             L += self.track_said()
             L += self.models_plain()
             L += self.breaks_said()
@@ -2464,6 +2560,7 @@ class Case:
         # from blocks of frames that read it moving on part of the track only (clip A: 3 of 7), which the bottom line
         # would then contradict. Every other case is as it was.
         guard = self.nothing_behind()
+        held_said = None                                # the camera row's words where the picture held still (decision 8, below)
         if still is not None:
             longer = hs.get("again_over_frames") or hs.get("over_frames")
             zooms = [z for z in (st("camera").get("zoom_steps") or []) if z.get("applied", True)]
@@ -2472,6 +2569,9 @@ class Case:
             if tc.get("taken_out"):                      # the object's own picture and the scene round it (method section 120)
                 zoom += f". The camera zoomed {tc['hi'] / tc['lo']:.1f} times: the object and the scene round it grew together"
             both = "a camera following it over an empty sky and a still camera over a slow scene both give"
+            if held and not under:                    # the camera row's words, and the first line's (HELD_STILL_SAID)
+                held_said = ("the picture behind it held still on screen" if camera_still else
+                             f"the picture behind it held still on screen in {still:.0%} of the frame pairs")
             if under and guard:
                 add("camera", "layers", CANT, f"the frame pairs found nothing behind the object to follow, and only {under['read']} of "
                                               f"{under['blocks']} blocks of frames read a motion (about {under['px_per_s']:.0f} pixels a "
@@ -2498,7 +2598,10 @@ class Case:
         # the object's motion
         rate, against = self.rate()
         kf = st("kinematics")
-        if rate is not None:
+        by_stars = self.stars_row()                         # the stars as the background, where `run` asked them (decision 7)
+        if by_stars:
+            add("moves", "stars", *by_stars)
+        elif rate is not None:
             if guard:                                       # the hand-held guard (AM4): no "Yes" for the camera's and its motion together
                 add("moves", "layers" if against == self.AS_HELD else "kinematics", CANT,
                     f"about {rate:.0f} pixels a second across the picture, but nothing behind it could be measured against: that is "
@@ -2506,6 +2609,13 @@ class Case:
             elif (against == "across the picture" and (camera_moved or under)) or (against == self.AS_HELD and under):
                 add("moves", "kinematics", CANT, f"it moves about {rate:.0f} pixels a second across the picture, but so did the background, "
                                                  "and its rate against the background was not measured")
+            elif held_said and against != "against the background" and round(rate):
+                # the camera row's "Can't tell" for a picture that held still (a sensor holding its target, or a still
+                # camera over a slow scene), and this row in its words: never a "Yes ... across the picture, which held
+                # still" beside it (Jacob, 2026-11-22, the amateur handoff's decision 8; handoff-tune decision 5: PR169)
+                add("moves", "layers" if against == self.AS_HELD else "kinematics", CANT,
+                    f"about {rate:.0f} pixels a second across the picture, but {held_said}, so its motion against the "
+                    "background is not measured")
             else:
                 where = ("against the background" if against == "against the background" else
                          "across the picture, which held still" if camera_still else "across the picture")

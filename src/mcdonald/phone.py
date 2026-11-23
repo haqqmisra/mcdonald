@@ -603,13 +603,27 @@ def history(path, info=None):
                 line=line, ask=ask)
 
 
+def consumer_file(video, info=None):
+    """Whether a phone or consumer software wrote the file (`history`'s `consumer`, or a camera's record: `is_phones`):
+    the symbology step then holds a pointer it reads to a test of its own (the amateur handoff's decision 10; method
+    section 119). False where the file cannot be read: a help to the case, never a reason for it to stop."""
+    try:
+        if info is None:
+            from .clip import probe
+            info = probe(video)
+        return bool(is_phones(info) or history(video, info)["consumer"])
+    except Exception:
+        return False
+
+
 def history_into(case, video, info):
     """The ingest step's history of a clip with no camera record (IDEAS AM7), set where `run` finds nothing drawn on its
     frames (`stages`, after the symbology step), the phone step read no record, and the file was written by a phone or
     consumer software (`history`'s `consumer`): the ingest's fields get `history` and its result the sentences. Returns
     the history, or None where it is not kept: the case has a record, has one already, has no ingest step, or its file
     was written by anything else (a broadcaster's transcoder: every PURSUE video). Every case with an overlay, and every
-    PURSUE video, is as it was."""
+    PURSUE video, is as it was. Since 2026-11-22 (decision 10) also where the symbology step found something drawn but no
+    display that holds across the clip (`symbology.display_holds`): clip D's colored things of the scene."""
     ing = case.stages.get("ingest")
     if not ing:
         return None

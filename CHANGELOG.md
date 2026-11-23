@@ -249,6 +249,34 @@ Every version that went out, newest first. The version is written in one place,
   the phone clips sent to the maintainer it names Deneb, Schedar and dozens of other stars. There, the circled point of
   clip E crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
   match out. A new suite, `tests/test_sky.py`, adds 101 checks.
+- **Amateur clips: `run` asks the stars on a phone's night video** (`stars.wanted`, `stars.in_run`, `stages.run_case`,
+  `report.Case.stars_row`, `Case.stars_said`; method sections 118 and 119; IDEAS.md AM20). On a phone's or a consumer
+  camera's night video, the layers step often finds nothing behind the object to follow. Where the picture is dark,
+  with a typical brightness under 50 of 255, `run` now asks `mcdonald stars` as a step of its own, right after the
+  layers step. The checklist's row "Does the object move against the background?" then answers from the stars. It
+  says Yes where the object moves against them, No where it holds still with them, and Can't tell where they cannot
+  decide. Where the stars are identified, the reasoning also gives the picture's scale and the object's rate across
+  the sky. With too few stars the report reads as before. The step is held to phones and consumer cameras. On a
+  sensor's dark video, the points it follows can be the display's own drawing or the scene, not stars. No PURSUE video
+  is a phone's, and no reference case is dark, so none changes. `--skip stars` leaves the step out.
+- **Amateur clips: a held sensor picture says Can't tell on both background rows** (`report.Case.checklist`; method
+  section 118; IDEAS.md AM21). This changes existing reports, as the maintainer decided on 2026-11-22. Where a sensor's
+  picture held still on screen, the checklist said Can't tell to "Did the camera move?". The next row still said the
+  object moves against the background: "Yes, about 72 pixels a second across the picture, which held still". A camera
+  following its target over an empty sky and a still camera over a slow scene both give that picture. So the row now
+  says Can't tell too. Its words are those of the report's first line: "about 72 pixels a second across the picture,
+  but the picture behind it held still on screen, so its motion against the background is not measured". The change
+  reaches that one row on 8 of the 32 reference objects (PR097's objects 1-5 and 8, PR141's two), and nothing else.
+  The exercise pages quote only the conclusions, which do not change.
+- **Amateur clips: a display must hold across a phone's video** (`symbology.pointer_test`, `symbology.display_holds`,
+  `phone.consumer_file`, `report.Case.consumer`; method section 119; IDEAS.md AM22). One of the phone videos, filmed
+  by day from a car, was read as a sensor's. The step that reads a display had found a "north pointer" by its color on
+  59 of 175 frames, but it was colored things of the scene. On a file that a phone or consumer software wrote, a
+  pointer must now pass a test of its own. It must be found on most frames, keep one distance from a fixed center, and
+  turn steadily. Otherwise the step says that no display's pointer was found. A display takes such a file out of the
+  phone's group only where it holds across the video. That video now gets the line about its copy, and the thermal set
+  gives it no weight. Every PURSUE video was written by the encoder of the Defense Department's video service, DVIDS,
+  so the test never applies to one.
 - **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
   IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
   `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the

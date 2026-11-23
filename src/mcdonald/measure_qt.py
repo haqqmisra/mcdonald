@@ -50,6 +50,7 @@ STAGE_WORDS = {                                # each a few words: the jewels' t
     "track": "Taking the object's track, or following it from the marks",
     "verify": "Making the track sheet, the object in every frame, to look at",
     "layers": "How the object moves against each part of the background",
+    "stars": "On a dark sky, whether it moves against the stars",
     "scale": "What is known of how much of the world one pixel covers",
     "kinematics": "What its motion says of its speed and its path",
     "camera": "Whether the camera zoomed or turned while it followed the object",

@@ -1099,6 +1099,44 @@ def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_fr
     return Found("stars", res, fields, no_power=npw, needs=needs, files=files, notes=notes, carry=F)
 
 
+# ---- in `run` (the amateur handoff's decision 7, Jacob 2026-11-22; method sections 118 and 119) -------------------
+def sky_grey(clip, n0=None, n1=None):
+    """How dark the picture is: the median over 9 frames spread evenly from n0 to n1 (the clip's own ends if not given)
+    of each frame's median grey level, 0 to 255 -- `measure`'s `median_grey`, read before the field is made."""
+    a, b = clip.n0 if n0 is None else n0, clip.n1 if n1 is None else n1
+    return float(np.median([np.median(clip.grey(n)) for n in np.unique(np.linspace(a, b, 9).astype(int))]))
+
+
+def wanted(case, clip):
+    """Whether `run` asks the stars (`stages.run_case`, right after the layers step): a phone's or a consumer camera's
+    video (`report.Case.consumer`, the hand-held guard's population), whose layers step ran and gave the object no rate
+    against the background (`report.Case.rate`: the picture held still on screen, it had nothing to follow, or its
+    blocks read the background only under a pattern fixed on the sensor), and whose picture is a night's (`sky_grey`
+    under NIGHT). (bool, the grey level or None).
+
+    The population is asked because the grey level alone is no test of a night sky on a sensor's video (method section
+    118): 27 of the 147 PURSUE videos are under NIGHT -- pictures in a black frame read 0, thermal ones 40 to 47 -- and
+    on some of them the stars' own steps follow tens of points (symbology, the scene) that no plate solve names. No PURSUE
+    video is in the population, and every reference case's stretch is 66 to 121 grey (method section 104), so none is
+    asked."""
+    if "layers" not in case.stages or case.rate()[1] == "against the background" or not case.consumer():
+        return False, None
+    try:
+        g = sky_grey(clip)
+    except (AttributeError, OSError, KeyError, ValueError):      # a help to the case, never a reason for it to stop
+        return False, None
+    return g < NIGHT, g
+
+
+def in_run(clip, track, out=None, procs=None, progress=None, stop=None, say=lambda *a: None):
+    """The stage as `run` does it: `measure` over the run's frames with the object as the track given, and the plate
+    solve, as on the command line (decision 17). No k is handed in: the rates are in pixels a second, and in degrees a
+    second where the stars solve. The stage's need of a k is the scale step's, so it is not said again here."""
+    found = measure(clip, track=track, out=out, procs=procs, progress=progress, stop=stop, say=say, plate=True)
+    found.needs = []
+    return found
+
+
 # ---- the plate solve, and the sky for a time and place (method sections 114 and 115) ----------------------------
 def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
     """The plate solve of the field (`platesolve.solve_field`) into `fields["plate"]`; k and k_from where it solved
