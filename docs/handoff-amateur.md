@@ -57,6 +57,14 @@ untouched.
 with a null to measure later; the next strand (24, 29 or AM26) **held for his reading** of the 0.6 line; 33 **left as it
 is**. 32 (the first Space-Track fetch, and the clips' times and places) and 34 (scratch) remain his.
 
+35. **Not yet in `amateur`: the tune session's TU9** (the report card's conclusion in one short sentence, Jacob's
+    request of 2026-11-23; `tune` 91cde5d, on the 0.6 line as `tune-06` 0a60dcc, made on the rewritten history).
+    `Case.conclusion()` becomes `_concluded()[:2]` with `in_short()` the third; every conclusion branch needs a short
+    sentence or test_reduction's walk fails. This round's `stars` in `run` added branches (`against_stars`,
+    `stars_said`, `guard_head`: "against the stars, it moves about N pixels a second"; "the stars cannot tell the two
+    apart") that will need theirs. *Recommendation:* after your reading, merge `tune-06` into `amateur` in one sitting,
+    add those short sentences, then the suites and the reference reruns once.
+
 22. **Kinematics on one scale under a confirmed zoom** (scale). Without it clip D kept a "sudden change" that is a zoom
     burst. *Recommendation:* keep.
 23. **The zoom check's 0.25 margin** is `record_check`'s judgement, not a null; a mixed drawn case clears it by 0.02.
