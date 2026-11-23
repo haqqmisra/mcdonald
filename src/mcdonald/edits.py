@@ -2168,7 +2168,8 @@ def read_scan(sc):
 # ---- the reading kept per video (IDEAS AM24) ------------------------------------------------------
 READING = 1            # bumped by hand where a change outside this file changes what `measure` reads (the frames ffmpeg
                        # gives, `forensics.probe`'s rate); any change to this file changes `reading_version` by itself
-KEPT = "edits"         # the folder, in the storage folder's frames/<the video's stem>/, where its reading is kept
+KEPT_DIR = "readings"  # the storage folder's folder for what a stage keeps of a video between runs ...
+KEPT = "edits"         # ... and `edits`' own folder in it
 HEAD_TAIL = 1 << 20    # bytes: a video's content is known by its first and last this many bytes (and its size)
 
 
@@ -2207,10 +2208,13 @@ def identity(video):
 
 
 def kept_file(video):
-    """Where a video's reading is kept: beside its frames in the storage folder (`storage.frames()`)."""
+    """Where a video's reading is kept: in the storage folder's readings/edits/, named for the file and its place (two
+    files of one name in two folders each keep their own). Not among the frames, which `batch` removes when a unit is
+    done: a reading is small (tens of kB) and is kept."""
     from . import storage
     p = Path(video)
-    return storage.frames() / p.stem / KEPT / f"{p.name}.npz"
+    where = hashlib.sha256(str(p.resolve()).encode("utf-8", "surrogateescape")).hexdigest()[:10]
+    return storage.home() / KEPT_DIR / KEPT / f"{p.name}.{where}.npz"
 
 
 def kept(video):

@@ -483,8 +483,9 @@ def test_kept(td):
     edits.scan = counted
     try:
         cold = edits.measure(video, keep=True)
-        check(len(read) == 1 and edits.kept_file(video).is_file(),
-              "cold: every frame read once, and the reading kept beside the video's frames in the storage folder",
+        from mcdonald import storage
+        check(len(read) == 1 and edits.kept_file(video).is_file() and storage.frames() not in edits.kept_file(video).parents,
+              "cold: every frame read once, and the reading kept in the storage folder, not among the frames",
               str(edits.kept_file(video).relative_to(td)))
         warm = edits.measure(video, keep=True)
         check(len(read) == 1 and same(warm, cold), "warm: the kept reading -- the same fields, lines and notes -- and no "
