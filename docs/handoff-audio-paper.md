@@ -249,3 +249,20 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
     spans would spend the held-out set. Ideas for a later version, tested on a NEW held-out set: SEARCH_FIRST for
     fixed-wing propellers only (its own reason is a propeller cabin's loud blade-pass; the false naming was a C-130J);
     the tone's window widened by ratio x the comb's own F uncertainty, or F refined from the tone.
+  * FINAL VALIDATION on 63c185f (uap analysis/corpus/audio_validate_63c185f/summary.txt; every number the paper quotes is
+    gathered by uap analysis/tools/audio_paper_numbers.py -> analysis/corpus/audio_paper/numbers.txt). Synthetic: as on
+    1288187 (lines 67-90 % at 18 dB, 76-93 % at 24; decoys 1 by lines + 1 by search of 1050). Clocks: long comb 36/59 of
+    70 at 18/24 dB, no-low 65/66; propellers called a clock 0 (wandering), 1 and 1 (synchrophased). Real recordings
+    (training, over named-alone runs): encoded lines 3/15/28 %, with search 10/22/35 % at 12/18/24 dB; phone 15/16 % at
+    24. Joins: cuts >= 3x floor 11/20 (dt -0.01..+0.06 ms); mutes called a step 0/38; 1 stray in 24 draws.
+  * **NOT "no planted airframe named as another" for real recordings**: encoded 2/3048 (951831 CH-47 -> C-130J beside
+    CH-47 on D012; 846222 MV-22 -> CH-47 on PR-002) + 1 MV-22 at its other rotor speed; PHONE 18/3048, 16 of them CH-47
+    909460 through the phone chain named a T56 C-130 (on PR36, D008/9/12, PR113, D028/29, PR166, AARO PR, Satellite,
+    FLIR, Go Fast, Gimbal). Mechanism NOT traced -- the next version's first task (suspect: the phone's 150-Hz high-pass
+    thins the CH-47 comb's low members, so the denser-comb guard no longer sees 11.25 Hz; check which line served as the
+    8.129x tone). PR117-PR119 are not this: 4 and 7 lines in all, no 11.25-Hz multiples, no 691-Hz tone, series 0.4 %
+    above a governed CH-47's x6. Real decoys: 11/1680, all the C-130J idling on the ground named a C-130J in flight.
+  * Argyle rerun on 63c185f (the agent; uap argyle_audio_pilot/results_63c185f/): no airframe/clock/bus/codec/hum; mains
+    434/593 (73 %), 59.9595-60.0330 (one doubtful single-line reading at 60.033); one-source steps 46 in 33 pieces.
+  * Paper: Overleaf 34c96ef (draft 1.2), every number from the final runs except the flyover test (pending, agent).
+    References checked against their sources (refs_check.md in the Overleaf folder).
