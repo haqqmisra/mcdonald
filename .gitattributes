@@ -1,0 +1,5 @@
+# Files whose bytes are held to a published checksum (tests/test_sky.py: the engine and the star catalogue;
+# tests/test_satellites.py: the vendored sgp4 and its verification set). No line-ending conversion on any checkout,
+# so a Windows runner with core.autocrlf=true reads the same bytes as Linux.
+src/mcdonald/_vendor/** -text
+src/mcdonald/bright_stars.csv -text
