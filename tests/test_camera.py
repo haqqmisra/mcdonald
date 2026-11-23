@@ -31,7 +31,10 @@ Synthetic scenes only, small and quick, each built so the answer is known:
 - letters from fixed text read once (a word with its glyphs touching cut at the pitch), and a readout's side read as
   one where the grammar puts a letter;
 - an ATFLIR display whose field of view's mnemonic changes and whose zoom steps: the field across the picture, frame by
-  frame, once the looks are read.
+  frame, once the looks are read;
+- an object followed by its own picture (a template link) whose picture grows: with a zoom of the scene round it (the
+  scale taken out, its size held), coming nearer over a scene that holds its scale (no zoom), and over an empty sky or a
+  picture held still on screen (said as not measured, and taken for neither), alone and through a whole case.
 
     python3 tests/test_camera.py        # or: pytest tests/
 
@@ -1108,6 +1111,240 @@ def test_versions():
           f"second keeps {c1['detail_share']:.2f}")
 
 
+class GrowingLens:
+    """A dark lens 52 by 14 px, soft-edged, whose picture grows over 60 frames of 480 x 360 (IDEAS AM23, method section
+    120; clip D's question drawn: one of seven phone clips sent to the maintainer, where the object's picture grew 6.5
+    times). The scene behind it is a texture of six octaves, 8 DN across it, that a zoomed-in camera shows finer, as a cloud
+    deck does. `mode`:
+
+    - "zoom": the camera zooms `grow` times about the frame's centre, the object fixed in the scene, so its picture grows
+      with the scene's;
+    - "approach": the scene unmagnified, drifting across the picture at `pan` px a frame as the camera turns, the object
+      held near the middle and coming nearer at a steady speed (its picture grows as 1 / (1 - kappa (n - 1)), `grow` times
+      by the last frame);
+    - "blank": the zoom, with no texture behind the object (an empty sky);
+    - "held": the approach with the camera still, so the scene held still on screen.
+
+    `z(n)` is the picture's zoom, `s(n)` the object's size over the first frame's, `obj(n)` its centre, `tau_last()` the
+    approach's time to contact at the last frame (s)."""
+    W, H, N, fps = 480, 360, 60, 30.0
+    A, B, DEPTH = 26.0, 7.0, 60.0
+    RES = 4                                   # the scene's pixels to a picture's pixel at the first frame's zoom
+
+    def __init__(self, mode, grow=4.0, seed=7, pan=(2.0, 0.6), noise=2.0):
+        from scipy import ndimage
+        self.mode, self.grow, self.pan, self.noise, self.seed = mode, grow, pan, noise, seed
+        self.n0, self.n1 = 1, self.N
+        rng = np.random.default_rng(seed)
+        R = self.RES
+        sh = (self.H * R + 400, self.W * R + 400)
+        tex = np.zeros(sh)
+        for s, a in ((1.5, 0.5), (3, 0.8), (6, 1.0), (12, 1.2), (24, 1.4), (48, 1.6)):
+            t = ndimage.gaussian_filter(rng.normal(0, 1, sh), s)
+            tex += a * t / t.std()
+        self._tex = 150.0 + 2.8 * tex if mode != "blank" else np.full(sh, 150.0)
+        self._yx = np.mgrid[0:self.H, 0:self.W].astype(float)
+        self._cache = {}
+
+    def z(self, n):
+        return self.grow ** ((n - 1) / (self.N - 1)) if self.mode in ("zoom", "blank") else 1.0
+
+    def s(self, n):
+        if self.mode in ("zoom", "blank"):
+            return self.z(n)
+        return 1.0 / (1.0 - (1 - 1 / self.grow) / (self.N - 1) * (n - 1))
+
+    def tau_last(self):
+        k = (1 - 1 / self.grow) / (self.N - 1)
+        return (1.0 / k - (self.N - 1)) / self.fps
+
+    def obj(self, n):
+        c = np.array([self.W / 2, self.H / 2])
+        if self.mode in ("zoom", "blank"):
+            return c + self.z(n) * np.array([22.0, -14.0])
+        return c + np.array([10.0 + 4 * math.sin(0.1 * n), -6.0 + 3 * math.cos(0.13 * n)])
+
+    def grey(self, n):
+        from scipy import ndimage
+        if n in self._cache:
+            return self._cache[n]
+        R = self.RES
+        yy, xx = self._yx
+        c = np.array([self.W / 2, self.H / 2])
+        z = self.z(n)
+        if self.mode in ("zoom", "blank"):
+            X, Y = c[0] + (xx - c[0]) / z, c[1] + (yy - c[1]) / z
+        else:
+            p = 0.0 if self.mode == "held" else 1.0
+            X, Y = xx + p * self.pan[0] * (n - 1), yy + p * self.pan[1] * (n - 1)
+        step = R / z
+        tex = ndimage.gaussian_filter(self._tex, 0.5 * math.sqrt(step * step - 1)) if step > 1 else self._tex
+        g = ndimage.map_coordinates(tex, [Y * R + 200, X * R + 200], order=1, mode="reflect")
+        (cx, cy), s = self.obj(n), self.s(n)
+        u, v = (xx - cx) / s, (yy - cy) / s
+        r = np.sqrt((u / self.A) ** 2 + (v / self.B) ** 2)
+        g = g - self.DEPTH / (1.0 + np.exp((r - 1.0) / 0.12)) * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))
+        g = g + np.random.default_rng(self.seed * 1000 + n).normal(0, self.noise, g.shape)
+        self._cache[n] = g.astype(np.float32)
+        return self._cache[n]
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+    def marks(self):
+        """Three marks as a person would click them, on its dark body a few pixels off its centre."""
+        return {n: (float(self.obj(n)[0]) + dx, float(self.obj(n)[1]) + dy) for n, dx, dy in ((5, 2, -1), (30, -3, 1), (56, 2, 1))}
+
+    def write(self, td):
+        """The clip as a lossless video in `td`, for a whole case."""
+        mkv = f"{td}/lens_{self.mode}.mkv"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{self.W}x{self.H}", "-r", "30",
+                        "-i", "-", "-c:v", "ffv1", "-pix_fmt", "gray", mkv],
+                       input=np.stack([np.clip(self.grey(n), 0, 255).astype(np.uint8) for n in range(1, self.N + 1)]).tobytes(),
+                       check=True)
+        return mkv
+
+
+def _template_track(clip, td, tag):
+    """The template link from the drawn clip's marks, its track file written and read back as the camera stage reads it:
+    (link, track file, `autolink.template_of`'s)."""
+    from mcdonald import autolink
+    L = list(autolink.link_from_marks(clip, clip.marks(), procs=0, follow="template"))[-1]
+    path = autolink.write_track_csv(f"{td}/{tag}_autotrack.csv", L, f"{tag}.mkv", clip.fps)
+    return L, path, autolink.template_of(path)
+
+
+def test_template_scale_zoom():
+    """The object as its own template, its picture grown four times by the camera's zoom (IDEAS AM23, method section 120):
+    the track file carries each frame's scale and its error; the scene round the object grows as its picture does, so the
+    camera stage takes the object's scale as the picture's zoom, and with it taken out the object holds still in the scene
+    and its size holds. The report's size is its box in the first frame's pixels, and it says no approach shows."""
+    print("\nthe object's own picture grown by a zoom: the scene round it grows too")
+    from mcdonald import autolink
+    from mcdonald.report import template_extent, template_tau
+    clip = GrowingLens("zoom")
+    with tempfile.TemporaryDirectory() as td:
+        L, path, tpl = _template_track(clip, td, "zoom")
+        head = "".join(ln for ln in open(path, encoding="utf-8") if ln.startswith("#"))
+    fr = sorted(L.track)
+    check(len(fr) == clip.N and tpl is not None and set(tpl) == set(fr) and all(tpl[n][3] and tpl[n][3] > 0 for n in fr)
+          and "# scale_err" in head, "the track file gives each frame's scale and its error, and says how the error was read",
+          f"{len(fr)} frames; error {np.median([tpl[n][3] / tpl[n][2] for n in fr]):.4f} of the scale at the median")
+    off = [tpl[n][2] / (clip.s(n) / clip.s(5)) - 1 for n in fr]
+    check(max(abs(v) for v in off) <= 0.02, "its scale is the drawn zoom's to 2 %", f"worst {100 * max(abs(v) for v in off):.2f} %")
+    c = camera.template_check(clip, L.track, tpl)
+    truth = float(np.prod([clip.z(p["frames"][1]) / clip.z(p["frames"][0]) for p in c["pairs"] if p["scene"]]))
+    check(c["verdict"] == "zoom" and abs(c["slope"] - 1) <= 0.05 and c["read"] == c["tried"] >= 10 and abs(c["scene"] / truth - 1) <= 0.02,
+          "the scene round it is read on every frame pair and grows as the object's picture does: a zoom",
+          f"slope {c['slope']:.3f} +- {c['err']:.3f}; the scene x{c['scene']:.2f} (drawn x{truth:.2f}) on {c['read']} of {c['tried']} pairs")
+    own = [math.sqrt(tpl[n][0] * tpl[n][1]) / (tpl[n][2] / tpl[fr[0]][2]) for n in fr]
+    check(max(own) / min(own) <= 1.03 and c["own_within"] <= 1.1,
+          "with the zoom taken out, its box holds its size", f"{min(own):.1f} to {max(own):.1f} px; its own size within x{c['own_within']:.3f}")
+    f = camera.measure(clip, L.track, size=L.size, dark=True, template=tpl)
+    v = [s["v_px_per_s"] for s in f.fields["stretches"]]
+    t = f.fields["template"]
+    check(t["taken_out"] and not f.fields["zoom_steps"] and max(v) <= 1.0 and (f.fields["size_trend"] or {}).get("kind") == "holds"
+          and "the camera zoomed, and the zoom is taken out of the track" in f.result["object's picture"],
+          "the camera stage takes it out of the track: fixed in the scene, the object holds still, and its size holds",
+          f"{len(v)} stretch{'es' if len(v) != 1 else ''}, at most {max(v):.2f} px/s; size {(f.fields['size_trend'] or {}).get('kind')}")
+    p, how = template_extent(t)
+    r = template_tau(t)
+    check(p is not None and abs(p - own[0]) <= 1.0 and "zoom taken out" in how and r["route"] is None and "the camera zoomed" in r["said"],
+          "the report's size is its box in the first frame's pixels, and no approach is read from a zoom",
+          f"{p:.1f} px; {r['said'][:70]}")
+    plain = camera.measure(clip, L.track, size=L.size, dark=True)
+    check("template" not in plain.fields and autolink.template_of(f"{tempfile.gettempdir()}/none.csv") is None,
+          "a track that is not a template link's is measured as it was")
+
+
+def test_template_scale_approach():
+    """The same object coming nearer while the camera turns over a still scene (method section 120): its picture grows
+    four times, the scene round it holds its scale, so that is no zoom: the object came nearer, or grew. No size step of
+    the object's is taken as a zoom, and its time to contact is read from its box's size, as the looming law reads one."""
+    print("\nthe object's own picture grown by an approach: the scene round it holds its scale")
+    from mcdonald.report import template_extent, template_tau
+    clip = GrowingLens("approach")
+    with tempfile.TemporaryDirectory() as td:
+        L, _, tpl = _template_track(clip, td, "approach")
+    c = camera.template_check(clip, L.track, tpl)
+    check(c["verdict"] == "own" and abs(c["slope"]) <= 0.05 and c["read"] >= 6 and abs(c["scene"] - 1) <= 0.01 and c["object"] >= 2,
+          "the scene round it holds its scale while its picture grows: not a zoom",
+          f"slope {c['slope']:.3f} +- {c['err']:.3f}; the scene x{c['scene']:.3f}, its picture x{c['object']:.2f}, on {c['read']} of {c['tried']} pairs")
+    f = camera.measure(clip, L.track, size=L.size, dark=True, template=tpl)
+    check(not f.fields["template"].get("taken_out") and not camera.zooms(f.fields["zoom_steps"])
+          and "so it is not a zoom: the object came nearer, or grew" in f.result["object's picture"],
+          "the camera stage takes nothing out of the track and calls no size step a zoom", f.result["object's picture"][:90])
+    p, how = template_extent(f.fields["template"])
+    r = template_tau(f.fields["template"])
+    check(p and "held its scale" in how and r is not None and ("tau_s" in r or "why" in r) and "said" not in r,
+          "its size is its box on the median frame, and its time to contact is read from that box as from any size",
+          f"{p:.1f} px; " + (f"tau {r['tau_s']:.2f} s (drawn {clip.tau_last():.2f})" if r.get("tau_s") else r.get("why") or ""))
+
+
+def test_template_scale_not_measured():
+    """Where the scene round the object cannot be read (method section 120): an empty sky, and a camera held still over a
+    still scene (whose texture matches at no shift, as a pattern fixed on the sensor would). The object's growth is said as
+    a growth, and nothing downstream takes it for a zoom or an approach: the camera stage is as without it, the report's
+    size has no number, and no time to contact is read."""
+    print("\nthe object's own picture grows where the scene round it cannot be read")
+    from mcdonald.report import template_extent, template_tau
+    for mode, why in (("blank", "too little texture"), ("held", "held still on screen")):
+        clip = GrowingLens(mode, grow=3.0)
+        with tempfile.TemporaryDirectory() as td:
+            L, _, tpl = _template_track(clip, td, mode)
+        f = camera.measure(clip, L.track, size=L.size, dark=True, template=tpl)
+        plain = camera.measure(clip, L.track, size=L.size, dark=True)
+        t = f.fields["template"]
+        check(t["verdict"] == "not measured" and t["read"] < camera.SCALE_MIN_PAIRS and why in t["why"]
+              and "Whether the camera zoomed or the object came nearer is not measured" in f.result["object's picture"]
+              and any(k == "zoom or approach" for k, _ in f.no_power),
+              f"{mode}: the scene round it is not read, and its growth is said as such", f.result["object's picture"][:110])
+        check(f.fields["stretches"] == plain.fields["stretches"] and f.fields["zoom_steps"] == plain.fields["zoom_steps"],
+              f"{mode}: the camera stage's track and steps are as without it")
+        p, how = template_extent(t)
+        r = template_tau(t)
+        check(p is None and "not measured" in how and r["route"] is None and "not measured" in r["said"],
+              f"{mode}: the report gives it no size and reads no approach from it", r["said"])
+
+
+def test_template_scale_in_a_case():
+    """A whole case on a template link's track (method section 120): `run`'s camera stage checks its scale on the scene
+    round the object, and the report reads it -- the checklist's approach row and the image extent -- for the zoom and
+    for an empty sky. A case on a track that is not a template's has none of it."""
+    print("\na template link's scale through a case")
+    import csv
+    from mcdonald import autolink, stages
+    from mcdonald.clip import Clip
+    if subprocess.run(["which", "ffmpeg"], capture_output=True).returncode:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    only = ["ingest", "track", "scale", "kinematics", "camera", "report"]
+    quiet = lambda *a: None
+    with tempfile.TemporaryDirectory() as td:
+        for mode, verdict, said, size in (("zoom", "zoom", "the camera zoomed", True), ("blank", "not measured", "not measured", False)):
+            drawn = GrowingLens(mode)
+            mkv = drawn.write(td)
+            clip = Clip(mkv, f"{td}/frames_{mode}")
+            L = list(autolink.link_from_marks(clip, drawn.marks(), procs=0, follow="template"))[-1]
+            tcsv = autolink.write_track_csv(f"{td}/{mode}_autotrack.csv", L, mkv, clip.fps)
+            case, _, _ = stages.run_case(mkv, track=tcsv, workdir=f"{td}/frames_{mode}", out=f"{td}/{mode}", only=only, say=quiet)
+            t = case.stages["camera"]["fields"].get("template") or {}
+            row = next((r for r in case.checklist() if r["key"] == "closing"), None)
+            p, how = case.extent()
+            check(t.get("verdict") == verdict and row is not None and row["stage"] == "camera" and said in row["said"]
+                  and (p is not None) == size,
+                  f"{mode}: the case's camera stage reads it, and the checklist and the size say so",
+                  f"{row['answer'] if row else None}: {row['said'][:80] if row else ''}; extent {p if p is None else round(p, 1)}")
+        with open(f"{td}/plain.csv", "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["frame", "x", "y"])
+            w.writerows([n, f"{x:.2f}", f"{y:.2f}"] for n, (x, y) in sorted(L.track.items()))
+        case, _, _ = stages.run_case(mkv, track=f"{td}/plain.csv", workdir=f"{td}/frames_blank", out=f"{td}/plain", only=only,
+                                     say=quiet)
+        check("template" not in case.stages["camera"]["fields"] and case.template() is None,
+              "the same frames from a plain track: no template, and the case as before")
+
+
 def test_commands():
     print("\nthe commands")
     from mcdonald import cli
@@ -1139,6 +1376,10 @@ def main():
     test_glyphs()
     test_letters()
     test_versions()
+    test_template_scale_zoom()
+    test_template_scale_approach()
+    test_template_scale_not_measured()
+    test_template_scale_in_a_case()
     test_commands()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

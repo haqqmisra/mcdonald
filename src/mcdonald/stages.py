@@ -654,10 +654,17 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
         rsteps = cam.record_steps(ph.read_csv(csv_), trk, chk) if csv_ else []
         if rsteps:
             trk_one = cam.to_one_scale(trk, rsteps, clip.W, clip.H)
+    tc = ((case.stages.get("camera") or {}).get("fields") or {}).get("template") or {}
+    if tc.get("taken_out") and trk_one is trk:        # the object's own picture, the picture's zoom (method section 120)
+        from . import autolink, camera as cam
+        tpl = autolink.template_of(trk_file) or {}
+        first = min((n for n in tpl if n in trk), default=None)
+        if first is not None:
+            trk_one = cam.zoomed_out(trk, {n: tpl[n][2] / tpl[first][2] for n in tpl}, clip.W, clip.H)
     k = kinematics(trk_one, clip.fps, clip.W, case.tag, f.carry, range_m=get("range_m"), size_px=get("size_px"), ref=ref,
                    blur=blur, ground_speed=get("ground_speed"), own_ship=get("own_ship"), line_of_sight=get("line_of_sight"),
                    out=prefix, height=clip.H,
-                   extent_px=tf.get("object_size_px"), range_max=get("range_max_m"),
+                   extent_px=tc["size_px"] if tc.get("taken_out") else tf.get("object_size_px"), range_max=get("range_max_m"),
                    layers=(case.stages.get("layers") or {}).get("fields"))
     if k.carry:
         say("  " + k.carry["reduction"].report().replace("\n", "\n  "))
@@ -665,7 +672,7 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
     at = next((i for i, n in enumerate(case.notes) if n.startswith(KIN_NOTES)), len(case.notes))
     case.notes = [n for n in case.notes if not n.startswith(KIN_NOTES)]
     if trk_one is not trk:
-        k.notes.append(PHONE_NOTE)
+        k.notes.append(TEMPLATE_NOTE if tc.get("taken_out") else PHONE_NOTE)
     case.add("kinematics", k.result, no_power=k.no_power, needs=k.needs, fields=k.fields, files=k.files)
     case.notes[at:at] = k.notes
     # the horizon, the haze and the focus, where they are known now: done again on the track (a new k or range changes
@@ -858,9 +865,11 @@ def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fo
 # the kinematics stage's note where the phone's own record of its zoom put the track on one scale first
 PHONE_NOTE = ("The track was put on the scale of its first frame by the phone's own record of its zoom before its rate was "
               "fitted (the record's zoom moves inside it; `mcdonald phone`).")
+TEMPLATE_NOTE = ("The track was put on the scale of its first frame before its rate was fitted, by the object's own picture. "
+                 "That picture grew as the scene round it did, so the camera zoomed (method section 120).")
 # how each of the kinematics stage's notes begins: a case worked out again (`add_known`) takes the old ones out by these
 KIN_NOTES = ("The track is not uniform straight-line motion", "Reported rates are fitted against wall-clock time",
-             "Parallax ladder -- ", "The speed in body lengths divides by", PHONE_NOTE)
+             "Parallax ladder -- ", "The speed in body lengths divides by", PHONE_NOTE, TEMPLATE_NOTE)
 
 
 def platform_of(own_ship=None, layers=None):
@@ -1661,6 +1670,22 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             say(f"  ! the phone's record was not checked: {type(e).__name__}: {e}")
             curve = checked = k_rec = None
 
+    # ---- a template link's scale, checked on the scene round the object (method section 120, IDEAS AM23) ----------
+    # Only a track followed by its own picture has one, so any other case is as it was. Where the scene grew with it,
+    # it is the picture's zoom: the kinematics stage then gets the track on one scale, as from the phone's record.
+    tcheck, tzoomed = None, False
+    if trk and "camera" in chosen:
+        from . import autolink, camera as cam
+        tpl = autolink.template_of(track)
+        try:
+            tcheck = cam.template_check(clip, trk, tpl, masks, rows) if tpl else None
+            record_scale = bool(curve) and not (checked and checked["verdict"] == "disagrees")   # as `camera.measure` decides
+            if tcheck and tcheck["verdict"] == "zoom" and not fields and not record_scale:
+                trk_one, tzoomed = cam.zoomed_out(trk, tcheck["zoom"], clip.W, clip.H), True
+        except Exception as e:                       # a help to the case, never a reason for it to stop
+            say(f"  ! the object's scale was not checked against the scene: {type(e).__name__}: {e}")
+            tcheck = None
+
     # ---- 5 scale --------------------------------------------------------------------
     k = None
     if "scale" in want:
@@ -1692,12 +1717,13 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                     + {True: "resolved", False: "NOT resolved", None: "not measured"}[blur["resolved"]])
             f = kinematics(trk_one, clip.fps, clip.W, tag, k, range_m=range_m, size_px=size_px, ref=ref, blur=blur,
                            ground_speed=ground_speed, own_ship=own_ship, line_of_sight=line_of_sight, out=prefix, height=clip.H,
-                           extent_px=(case.stages.get("track", {}).get("fields") or {}).get("object_size_px"),
+                           extent_px=tcheck["size_px"] if tzoomed else  # its box, the zoom out, as its track
+                           (case.stages.get("track", {}).get("fields") or {}).get("object_size_px"),
                            range_max=range_max_m, layers=(case.stages.get("layers") or {}).get("fields"))
             if f.carry:
                 say("  " + f.carry["reduction"].report().replace("\n", "\n  "))
             if trk_one is not trk:
-                f.notes.append(PHONE_NOTE)
+                f.notes.append(TEMPLATE_NOTE if tzoomed else PHONE_NOTE)
             f.into(case)
             files += f.files
         except Exception as e:
@@ -1725,7 +1751,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                     say(f"  the zoom states from {zj}")
             f = camera.measure(clip, trk, size=size, dark=dark, fov=fov, fov_px=fov_px, graticule=graticule, out=prefix, tag=tag,
                                fields=parse_fields(fields), zoom=zoom_found, pixel_aspect=aspect, record=curve, checked=checked,
-                               k_record=k_rec)
+                               k_record=k_rec, template_checked=tcheck)
             say("  " + "\n  ".join(camera.said(f.fields, brief=True)) if f.fields else "  " + f.no_power[0][1])
             f.into(case, command=f"mcdonald camera {shlex.quote(video_arg)}" + _flags(track=track, size=size if size != 9.0 else None,
                                                                                      dark=dark, fov=fov, fov_px=fov_px,
