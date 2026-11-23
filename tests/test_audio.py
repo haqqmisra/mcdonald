@@ -649,6 +649,25 @@ def test_a_clocks_phase_finds_the_joins():
     plain = A.timing_plainly(r)
     check(plain and "20.0 seconds" in plain and A.timing_plainly(r0) is None, "the window says so in plain words", f"{plain}")
 
+    # a mute silences the sound and loses no time: the lines run on across it (planted mutes of 50-300 ms had been
+    # called steps in 4 of 38 through the release encode)
+    def mute(x, spans):
+        y = x.copy()
+        for t0, ms in spans:
+            y[int(t0 * FS):int(t0 * FS) + int(ms * 1e-3 * FS)] = 0.0
+        return y
+    spans = [(13.3, 50), (31.7, 300), (47.2, 150), (76.9, 220), (103.4, 300)]
+    rm = scan(mute(draw(0.0), spans))
+    check(rm is not None and not rm["steps"] and len(rm.get("gaps", [])) == len(spans),
+          "five mutes of 50-300 ms and no time lost: no step, and each gap said",
+          f"{rm and ([(q['t_s'], q['dt_ms']) for q in rm['steps']], rm.get('gaps'))}")
+    check(rm is not None and "no time lost" in A.timing_said(rm), "in words", f"{rm and A.timing_said(rm)}")
+    xj = draw(0.74)
+    a = [(q["t_s"], q["dt_ms"]) for q in (scan(xj) or {}).get("steps", []) if q["timing"]]
+    b = [(q["t_s"], q["dt_ms"]) for q in (scan(mute(xj, spans)) or {}).get("steps", []) if q["timing"]]
+    check(len(a) == len(b) == 5 and all(abs(p[1] - q[1]) < 0.02 for p, q in zip(a, b)),
+          "the joins among the mutes: the same five, each read within 0.02 ms of the record without them", f"{a} / {b}")
+
 
 def test_rotorcraft_combs_are_not_mains():
     """The rotorcraft added 2026-11-22: a CH-47's blade-pass (11.25 Hz) lies under the band, so its comb is heard from x2

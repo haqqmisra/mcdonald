@@ -1446,9 +1446,48 @@ STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (media
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
 
 
-def _demod(x, fs, hz, bw=STEP_BW, dt=STEP_DT, chunk=1 << 20):
+MUTE_DB = 30.0        # dB: a 10-ms block this far under the record's running level is a gap in the sound (a mute)
+MUTE_RUN_S = 5.0      # s: ... the running level is the median over this either side
+MUTE_PAD = 2          # blocks: a gap's edges, widened by this (the encoder smears an edge over a frame or two)
+
+
+def _mutes(x, fs):
+    """Per 10-ms block, whether the sound there is a gap: its power MUTE_DB under the running median of the record's.
+    A mute silences the sound and loses no time; where it is a gap rather than a zero, a clock's phase runs on across it
+    (planted mutes of 50-300 ms had been called timing steps in 4 of 38)."""
+    from scipy.ndimage import median_filter, binary_dilation
+    blk = int(round(fs / 100))
+    n = len(x) // blk
+    if n < 3:
+        return np.zeros(n, bool)
+    db = 10 * np.log10(np.mean(np.asarray(x[:n * blk], float).reshape(n, blk) ** 2, axis=1) + 1e-30)
+    run = median_filter(db, size=2 * int(round(MUTE_RUN_S * 100)) + 1, mode="nearest")
+    gap = db < run - MUTE_DB
+    return binary_dilation(gap, iterations=MUTE_PAD) if gap.any() else gap
+
+
+def _gaps(mute, min_s=0.02):
+    """The gaps as [{t_s, ms}] (10-ms blocks), those of min_s or more."""
+    out, i, n = [], 0, len(mute)
+    while i < n:
+        if mute[i]:
+            j = i
+            while j < n and mute[j]:
+                j += 1
+            k = max(1, j - i - 2 * MUTE_PAD)           # without the edges' widening
+            if k / 100 >= min_s:
+                out.append(dict(t_s=round((i + (MUTE_PAD if i > 0 else 0)) / 100, 2), ms=round(10.0 * k, 0)))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def _demod(x, fs, hz, bw=STEP_BW, dt=STEP_DT, chunk=1 << 20, mute=None):
     """(times, unwrapped phase, amplitude) of the line at `hz`: mixed to zero, averaged over 10-ms blocks (100 Hz),
-    low-passed to bw (Butterworth, forward and back) and read every dt."""
+    low-passed to bw (Butterworth, forward and back) and read every dt. Blocks in a gap (`mute`, per block) are left
+    out rather than counted as zero -- the low-pass of the rest, divided by the low-pass of where there was sound -- and
+    where under half the filter's weight had sound the amplitude is 0 (not clear)."""
     from scipy.signal import butter, sosfiltfilt
     blk = int(round(fs / 100))
     n = len(x) // blk * blk
@@ -1459,7 +1498,13 @@ def _demod(x, fs, hz, bw=STEP_BW, dt=STEP_DT, chunk=1 << 20):
         z = x[s0:s1] * np.exp(-2j * np.pi * ((hz * t) % 1.0))
         out[s0 // blk:s1 // blk] = z.reshape(-1, blk).mean(axis=1)
     sos = butter(4, bw, fs=100.0, output="sos")
-    y = sosfiltfilt(sos, out.real) + 1j * sosfiltfilt(sos, out.imag)
+    if mute is not None and len(mute) >= len(out) and mute[:len(out)].any():
+        m = (~mute[:len(out)]).astype(float)
+        w = sosfiltfilt(sos, m)
+        y = (sosfiltfilt(sos, out.real * m) + 1j * sosfiltfilt(sos, out.imag * m)) / np.maximum(w, 1e-3)
+        y[w < 0.5] = 0.0
+    else:
+        y = sosfiltfilt(sos, out.real) + 1j * sosfiltfilt(sos, out.imag)
     step = int(round(dt * 100))
     y = y[::step]
     tt = (np.arange(len(y)) * step + 0.5) * blk / fs
@@ -1536,9 +1581,10 @@ def timing(x, fams, ls=(), fs=FS):
     cand = _carriers(fams, ls)
     if not cand or len(x) < 4 * (STEP_W + STEP_G) * fs:
         return None
+    mute = _mutes(x, fs)
     tracks = []
     for hz, fam in cand:
-        tt, ph, amp = _demod(x, fs, hz)
+        tt, ph, amp = _demod(x, fs, hz, mute=mute)
         t, j, n, c = _jumps(tt, ph, amp)
         if not len(t) or not c.any():
             continue
@@ -1629,7 +1675,7 @@ def timing(x, fams, ls=(), fs=FS):
                record_s=round(len(x) / fs, 2), sigma_ms=round(1e3 * sig_all, 5),
                floor_ms=round(1e3 * np.sqrt(threshold) * sig_all, 4), ambiguity_ms=round(1e3 / (om.min() / (2 * np.pi)), 3),
                threshold_z=round(float(np.sqrt(threshold)), 1), null_z99=None if null_top is None else round(np.sqrt(null_top), 1),
-               steps=steps, period=None)
+               steps=steps, period=None, gaps=_gaps(mute))
     dts = np.full(n, np.nan)
     tim = [q for q in steps if q["timing"]]
     res["period"] = _period(tim if len(tim) >= 3 else steps, t, dts, clear)
@@ -1678,8 +1724,14 @@ def timing_said(r):
             f"of the record")
     steps = [q for q in r["steps"] if q["consistent"]]
     timing_ = [q for q in steps if q["timing"]]
+    quiet = [g for g in r.get("gaps", []) if all(abs(q["t_s"] - g["t_s"]) > 0.6 for q in steps)]
+    gaps = ""
+    if quiet:
+        at = ", ".join(f"{g['t_s']:.1f} s ({g['ms']:.0f} ms)" for g in quiet[:6])
+        gaps = (f" The sound falls silent at {at}{' and more' if len(quiet) > 6 else ''}, and the lines run on across "
+                f"{'it' if len(quiet) == 1 else 'each'} unbroken: muted there, with no time lost.")
     if not steps:
-        return head + f"; no timing step of {r['floor_ms']:.3f} ms or more where they are clear."
+        return head + f"; no timing step of {r['floor_ms']:.3f} ms or more where they are clear." + gaps
     pr = r.get("period")
     txt = head + f"; {len(steps)} step{'s' if len(steps) != 1 else ''} on which the lines agree"
     if timing_:
@@ -1693,7 +1745,7 @@ def timing_said(r):
     if pr:
         txt += (f"; on a period of {pr['p_s']:.3f} s from {pr['offset_s']:.2f} s ({pr['steps_on']} of its {pr['marks']} marks "
                 f"called, median step {pr['dt_ms_median']:+.3f} ms): the sound was processed in pieces that long and joined")
-    return txt + "."
+    return txt + "." + gaps
 
 
 def timing_plainly(r):
@@ -1848,6 +1900,7 @@ def impulses_plainly(r):
 SEARCH_K = 6          # harmonics summed (those in the band)
 SEARCH_CAP = 10.0     # each harmonic's mean excess counts at most this (10 dB): one strong line of another source must
                       # not carry a comb (an MV-22 cockpit's 33.2 and 66.4 Hz had made a CH-47 comb on 11.07 Hz)
+SEARCH_FIRST = 0.5    # an in-band fundamental at least this share of the comb's loudest other member
 SEARCH_PRESENT = 2.5  # a harmonic counts as there at this mean excess (4 dB) ...
 SEARCH_MOST = 0.6     # ... and this share of the comb's harmonics in the band must be there
 SEARCH_Z = 6.0        # the summed comb, against the record's own null
@@ -1953,7 +2006,13 @@ def airframe_search(x, fams, fs=FS):
         tone_theirs = on_other(c, F)
         # loudest at its blade-pass, as in its own cabin: a comb heard from x2 is no propeller's (PR107's own ~100-Hz
         # lines had stood in for a planted comb's missing fundamental)
-        loud = F < BAND[0] or (bool(h) and _peak_near(f, E, F, max(res / 2, 0.003 * F)) >= 0.5 * float(np.median(h)))
+        # ... and near the loudest of all (within SEARCH_FIRST): a CH-47 cabin's 204-Hz comb, heard at x2, 4 and 6 of 102.1
+        # with nothing at x3 and x5 and the rotor's 9th harmonic (101.25 Hz) beside x1, has a tone at 5.39 x 102.1 and
+        # was named a C-130J where it was injected into PURSUE tracks; on every T56, C-130J and C-2A clip the fundamental
+        # is 1.6-140 times the next member, on those CH-47s 0.02-0.25
+        first = _peak_near(f, E, F, max(res / 2, 0.003 * F))
+        loud = F < BAND[0] or (bool(h) and first >= 0.5 * float(np.median(h))
+                               and (len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
         ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None and loud
               and tz >= SEARCH_TONE_Z
               and _peak_near(f, E, c, max(res, COMPANION_TOL * c)) >= SEARCH_PRESENT and (fz is None or fz >= SEARCH_TONE_Z))
