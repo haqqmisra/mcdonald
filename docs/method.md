@@ -1076,6 +1076,37 @@ false, and nothing new on the 36 PURSUE/AARO tracks. The threshold's cost, measu
 (`analysis/corpus/audio_mains_threshold/summary.txt` in the PURSUE repository): at z >= 3 it would find 52 more of the
 84 missed, 81 % within 10 mHz of the logged mean, but call mains in one recording of 50 without and in PR107 (z 5.3).
 Searching 1 % wide, as the line rules do, found more combs that are not mains and read the true ones less well.
+*Later the same night (2026-11-22/23): mutes, the CH-47's 204-Hz comb, the mains four ways, and an outdoor microphone.*
+- **Mutes.** A gap in the sound (`_mutes`: 10-ms blocks 30 dB under the running level) is left out of the clocks'
+  demodulation rather than counted as zero (the low-pass of the rest over the low-pass of where there was sound), and
+  each gap is said: "falls silent ... the lines run on across it unbroken: muted there, with no time lost". Planted
+  mutes of 50-300 ms through the release encode: called a step 1 of 41 (4 of 38 before).
+- **CH-47 cabins named C-130J.** Their "102-Hz comb" is x2, 4, 6 of 102.1 with nothing at x3 and x5, and the rotor's 9th
+  harmonic (101.25 Hz) beside x1: a comb on 204 Hz. The targeted search now needs the fundamental at least half the
+  comb's loudest other member (`SEARCH_FIRST`); on every T56, C-130J and C-2A clip it is 1.6-140 times, on those CH-47s
+  0.02-0.25. Injected into the 38 tracks: named C-130J 0 of 1,120 runs (12 before).
+- **The mains, faint.** Where no line rule finds it, in order: three held lines or more on its harmonics up to x20
+  within 0.2 % of 50/60 (`mains_high`: an outdoor microphone hears a grid's 6th, 8th and 10th over its fundamental);
+  its comb summed (`mains_search`, z 6 with three standing; or one free line on a harmonic with z 3 and four standing);
+  its harmonics wandering together (`mains_coherence`: the peak near k F followed in 8-s windows, the best agreements
+  between harmonics against 60 off-grid fundamentals, z 5; ENF-WHU's 50 recordings without mains score at most 2.9).
+  Guards: lines other families explain are no evidence; a harmonic in another line's main lobe counts nothing (PR-002's
+  59.723-Hz line had stood in the 60.0-Hz bin); the comb is scored again at the frequency read; not the field rate;
+  not part of a denser comb. Its frequency is read from its own lines where it has any (`_mains_lines`; refine does not
+  override that), else as the weighted median of its harmonics' interpolated peaks (`_comb_f0`). A hum at one nominal
+  leaves the other's mains to look for; a "hum" becomes the mains only where a held line at a higher harmonic says so,
+  never by coherence (a transport's hum wanders together: NASA D3A, PR160 stay hum); a hum wanders at most 2 %.
+  ENF-WHU: 55 -> **98 of 130**, none of 50 false; 55 % within 10 mHz of the logged mean (16-84 %: -11 to +16 mHz). The
+  rules were set on ENF-WHU and the 36 PURSUE/AARO tracks (`audio_mains_threshold/` in the PURSUE repository, with the
+  per-recording collections); on the tracks only D026 gains a mains (60.126 Hz, by coherence: a transport's speed, as
+  its sisters' 60.13-60.17).
+- **An outdoor microphone** (Galileo Project, Argyle, GRAS 41AC-3, 593 ten-minute pieces of 100 live hours with ADS-B;
+  `argyle_audio_pilot/` in the PURSUE repository). It found, and these are fixed: a C-130 named on an idling machine's
+  comb (65 lines on 7.645 Hz; its 9th harmonic as blade-pass, its 73rd as the tone) -- a series inside a denser comb
+  names no airframe and is said with the comb; an "MP3 frame rate" on the same comb -- a codec family must beat chance at
+  the record's line density (`CODEC_CHANCE`); gun rates said of birds' and insects' bursts -- said only on an aircraft;
+  the mains' harmonics listed unexplained; frequencies at a bin's edge. Final run: no airframe, clock, bus, codec or hum
+  reading in 593 pieces; mains in 431 (73 %), all on 59.95-60.05, within-hour spread 0.007 Hz.
 Three traps came with them:
 - *A fundamental under the band.* The CH-47's blade-pass lies under the 12-Hz band, so its comb is heard from x2; with
   fundamentals looked for from 15 Hz it was read as 22.5 Hz and its odd members left over. Series fundamentals are now

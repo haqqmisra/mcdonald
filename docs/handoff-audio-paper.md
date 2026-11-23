@@ -171,3 +171,18 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   60.13-60.17 that the lines find). PR-002 (AARO, Africa 2024): a steady 59.72-Hz line with odd harmonics x3, 5, 7 in
   the mean spectrum (16, 8, 9 dB) -- a local ~60-Hz supply or a square-wave clock; the census still says "two
   unexplained tones". uap commit 1d30112 (ENF-WHU, threshold, real/joins plant results).
+- 2026-11-22/23 night, Jacob: "fix the mute false steps and the CH-47 C-130J confusion -- go ahead with the Galileo Argyle
+  pilot -- let's try to do better than 61/130 for ENF-WHU". Done (commits 7788771 .. bf14774; method §11 bullet list
+  "Later the same night"):
+  - mutes: gap-aware demodulation + gaps said; planted mutes called a step 1/41 (was 4/38). uap audio_validate_v3/.
+  - CH-47 -> C-130J: SEARCH_FIRST; 0/1120 (was 12/1120).
+  - ENF-WHU: 61 -> 98/130, H0 0/50 (mains_high, line+comb, coherence, line-read frequency); uap audio_enf_whu/ (rounds in
+    audio_enf_whu_rounds/), rule study in audio_mains_threshold/rules/. Known: 38 Argyle pieces with only x6 + x10 lines
+    (two-line rule not added); a coherence-found mains not refit from its lines; x13 lines near 780 Hz unclaimed.
+  - Argyle pilot (agent; scratch audio-paper/argyle/, uap argyle_audio_pilot/): no mic position recorded anywhere -> no
+    flyover test (ask Galileo: mic + ADS-B antenna position/height); 66 % of AMOS hours silent at the floor (4,544 live,
+    1,331 with ADS-B); files 3600.000 s with ~0.14 s between them; digital soft mutes in the chain (exact zeros).
+    Final run (b764dbd): no airframe/clock/bus/codec/hum readings in 593 live pieces; mains 431 (73 %) all on grid.
+    Total 7.8 CPU-h on Cannon `test`.
+  - Remaining for the paper: one-source timing steps on outdoor mains lines (46 in 593 pieces) are said as "one source
+    cannot tell" -- report them; the validation's airframes/real/joins/timing ran on 424ace5 (only mains code changed since).
