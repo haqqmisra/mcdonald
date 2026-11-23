@@ -2254,6 +2254,11 @@ def mains_search(x, fams, fs=FS, ls=(), nominals=None):
         if dense:
             continue
         F = _comb_f0(f, E, F, ks, dict(h)) or F
+        # ... and scored again there: the comb must stand at the frequency read, not only where the grid found it (a
+        # 59.72-Hz line leaking into the range's edge had scored z 13, its harmonics' peaks then read as 59.987: PR-002)
+        h = heights(F)
+        ks = [k for k, v in h if v >= SEARCH_PRESENT]
+        z = (score(F) - med) / mad
         if abs(F / nominal - 1) > MAINS_STRAY:
             # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's
             # 59.72 Hz; searching 1 % wide instead found more combs that are not the mains, and read them less well)
@@ -2503,8 +2508,15 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         hum = fams.get("hum")
         try:
             w = mains_high(ls, fams) or mains_search(x, fams, ls=ls) or mains_coherence(x, fams)
+            held_hi = w and any(L["is"] is None and _held(L) and round(L["hz"] / w["f0_hz"]) >= 2
+                                and abs(L["hz"] - round(L["hz"] / w["f0_hz"]) * w["f0_hz"]) <= max(SUPPLY_FLOOR, 2 * SUPPLY_TOL * L["hz"])
+                                for L in ls)
             if w and hum and w["nominal_hz"] == hum["nominal_hz"]:
-                if abs(w["f0_hz"] - hum["hz"]) <= max(0.15, 2 * (hum.get("hz_sd") or 0.0)):
+                # a transport's hum wanders at every harmonic, k times as far, and its loud comb sums high and wanders
+                # together (coherence): only a held line at a higher harmonic shows the mains under a faint, scattered
+                # fundamental (an Argyle piece's 360.02 beside its "59.98-Hz hum"; NASA D3A's and PR160's hum are hum)
+                if (abs(w["f0_hz"] - hum["hz"]) <= max(0.15, 2 * (hum.get("hz_sd") or 0.0)) and held_hi
+                        and not w.get("coherence")):
                     # the "hum" was the mains, too faint to hold a line's frequency window to window: its comb, summed
                     # over the record, is steady (an Argyle piece's "59.98-Hz hum through a transport" beside its
                     # unexplained 360.02)
