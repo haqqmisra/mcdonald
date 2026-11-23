@@ -269,9 +269,19 @@ mcdonald stars CLIP.mp4 --at 665,443@57 --time 2026-11-20T03:12:00Z --place 40.0
 # beside each body's own, and the least height at which that line of sight is sunlit (a satellite lit by the Sun is
 # above it). NO POWER without a time and a place. Positions from Astronomy Engine (Don Cross, MIT; vendored as
 # mcdonald._vendor.astronomy, 2.1.19), held to JPL Horizons within 17 arcseconds; stars from the Yale Bright Star
-# Catalogue (bright_stars.csv); see THIRD_PARTY_NOTICES.md. Satellites (--tle) are a hook, not built
+# Catalogue (bright_stars.csv); see THIRD_PARTY_NOTICES.md.
 mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600
 mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600 --at 215,35 --radius 2 --rate 0.4 --heading 80
+
+# Satellites. Orbital elements are the numbers that fix a satellite's orbit at one moment; SGP4 (Brandon Rhodes' sgp4,
+# MIT, vendored) carries them to the time. --elements celestrak takes the current ones (no account). spacetrack takes a
+# past date's, with your own Space-Track login in ~/.config/mcdonald/spacetrack.ini (docs/method.md, section 116). A file
+# of them works too (TLE or OMM JSON). With --plate, the JSON `mcdonald stars --json` printed for a clip whose stars were
+# identified, the object is matched on its place, rate and direction together. The search covers the stretch of time
+# the stated time allows (--time-error), and the chance of so good a match comes from random tracks in the same sky.
+# A satellite is named only where all three match. Space-Track's data stay in your storage folder: do not pass them on.
+mcdonald stars CLIP.mp4 --at 665,443@57 --json > stars.json
+mcdonald sky --plate stars.json --time 2026-11-20T03:12:07Z --place 40.0154,-105.2705,1600 --elements spacetrack
 
 # Is the object several points moving together, and do they keep their places? (a formation does, a flock does not)
 # With four members or more: do they move as one rigid body, or as several? Each answer may be "cannot say"
@@ -1147,8 +1157,10 @@ without permission, which matters on this subject.
 
 Code and data from other projects are listed, with their licences, in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): Astronomy Engine (MIT), vendored
-unchanged as `src/mcdonald/_vendor/astronomy.py`, and the Yale Bright Star
-Catalogue with the IAU's star names (`src/mcdonald/bright_stars.csv`).
+unchanged as `src/mcdonald/_vendor/astronomy.py`; sgp4 (MIT), its pure-Python
+modules vendored as `src/mcdonald/_vendor/sgp4/` (11 import lines made relative);
+and the Yale Bright Star Catalogue with the IAU's star names
+(`src/mcdonald/bright_stars.csv`).
 
 A dependency's licence could have constrained that choice: anything GPL linked
 into the package would have forced the package GPL. That is why the marking GUI

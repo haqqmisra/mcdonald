@@ -194,6 +194,21 @@ Every version that went out, newest first. The version is written in one place,
   Two calls into one folder wrote the same file, so the second replaced the first. Another window of frames, baseline,
   step or ring is now named in the file's name, as `<tag>_comotion_256-556_b30.csv`. The default call keeps its name, so
   no report's link changes.
+- **Satellites: `mcdonald sky` matches an object to a satellite, on its place, its rate and its direction together**
+  (`satellites.py`, `_vendor/sgp4/`, `sky.py`; method sections 116 and 117; IDEAS.md AM18, AM19, F37). A satellite's
+  orbit is fixed at one moment by a short list of numbers, its element set. Give `mcdonald sky` the element sets, and it
+  places every cataloged satellite in the sky. It uses SGP4 (Simplified General Perturbations 4), the method the sets
+  are made for. The current sets come from CelesTrak, which needs no account. Past sets come from Space-Track, which
+  needs one. Its login stays in a file on the maintainer's own computer, and only mcdonald reads it. Give the command
+  also the path that `mcdonald stars` measured for a video, with the time and the place the video was filmed. It then
+  looks for a satellite in the object's place, crossing the sky at the object's rate and in its direction. It searches
+  the whole stretch of time the stated time allows. It names a satellite only when all three agree. It then says how
+  often so good a match turns up by chance. That chance comes from random paths across the same sky, searched over the
+  same stretch of time. It also says whether the satellite was lit by the Sun. The SGP4 code is Brandon Rhodes' sgp4,
+  copied into the package under the MIT license with 11 import lines changed. It matches the published test cases to a
+  fraction of a millimeter. On a drawn video of the International Space Station crossing the stars, the command named
+  it, and no random path matched as well. Made wrong four ways, the same video matched nothing. `run` does not call
+  `sky`, so no existing report changes.
 - **Amateur clips: `mcdonald sky`, what was in the sky for a time and a place** (`sky.py`, `_vendor/astronomy.py`,
   `bright_stars.csv`; method sections 114 and 115; IDEAS.md AM15, AM17, F37, F39). Give the new command a time and a
   place. It gives the Sun's height and the light it means: day, civil, nautical or astronomical twilight, or night. It
