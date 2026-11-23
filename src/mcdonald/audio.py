@@ -91,6 +91,8 @@ CROSS_A, CROSS_B = 8, 2   # an earlier encode's frame products mixed with this o
 SIDEBAND_TOL = 0.15   # Hz: two lines symmetric about a supply's harmonic within this are its sidebands ...
 SIDEBAND_HZ = (0.5, 20.0)  # ... at this offset: the hum modulated (Apollo 14's tapes: 60.15 +- 7.5 Hz)
 HUM_DB = 15.0         # a line within 1 % of 50 or 60 Hz this strong that wanders is mains hum through a transport
+HUM_SD = 0.02         # ... wandering by at most this share of it (a tape's wow and flutter; a 49.97-Hz line wandering
+                      # +-2.6 Hz beside a Galileo microphone is no hum)
 SHIFTED = 0.06        # a steady series within this share of 50 or 60 Hz (but outside 1 %) may be mains retimed
 SERIES_TOL = 0.003    # a series member sits within this share of k F (and at least 0.25 Hz)
 SERIES_K = 16
@@ -1127,7 +1129,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     if not fams.get("mains"):
         for nominal, _ in MAINS:
             cand = [L for L in ls if L["is"] is None and abs(L["hz"] - nominal) <= 0.01 * nominal
-                    and L["excess_db"] >= HUM_DB and not _held(L) and not _denser_comb(L["hz"], 1, ls)]
+                    and L["excess_db"] >= HUM_DB and not _held(L) and not _denser_comb(L["hz"], 1, ls)
+                    and (L.get("hz_sd") is None or L["hz_sd"] <= HUM_SD * nominal)]
             if cand:
                 L = max(cand, key=lambda L: L["excess_db"])
                 mem = [L] + [M for M in ls if M["is"] is None and M is not L and 2 <= round(M["hz"] / L["hz"]) <= 5
@@ -1170,6 +1173,19 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                     m["identified"], m["in_denser_comb"] = False, dense["g"]
         for _, L in mem:
             claim(L, f"a harmonic series on {F:.2f} Hz")
+    # a series whose fundamental is a multiple (or the spacing) of a dense comb found for another is that comb's too (a
+    # machine's comb on 7.645 Hz had left its x4 and x7 series, 30.59 and 53.52 Hz, said on their own)
+    gs = [s_["denser"] for s_ in fams["series"] if s_.get("denser")]
+    for s_ in fams["series"]:
+        if s_.get("denser"):
+            continue
+        d = next((d for d in gs if round(s_["f0_hz"] / d["g"]) >= 1
+                  and abs(s_["f0_hz"] - round(s_["f0_hz"] / d["g"]) * d["g"]) <= max(DENSE_TOL[0], DENSE_TOL[1] * s_["f0_hz"])), None)
+        if d:
+            s_["denser"] = dict(d, m=int(round(s_["f0_hz"] / d["g"])))
+            for m in (s_.get("propeller") or {}).get("matches_in_flight", []):
+                if m.get("identified"):
+                    m["identified"], m["in_denser_comb"] = False, d["g"]
     # a known airframe's blade-pass heard as a single line, its harmonics too weak to make a series (an AC-130J in
     # flight: 102 Hz alone in most windows)
     matched = {m["airframe"] for s in fams["series"] if s["propeller"] for m in s["propeller"]["matches_in_flight"]
@@ -1576,7 +1592,12 @@ def _carriers(fams, ls):
     for key, name in (("bus", "the 400-Hz power"), ("mains", "the mains")):
         b = fams.get(key)
         if b:
-            ks = (b.get("refined") or {}).get("ks") or [m["k"] for m in b["members"]]
+            if b.get("weak"):
+                # found by its summed comb, not its lines: a carrier only where a line stands (its unheard harmonics
+                # had made one-source steps in 37 of 593 Argyle pieces, 9 before)
+                ks = [m["k"] for m in b["members"] if m.get("hz") is not None]
+            else:
+                ks = (b.get("refined") or {}).get("ks") or [m["k"] for m in b["members"]]
             out += [(k * b["f0_hz"], name) for k in ks]
     for c in fams.get("clocks", []):
         ks = (c.get("comb") or {}).get("ks") or [m["k"] for m in c["members"]]
@@ -2065,6 +2086,37 @@ MAINS_LINE_Z = 3.0            # ... or, with one free line on a harmonic, this z
 MAINS_LINE_PRESENT = 4        # ... and this many standing (ENF-WHU: 61 -> 93 of 130, none of 50 without, none on our tracks)
 
 
+def _comb_f0(f, E, F, ks, heights):
+    """A comb's fundamental from the mean excess spectrum: at each harmonic standing (`ks`), the local maximum nearest k F
+    interpolated between bins (a parabola on log power), as f_k / k; their median weighted by k times the harmonic's
+    height. A harmonic whose maximum is the edge of its window, not a peak, gives none. (One harmonic's argmax, zoomed
+    over the record, read a grid's wander as noise -- an hour's spread 0.014 Hz, not 0.008 -- and a stray line beside
+    the 6th as 59.947 Hz; one harmonic's parabola clipped at its window's edge had read 60.0625.)"""
+    res = f[1] - f[0]
+    est, wts = [], []
+    for k in ks:
+        sel = np.flatnonzero(np.abs(f - k * F) <= max(1.5 * res, 1e-3 * k * F))
+        if len(sel) < 3:
+            continue
+        j = sel[int(np.argmax(E[sel]))]
+        if j in (sel[0], sel[-1]) or not 0 < j < len(E) - 1:
+            continue
+        a, b, c = (np.log(E[q] + 1e-12) for q in (j - 1, j, j + 1))
+        den = a - 2 * b + c
+        if den >= 0:
+            continue
+        d = 0.5 * (a - c) / den
+        if abs(d) > 0.5:
+            continue
+        est.append((f[j] + d * res) / k)
+        wts.append(k * min(float(heights.get(k, 1.0)), SEARCH_CAP))
+    if not est:
+        return None
+    o = np.argsort(est)
+    est, wts = np.asarray(est)[o], np.asarray(wts)[o]
+    return float(est[np.searchsorted(np.cumsum(wts), 0.5 * np.sum(wts))])
+
+
 def mains_search(x, fams, fs=FS, ls=(), nominals=None):
     """The mains, where no line rule found it: {nominal_hz, f0_hz, z, ks, line_k, weak: True} or None. Its comb summed
     over the record stands MAINS_SEARCH_Z out of the null with MAINS_SEARCH_PRESENT harmonics standing; or, where one
@@ -2121,15 +2173,7 @@ def mains_search(x, fams, fs=FS, ls=(), nominals=None):
                 break
         if dense:
             continue
-        # its frequency from its strongest harmonic, zoomed over the whole record (between the mean spectrum's bins a
-        # peak at a bin's edge had read 60.0625 Hz, a 360.002-Hz line beside it)
-        k = max(ks, key=lambda k: dict(h)[k])
-        try:
-            xw = np.asarray(x, float) * np.hanning(len(x))
-            fz, Lz = _zoom(xw, fs, k * F - 2 * res, k * F + 2 * res, 0.002)
-            F = float(fz[int(np.argmax(Lz))]) / k
-        except Exception:
-            pass
+        F = _comb_f0(f, E, F, ks, dict(h)) or F
         if abs(F / nominal - 1) > MAINS_STRAY:
             # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's
             # 59.72 Hz; searching 1 % wide instead found more combs that are not the mains, and read them less well)
@@ -2208,7 +2252,7 @@ def mains_coherence(x, fams, fs=FS, nominals=None):
         if not tr:
             continue
         k = max(tr, key=lambda q: float(np.median(tr[q][1])))
-        F = float(np.median(tr[k][0]))
+        F = float(np.mean(tr[k][0]))                  # the mean of the wandering trace: the grid's mean over the record
         if fr and nominal == 60.0 and abs(F - 2 * fr["hz"]) <= 0.05:
             continue                                      # the field rate, not the mains
         if z >= COH_Z and (best is None or z > best["z"]):
@@ -2376,12 +2420,27 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     if not fams.get("mains"):
         # a hum at one nominal leaves the other to look for (a 49.97-Hz hum beside a Galileo microphone had stopped the
         # search for its 60-Hz mains)
-        hn = (fams.get("hum") or {}).get("nominal_hz")
-        noms = None if hn is None else [n for n, _ in MAINS if n != hn]
+        hum = fams.get("hum")
         try:
-            w = mains_search(x, fams, ls=ls, nominals=noms) or mains_coherence(x, fams, nominals=noms)
+            w = mains_search(x, fams, ls=ls) or mains_coherence(x, fams)
+            if w and hum and w["nominal_hz"] == hum["nominal_hz"]:
+                if abs(w["f0_hz"] - hum["hz"]) <= max(0.15, 2 * (hum.get("hz_sd") or 0.0)):
+                    # the "hum" was the mains, too faint to hold a line's frequency window to window: its comb, summed
+                    # over the record, is steady (an Argyle piece's "59.98-Hz hum through a transport" beside its
+                    # unexplained 360.02)
+                    was_hum = [L for L in ls if str(L["is"]).endswith("hum through a transport (it wanders)")]
+                    fams["hum"] = None
+                else:
+                    others = [n for n, _ in MAINS if n != hum["nominal_hz"]]
+                    w = mains_search(x, fams, ls=ls, nominals=others) or mains_coherence(x, fams, nominals=others)
         except Exception as e:                      # the lines stand without it
             w, fams["mains_search_error"] = None, str(e)
+        if w and hum and fams.get("hum") is None:
+            for L in was_hum:                       # the hum's lines are the mains' own, wandering as a faint line does
+                k = max(1, round(L["hz"] / w["f0_hz"]))
+                L["is"] = "the mains"
+                w.setdefault("ks", [])
+                w["heard"] = w.get("heard", []) + [dict(k=k, hz=L["hz"])]
         if w:
             nom, f0 = w["nominal_hz"], w["f0_hz"]
             fams["mains"] = dict(nominal_hz=nom, f0_hz=f0, members=[dict(k=k, hz=None) for k in w.get("ks") or [w["k"]]],
@@ -2391,10 +2450,18 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
                                  grid=abs(f0 / nom - 1) <= GRID_REL, weak=True, search_z=w["z"],
                                  how="coherence" if w.get("coherence") else ("line and comb" if w.get("line_k") and w["z"] < MAINS_SEARCH_Z
                                                                             else "comb"), line_k=w.get("line_k"))
+            for q in w.get("heard", []):
+                mm = fams["mains"]["members"]
+                r_ = next((r_ for r_ in mm if r_["k"] == q["k"]), None)
+                if r_ is None:
+                    mm.append(q)
+                elif r_.get("hz") is None:
+                    r_["hz"] = q["hz"]
             # its harmonics among the lines left unexplained are its own (they had been listed as unexplained)
             for L in ls:
                 k = round(L["hz"] / f0)
-                if L["is"] is None and 1 <= k <= 40 and abs(L["hz"] - k * f0) <= max(SUPPLY_FLOOR, 2 * SUPPLY_TOL * L["hz"]):
+                if (L["is"] is None and 1 <= k <= 40 and abs(L["hz"] - k * f0) <= max(SUPPLY_FLOOR, 2 * SUPPLY_TOL * L["hz"])
+                        and (L.get("hz_sd") is None or L["hz_sd"] <= max(0.06, SUPPLY_SD * L["hz"]))):
                     L["is"] = "the mains"
                     mm = fams["mains"]["members"]
                     q = next((q for q in mm if q["k"] == k), None)
