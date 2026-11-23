@@ -116,3 +116,22 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   the head band paper.PAPER[0], muted paragraphs color paper.FAINT, the picture centred). This branch changed the TEXT of
   the page's closing muted paragraph ("The whole video's sound is read ... cuts and joins."). The two meet on that
   paragraph: keep tune's colour (paper.FAINT) and this branch's words. Any new colour on that page: paper.PAPER/FAINT/INK.
+- 2026-11-22 evening, the IMPROVED planted studies (uap audio_validate.py `real`, `joins`; snapshot 394daad; Jacob:
+  "the signal plant tests could be improved"): real DVIDS cabin recordings injected into all 38 tracks (level set on the
+  blade-pass line over the track's local noise; encode and phone arms; 2 draws), random cuts/inserts/crossfades/mutes,
+  Wilson intervals. RESULTS -- much weaker than the synthetic tones, and the paper must lead with these:
+  * real recordings named (encoded, lines / lines or search): 12 dB 3 % / 14 %, 18 dB 15 % / 26 %, 24 dB 28 % / 39 %;
+    the phone chain about halves it; held-out CH-47 (971765, 152565) lines 0-6 %, with search 11-34 %. Synthetic tones
+    had given 67-90 % at 18 dB: an upper bound only. By recording at 24 dB: AC-130J 826283 81 %, H-60 71 %, CH-47
+    909460 54 % ... MV-22 846222 10 %, 967062 0 (not named alone either). No track is easy (PR39 0/26 to PR072 17/26).
+  * false namings: real decoys 12/1680; the C-130J idling on the ground named as a C-130J in flight 3x; and a SYSTEMATIC
+    one: CH-47 cabins (951831, 971765; also 892553) carry a 102.1-Hz comb with a tone at 5.39x -- the C-130J's
+    signature -- so injected CH-47s were named C-130J 4x at 24 dB. The second-tone rule has a real counterexample:
+    find what on the CH-47 turns at 6,126 rpm, and decide a rule (e.g. a C-130J reading beside a CH-47 one is "either").
+  * joins on real tracks: cuts 3x the floor and over found 11/20, dt -0.01 to +0.06 ms; crossfades found 20/34 but most
+    aliased (10 ms > the period); MUTES CALLED A STEP 4/38 (11 %) -- a weakness to fix (the clear flag across a mute);
+    1 stray step in 24 draws.
+  * merge of main (tune) into audio-paper: 44d7c0c, ALL SUITES PASS (golden 300, gui 873, audio 92).
+  * Galileo Project: the three Nevada Roulette arrays are LWIR cameras only (FACTS.md), their MP4s carry no sound.
+  * In progress: two sourcing agents (held-out cabin clips -> scratch airframes2/; native-frame-rate 400-Hz bus
+    recordings -> scratch bus400/); ENF-WHU (ghua-ac/ENF-WHU-Dataset, MIT, 2.8 GB) cloning to scratch enf_whu/.
