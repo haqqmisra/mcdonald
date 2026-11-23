@@ -186,3 +186,6 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
     Total 7.8 CPU-h on Cannon `test`.
   - Remaining for the paper: one-source timing steps on outdoor mains lines (46 in 593 pieces) are said as "one source
     cannot tell" -- report them; the validation's airframes/real/joins/timing ran on 424ace5 (only mains code changed since).
+- 2026-11-23, Jacob: "We can keep the audio branch for a later release with the audio paper." Not in 0.5.10. Before its
+  release: merge the then-main (0.5.10 = main 30d27b6 + tune 91cde5d; tune touches report.py, report_qt, run.py,
+  case_cli.py, several.py -- no overlap with this branch), full suites on the tip, CHANGELOG, README counts, IDEAS cells.
