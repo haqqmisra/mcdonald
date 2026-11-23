@@ -12,34 +12,32 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## START HERE (next session, from 2026-11-23)
+## START HERE (next session, from 2026-11-23 evening)
 
-0.5.10 is released (main 9271e75, tag v0.5.10, version DOI 10.5281/zenodo.24471817). Jacob, 2026-11-23: finishing
-`mcdonald audio` and its paper is the next priority; this branch is released later, with the paper.
+Done on 2026-11-23: main (0.5.10) merged in (63c185f; ALL SUITES PASS, golden 302); every number the paper quotes
+rerun on the frozen snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-63c185f` (uap `analysis/corpus/*_63c185f`,
+gathered in `analysis/corpus/audio_paper/numbers.txt` by `analysis/tools/audio_paper_numbers.py`); the paper drafted in
+full (Overleaf `manuscript/audio`, draft 1.4 = c0c0da9: 10 pages, 3 tables, 5 figures from
+`analysis/tools/audio_paper_figs.py`, references checked against their sources in `refs_check.md`); the Argyle
+flyover test against ADS-B (uap `argyle_audio_pilot/flyover/`; the site's position and per-pass tables kept local and
+out of git); CHANGELOG, IDEAS and method §11 brought up to date. What is left:
 
-1. **Bring the branch up to the release.** Merge `main` (9271e75) into `audio-paper` (ab2a557). Expect a clean merge:
-   0.5.10's tune work touched report.py, report_qt, run.py, case_cli.py, several.py and clear; this branch touches
-   audio.py, sound_qt.py (closing paragraph), tests/test_audio.py, tests/test_golden.py (test_audio_cases only), and
-   docs. Then run the FULL suites on the tip through Slurm (`~/.claude/skills/harvard/scripts/mcdonald-test --on
-   arthur --golden`, or the slurm skill). Note: sound_qt's `ReportView(paper=True)` / `paper.FAINT` came from tune earlier.
-2. **Freeze the numbers.** The final code is bf14774 (logic) + docs. The paper's numbers must come from ONE frozen
-   snapshot after the merge. Rerun, on that snapshot, everything the paper quotes: the planted-signal study
-   (`analysis/tools/audio_validate.sbatch airframes clocks edge timing real joins` -> new `audio_validate_<commit>/`),
-   ENF-WHU (`audio_enf_whu.sbatch`), the tracks' mains (`audio_track_mains.py`), the corpus (`audio_corpus.py
-   --tag=`), and optionally the Argyle 593 pieces on Cannon (scripts in `analysis/corpus/argyle_audio_pilot/scripts/`,
-   ~1.5 CPU-h on `test`). Sweeps at nice >= 5000. Paths in the uap repo.
-3. **Draft the paper** in `manuscript/audio/` (Overleaf git repo: pull, edit, commit, push; never force). The outline
-   is in main.tex (comments); refs.bib entries marked CHECK must be checked against their sources. House rules: neutral,
-   not debunking; serial comma; American spelling; plain words, every symbol defined; figures at printed width.
-   The validation leads with REAL-recording plants (lines 15/28 % at 18/24 dB; with search 26/39 %), not the
-   synthetic upper bound; held-out cabins 19 right / 0 wrong / 19 none of 38; ENF-WHU mains 98/130, none of 50 false
-   (rules set on ENF-WHU + the 36 tracks -- say so); Argyle outdoor microphone; known limits listed below.
-4. **Before the release:** CHANGELOG entry, README-technical suite counts, IDEAS Ac3-Ac9 status cells, then Jacob's
-   word on merge/tag/push (CI on macOS/Windows first; version DOI into CITATION.cff).
+1. **Jacob's items in the paper** (grep CHECK in main.tex): co-authors and the contact address; funding and thanks;
+   the release version and its DOI; a Zenodo package of the paper's inputs and outputs (rule: recompute every number
+   from the archive before the DOI -- numbers.txt is the list). TM55's issue date is still unconfirmed (refs_check.md).
+2. **Jacob's read of the draft**, then the release: merge/tag/push are his word (CI on macOS/Windows first; version DOI
+   into CITATION.cff).
+3. **For the NEXT version, not this paper** (each to be checked on a NEW held-out set and all planted studies): the
+   CH-47-through-a-phone -> T56 confusion (909460, 16/280 runs; mechanism untraced); SEARCH_FIRST for fixed-wing
+   propellers only; the search's tone window vs the comb's F uncertainty (the two lost held-out namings); the flyover
+   checks keep turning aircraft and a held r0 of 13 m (P198) -- a turn/heading check; helicopters' rotor tone in the
+   flyover model.
+4. Galileo: reply draft in uap `analysis/corpus/argyle_audio_pilot/galileo_reply_draft.md` (not sent; Jacob's).
+   Pigeon Run (MA) is a second site: >1 yr of AMOS with ADS-B recorded alongside (storage unknown; OpenSky account).
 
 Known limits to state, not fix: 400 vs 400/1.001 undecided (council ask: an on-screen GPS/IRIG clock, or the native
 export frame rate); one-source timing steps on outdoor mains lines; planted cuts in phone recordings found 75/208 with
-a +0.16 ms bias; 38 Argyle pieces with only x6 + x10 mains lines; no microphone position at Argyle (ask Galileo); the
+a +0.16 ms bias; 38 Argyle pieces with only x6 + x10 mains lines; no surveyed microphone position at Argyle (found from the passes instead, 2026-11-23); the
 P-3's 23.385x tone and the C-130H-with-NP2000 not in the table.
 
 ## What the paper needs from the tool, in order
