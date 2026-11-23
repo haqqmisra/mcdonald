@@ -143,6 +143,19 @@ Every version that went out, newest first. The version is written in one place,
   track sheet draws that box. On that video, from three marks, it held the object on 445 of the 525 frames from 256 to
   780. It lost the frames where a pole, a bridge or the frame's edge hid it. This way of linking is used only when
   asked for, so every other link, case and report is as it was.
+- **Amateur clips: when an object followed by its own picture grows, the scene round it says whether the camera
+  zoomed** (`camera.template_check`, `autolink.template_of`; method section 120; IDEAS.md AM23). A link that follows an
+  object by its own picture (method section 108) knows how much larger the object is drawn on each frame. That growth
+  can be the camera zooming or the object coming nearer. The track file now gives that scale on every frame with its
+  error, a new column `scale_err`. The camera stage then reads how much the scene round the object grew between pairs
+  of frames, from the same templates the layers check matches. If the scene grew as the object did, the camera zoomed.
+  Then the zoom is taken out of the track, and the object's size is its box in the first frame's pixels. If the scene held
+  its scale, the object came nearer or grew, and its time to contact is read from its box. Where the scene cannot be
+  read, as over an empty sky, the report says the object's picture grew and that the cause is not measured. Then
+  nothing reads an approach or a size from it. On clip D, one of seven phone videos sent to the maintainer, the
+  object's picture grew 6.5 times. The scene round it grew with it on the frame pairs where it could be read, so the
+  report now says the camera zoomed. A track that does not come from this kind of link is measured as before, so every
+  other case and report is unchanged.
 - **Amateur clips: `mcdonald edits` finds a video's pieces before anything is measured** (`edits`; method sections
   102 and 103; IDEAS.md AM2, AM10). Most videos of unidentified objects that reach a person have been through an
   editing app. A title card, the same footage again enlarged or slowed, or an arrow drawn on it is common. Measured as

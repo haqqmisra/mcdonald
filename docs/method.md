@@ -13717,10 +13717,11 @@ Clip D above are b83bcae's.
   object's width and boxes by some percent (the second piece's scale stands 1.26-1.38 over the prototype's where the
   first stood 1.07-1.21). A tie across the gap by the template itself (the first mark's template matched on the next
   piece's mark frame) would join them.
-- *The stages do not read the template's scale.* The size they take is one number, the box's median; the camera stage
-  reads the zoom from its own size steps and found none on clip D, where the box grew 6.5 times. The template's scale
-  on each frame is a direct reading of the object's size in the picture (zoom times approach), for the camera stage and
-  the time-to-contact row to take; neither is changed here, as both are other strands' and other reports' ground.
+- *The stages do not read the template's scale* (section 120 takes it up, 2026-11-22). The size they take is one
+  number, the box's median; the camera stage reads the zoom from its own size steps and found none on clip D, where the
+  box grew 6.5 times. The template's scale on each frame is a direct reading of the object's size in the picture (zoom
+  times approach), for the camera stage and the time-to-contact row to take; neither is changed here, as both are other
+  strands' and other reports' ground.
 - *The window* has no way to ask for it (`l` links as always); a choice beside it, or `auto` as the window's default
   once a person has looked at more clips, is the maintainer's.
 - *Find* does not use it: an object that moves with its background is still not listed, and the marks come from a
@@ -14292,3 +14293,177 @@ tests/test_stars.py keeps its 34.
   the catalogue); placed with a time and place it is said to sit at the planet's place. Without a time there is no
   planet to place.
 - *A mirrored picture* does not solve (by design: no camera writes one, but a front camera's preview can).
+
+## 120. The template link's scale given to the stages: a zoom or an approach, told by the scene round the object (`camera.template_check`, `autolink.template_of`; IDEAS.md AM23; added 2026-11-22)
+
+**What it answers.** A link that follows an object by its own picture (section 108) knows, on every frame, how many
+times larger the object is drawn than at the first mark: its scale. That scale is the camera's zoom times the object's
+own approach (or growth), and nothing in the object's picture tells the two apart. On clip D (one of seven phone clips
+sent to the maintainer, 2026-11-20) the box grew 6.5 times while the phone zoomed in bursts; the camera stage, reading
+the object's half-maximum blob, found one size step it would not call a zoom, the closing row said its size could not be
+read, and the kinematics stage read a sudden change of velocity at 23.4 s that falls in a zoom burst (section 109's
+"what is left"; the maintainer's decision 11 (b), 2026-11-22). The scene round the object does tell them apart: a zoom
+magnifies it with the object, an approach does not. This section reads the scene's own scale over the same frames and
+sets the two side by side; the stages then take the zoom out, read the approach, or say that neither is measured.
+
+**The scale's error** (`autolink._scale_errors`; the track file's column `scale_err`). Two readings, the larger kept.
+Where the forward pass from one mark and the backward pass from the next both hold a frame, each has followed the
+object's size from its own end, so the spread of their log ratio about its median (1.4826 MAD, the median taken out mark
+by mark as `_tie` takes it out), over sqrt 2, is one pass's error: its slow wander as well as its jitter, one number for
+the track. And each frame's own jitter: its log scale's second differences over the held frames 7 either side, 1.4826
+MAD over sqrt 6, which is larger where something passes in front of the object. Where no frame is held by two passes the
+jitter alone, and the file's head says the wander is not measured. It is the scale's consistency, not its accuracy: a
+bias the passes share (where the outline sits on a soft edge) is not in it. On the drawn zoom below the error reads
+0.06 % at the median where the scale is off the drawn zoom by up to 0.52 %; on the drawn approach 1.8 % where it is off
+by up to 13 % (below). `autolink.template_of` reads box, scale and error back (the error None in a file made before it);
+any other track gives None, and nothing below runs.
+
+**The scene's scale between two frames** (`camera.scene_scale`). The template field `layers` matches
+(`forensics.shift_field_auto`: 128-px templates every 96 px, or 64 every 48 where under 16 of the larger fit clear of
+the masks and the object with texture, as `layers.template_size` chooses), on the two frames with the overlay (the
+clip's static masks, its caption rows) and the object's box masked: at the later frame its own box, at the earlier its
+box as large as it will be (grown by the template's own margin and 4 px). The sure templates (`forensics.good`) whose
+centres lie within 2.5 times the box's larger side of the object, or 2.5 templates' widths, are the scene round it. They
+are read as one similarity -- scale, roll and shift, q = c p + t with c complex -- but not by least squares over all of
+them: on clip D the scene round the object is two surfaces, the sky and the road's walls and lorries moving across it,
+and a fit over both gave rolls of up to 14 degrees and a spread of 30 to 490 times the templates' own errors. Every two
+templates at least three quarters of a template apart give one similarity exactly; the one the most templates land
+within 2 px of is kept (the fewest pixels left over between equals), and every pair is tried, so the answer does not
+depend on a draw (`scene_similarity`). On those templates, generalised least squares with each template's own
+information, their spread taken in where it is more than their peaks say and a template further out than 2.5 sigma
+weighed down to there, as `forensics.weighted_shift` does for a shift (`similarity`): the ratio and the error of its
+log. A pair has no reading where under 6 templates agree ("too little texture": an empty sky) or where the scene held
+still on screen (`shift_field_auto`'s still): a still picture's texture matches at no shift whatever the camera's zoom
+did, as a pattern fixed on the sensor does, which is `layers`' own no-power. The templates are matched by shift alone,
+so a pair spans a change of the object's scale of at most 1.10 (a 128-px template magnified by a tenth moves its edges 6
+px, which its peak stands through) and at most 15 frames, and never a gap of more than 15 frames, across which a piece
+in its own mark's terms may begin (`scale_pairs`); at most 60 pairs, spread evenly.
+
+**The two side by side** (`camera.template_check`, `_slope`). Over the pairs read, the scene's log ratio y against the
+object's x: a line through the origin, y = b x, with errors in both (the scene's from its fit, the object's from the two
+frames' `scale_err`), b minimising sum (y - b x)^2 / (e_y^2 + b^2 e_x^2). A fit of y on x alone is pulled toward 0 where
+x scatters more than y, and here it does: on clip D the object's scale wanders a few hundredths about a held zoom while
+the scene's reads to a thousandth (a fit weighted by the scene's errors alone gave 0.70 there). Its error from that
+sum's curvature, widened by the pairs' scatter where it is more than their errors say and by their memory as
+`record_check` counts it. A zoom draws b = 1, an approach (or the object's own growth) b = 0, and the verdict reads b as
+`record_check` reads its slope, with its margin (SLOPE_TOL 0.25, a judgement, and RECORD_Z 1.96): "zoom", b within 0.25
+of 1 and known to better than that; "own", within 0.25 of 0; "partly", known and neither (a zoom and an approach at
+once, or a scene that is not one surface); "not measured", fewer than 4 pairs read or b too unsteady; "held", where the
+object's scale ranged under x1.10 along the track and there is nothing to tell apart. The rates of these verdicts on
+drawn scenes are below.
+
+**What reads it.** Only a track whose file has the scale columns: every other case is as it was.
+- *The camera stage* (`camera.measure(template=, template_checked=)`; `mcdonald camera --track` reads it from the file
+  itself, with the clip's static masks). Under "zoom" the object's scale over the track's first frame is the picture's
+  zoom on every frame, taken out of the stage's track about the frame's centre, as a phone's record of its zoom is
+  (`zoomed_out`), and out of the object's measured shapes, so the size trend and the focus test see its own size; no
+  size step is then a zoom, and the stage's rates are in the first frame's scale. Not where the display's fields or the
+  phone's record give the scale; `mcdonald zoom`'s steps are then not read. Under "own" no size step of the object's is
+  taken as a zoom. Under "not measured" and "partly" the stage is as without it, with a no-power, "zoom or approach".
+  Its fields carry the check (`template`), and the stage says it in a line.
+- *The kinematics stage.* Under "zoom" `run` gives it the track on one scale before its rate is fitted, as the phone's
+  record does, with a note (`stages.TEMPLATE_NOTE`); `add_known` does the same when it works the stage out again.
+- *The report.* The image extent (`report.template_extent`): under "zoom" the box's median with the zoom taken out, in
+  the first frame's pixels; under "own" or "held" its box on the median frame; under "not measured" or "partly" none,
+  with why. The approach (`report.template_tau`, read in place of the flicker stage's for such a track): under "own"
+  `kinematics.tau_of` on the box's size, the looming law as for any size; under "zoom" no tau, and the checklist says
+  the camera zoomed and the size held, to within the slope's bound ((|1 - b| + 1.96 errors) of the scale's range); under
+  "not measured" or "partly" no tau, and the closing row says the picture grew and the cause is not measured -- before
+  the path's own reading, since a zoom about the middle draws the same path as a straight approach (on the drawn empty
+  sky the pinhole test said "closing on the camera, T = 2.04 s"); the bottom line and the pinhole row say so where they
+  read one. The camera row adds that the camera zoomed, and how many times.
+
+**Held to: drawn clips** (tests/test_camera.py, `GrowingLens`; drawn in the test, no footage). A dark lens 52 by 14 px,
+soft-edged, on a texture of six octaves (8 DN across it) drawn at four times the picture's resolution, so a zoomed-in
+camera shows finer detail as a cloud deck does; 480 by 360, 60 frames, noise 2 DN; three marks a few pixels off the lens
+on frames 5, 30 and 56.
+- *Zoom* (the camera zooms 4 times about the frame's centre, the lens fixed in the scene 22 and -14 px from it at the
+  first frame): the template's scale on the drawn zoom's to 0.52 %; the scene read on 16 of 16 pairs, x4.01 against the
+  drawn x4.00 over them; b 0.998 +- 0.003, "zoom"; the box with the zoom out 24.6 to 24.8 px; the camera stage's track
+  one stretch at 0.02 px/s (the lens holds still in the scene), its size trend "holds"; the extent 24.6 px; the
+  checklist's "the camera zoomed ... its size held to within 1.01 times". (`test_template_scale_zoom`, 7 checks.)
+- *Approach* (the scene drifting 2.0 and 0.6 px a frame as the camera turns, the lens held near the middle coming nearer
+  at a steady speed, 4 times larger by the last frame): the scene read on 11 of 18 pairs (7 pairs near its end, a few
+  frames apart as its picture grew fastest, read as held still on screen: the scene moved too little), x1.000 where the
+  object's picture grew x2.27 over them; b 0.000, "own"; no step taken as a zoom; the extent the box on the median
+  frame, 43 px. Its tau is not read: the template's scale runs up to 10 % over the drawn one, then 3.5 % under it after
+  the last mark, because its margin of sky (a quarter of the box each side) does not grow with an approaching object as
+  it does with a zoom, and the looming law leaves 1.3 px where a free curve leaves 1.0 ("its size changes, but not as a
+  straight approach draws it"). (`test_template_scale_approach`, 3 checks.)
+- *An empty sky* (the zoom of 3 times with no texture) and *a picture held still* (the approach of 3 times with the
+  camera still): 0 of 17 and 0 of 15 pairs read ("too little texture", "held still on screen"), "not measured"; the
+  camera stage's track and steps the same as without the check; no extent, no tau, the no-power said.
+  (`test_template_scale_not_measured`, 6 checks.)
+- *Through a whole case* (`run_case` on ffv1 videos of the zoom and the empty sky, stages ingest, track, scale,
+  kinematics, camera, report): the closing row "Can't tell", from the camera stage, with the zoom's or the not-measured
+  sentence; the extent 24.6 px and none; the same frames from a plain track give no `template`.
+  (`test_template_scale_in_a_case`, 3 checks.)
+
+test_camera keeps 152 checks and adds these 19: 171.
+
+**The verdicts on drawn scenes, over seeds** (the strand's sweep, job 20413; the same lens and texture, eight seeds
+each, 40 clips): a zoom of 2 times and one of 4, "zoom" on 8 of 8 each (b 1.000 to 1.007, and 0.993 to 0.998); an
+approach of 2 times and one of 3, "own" on 8 of 8 each (|b| under 0.001); a zoom of 2 times with an approach of 2 times
+at once, "partly" on 8 of 8 (b 0.685 to 0.731). No verdict was wrong. The margin of 0.25 is `record_check`'s judgement,
+not set from a null: on these scenes the slopes sit within 0.01 of 0 or 1, and the mixed ones 0.27 from 1, so the margin
+decides only the mixed case, which it calls "partly" with 0.02 to spare.
+
+**Clip D** (read in place by scratch jobs only; the strand's notes hold the jobs), `mark --link --follow template` from
+the three marks of section 109 and `run --follow template --n0 256 --n1 780`, before (c6f1cfc, job 19904) and after (job
+20443, on 3c310d8):
+- The check: 47 pairs, 41 read with 64-px templates (on 6 too few templates agreed: 257-293 and 357-372, where the box
+  is small and the scene read round it reaches only 160 px, and 707-737 at the highest zoom); the scene grew 4.33 times
+  over them where the object's picture grew 4.40; b = 1.07 +- 0.08, "zoom"; 36 of the 41 pairs within two errors of each
+  other. The scene follows each burst of the phone's zoom (293-312, 459-506 and 680-707: x1.04 to x1.11 a pair) and
+  holds within 1 % of 1 between them on all but two pairs (x1.03 at 272-281, x0.98 at 737-751), where the object's scale
+  wanders up to 4 % a pair; `scale_err` read one pass's error as 0.0127 of the scale, from the 160 frames the passes
+  from 330 and 500 both hold. The object's own size, with the zoom out, held to within 1.54 times (b's bound over the
+  scale's range of 6.5).
+- The camera row: "... and moved in the rest" became "... and moved in the rest. The camera zoomed 6.5 times: the object
+  and the scene round it grew together".
+- The approach row: "its size could not be read on enough frames to say" became "its picture grew 6.5 times as the scene
+  round it did, so the camera zoomed. With the zoom taken out, its size held to within 1.5 times, so no approach or
+  retreat shows in it" (still "Can't tell"); the time to contact gives the bound and the 41 pairs.
+- The image extent: 94 px, "the spot size the track was followed at", became 30 px, the box with the zoom taken out in
+  the first frame's pixels.
+- The kinematics stage on one scale: the speed band 4-277 px/s became 1-98; the turn 32.7 +- 6.9 px over 413 on a width
+  of 93.9 ("about 7 body widths") became 18.2 +- 2.9 over 213 on 29.6 ("about 11"); "Its velocity changed suddenly at
+  23.4 s ... by about 126 pixels a second" -- frame 702, inside the third zoom burst -- is gone ("none beyond the
+  wander, p 0.209"); the path now "swings from side to side more than a bend would", so the load factor's no-power reads
+  that in place of "the camera moved"; 13 tests that could not decide became 12.
+- The camera stage: the size step at 357 (x1.58) is no longer listed (the zoom on every frame is the object's scale);
+  its size trend, half-maximum blobs with the zoom out, "goes up and down" 29.5-50.4 px where it went 45.8-303.4; its
+  rate steps 72 stretches at 5-268 px/s became 60 at 3-151.
+- Not changed: the conclusion and its first line ("No physical conclusion. The object moved about 20 pixels a second
+  against the background."), the layers' rates, the flicker, tether and integrity stages. `run` took 314 s on 4 CPUs
+  (290 before), the check within it.
+
+**Nothing else changes.** Everything above runs only on a track whose file has the scale columns, which only a template
+link writes (`run --follow template`, or `auto` where it falls back to one; `mark --link --follow template`); a spot or
+motion link, a track from anywhere else and every existing case file are as they were. Held against c6f1cfc:
+- The fifteen reference case files staged for dev-0.6, `tools/rerun_cases.py --strict` (the coordinator's array 19884
+  before, the strand's 20441 after on 3c310d8): the 812 files the reruns wrote are the same before and after (the follow
+  strand's `compare_ref.py`: case fields, JSON key by key, reports and tables line by line, figures pixel by pixel), 0
+  differences on all 15; the same ten files rerun to their own numbers and the same five do not, as on c6f1cfc (the
+  catalogue's count of videos, 144 to 147). 7,788 s before, 7,718 after.
+- `tools/find_rank.py --link`, its 11 cases (jobs 20414 before, 20442 after): every line the same but the seconds and
+  the frames' folder; 7:34 and 7:32 wall on 8 CPUs.
+- The suites on the CPU, `tools/suites.sbatch golden` (job 20440 on 3c310d8; c6f1cfc's 19882): all 33 pass, every count
+  as on c6f1cfc but test_camera, 152 to 171 (the 19 checks above): gui 879 and 1 skip, gpu 203 and 1 skip, golden 266.
+  No card code was touched.
+
+**What is left.**
+- *A zoom and an approach at once* are said as "partly" and not separated. The pair readings would give the zoom where
+  the scene was read (its ratios chained), and the object's own growth as the rest; chained ratios carry their errors
+  along, and no drawn case of it was built for a test.
+- *The approach's size.* The template's margin of sky biases its scale on an approaching object (up to 10 % on the drawn
+  one), so the looming law does not take it; the object's own outline on each frame (`object_box`, as at a mark) would
+  not have the margin in it.
+- *Pieces in their own marks' terms* (S2's stitching, section 109): across clip D's gap 556-604 the second piece's scale
+  stands on its own mark's outline, so the zoom taken out there is off by the two outlines' difference; no pair spans
+  the gap.
+- *A picture held still* is not read, as `layers` does not read it: on a phone held on a tripod over a still scene a
+  real approach would be said as not measured. A test that told a still scene from a pattern fixed on the sensor would
+  let it be read; none is built.
+- *The kinematics stage on one scale* where the template's zoom is confirmed is new here (as the phone's record does);
+  the turn in body widths and the speed band then change on such a case (clip D's above).
