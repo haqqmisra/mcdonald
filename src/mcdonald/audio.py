@@ -77,6 +77,7 @@ CODEC_TOL = 0.3       # Hz: a codec's frame products are exact
 CODEC_FRAMES = (("AAC", 1024), ("MP3", 1152))
 CODEC_RATES = (48000, 44100, 32000, 24000, 22050, 16000)
 CODEC_K = 64          # up to this multiple of a frame rate
+CODEC_CHANCE = 0.01   # a family not at the file's own rate must be this unlikely from the lines' density (over all tried)
 CODEC_MIN = 3         # members a codec family needs, CODEC_LOW_N of them at k <= CODEC_LOW (chance coincidences on a
 CODEC_LOW, CODEC_LOW_N = 8, 2   # record with many lines -- PR113's 79 -- otherwise make families of two)
 FRAME_TOL = 0.1       # Hz: a line at k x the video's frame rate (the family needs k = 1: 2x and 6x 29.97 are where
@@ -591,12 +592,12 @@ def _on(hz, g):
     return j >= 1 and abs(hz - j * g) <= max(DENSE_TOL[0], DENSE_TOL[1] * hz)
 
 
-def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5):
+def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5, free=None):
     """A comb of spacing f0 / m (m = 2..mmax) that explains DENSE_MORE more of the free lines than a supply on f0 does,
     with half its places under f0 (in the band, two at least) filled, where a supply makes no line: {g, m, lines, under,
     slots} or None. (Without the half, a line-rich tape -- Apollo 14's -- finds some sparse comb under its hum.) A rotor's comb read as mains with
     sidebands (the MV-22's 16.6 Hz x3 = 49.8 Hz, the CH-47's shaft orders on 3.75 Hz with 60 = x16) is the comb's."""
-    free = [L["hz"] for L in ls if L["is"] is None]
+    free = [L["hz"] for L in ls if L["is"] is None] if free is None else free
     best = None
     for m in range(2, mmax + 1):
         g = f0 / m
@@ -917,7 +918,8 @@ TURNING = {"aircraft": "a propeller, rotor, fan or pump",
            "boat": "on a boat, most likely its own engine or its shaft",
            "car": "in a vehicle, most likely its own engine",
            "hand": "a fan, a pump or an engine near the microphone",
-           None: "a propeller, rotor, fan, pump or engine: the recording platform is not given (--platform)"}
+           None: "a propeller, rotor, fan, pump or engine -- or a steady call, as insects and frogs hold one: the recording "
+                 "platform is not given (--platform)"}
 ENGINE_CYLINDERS = (3, 4, 6, 8)
 
 
@@ -944,6 +946,12 @@ def platform_of(path):
         return "aircraft" if _catalog.active().by_path(Path(path)) else None
     except Exception:
         return None
+
+
+def _poisson_tail(n, lam):
+    """P(N >= n) for N Poisson with mean lam."""
+    from scipy.stats import poisson
+    return float(poisson.sf(n - 1, lam))
 
 
 def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
@@ -973,6 +981,11 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     for _, own, codec, rate, fr, mem in sorted(cands, key=lambda c: (c[0], c[1]), reverse=True):
         mem = [(k, L) for k, L in mem if id(L) not in taken]       # a sub-rate's lines are a stronger family's
         if len(mem) < CODEC_MIN or sum(k <= CODEC_LOW for k, _ in mem) < CODEC_LOW_N:
+            continue
+        # and more than the record's lines would put on its comb by chance: each line within CODEC_TOL of a multiple
+        # with chance 2 CODEC_TOL / fr (a machine's 65 lines on 7.65 Hz had made "MP3 frames at 44.1 kHz" of five)
+        lam = sum(1 for L in ls if L["hz"] <= CODEC_K * fr) * 2 * CODEC_TOL / fr
+        if not own and _poisson_tail(len(mem), lam) > CODEC_CHANCE / len(cands):
             continue
         label = f"{codec} frames at {rate / 1000:g} kHz"
         fams["codec"].append(dict(what=label, frame_hz=round(fr, 4), sample_rate=rate, this_files_rate=own,
@@ -1129,6 +1142,7 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                                  ("the video's frame rate", (fams.get("frame") or {}).get("hz"))) if h]
     fams["clocks"] = _clock_families(ls, known)
     free = [L for L in ls if L["is"] is None]
+    every = [L["hz"] for L in ls if L["is"] is None or str(L["is"]).startswith(("MP3", "AAC"))]
     for F, mem in _series(free):
         # steady: its lowest member, and at least half of them (a rotor's high harmonics drift as it manoeuvres;
         # PR107's wandering 99.6 Hz is the lowest member, and wanders)
@@ -1144,6 +1158,16 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                                                        has_first=any(k == 1 for k, _ in mem))
                                    if steady and not odd else None,
                                    engine=engine_speeds(F) if steady and not odd else None))
+        # a series that is every m-th member of a denser comb is that comb's: a machine turning slower (an engine at
+        # idle beside a Galileo microphone: 65 lines on 7.65 Hz, its 9th harmonic read as a T56's blade-pass, its 73rd
+        # as the second tone, its 5th as an MP3 frame rate)
+        dense = _denser_comb(F, len(mem), ls, free=every)
+        if dense:
+            fams["series"][-1]["denser"] = dense
+            pr = fams["series"][-1].get("propeller")
+            for m in (pr or {}).get("matches_in_flight", []):
+                if m.get("identified"):
+                    m["identified"], m["in_denser_comb"] = False, dense["g"]
         for _, L in mem:
             claim(L, f"a harmonic series on {F:.2f} Hz")
     # a known airframe's blade-pass heard as a single line, its harmonics too weak to make a series (an AC-130J in
@@ -1864,7 +1888,7 @@ def _edges(x, fs=FS):
                 start_s=round(rise, 3), end_s=round(fall, 3))
 
 
-def impulses_said(r):
+def impulses_said(r, platform="aircraft"):
     if not r:
         return ""
     cut = [w for w, v in (("start", r["edges"]["start"]), ("end", r["edges"]["end"])) if v]
@@ -1874,19 +1898,22 @@ def impulses_said(r):
     if reg:
         txt += ("; regular bursts at " + ", ".join(f"{b['per_min']:.0f} a minute ({b['n']} at {b['spacing_s']:.3f} s, from "
                                                     f"{b['t0_s']:.1f} s)" for b in reg[:4]))
-        if r["within"]:
+        if r["within"] and platform == "aircraft":
+            # a gun's rate is said only of a recording made on an aircraft: beside a Galileo microphone birds and insects
+            # call in bursts at such rates (18 % of its live pieces)
             txt += f"; most within the rate of {'; '.join(r['within'])} (a rate names no gun by itself)"
     return txt + "."
 
 
-def impulses_plainly(r):
+def impulses_plainly(r, platform="aircraft"):
     if not r:
         return None
     reg = [b for b in r["bursts"] if b["regular"]]
     if reg:
         b = max(reg, key=lambda b: b["n"])
         return (f"Sharp sounds come in regular bursts, {b['per_min']:.0f} a minute ({b['n']} in a row from {b['t0_s']:.0f} "
-                "seconds), as a gun or another machine that strikes at a steady rate makes them.")
+                "seconds), as " + ("a gun or another machine that strikes at a steady rate makes them." if platform == "aircraft"
+                                   else "a machine that strikes at a steady rate, or a calling bird or insect, makes them."))
     return None
 
 
@@ -2038,7 +2065,7 @@ MAINS_LINE_Z = 3.0            # ... or, with one free line on a harmonic, this z
 MAINS_LINE_PRESENT = 4        # ... and this many standing (ENF-WHU: 61 -> 93 of 130, none of 50 without, none on our tracks)
 
 
-def mains_search(x, fams, fs=FS, ls=()):
+def mains_search(x, fams, fs=FS, ls=(), nominals=None):
     """The mains, where no line rule found it: {nominal_hz, f0_hz, z, ks, line_k, weak: True} or None. Its comb summed
     over the record stands MAINS_SEARCH_Z out of the null with MAINS_SEARCH_PRESENT harmonics standing; or, where one
     line no other family explains sits on a harmonic k F (k <= MAINS_SEARCH_K: the supply rule needs two, at k <= 3),
@@ -2069,6 +2096,8 @@ def mains_search(x, fams, fs=FS, ls=()):
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
     cands = []
     for nominal, _ in MAINS:
+        if nominals is not None and nominal not in nominals:
+            continue
         grid = np.arange(nominal * (1 - MAINS_STRAY), nominal * (1 + MAINS_STRAY), min(res / 4, 5e-5 * nominal))
         vals = [score(F) for F in grid]
         i = int(np.argmax(vals))
@@ -2092,14 +2121,15 @@ def mains_search(x, fams, fs=FS, ls=()):
                 break
         if dense:
             continue
-        # its frequency from its strongest harmonic's peak in the mean spectrum, between bins (refine() may do better)
+        # its frequency from its strongest harmonic, zoomed over the whole record (between the mean spectrum's bins a
+        # peak at a bin's edge had read 60.0625 Hz, a 360.002-Hz line beside it)
         k = max(ks, key=lambda k: dict(h)[k])
-        sel = np.flatnonzero(np.abs(f - k * F) <= max(res, 5e-4 * k * F))
-        j = sel[int(np.argmax(E[sel]))]
-        if 0 < j < len(E) - 1:
-            a, b, c = np.log(E[j - 1] + 1e-12), np.log(E[j] + 1e-12), np.log(E[j + 1] + 1e-12)
-            d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
-            F = (f[j] + np.clip(d, -0.5, 0.5) * res) / k
+        try:
+            xw = np.asarray(x, float) * np.hanning(len(x))
+            fz, Lz = _zoom(xw, fs, k * F - 2 * res, k * F + 2 * res, 0.002)
+            F = float(fz[int(np.argmax(Lz))]) / k
+        except Exception:
+            pass
         if abs(F / nominal - 1) > MAINS_STRAY:
             # its peak lies outside the range searched: the comb scored at the range's edge is another's (PR-002's
             # 59.72 Hz; searching 1 % wide instead found more combs that are not the mains, and read them less well)
@@ -2124,7 +2154,7 @@ COH_Z = 5.0
 COH_NULL = 60
 
 
-def mains_coherence(x, fams, fs=FS):
+def mains_coherence(x, fams, fs=FS, nominals=None):
     """The mains, where neither lines nor `mains_search` found it, from its harmonics wandering together:
     {nominal_hz, f0_hz, z, k, weak: True, coherence: True} or None."""
     from scipy.signal import resample_poly
@@ -2169,6 +2199,8 @@ def mains_coherence(x, fams, fs=FS):
     best = None
     fr = fams.get("frame")
     for nominal, _ in MAINS:
+        if nominals is not None and nominal not in nominals:
+            continue
         s0, tr = stat(nominal)
         null = np.array([stat(G)[0] for G in rng.uniform(0.8 * nominal, 1.2 * nominal, COH_NULL)
                          if min(abs(G - 50.0), abs(G - 60.0)) / G >= 0.01])
@@ -2341,9 +2373,13 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     ls, used, res, peaks = lines(x)
     fields.update(windows=used, resolution_hz=None if res is None else round(res, 3), lines=ls)
     fams, ls = families(ls, fields["sample_rate"], rate, peaks, used, platform=platform)
-    if not fams.get("mains") and not fams.get("hum"):
+    if not fams.get("mains"):
+        # a hum at one nominal leaves the other to look for (a 49.97-Hz hum beside a Galileo microphone had stopped the
+        # search for its 60-Hz mains)
+        hn = (fams.get("hum") or {}).get("nominal_hz")
+        noms = None if hn is None else [n for n, _ in MAINS if n != hn]
         try:
-            w = mains_search(x, fams, ls=ls) or mains_coherence(x, fams)
+            w = mains_search(x, fams, ls=ls, nominals=noms) or mains_coherence(x, fams, nominals=noms)
         except Exception as e:                      # the lines stand without it
             w, fams["mains_search_error"] = None, str(e)
         if w:
@@ -2355,6 +2391,18 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
                                  grid=abs(f0 / nom - 1) <= GRID_REL, weak=True, search_z=w["z"],
                                  how="coherence" if w.get("coherence") else ("line and comb" if w.get("line_k") and w["z"] < MAINS_SEARCH_Z
                                                                             else "comb"), line_k=w.get("line_k"))
+            # its harmonics among the lines left unexplained are its own (they had been listed as unexplained)
+            for L in ls:
+                k = round(L["hz"] / f0)
+                if L["is"] is None and 1 <= k <= 40 and abs(L["hz"] - k * f0) <= max(SUPPLY_FLOOR, 2 * SUPPLY_TOL * L["hz"]):
+                    L["is"] = "the mains"
+                    mm = fams["mains"]["members"]
+                    q = next((q for q in mm if q["k"] == k), None)
+                    if q is None:
+                        mm.append(dict(k=k, hz=L["hz"]))
+                    elif q.get("hz") is None:
+                        q["hz"] = L["hz"]
+            fams["mains"]["members"].sort(key=lambda q: q["k"])
     try:
         refine(x, fams)
     except Exception as e:                          # the 4-s reading stands without it
@@ -2465,9 +2513,22 @@ def finding(fields):
                    "copied on ground power through a tape or disc transport, whose wow it carries -- no clock.")
     for c in fam.get("clocks", []):
         say.append(clock_said(c))
+    # series that are all members of one denser comb are said once, as that comb (a machine idling beside a microphone:
+    # five "series" on 30.6, 53.5, 68.8, 84.1 and 130.0 Hz, all on 7.64 Hz)
+    combs = {}
     for s in fam.get("series", []):
-        if s.get("clock"):
-            continue                                # said with the clocks
+        if s.get("denser") and not s.get("clock"):
+            combs.setdefault(round(s["denser"]["g"], 2), []).append(s)
+    for g, ss in combs.items():
+        d = max((s["denser"] for s in ss), key=lambda d: d["lines"])
+        on = ", ".join(f"{s['f0_hz']:.2f}" for s in sorted(ss, key=lambda s: s["f0_hz"]))
+        say.append(f"A dense comb on {d['g']:.3f} Hz ({d['lines']} lines{' -- its fundamental under the band, heard from its multiples' if d['g'] < BAND[0] else ''}): "
+                   f"something turning at {d['g']:.2f} Hz or a multiple of it (an engine, a gearbox, a fan). "
+                   f"The harmonic series on {on} Hz are members of it, every few of its lines, and are read as it, "
+                   "not on their own: none is a propeller's blade-pass.")
+    for s in fam.get("series", []):
+        if s.get("clock") or s.get("denser"):
+            continue                                # said with the clocks, or with its comb
         p = s["propeller"]
         head = f"A harmonic series on {s['f0_hz']:.2f} Hz (x{', x'.join(str(m['k']) for m in s['members'])})"
         if s.get("odd_only"):
@@ -2485,13 +2546,17 @@ def finding(fields):
         if aircraft:
             txt = head + f": something turning steadily (a propeller, rotor, fan or pump); as a propeller, {blades} or others -- the series alone cannot say which."
         else:                                       # an engine first: a boat's or a vehicle's own, most likely
-            txt = (head + f": something turning steadily ({TURNING.get(platform) or TURNING[None]}); as a four-stroke engine's "
+            txt = (head + f": a steady periodic sound ({TURNING.get(platform) or TURNING[None]}); as a four-stroke engine's "
                    f"firing, {engine_said(s.get('engine') or engine_speeds(s['f0_hz']))}; as a propeller, {blades} or others -- the "
                    "series alone cannot say which.")
         for m in p["matches_in_flight"]:
             if m.get("identified"):                 # its second tone names the airframe, whatever the platform was said to be
                 txt += (f" In flight it is {m['airframe']}: {m['blade_pass_hz']:g} Hz expected, {100 * m['off']:+.1f}%.")
                 txt += _companion_said(m.get("companion"))
+            elif m.get("in_denser_comb"):
+                txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but it is "
+                        f"every {s['denser']['m']}th member of a denser comb on {s['denser']['g']:g} Hz ({s['denser']['lines']} "
+                        "lines): something turning slower, not that propeller. Not identified.")
             elif m.get("no_fundamental"):
                 txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but its "
                         "fundamental is not heard, as a propeller's is in its own cabin: not identified.")
@@ -2533,7 +2598,7 @@ def finding(fields):
     if fields.get("timing"):
         say.append(timing_said(fields["timing"]))
     if fields.get("impulses"):
-        say.append(impulses_said(fields["impulses"]))
+        say.append(impulses_said(fields["impulses"], fields.get("platform")))
     for q in (fam.get("searched") or []):
         if q["identified"]:
             say.append(f"A targeted search finds {q['airframe'].split(' with ')[0]}: its comb summed at {q['f0_hz']:.2f} Hz "
@@ -2685,7 +2750,7 @@ def plainly(fields):
     tp = timing_plainly(fields.get("timing"))
     if tp:
         rest.append(tp)
-    ip = impulses_plainly(fields.get("impulses"))
+    ip = impulses_plainly(fields.get("impulses"), fields.get("platform"))
     if ip:
         rest.append(ip)
     for sb in sidebands:
