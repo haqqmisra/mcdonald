@@ -1062,7 +1062,11 @@ same T56 and four-bladed 54H60s near 68 Hz, is not in the T56 entry: two P-3 cab
 **Held out** (`aircraft_audio/heldout_2026-11-22/`: on-board clips from units and dates not used to set the table): on
 38 spans of the table's airframes the tool named 19 right and none wrong (CH-47 7 of 10, MV-22 5 of 11, C-130J 3 of 6,
 MC-130H 1 of 3 -- the P-3s missing --, H-60 3 of 6); on 15 spans of airframes not in the table (UH-1Y, CH-53E, NP2000
-C-130H) nothing. The targeted search's frequency grid was made finer after it: in steps of a quarter bin it never tried
+C-130H) nothing. *On the final code (63c185f, 2026-11-23; PURSUE analysis `audio_heldout.py`)*: 16 right, none wrong
+(CH-47 6 of 11, MV-22 3 of 12, C-130J 3 of 6, MC-130H 1 of 3, H-60 3 of 6), and nothing on 13 spans of airframes not
+in the table (the C-2A's two now set its entry). Lost: one MV-22 cabin to `SEARCH_FIRST` (its fundamental is weaker
+than its x2), and a CH-47 and an MV-22 to the finer grid below (F placed 0.3 % off on a comb heard from x2, so a tone
+61 times higher is looked for 1.8 Hz away). The rules were not tuned on these spans. The targeted search's frequency grid was made finer after it: in steps of a quarter bin it never tried
 a CH-47's 11.25 Hz (0.56 % apart) and looked for its tone 2.5 Hz off; now 0.05 %.
 *Mains too faint for a line* (`mains_search`, 2026-11-22). ENF-WHU (Hua et al. 2021: 130 phone and recorder
 recordings with the grid's frequency logged beside them, 50 without mains) showed the line rules miss most faint mains:

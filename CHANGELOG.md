@@ -31,8 +31,8 @@ sourced gun rates, and only on an aircraft.
 
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
-harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage named 19 correctly,
-none wrongly, and nothing on 15 spans of airframes not in the table. Guards set by false namings: a series needs its
+harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage names 16 correctly,
+none wrongly, and nothing on 13 spans of airframes not in the table. Guards set by false namings: a series needs its
 fundamental, a series inside a denser comb names nothing, and a rotor's comb is not mains with sidebands.
 
 **Faint mains.** Where no line rule finds the mains, the stage looks for its higher harmonics as lines, its comb summed
