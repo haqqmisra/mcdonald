@@ -9,8 +9,8 @@ authors:
   - family-names: Haqq-Misra
     given-names: Jacob
     affiliation: Blue Marble Space
-version: 0.5.9
-date-released: 2026-11-19
+version: 0.5.10
+date-released: 2026-11-23
 license: BSD-3-Clause
 doi: 10.5281/zenodo.23652954
 identifiers:
@@ -18,8 +18,8 @@ identifiers:
     value: 10.5281/zenodo.23652954
     description: "Concept DOI: always resolves to the newest version"
   - type: doi
-    value: 10.5281/zenodo.24381952
-    description: "Version DOI for v0.5.9"
+    value: 10.5281/zenodo.24471817
+    description: "Version DOI for v0.5.10"
 repository-code: "https://github.com/haqqmisra/mcdonald"
 url: "https://pypi.org/project/mcdonald/"
 keywords:
