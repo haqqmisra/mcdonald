@@ -159,6 +159,28 @@ Every version that went out, newest first. The version is written in one place,
   843 videos of the reference-data folder no reference case's frames touch such a piece. On PURSUE it finds no
   replay, and title cards only in the four releases that were edited with them, such as PR051 and PR055.
 
+- **Amateur clips: `mcdonald run` reads a video's edit once, not at every run** (`edits.measure(keep=)`, `edits.kept`;
+  method section 121; IDEAS.md AM24). Since the edits strand, `run` reads every frame of the whole video to find its
+  title cards, cuts and replays. A window's run, a `batch` and a shared file's rerun start afresh for each object, so
+  the same video was read again and again. Its reading is now kept in the storage folder, in readings/edits/.
+  It is used again only for the same file, unchanged, read by the same version of `edits`. The file's size, its time
+  of change and a fingerprint of its first and last million bytes must all match. Any other file, or any change, is read
+  again. `mcdonald edits VIDEO --fresh` reads every frame again. The reports are the same either way. The 15 reference case files rerun to
+  the same 812 outputs with the reading made afresh, kept from an earlier run, or kept by another version. Kept, they
+  rerun in 6,605 s instead of 7,788.
+- **Amateur clips: `mcdonald edits` finds replays in daylight by their pictures** (`edits.replays_by_picture`; method
+  section 122; IDEAS.md AM25). A replay shows earlier footage again, often enlarged, slowed or both. Until now `edits`
+  found one only along the path of a bright point on a dark sky. It now also compares the pictures. Each picture after a
+  join is shrunk and looked for in the earlier pictures. A panning camera shows the same piece of scene in many
+  frames, so a single picture cannot say when it was filmed. The camera's own small shake can: the replay's next few
+  seconds must repeat the shake of the original. Then every picture of the replay must match its original, with the
+  crop held still. Filming the same view again does not pass, because the shake differs. A camera that held still
+  cannot be told apart from that, and `edits` says so. On drawn videos it finds replays enlarged 2 and 3 times and
+  slowed 2 and 4 times, with each factor to 1 %. It finds a replay with a cut inside it in two parts. It never called
+  a replay where the same view was filmed twice (0 of 160 drawn videos). On the 843 videos of the reference-data
+  folder it calls no replay, and everything else `edits` reads is as it was. The search takes about a seventh longer
+  than before, once for each video.
+
 - **Amateur clips: a hand-held phone's shake is not read as the object's flight** (`report.Case.nothing_behind`,
   `Case.consumer`; method section 106; IDEAS.md AM4). Seven phone clips sent to the maintainer showed a lone light on a
   black sky. With nothing behind the light, `layers` had nothing to measure the object's motion against. Yet the
