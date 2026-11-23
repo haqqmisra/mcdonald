@@ -1,7 +1,7 @@
 """A video's pieces, before anything is measured: cuts, held pictures and title cards, slowed stretches, replays, and
 annotations drawn in editing.
 
-  mcdonald edits VIDEO [--out DIR] [--no-figure] [--json]
+  mcdonald edits VIDEO [--out DIR] [--no-figure] [--json] [--fresh]
 
 Most UAP videos that reach a person have been through an editing app: a phone's clip with a title card, the same
 footage again enlarged or slowed, an arrow or a circle drawn on it. Measured as one piece, a replay's start reads as a
@@ -16,21 +16,29 @@ says which frames are which:
 - **slowed stretches** (`cadence`, `slowed`): each picture shown k = 2-4 times as many frames as the video's own, read
   from the rhythm of the change (a re-encoded repeat is no exact repeat); one beside a replay or just after a card is
   an editor's, one with neither may be the camera's pictures coming slower;
-- **replays** (`replays_by_point`): a later stretch that shows earlier footage again, enlarged, slowed or shifted,
-  found along the path of a bright point on a dark sky (a time stretch and a scale, turn and shift fitted between two
-  stretches of its path, then followed frame by frame);
+- **replays**: a later stretch that shows earlier footage again, enlarged, slowed or shifted -- on a dark sky along
+  the path of a bright point (`replays_by_point`: a time stretch and a scale, turn and shift fitted between two
+  stretches of its path, then followed frame by frame), and in daylit footage by its pictures (`replays_by_picture`:
+  each picture after a join looked for, shrunk, in the earlier ones, its time told by the camera's own wander, then
+  followed picture by picture with the crop held, and judged against the same view filmed again);
 - **annotations** (`annotations`): ink that stays put on the screen for ANNOT_S once while the picture under it changes
   -- a thin stroke, or a sticker of a strong colour -- often drawn on over a few frames. One drawn round a place or
   pointing at it says which object the sender means.
 
 The pieces (`pieces`) are then the video's original footage, its cards and held pictures, its replays and its slowed
 stretches, in order; `run` reads them (`guarded`, `guard`) and names the original footage where the frames it measures
-cross a cut or the edge of a card, a replay or an editor's slowed stretch, or lie in one. What it cannot find: a replay
-of daytime footage, a slow-down made by blending, a cut across blank frames. Method: docs/method.md sections 102-103.
+cross a cut or the edge of a card, a replay or an editor's slowed stretch, or lie in one. The reading is kept per video
+in the storage folder (`measure(keep=True)`, `kept`), so that `run` and this command read every frame of a video once
+(`--fresh` reads them again). What it cannot find: a replay of footage from a camera that held still, a slow-down made by
+blending that no replay explains, a cut across blank frames. Method: docs/method.md sections 102-103, 121-122.
 """
+import hashlib
 import json
 import math
+import os
 import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -622,6 +630,8 @@ def _boxes(th):
     """A thumbnail's redaction boxes: areas at BOX_DN or under that are flat to a grey level over 3 x 3 pixels, in pieces
     of BOX_SHARE of the picture or more, grown by two pixels. PURSUE's redactions change shape inside a stretch of footage
     (PR057a's grows over most of the picture at 17.6 s and shrinks at 22.5 s); a night sky is not flat, a box is."""
+    if th.min() > BOX_DN:                              # nothing dark enough: no box (and no filter to run)
+        return np.zeros(th.shape, bool)
     t = th.astype(np.int16)
     flat = (ndimage.maximum_filter(t, 3) - ndimage.minimum_filter(t, 3) <= 1) & (ndimage.maximum_filter(t, 3) <= BOX_DN)
     lab, n = ndimage.label(flat)
@@ -1119,6 +1129,623 @@ def _frame_at(sc, t):
     return int(np.clip(np.searchsorted(sc.t, t + 1e-6, side="right"), 1, sc.frames))
 
 
+# ---- replays, from the pictures (IDEAS AM25) ----------------------------------------------------
+PIC_SIGMA = 1.5        # thumbnail px: a picture's detail here is itself less a Gaussian of this (finer than `detail`'s, so
+                       # that a replay's picture shrunk 4 times keeps some)
+PIC_SCALES = 2.0 ** np.r_[np.arange(8) / 8.0, np.arange(4, 9) / 4.0]   # a replay's first picture is tried as an earlier
+                       # one enlarged 1 to 4 times: 9 % apart to 2 (a large picture misses by more when its scale is off), then 19 %
+PIC_CORE = 0.8         # the middle of a replay's picture, shrunk to the earlier one's scale, is looked for in it ...
+PIC_MIN = 8            # ... with this many thumbnail pixels on its shorter side at least (enlargements to about 4)
+PIC_STEP_S = 0.2       # s: a replay's first picture is looked for in the earlier pictures this far apart ...
+PIC_MAX = 1000         # ... at most this many of them (a longer video's further apart)
+PIC_STARTS = 30        # places a replay is looked for from, at most (the largest changes first) ...
+PIC_BURST_S = 0.5      # s: ... changes this close together one join (its first and last frames tried)
+PIC_WHEN_CANDS = 24    # earlier pictures (with their neighbours) a first picture is most like, whose times are tried
+PROPOSE = 0.6          # a first picture found in an earlier one this well (normalised correlation of their detail) is followed,
+PROPOSE_BANK = 0.45    # where it was found this well among the enlargements tried, before they were refined
+FOLLOW = 0.6           # each picture of a replay matches its original this well, at least, or it is a miss
+PIC_SHIFT = 1          # thumbnail px: each picture's crop is looked for this far round the first picture's (an editor
+                       # crops once: held there, the camera's motion in the original tells one frame from the next)
+PIC_LEARN = 10         # pictures, at least, placed to say when a replay was filmed, and matched to fit its mapping
+PIC_SLACK = 1.5        # frames: once fitted, each picture's original lies this close to the mapping of time
+PIC_MAP_RMS = 1.0      # frames: the originals lie this close to one mapping of time, rms
+PIC_NCC = 0.7          # the replay's pictures match their originals this well at the median
+PIC_OWN = 400          # thumbnails, at most, an even sample of which makes the video's own pattern (`_Pictures.own`)
+
+
+def _pic(th, mask, m=1.0):
+    """A thumbnail's detail at the scale of a picture enlarged m times from it: the marks (`mask`) filled with the level,
+    the thumbnail blurred and shrunk m times (m > 1), less a Gaussian of PIC_SIGMA, the marks set to 0. (detail, spread)."""
+    a = th.astype(np.float32)
+    live = ~mask
+    if mask.any() and live.any():
+        a = np.where(mask, float(a[live].mean()), a)
+    if m > 1.0:                                       # each of its pixels the mean of m x m of the enlarged picture's
+        a = ndimage.zoom(ndimage.gaussian_filter(a, math.sqrt((m * m - 1) / 12), mode="nearest"), 1.0 / m, order=1,
+                         prefilter=False)
+        mask = ndimage.zoom(mask.astype(np.float32), 1.0 / m, order=1, prefilter=False) > 0.25
+    d = a - ndimage.gaussian_filter(a, PIC_SIGMA, mode="nearest")
+    d[mask] = 0.0
+    live = ~mask
+    return d.astype(np.float32), float(d[live].std()) if live.any() else 0.0
+
+
+class _Pictures:
+    """The thumbnails' detail (`_pic`, the clip's marks and each picture's own redaction boxes left out), made once each
+    as asked for, and a bank of the pictures a replay's first picture is looked for in (`bank`, `look`): their Fourier
+    transforms and running sums kept, so that one template is looked for in all of them at once."""
+
+    def __init__(self, sc, static):
+        self.sc, self.static, self.memo, self.steps, self.masks = sc, static, {}, {}, {}
+        dark = np.asarray(sc.dark, bool)              # a dark frame is the point's (`replays_by_point`): its thumbnail keeps
+        self.dark = dark[np.minimum(np.arange(len(sc.thumbs)) * sc.thumb_every, len(dark) - 1)]   # brightest pixels
+        # the video's own pattern -- the detail of the median of an even sample of its thumbnails -- is taken out of each
+        # as far as the thumbnail holds it: a sensor's fixed pattern (an infrared camera's stripes and shading) and
+        # anything burned in at a fixed place match between any two frames, unmoved, and would pass for a replay whose
+        # crop held still; a scene that moves leaves its median nearly plain, and its thumbnails nearly as they were
+        lit = np.nonzero(~self.dark)[0]
+        idx = lit[np.unique(np.linspace(0, len(lit) - 1, min(PIC_OWN, len(lit))).astype(int))] if len(lit) else lit
+        own = np.median(sc.thumbs[idx].astype(np.float32), axis=0) if len(idx) else np.zeros(sc.thumbs.shape[1:], np.float32)
+        self.own = own - ndimage.gaussian_filter(own, PIC_SIGMA, mode="nearest")
+        self.own_n = float((self.own * self.own).sum())
+
+    def mask(self, k):
+        got = self.masks.get(k)
+        if got is None:
+            if len(self.masks) > 6000:
+                self.masks.clear()
+            got = self.masks[k] = self.static | _boxes(self.sc.thumbs[k])
+        return got
+
+    def get(self, k):
+        got = self.memo.get(k)
+        if got is None:
+            if len(self.memo) > 6000:
+                self.memo.clear()
+            th = self.sc.thumbs[k]
+            got = self.memo[k] = (np.zeros(th.shape, np.float32), 0.0) if self.dark[k] else _pic(self.less(k), self.mask(k))
+        return got
+
+    def less(self, k):
+        """Thumbnail k less the video's own pattern (`own`), as much of it as the thumbnail's detail holds (its least
+        squares share, 0 to 1.5)."""
+        th = self.sc.thumbs[k].astype(np.float32)
+        if self.own_n <= 1e-6:
+            return th
+        d = th - ndimage.gaussian_filter(th, PIC_SIGMA, mode="nearest")
+        a = float(np.clip((d * self.own).sum() / self.own_n, 0.0, 1.5))
+        return th - a * self.own
+
+    def template(self, k, m):
+        """The middle PIC_CORE of thumbnail k shrunk m times, and where that middle starts in the shrunk picture; None
+        where it is too small or too plain, or a dark frame's."""
+        if self.dark[k]:
+            return None
+        d, sd = _pic(self.less(k), self.mask(k), m)
+        h, w = d.shape
+        ch, cw = int(round(h * PIC_CORE)), int(round(w * PIC_CORE))
+        if min(ch, cw) < PIC_MIN or sd < DETAIL_DN:
+            return None
+        y0, x0 = (h - ch) // 2, (w - cw) // 2
+        return d[y0:y0 + ch, x0:x0 + cw], (y0, x0)
+
+    def step(self, k):
+        """The scene's shift from thumbnail k - 1 to k (complex x + iy, thumbnail pixels): k's detail matched against
+        k - 1's at the best shift up to PAN of the width, to a fraction of a pixel; NaN where the pair is too plain to
+        match (DETAIL_DN) or matched under COHERE. Made once each."""
+        got = self.steps.get(k)
+        if got is None:
+            got = complex(np.nan, np.nan)
+            (da, sa), (db, sb) = self.get(max(k - 1, 0)), self.get(k)
+            h, w = db.shape
+            mg = max(1, int(round(PAN * w)))
+            if k > 0 and min(sa, sb) >= DETAIL_DN and h > 2 * mg + 4 and w > 2 * mg + 4:
+                r = ncc_valid(da, db[mg:h - mg, mg:w - mg])
+                if r is not None:
+                    v, py, px = _peak(r)
+                    if v >= COHERE:                    # where k's middle lies in k - 1: the scene moved the other way
+                        got = complex(mg - px, mg - py)
+            self.steps[k] = got
+        return got
+
+    def path(self, lo, hi):
+        """The scene's place in thumbnails lo to hi - 1 (complex, thumbnail pixels, 0 at lo; `step` summed) and the piece
+        of the camera's path each is in: a step that could not be matched starts a new piece."""
+        st = np.array([self.step(k) for k in range(lo + 1, hi)], complex)
+        bad = ~np.isfinite(st)
+        return np.r_[0, np.cumsum(np.where(bad, 0, st))], np.r_[0, np.cumsum(bad)]
+
+    def bank(self, ks):
+        """The pictures `ks` (thumbnails) made the bank `look` searches: their details' Fourier transforms and running
+        sums of the details and of their squares."""
+        from scipy import fft as sfft
+        self.ks = np.asarray(ks, int)
+        X = np.stack([self.get(k)[0] for k in ks]).astype(np.float32) if len(ks) else np.zeros((0, 1, 1), np.float32)
+        self.N, self.H, self.W = X.shape
+        self.F = sfft.rfft2(X, workers=1) if len(ks) else None
+        self.c1 = np.zeros((self.N, self.H + 1, self.W + 1), np.float32)
+        self.c2 = np.zeros_like(self.c1)
+        self.c1[:, 1:, 1:] = X.cumsum(1).cumsum(2)
+        self.c2[:, 1:, 1:] = (X * X).cumsum(1).cumsum(2)
+
+    def look(self, T, n):
+        """Template T looked for in the first n pictures of the bank, wholly inside each: the best normalised correlation
+        in each and where (value, y, x arrays), or None for a flat template."""
+        from scipy import fft as sfft
+        H, W = self.H, self.W
+        h, w = T.shape
+        if n <= 0 or h > H or w > W:
+            return None
+        T0 = (T - T.mean()).astype(np.float32)
+        nT = math.sqrt(float((T0 * T0).sum()))
+        if nT <= 1e-6:
+            return None
+        FT = np.conj(sfft.rfft2(T0, s=(H, W), workers=1))
+        out = []
+        for a in range(0, n, 250):                    # in parts: the correlation maps of all at once are large
+            b = min(n, a + 250)
+            num = sfft.irfft2(self.F[a:b] * FT, s=(H, W), workers=1)[:, :H - h + 1, :W - w + 1]
+            c1, c2 = self.c1[a:b], self.c2[a:b]
+            s1 = c1[:, h:, w:] - c1[:, :-h, w:] - c1[:, h:, :-w] + c1[:, :-h, :-w]
+            s2 = c2[:, h:, w:] - c2[:, :-h, w:] - c2[:, h:, :-w] + c2[:, :-h, :-w]
+            var = s2 - s1 * s1 / (h * w)
+            floor = 1e-4 * nT * nT
+            r = np.where(var < floor, 0.0, num / np.sqrt(np.maximum(var, floor)) / nT).reshape(b - a, -1)
+            j = r.argmax(axis=1)
+            out.append((r[np.arange(b - a), j], j // (W - w + 1), j % (W - w + 1)))
+        return tuple(np.concatenate(x) for x in zip(*out))
+
+
+def _peak(r):
+    """The place of the largest value of a 2-D map, to a fraction of a pixel (a parabola through it and its neighbours
+    on each axis): (value, y, x)."""
+    k = int(np.argmax(r))
+    y, x = divmod(k, r.shape[1])
+    v = float(r[y, x])
+
+    def frac(a, b, c):
+        den = a - 2 * b + c
+        return 0.0 if den >= 0 else float(np.clip(0.5 * (a - c) / den, -0.5, 0.5))
+    fy = frac(r[y - 1, x], v, r[y + 1, x]) if 0 < y < r.shape[0] - 1 else 0.0
+    fx = frac(r[y, x - 1], v, r[y, x + 1]) if 0 < x < r.shape[1] - 1 else 0.0
+    return v, y + fy, x + fx
+
+
+def _match_at(P, k, T, y, x, R=PIC_SHIFT):
+    """Template T (a replay's shrunk picture) looked for in thumbnail k's detail within R pixels of (y, x), its top-left
+    corner: (ncc, y, x) at the best place, to a fraction of a pixel, and the ncc at (y, x) itself (interpolated); None
+    where it falls off the picture."""
+    D = P.get(k)[0]
+    h, w = T.shape
+    y0, x0 = int(round(y)) - R, int(round(x)) - R
+    a0, b0 = max(0, y0), max(0, x0)
+    a1, b1 = min(D.shape[0], y0 + h + 2 * R), min(D.shape[1], x0 + w + 2 * R)
+    if a1 - a0 < h or b1 - b0 < w:
+        return None
+    r = ncc_valid(D[a0:a1, b0:b1], T)
+    if r is None:
+        return None
+    v, py, px = _peak(r)
+    fy, fx = float(np.clip(y - a0, 0, r.shape[0] - 1)), float(np.clip(x - b0, 0, r.shape[1] - 1))
+    at = float(ndimage.map_coordinates(r, [[fy], [fx]], order=1)[0])
+    return v, a0 + py, b0 + px, at
+
+
+def _picture_starts(sc, held, cut_rows, blank, stops, taken):
+    """Frames (indices) where a replay may start: just after a held picture, a card or a blank, and at every change of
+    the whole picture (`cuts`' rows; one a pan or zoom of the frame before gives counted as half its size), each with
+    STRETCH_S before it and STRETCH_S of frames a replay can run through
+    after it; not inside a replay found already (`taken`); of a burst of changes PIC_BURST_S apart, its first and last.
+    The largest changes first, PIC_STARTS at most."""
+    n, fps = sc.frames, sc.meta["fps"]
+    d = np.nan_to_num(np.asarray(sc.diff, float))
+    cand = {}
+    for h in held:
+        if h["frames"][1] < n:
+            cand[h["frames"][1]] = np.inf             # the frame after it (index = its last frame's number)
+    for a, b in blank:
+        if b + 1 < n:
+            cand[int(b) + 1] = np.inf
+    for c in cut_rows:                                 # (a replay of a slow pan can start as a zoom of the frame before)
+        i = c["frame"] - 1
+        cand.setdefault(i, float(d[i]) * (0.5 if c["kind"] == "camera" else 1.0))
+    span = int(round(STRETCH_S * fps))
+    free = np.r_[0, np.cumsum(~np.asarray(stops, bool))]
+    ok = []
+    for i, size in sorted(cand.items()):               # (frame i itself may be a cut's, a stop for a point's path)
+        if sc.t[i] < STRETCH_S or i + 1 + span > n or free[i + 1 + span] - free[i + 1] < span:
+            continue
+        if any(a <= i <= b for a, b in taken):
+            continue
+        ok.append((i, size))
+    # a burst of changes is one join: its first frame and its last (the first after it settles) are tried, at the
+    # burst's largest change
+    out, group = [], []
+    for i, size in ok + [(None, None)]:
+        if group and (i is None or sc.t[i] - sc.t[group[-1][0]] > PIC_BURST_S):
+            top = max(g[1] for g in group)
+            out += [(top, g) for g in sorted({group[0][0], group[-1][0]})]
+            group = []
+        if i is not None:
+            group.append((i, size))
+    return [i for _, i in sorted(out, key=lambda x: (-x[0], x[1]))[:PIC_STARTS]]
+
+
+PIC_WHEN_S = 3.0       # s: so much of a replay is placed in one earlier picture to say when its first picture was filmed
+PIC_AWAY_S = 0.5       # s: a replay's pictures match their originals better than the originals this far either side ...
+PIC_SHARP = 0.06       # ... by this much at the median (a pattern fixed in the frame matches them all alike: PURSUE's PR098
+                       # and an AARO video -0.03 to 0.01; drawn true replays 0.12 and over, median 0.77) ...
+PIC_SHARP_N = 30       # ... of this many of them, at most
+PIC_MISS = 3           # pictures in a row that miss end a replay (EXTEND_RUN's rule)
+PIC_REFIT = 5          # pictures: the mapping of time is fitted again after this many more ...
+PIC_DECISIVE = 0.01    # ... of those that matched one original better than the next by this much (a still camera's do not)
+PIC_TIE = 0.005        # a near tie between originals goes to the one nearer the mapping: this much match a frame off it
+PIC_SMOOTH_S = 0.0     # s: the crop's place is averaged this far either side before its wander is taken (none: in the drawn
+                       # calibration averaging hurt -- the same view filmed again differs from frame to frame too)
+WANDER_MIN = 0.3       # thumbnail px: an original camera that wandered less than this held still
+CROP_MAX = 0.6         # thumbnail px: a replay's crop holds still, its place wandering under this (an editor crops once)
+PIC_STEADY = 0.25      # ... and under this share of the original camera's own wander (drawn calibration, method section 122:
+                       # chosen on 320 clips where the same view filmed again went from 0.33, true replays' median 0.08;
+                       # held on 320 others, the same view filmed again from 0.41, none called)
+
+
+def replays_by_picture(sc, static, stops, held, cut_rows, blank, taken=()):
+    """Replays found by matching pictures (daytime footage): a later stretch whose pictures are earlier ones cropped and
+    enlarged, shown at another speed, or both.
+
+    From each place a replay may start (`_picture_starts`), its picture shrunk 1 to 4 times (PIC_SCALES) is looked for
+    in the earlier pictures PIC_STEP_S apart (`_Pictures.look`), and refined where it matched best (every frame near it,
+    the enlargement to 3 %). A panning camera shows one piece of the scene in many frames, each at another place, so
+    the first picture alone cannot say when it was filmed: the replay's next pictures are placed in that best earlier
+    picture, and their path is matched against the original camera's (`_when`) -- the camera's own wander says when,
+    and how much the replay is slowed. From there the replay is followed picture by picture both ways
+    (`_follow_pictures`), the crop held where the first picture had it. It is a replay where (`_judged`) its originals
+    lie on one mapping of time (slowed by 0.25 to 4, within PIC_MAP_RMS frames rms), STRETCH_S of original or more, all
+    before the replay; its pictures match them at a median of PIC_NCC or better; and the crop held still, wandering
+    under CROP_MAX and under a DETAIL_X-th of the original camera's own wander. The same view filmed again, or a camera
+    panning back over it, has a wander of its own; a camera that held still (under WANDER_MIN) cannot be told from it.
+    Returns (replays, every stretch followed)."""
+    n, fps = sc.frames, sc.meta["fps"]
+    every = sc.thumb_every
+    K = len(sc.thumbs)
+    if K < 2:
+        return [], []
+    P = _Pictures(sc, static)
+    kof = lambda i: min(int(round(i / every)), K - 1)        # noqa: E731 -- a frame's thumbnail
+    step = max(1, int(round(PIC_STEP_S * fps / every)), int(math.ceil(K / PIC_MAX)))
+    ks = [k for k in range(0, K, step) if not stops[min(k * every, n - 1)] and P.get(k)[1] >= DETAIL_DN]
+    P.bank(ks)
+    bank_frames = np.array([k * every for k in ks], int)
+    taken = [list(x) for x in taken]
+    out, tried = [], []
+    log = sc.picture_log = []                          # where each place a replay may start was left, for a study of the method
+    for j0 in _picture_starts(sc, held, cut_rows, blank, stops, taken):
+        if any(a <= j0 <= b for a, b in taken):
+            continue
+        j = min(j0 + 2 * every, n - 1)                 # a frame or two in: past a dissolve's first frames
+        before = sc.t[j0] - STRETCH_S
+        nb = int(np.searchsorted(sc.t[bank_frames], before)) if len(ks) else 0
+        top = np.full(nb, -1.0)                       # each earlier picture's best match over the enlargements, and at which
+        at_m = np.ones(nb)
+        for m in PIC_SCALES:
+            got = P.template(kof(j), m)
+            if got is None:
+                continue
+            found = P.look(got[0], nb)
+            if found is None:
+                continue
+            better = found[0] > top
+            top[better], at_m[better] = found[0][better], m
+        if not nb or top.max() < PROPOSE_BANK:
+            log.append((int(j0) + 1, "proposal", float(top.max()) if nb else None))
+            continue
+        limit = kof(int(np.searchsorted(sc.t, before)))
+        b = int(np.argmax(top))
+        r = _refine(sc, P, kof(j), ks[b], at_m[b], step, limit)
+        if r is None:
+            log.append((int(j0) + 1, "refine", float(top[b])))
+            continue
+        pre = _sharp(sc, P, [j], [r[1]], r[2], r[5], r[6], kof, j)      # the first picture alone, before its time is
+        if pre is not None and pre < PIC_SHARP:                          # sought (a fixed pattern fails at once)
+            log.append((int(j0) + 1, "time", pre))
+            continue
+        near = [b for b in np.argsort(-top)[:PIC_WHEN_CANDS] if top[b] >= PROPOSE_BANK]     # the best few, each
+        cands = sorted({k for b in near for k in range(ks[b] - step, ks[b] + step + 1)       # with its neighbours
+                        if 0 <= k < limit and not stops[min(k * every, n - 1)]})
+        when = _when(sc, P, j, r, cands, kof, stops, limit)
+        if when is None:
+            log.append((int(j0) + 1, "when", len(cands)))
+            continue
+        k0, s, rms = when
+        T = r[3]
+        rr = ncc_valid(P.get(k0)[0], T)
+        if rr is None:
+            continue
+        v, y, x = _peak(rr)
+        if v < FOLLOW:
+            log.append((int(j0) + 1, "start", float(v)))
+            continue
+        # before following it: do the pictures placed match their mapped originals better than the originals half a
+        # second away? A pattern fixed in the frame (a sensor's, a codec's blocks, a mask's edge) matches all alike
+        fr = [i for i in range(j, min(n, j + int(round(PIC_WHEN_S * fps)) + 1), every) if not stops[i]]
+        sharp0 = _sharp(sc, P, fr, [k0 + (sc.t[i] - sc.t[j]) / s * fps / every for i in fr], r[2], y, x, kof, j)
+        if sharp0 is None or sharp0 < PIC_SHARP:
+            log.append((int(j0) + 1, "time", sharp0))
+            continue
+        rep = _follow_pictures(sc, P, j, (v, k0, r[2], T, r[4], y, x), stops, kof, slowed_by=s)
+        rep.update(start=int(j0) + 1, when_rms_px=float(rms), sharp_start=float(sharp0))
+        _judged(sc, P, rep)
+        tried.append(rep)
+        if rep["accepted"]:
+            out.append(rep)
+            taken.append([rep["replay_frames"][0] - 1, rep["replay_frames"][1] - 1])
+    return sorted(out, key=lambda r: r["replay_t"][0]), tried
+
+
+def _refine(sc, P, kj, k0, m0, step, limit):
+    """The best match refined: every thumbnail within `step` of the bank's best (before `limit`), the enlargement within
+    9 % of the bank's in 3 % steps, then within 3 % of the best in 1 % steps, the crop anywhere: (ncc, k, m, T, corner, y, x) at the best, or None under PROPOSE."""
+    out = None
+    for ms, ks in ((m0 * np.exp(np.linspace(-0.09, 0.09, 7)), range(max(0, k0 - step), min(limit, k0 + step + 1))),
+                   (None, None)):
+        if ms is None:                                 # then the enlargement to 1 %, at the thumbnail found
+            if out is None:
+                break
+            ms, ks = out[2] * np.exp(np.linspace(-0.03, 0.03, 7)), (out[1],)
+        for m in ms:
+            if m < 1 / 1.03:                           # a crop is not smaller than the picture it was cropped from
+                continue
+            got = P.template(kj, m)
+            if got is None:
+                continue
+            T, corner = got
+            for k in ks:
+                r = ncc_valid(P.get(k)[0], T)
+                if r is None:
+                    continue
+                v, y, x = _peak(r)
+                if out is None or v > out[0]:
+                    out = (v, k, float(m), T, corner, y, x)
+    return out if out is not None and out[0] >= PROPOSE else None
+
+
+def _when(sc, P, j, r, cands, kof, stops, limit):
+    """When the replay's first picture (frame j) was filmed, and how much the replay is slowed: its pictures over
+    PIC_WHEN_S, each placed in the earlier picture it matched best (`r`: its thumbnail, enlargement and template), trace
+    the scene's place in the original as the camera moved -- p(v) = c - z(u(v)), z the original camera's path
+    (`_Pictures.path`) and u(v) = u0 + (v - v0) / slowed_by. Each candidate first thumbnail (`cands`) and each slowing of
+    SLOW_GRID is tried; the one whose path leaves the least miss (rms, after the crop's place c is taken out) is taken.
+    (thumbnail, slowed_by, miss in thumbnail pixels), or None where too few pictures could be placed."""
+    _, k_ref, m = r[0], r[1], r[2]
+    n, every, t = sc.frames, sc.thumb_every, sc.t
+    K = len(sc.thumbs)
+    canvas = P.get(k_ref)[0]
+    tv, pz, misses = [], [], 0
+    i = j
+    while i < n and not stops[i] and t[i] - t[j] <= PIC_WHEN_S:
+        got = P.template(kof(i), m)
+        rr = ncc_valid(canvas, got[0]) if got is not None and got[0].shape[0] < canvas.shape[0] else None
+        v, py, px = _peak(rr) if rr is not None else (-1.0, 0.0, 0.0)
+        if v >= FOLLOW:
+            tv.append(t[i])
+            pz.append(px + 1j * py)
+            misses = 0
+        else:
+            misses += 1
+            if misses >= PIC_MISS:
+                break
+        i += every
+    if len(tv) < PIC_LEARN or not cands:
+        return None
+    dv = np.asarray(tv) - t[j]
+    pz = np.asarray(pz)
+    tk = t[np.minimum(np.arange(K) * every, n - 1)]
+    best = (np.inf, None, None)
+    S = SLOW_GRID
+    reach = int(np.searchsorted(tk, tk[0] + dv[-1] / S[0])) + 2      # thumbnails an original can take at the most
+    groups, cur = [], [cands[0]]                      # candidates near each other share one stretch of the camera's path
+    for k in cands[1:]:
+        if k - cur[-1] > reach or len(cur) >= 64:
+            groups.append(cur)
+            cur = []
+        cur.append(k)
+    groups.append(cur)
+    for kk in groups:
+        kk = np.asarray(kk)
+        base = int(kk[0])
+        z, seg = P.path(base, min(limit, int(kk[-1]) + reach + 1))
+        u = tk[kk][:, None, None] + dv[None, None, :] / S[None, :, None]
+        lo = np.clip(np.searchsorted(tk, u, side="right") - 1, base, base + len(z) - 1)
+        hi = np.minimum(lo + 1, base + len(z) - 1)
+        w = np.clip((u - tk[lo]) / np.maximum(tk[hi] - tk[lo], 1e-9), 0.0, 1.0)
+        zu = z[lo - base] * (1 - w) + z[hi - base] * w
+        s0 = seg[kk - base][:, None, None]
+        ok = ((seg[lo - base] == s0) & (seg[hi - base] == s0) & (hi < limit) & (lo + 1 == hi)
+              & (u <= tk[min(limit, base + len(z) - 1)])).all(axis=2)
+        res = pz[None, None, :] + zu
+        res = res - res.mean(axis=2, keepdims=True)
+        rms = np.sqrt((np.abs(res) ** 2).mean(axis=2))
+        rms[~ok] = np.inf
+        c, g = np.unravel_index(int(np.argmin(rms)), rms.shape)
+        if rms[c, g] < best[0]:
+            best = (float(rms[c, g]), int(kk[c]), float(S[g]))
+    if not np.isfinite(best[0]):
+        return None
+    return best[1], best[2], best[0]
+
+
+def _follow_pictures(sc, P, j, r, stops, kof, slowed_by=None):
+    """Follow a replay picture by picture from frame j, forward and then back: each picture's original is looked for
+    within 2 thumbnails of the mapping of time -- from (r's thumbnail at frame j, `slowed_by`), fitted again on the
+    pictures that matched one original clearly better than the next (PIC_DECISIVE) as it goes, a near tie going to the
+    one nearer the mapping (PIC_TIE) -- its crop within PIC_SHIFT of where frame j had it (held there, the camera's motion
+    in the original tells one frame from the next). PIC_MISS misses in a row, a frame a replay cannot run through
+    (`stops`), or an original that would reach the replay end it. Returns a dict: pairs (replay frame index, original
+    thumbnail, ncc, crop y, x, margin over the next best, the original thumbnail to a fraction of a frame), enlarged_by,
+    corner (where the looked-for middle starts in the shrunk picture)."""
+    _, k0, m, _, corner, y, x = r
+    every, n, K = sc.thumb_every, sc.frames, len(sc.thumbs)
+    t = sc.t
+    tk = t[np.minimum(np.arange(K) * every, n - 1)]   # each thumbnail's time
+    pairs = {j: (k0, r[0], y, x, 0.0, float(k0))}
+    templates = {}
+
+    def template(i):
+        k = kof(i)
+        if k not in templates:
+            got = P.template(k, m)
+            templates[k] = got[0] if got is not None else None
+        return templates[k]
+
+    first = (1.0 / slowed_by, tk[k0] - t[j] / slowed_by)
+    for direction in (1, -1):
+        cur = j if direction > 0 else min(pairs)
+        misses, fitted, line = 0, 0, first
+        i = cur + direction * every
+        while 0 <= i < n and not stops[i]:
+            start = min(pairs)                        # the replay's first frame so far: every original lies before it
+            good = [(f, p) for f, p in pairs.items() if p[1] >= FOLLOW and p[4] >= PIC_DECISIVE]
+            if len(good) >= PIC_LEARN and len(good) - fitted >= PIC_REFIT:
+                line = np.polyfit(t[[f for f, _ in good]], np.interp([p[5] for _, p in good], np.arange(K), tk), 1)
+                y, x = float(np.median([p[2] for _, p in good])), float(np.median([p[3] for _, p in good]))
+                fitted = len(good)
+            u = float(np.interp(line[0] * t[i] + line[1], tk, np.arange(K)))   # the mapping's thumbnail (fraction)
+            near = int(round(u))
+            T = template(i)
+            got = []
+            if T is not None:
+                for k in range(near - 2, near + 3):
+                    if not 0 <= k < K or k * every >= start or stops[min(k * every, n - 1)]:
+                        continue
+                    f = _match_at(P, k, T, y, x)     # judged at the crop held: where a pan makes a shift of the crop
+                    if f is not None:                 # and a frame of time alike, the crop is not let take the time's part
+                        got.append((f[3] - PIC_TIE * abs(k - u), f[3], k, f[1], f[2], f[0]))
+            raw = {g[2]: g[1] for g in got}
+            got.sort(reverse=True)
+            if got and got[0][5] >= FOLLOW:
+                margin = got[0][0] - got[1][0] if len(got) > 1 else 1.0
+                k = got[0][2]                         # to a fraction of a frame: a parabola through it and either side
+                frac = 0.0                            # (a blended picture lies between two)
+                if k - 1 in raw and k + 1 in raw:
+                    den = raw[k - 1] - 2 * raw[k] + raw[k + 1]
+                    frac = float(np.clip(0.5 * (raw[k - 1] - raw[k + 1]) / den, -0.5, 0.5)) if den < 0 else 0.0
+                pairs[i] = (k, got[0][5], got[0][3], got[0][4], margin, k + frac)
+                misses = 0
+            else:
+                misses += 1
+                if misses >= PIC_MISS:
+                    break
+            i += direction * every
+    return dict(pairs=[(f, *pairs[f]) for f in sorted(pairs)], enlarged_by=float(m), corner=list(corner))
+
+
+def _sharp(sc, P, frames, origins, m, y, x, kof, start):
+    """How much better a replay's pictures match their mapped originals than the originals PIC_AWAY_S either side, at
+    the crop held (y, x): the median over up to PIC_SHARP_N of them (evenly) of the match at the original less the
+    better of the two away, None where fewer than 5 (or than were given) can be read. `frames` are the replay's
+    (indices), `origins` their originals (thumbnails, fractions), `start` the replay's first frame (every original lies
+    before it)."""
+    every, n, K = sc.thumb_every, sc.frames, len(sc.thumbs)
+    d = max(1, int(round(PIC_AWAY_S * sc.meta["fps"] / every)))
+    idx = np.unique(np.linspace(0, len(frames) - 1, min(PIC_SHARP_N, len(frames))).astype(int)) if len(frames) else []
+    got = []
+    for i in idx:
+        k = int(round(origins[i]))
+        tp = P.template(kof(frames[i]), m)
+        if tp is None or not 0 <= k < K:
+            continue
+        at = _match_at(P, k, tp[0], y, x)
+        away = [_match_at(P, a, tp[0], y, x) for a in (k - d, k + d)
+                if 0 <= a < K and a * every < start and not P.dark[a]]
+        away = [w[3] for w in away if w is not None]
+        if at is not None and away:
+            got.append(at[3] - max(away))
+    return float(np.median(got)) if len(got) >= min(5, len(frames)) else None
+
+
+def _smooth(t, z, half):
+    """z (at times t, sorted) averaged over `half` either side of each time."""
+    c = np.r_[0, np.cumsum(z)]
+    a = np.searchsorted(t, t - half, side="left")
+    b = np.searchsorted(t, t + half, side="right")
+    return (c[b] - c[a]) / np.maximum(b - a, 1)
+
+
+def _judged(sc, P, rep):
+    """Is a followed stretch a replay (`replays_by_picture`)? Sets accepted, why, still (all else a replay's, but the
+    camera held still), and the replay's fields as the point method's (slowed_by, enlarged_by, orig_t, replay_t,
+    orig_frames, replay_frames, fit) with how="picture", the median match (ncc), the mapping's rms (map_rms_frames), the
+    crop's wander (crop_px) against the original camera's (wander_px), and the crop's box in the clip's pixels."""
+    every, n = sc.thumb_every, sc.frames
+    t = sc.t
+    fs = _frame_s(sc)
+    tk = lambda k: t[min(k * every, n - 1)]          # noqa: E731
+    good = [p for p in rep["pairs"] if p[2] >= FOLLOW]
+    rep.update(accepted=False, still=False, how="picture", turned_deg=0.0)
+    if len(good) < PIC_LEARN:
+        rep["why"] = f"{len(good)} pictures matched"
+        return rep
+    v = np.array([t[p[0]] for p in good])
+    K = len(sc.thumbs)
+    u = np.interp([p[6] for p in good], np.arange(K), t[np.minimum(np.arange(K) * every, n - 1)])
+    keep = np.ones(len(v), bool)
+    for _ in range(2):                                 # the mapping, then again without the pictures far off it
+        b, a = np.polyfit(v[keep], u[keep], 1)
+        keep = np.abs(u - (b * v + a)) <= PIC_SLACK * fs
+        if keep.sum() < PIC_LEARN:
+            rep["why"] = "no one mapping of time"
+            return rep
+    b, a = np.polyfit(v[keep], u[keep], 1)
+    res = u[keep] - (b * v[keep] + a)
+    g = [p for p, k in zip(good, keep) if k]
+    m = rep["enlarged_by"]
+    s = 1.0 / b if b > 0 else float("inf")
+    vr = [float(v[keep].min()), float(v[keep].max())]
+    ur = [float(b * vr[0] + a), float(b * vr[1] + a)]
+    z = np.array([p[4] + 1j * p[3] for p in g])     # the crop's place in the original's thumbnail, averaged over
+    crop = _wander(v[keep], _smooth(v[keep], z, PIC_SMOOTH_S))   # PIC_SMOOTH_S (a blend's picture lies between two)
+    k0, k1 = min(p[1] for p in g), max(p[1] for p in g)
+    zs, ss = P.path(k0, k1 + 1)
+    main = ss == np.bincount(ss - ss.min()).argmax() + ss.min()     # the longest piece of the camera's path there
+    tt = np.array([tk(k) for k in range(k0, k1 + 1)])
+    wander = _wander(tt[main], zs[main]) if main.sum() >= 5 else 0.0
+    cy, cx = float(np.median([p[3] for p in g])) - rep["corner"][0], float(np.median([p[4] for p in g])) - rep["corner"][1]
+    k = sc.meta["scale"] * sc.meta.get("thumb_block", THUMB)
+    th, tw = sc.thumbs.shape[1:]
+    rep.update(slowed_by=float(s), orig_t=ur, replay_t=vr, matched_t=list(vr), ncc=float(np.median([p[2] for p in g])),
+               map_rms_frames=float(np.sqrt(np.mean(res ** 2)) / fs), crop_px=float(crop), wander_px=float(wander),
+               pictures=int(len(g)), crop_box=[cx * k, cy * k, (cx + tw / m) * k, (cy + th / m) * k],
+               fit=dict(u=float(a), v=0.0), orig_frames=[_frame_at(sc, ur[0]), _frame_at(sc, ur[1])],
+               replay_frames=[_frame_at(sc, vr[0]), _frame_at(sc, vr[1])])
+    why = []
+    if ur[1] - ur[0] + fs < STRETCH_S:
+        why.append(f"{ur[1] - ur[0] + fs:.1f} s of original")
+    if not SLOW_GRID[0] / 1.05 <= s <= SLOW_GRID[-1] * 1.05:     # (the grid's ends, and a fit's reach past them)
+        why.append(f"slowed by {s:.2f}")
+    if rep["map_rms_frames"] > PIC_MAP_RMS:
+        why.append(f"originals {rep['map_rms_frames']:.1f} frames off one mapping")
+    if rep["ncc"] < PIC_NCC:
+        why.append(f"matched {rep['ncc']:.2f} at the median")
+    if not ENLARGE[0] <= m <= ENLARGE[1]:
+        why.append(f"enlarged {m:.2f}")
+    if vr[0] < ur[1]:
+        why.append("it starts before its original ends")
+    sharp = _sharp(sc, P, [p[0] for p in g], [p[6] for p in g], m, rep["pairs"][0][3], rep["pairs"][0][4],
+                   lambda i: min(int(round(i / every)), len(sc.thumbs) - 1), int(min(p[0] for p in g)))
+    rep["sharp"] = sharp
+    if sharp is None or sharp < PIC_SHARP:
+        why.append(f"its pictures match the originals {PIC_AWAY_S:g} s away nearly as well (by {sharp or 0:.3f})")
+    still = wander < WANDER_MIN
+    if still:
+        why.append(f"the camera held still: it wandered {wander:.2f} px")
+    elif not (crop < PIC_STEADY * wander and crop < CROP_MAX):
+        why.append(f"the crop wanders {crop:.2f} px, the camera {wander:.2f} px")
+    rep["accepted"] = not why
+    rep["still"] = still and len(why) == 1           # all else a replay's: told from footage filmed again it cannot be
+    rep["why"] = "; ".join(why)
+    return rep
+
+
 # ---- annotations drawn in editing --------------------------------------------------------------
 ANNOT_BLOCKS = 12      # blocks of the scan (BLOCK x BLOCK) an annotation's strokes cover, at least ...
 ANNOT_EXTENT = 8       # ... its box this many blocks long or longer ...
@@ -1444,11 +2071,28 @@ def describe(p):
 
 
 # ---- the stage ---------------------------------------------------------------------------------
-def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figure=True):
+def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figure=True, keep=False, fresh=False):
     """The stage: the scan (unless `sc` is given) and every reading of it, as a `report.Found` whose fields hold the
-    pieces, the cuts, the held pictures, the slowed stretches, the replays and the annotations; `carry` is the Scan."""
+    pieces, the cuts, the held pictures, the slowed stretches, the replays and the annotations; `carry` is the Scan.
+
+    `keep`: the reading is taken from the storage folder where this version of `edits` read the same file before
+    (`kept`), and kept there where it was read now (`keep_reading`); `carry` is then the scan's times and changes alone,
+    which the figure draws. `fresh` reads the video again all the same (and keeps that)."""
+    found = kept(video) if keep and not fresh and sc is None else None
+    if found is None:
+        found = read_scan(sc if sc is not None else scan(video, info, progress, stop))
+        if keep:
+            keep_reading(video, found)
+    if out:
+        found.files.append(write(f"{out}_edits.json", found.fields))
+        if figure:
+            found.files.append(timeline(f"{out}_edits.png", found.carry, found.fields))
+    return found
+
+
+def read_scan(sc):
+    """Every reading of a scan (`measure`), as a `report.Found` with no files; `carry` is the Scan."""
     from .report import Found
-    sc = sc if sc is not None else scan(video, info, progress, stop)
     n, fps = sc.frames, sc.meta["fps"]
     same = same_picture(sc)
     static = static_mask(sc)
@@ -1475,6 +2119,17 @@ def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figur
     for a, b in breaks:
         stops[a:b + 1] = True
     reps, tried = replays_by_point(sc, track, stretches, stops)
+    # and by the pictures (daytime footage), where the point found none: its replays come first
+    near = int(round(SLIVER_S * fps))                 # (a replay's edge frames, where its point was lost, are its own)
+    pic, pic_tried = replays_by_picture(sc, static, stops, held, cut_rows, blank,
+                                        [(r["replay_frames"][0] - 1 - near, r["replay_frames"][1] - 1 + near) for r in reps])
+    pic = _joined(sc, [{k: list(v) if isinstance(v, list) else v for k, v in r.items()
+                        if k not in ("pairs", "corner", "why", "still")} for r in pic], stops)
+    for r in pic:
+        r["orig_frames"] = [_frame_at(sc, r["orig_t"][0]), _frame_at(sc, r["orig_t"][1])]
+        r["replay_frames"] = [_frame_at(sc, r["replay_t"][0]), _frame_at(sc, r["replay_t"][1])]
+    sc.picture_tried = pic_tried                      # for a study of the method; not a finding
+    reps = sorted(reps + pic, key=lambda r: r["replay_t"][0])
     pcs = pieces(sc, held, cut_rows, slow, reps)
     for r in reps:
         r.pop("accepted", None)
@@ -1485,7 +2140,7 @@ def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figur
                   cuts=[c for c in cut_rows if c["kind"] == "cut"],
                   changes=[c for c in cut_rows if c["kind"] != "cut"], held=held, slowed=slow, replays=reps,
                   annotations=ann, point_stretches=[[int(a) + 1, int(b) + 1] for a, b in stretches],
-                  pairs_tried=len(tried), repeats=int(same.sum()))
+                  pairs_tried=len(tried), pictures_followed=len(pic_tried), repeats=int(same.sum()))
     result = {"pieces": head}
     others = [describe(p) for p in pcs if p["kind"] != "original" or p.get("after_card")]
     if others:
@@ -1496,8 +2151,10 @@ def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figur
     if len(stretches) < 2:
         npw.append(("replays by a point's path", "fewer than two stretches of a bright point on a dark sky, "
                                                  f"{STRETCH_S:g} s or longer: a replay is not looked for that way"))
-    npw.append(("replays by the picture", "a replay is found only along a bright point's path on a dark sky; one of "
-                                          "daytime footage is not found"))
+    still = [r for r in pic_tried if r.get("still")]
+    if still:
+        npw.append(("replays by the picture", f"{len(still)} later stretch(es) look like earlier footage, but the camera held "
+                                              "still there, and a replay cannot be told from the same view filmed again"))
     untested = [c for c in cut_rows if c["kind"] == "untested"]
     if untested:
         npw.append(("cuts", f"{len(untested)} change(s) of the whole picture could not be tested for a pan or zoom: the "
@@ -1505,12 +2162,112 @@ def measure(video, info=None, out=None, progress=None, stop=None, sc=None, figur
     notes = []
     if ann:
         notes.append("An annotation drawn round or pointing at a place tells you which object the sender means.")
-    files = []
-    if out:
-        files.append(write(f"{out}_edits.json", fields))
-        if figure:
-            files.append(timeline(f"{out}_edits.png", sc, fields))
-    return Found("edits", result, fields, no_power=npw, files=files, notes=notes, carry=sc)
+    return Found("edits", result, fields, no_power=npw, notes=notes, carry=sc)
+
+
+# ---- the reading kept per video (IDEAS AM24) ------------------------------------------------------
+READING = 1            # bumped by hand where a change outside this file changes what `measure` reads (the frames ffmpeg
+                       # gives, `forensics.probe`'s rate); any change to this file changes `reading_version` by itself
+KEPT_DIR = "readings"  # the storage folder's folder for what a stage keeps of a video between runs ...
+KEPT = "edits"         # ... and `edits`' own folder in it
+HEAD_TAIL = 1 << 20    # bytes: a video's content is known by its first and last this many bytes (and its size)
+
+
+def reading_version():
+    """The version of the edit reading: READING, the package's version and a hash of this file -- so that a reading
+    kept by another `edits` is never taken for this one's."""
+    global _VERSION
+    if _VERSION is None:
+        from . import __version__
+        try:
+            src = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+        except OSError:                              # no source to read (a frozen build): the version alone
+            src = "-"
+        _VERSION = f"{READING}/{__version__}/{src}"
+    return _VERSION
+
+
+_VERSION = None
+
+
+def identity(video):
+    """What a kept reading is held to: the file's size, its time of change and a hash of its first and last HEAD_TAIL
+    bytes -- another file, or the same file changed, is read again. None where the file cannot be read."""
+    p = Path(video)
+    try:
+        st = p.stat()
+        h = hashlib.sha256(str(st.st_size).encode())
+        with open(p, "rb") as f:
+            h.update(f.read(HEAD_TAIL))
+            if st.st_size > HEAD_TAIL:
+                f.seek(max(HEAD_TAIL, st.st_size - HEAD_TAIL))
+                h.update(f.read(HEAD_TAIL))
+    except OSError:
+        return None
+    return dict(bytes=int(st.st_size), modified=int(st.st_mtime_ns), content=h.hexdigest())
+
+
+def kept_file(video):
+    """Where a video's reading is kept: in the storage folder's readings/edits/, named for the file and its place (two
+    files of one name in two folders each keep their own). Not among the frames, which `batch` removes when a unit is
+    done: a reading is small (tens of kB) and is kept."""
+    from . import storage
+    p = Path(video)
+    where = hashlib.sha256(str(p.resolve()).encode("utf-8", "surrogateescape")).hexdigest()[:10]
+    return storage.home() / KEPT_DIR / KEPT / f"{p.name}.{where}.npz"
+
+
+def kept(video):
+    """The reading kept for this video (`keep_reading`), as a `report.Found` whose carry holds the scan's times and
+    changes; None where there is none, or it is another file's, or the file changed, or another `edits` read it."""
+    from .report import Found
+    me = identity(video)
+    f = kept_file(video)
+    if me is None or not f.is_file():
+        return None
+    try:
+        with np.load(f, allow_pickle=False) as z:      # closed at once: Windows cannot replace an open file
+            head = json.loads(str(z["head"]))
+            if head.get("reading") != reading_version() or any(head.get(k) != v for k, v in me.items()):
+                return None
+            got = json.loads(str(z["found"]))
+            t, diff = np.asarray(z["t"], float), np.asarray(z["diff"], float)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    sc = Scan(meta=dict(head["meta"], kept=str(f)), t=t, diff=diff)
+    return Found("edits", got["result"], got["fields"], no_power=got["no_power"], notes=got["notes"], carry=sc)
+
+
+def keep_reading(video, found):
+    """Keep a reading (`measure`'s Found, its carry the Scan) for this video, for the next `run` or `edits` of it:
+    the result, fields, no-power lines and notes, and the scan's times and changes (for the figure), with the file's
+    `identity` and the `reading_version`. Written whole, then put in place; nothing where it cannot be written."""
+    me = identity(video)
+    if me is None:
+        return None
+    sc = found.carry
+    f = kept_file(video)
+    head = dict(format="mcdonald-edits/1", video=Path(video).name, reading=reading_version(),
+                meta=dict(fps=sc.meta["fps"], frames=sc.frames), **me)
+    body = dict(result=found.result, fields=found.fields, no_power=[list(x) for x in found.no_power], notes=found.notes)
+    tmp = f.with_name(f"{f.name}.{os.getpid()}-{threading.get_ident()}.npz")
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(tmp, head=json.dumps(head), found=json.dumps(body, default=_plain), t=np.asarray(sc.t, float),
+                            diff=np.asarray(sc.diff, float))
+        os.replace(tmp, f)
+    except (OSError, TypeError, ValueError):            # a reading not kept is read again next time: never a failure
+        return None
+    finally:
+        tmp.unlink(missing_ok=True)
+    return f
+
+
+def _plain(x):
+    """A numpy number as Python's (json's `default`)."""
+    if isinstance(x, np.generic):
+        return x.item()
+    raise TypeError(f"{type(x).__name__} is not kept")
 
 
 def annotation_said(a):
@@ -1658,6 +2415,10 @@ def main():
     ap.add_argument("video")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--no-figure", action="store_true", help="leave out the timeline figure")
+    ap.add_argument("--fresh", action="store_true",
+                    help="read every frame again, even where this video's reading is kept from an earlier run (the "
+                         "storage folder keeps each video's reading, for this version of mcdonald; a changed file is "
+                         "read again anyway)")
     ap.add_argument("--json", action="store_true",
                     help="print the measurement as JSON on stdout, its numbers as fields (the envelope every command "
                          "prints); everything else goes to stderr")
@@ -1667,7 +2428,10 @@ def main():
         clip = vclip.Clip(video, None, extract=False)
         out = vclip.out_prefix(args.out, tag)
         print(f"{video.name}: {clip.W}x{clip.H}, {clip.fps:.3f} fps")
-        found = measure(video, clip.info, out=out, figure=not args.no_figure)
+        found = measure(video, clip.info, out=out, figure=not args.no_figure, keep=True, fresh=args.fresh)
+        if found.carry.meta.get("kept"):             # on stderr alone: what the command says is the same either way
+            print(f"the reading kept from an earlier run, in {found.carry.meta['kept']} (--fresh reads every frame "
+                  "again)", file=sys.stderr)
         print("\n".join(said(found.fields)))
         for w in found.no_power:
             print(f"no power: {w[0]}: {w[1]}")
@@ -1686,7 +2450,8 @@ _GUARDED = {}          # (path, bytes, modified) -> the fields of its `measure`:
 
 
 def guarded(video, n0, n1, progress=None, stop=None):
-    """`run`'s look at the video's edit: the whole video measured (once a file, kept for the process), and a `Found`
+    """`run`'s look at the video's edit: the whole video measured (once a file: kept for the process, and in the storage
+    folder for the next one, `measure(keep=True)`), and a `Found`
     for the case where frames n0-n1 cross a join or lie in a replay, a slowed stretch or a held picture (`guard`);
     None where they lie in one piece of original footage, so that the case is as it would be without it."""
     from .report import Found
@@ -1694,7 +2459,7 @@ def guarded(video, n0, n1, progress=None, stop=None):
     st = p.stat()
     key = (str(p.resolve()), st.st_size, st.st_mtime_ns)
     if key not in _GUARDED:
-        f = measure(video, progress=progress, stop=stop)
+        f = measure(video, progress=progress, stop=stop, keep=True)
         _GUARDED.clear()
         _GUARDED[key] = f.fields
     fields = _GUARDED[key]

@@ -13113,7 +13113,8 @@ no command where the guard fires, and the guard is silent on every reference spa
 **What it cannot find.**
 - A replay of daytime footage, or of a night clip whose point is lost, still, or moves in a line or a smooth curve: the
   replay is found only along a bright point's path, and only where that path wanders. A picture method (a frame after
-  a cut or a card shrunk by m and found in the frames before) was planned and not built.
+  a cut or a card shrunk by m and found in the frames before) was planned and not built. (Built for daylit footage on
+  2026-11-22: section 122.)
 - A slow-down made by blending frames or making new ones, or of more than 4 times, unless its point path matches; a
   slowed stretch with no editor beside it cannot be told from a camera whose pictures came slower, and is read as
   footage.
@@ -13131,9 +13132,10 @@ no command where the guard fires, and the guard is silent on every reference spa
   replay, measures the edit, not the object.
 - *It costs a decode of the whole video in every `run`* (about 50 s for 5 minutes of 1080p on two of arthur's cores,
   once a video a process). Keeping the edit's fields in the storage folder beside the video's numbering (`clip.numbering`
-  does this for frame times) would make it once a video; not done.
+  does this for frame times) would make it once a video; not done. (Done on 2026-11-22: section 121.)
 - *Replays of daytime footage:* the picture method -- a frame after a cut or a card shrunk by m and found in the
-  frames before -- is the next step. The point method finds none on daytime clips, and says so as no power.
+  frames before -- is the next step. The point method finds none on daytime clips, and says so as no power. (Built on
+  2026-11-22: section 122.)
 - *Slow-downs by blending, and k over 4,* are found only where a replay's path is matched.
 - *`batch`* runs `run_case` for each object and so gets the guard; Find itself does not yet skip cards and replays
   when it searches. An annotation's marked point could seed `mark --set`: a short step, not taken.
@@ -14902,3 +14904,175 @@ motion link, a track from anywhere else and every existing case file are as they
   let it be read; none is built.
 - *The kinematics stage on one scale* where the template's zoom is confirmed is new here (as the phone's record does);
   the turn in body widths and the speed band then change on such a case (clip D's above).
+
+## 121. The edit reading kept per video (`edits.measure(keep=)`, `edits.kept`, `edits.keep_reading`, `edits.identity`, `edits.reading_version`; IDEAS.md AM24; added 2026-11-22)
+
+**Why it exists.** `run` reads the video's edit at its survey step (section 102): every frame of the whole video, once
+a file a process. A window's run, a `batch` and a shared file's rerun each start a new process for every object, so
+the same video was read again and again: the 15 reference case files took 6 % longer to rerun with the guard than
+without it (7,309 s against 6,905; the edits strand measured 9 %). The maintainer chose to keep the reading per video
+(handoff decision 5, 2026-11-22).
+
+**What is kept, and where.** `measure(keep=True)` keeps its reading -- the result lines, the fields, the no-power lines
+and the notes, and the scan's per-frame times and changes that the timeline figure draws (the thumbnails and points
+are not kept: a reading is tens of kB, 6-70 kB on the reference videos, a scan tens of MB) -- in the storage folder,
+`<storage>/readings/edits/<name>.<a hash of its path>.npz`, written whole and then put in place. Not among the frames:
+`batch` removes a unit's frames when it is done, and tests/test_batch.py holds that the frames folder is then empty.
+Where it cannot be written (a read-only folder, a value JSON cannot hold) nothing is kept and the video is read again
+next time; a failure to keep is never a failure of the run. `mcdonald clear` leaves it there: it is in no results
+folder, and it is keyed by the file.
+
+**What it is held to.** A kept reading is taken only where all of these are the file's and the code's now
+(`identity`, `reading_version`): the file's size; its time of change, to the nanosecond; a SHA-256 hash of its size
+and its first and last MiB (`HEAD_TAIL`), so that another file put at the same path with the same time is read again;
+and the reading's version -- `READING` (a number bumped by hand where something outside `edits.py` changes what it
+reads), the package's version and a hash of `edits.py` itself, so that any change to the reading's code is a new
+version and an older kept reading is never taken for it. A reading whose file or version differs is read again and
+kept in its place.
+
+**Who reads it, and how to ignore it.** `run`'s guard (`guarded`: the process's own memory first, then the kept
+reading, then every frame) and the command (`mcdonald edits VIDEO`, which says on stderr where the reading was kept,
+so that its printed lines and `--json` envelope are the same either way). `mcdonald edits VIDEO --fresh` reads every
+frame again and keeps that; `run` then takes it. The convention is `layers`' and `dense`'s (`--fresh`).
+
+**Held to.**
+- *Drawn clips* (tests/test_edits.py, `test_kept`, 13 checks): cold (every frame read once, the reading kept), warm (no
+  frame read; fields, lines and notes the same, and its JSON file and figure the same byte for byte and pixel for
+  pixel as a fresh read's), stale three ways (the file's time moved; another version of the reading; this version
+  again after another's) each read again with the same reading, `--fresh` read again, another file at the same path
+  with the same time of change read and not taken for the first, `run`'s guard in a new process reading no frame, and
+  the command twice giving the same envelope.
+- *The reading's own time* (one job on arthur, two cores, each of the 15 distinct videos the reference cases measure:
+  `guard_time.py` in the strand's scratch): read by c6f1cfc 548 s in all (3-67 s a video); read by this code with an
+  empty storage folder 625 s (+14 %: section 122's picture method), and from the kept reading 0.04 s in all (2-4 ms a
+  video), the fields the same; the kept readings 6-70 kB.
+- *The reference case files*: the 15 staged files rerun --strict three ways -- cold (an empty storage folder, as each
+  file's first rerun), warm (the readings the cold runs kept) and stale (those readings made another version's, so
+  that every one is read again) on arthur, 4 cores each (arrays 22589-22591): every one of the 812 outputs identical
+  to c6f1cfc's (coord/runs/ref_m1: case fields, JSON by key, Markdown and CSV by line with paths masked, figures by
+  pixel) all three ways, and each file's own verdict as c6f1cfc's. Their times, against c6f1cfc's 7,788 s: cold 7,121
+  s (a file with several objects reads its video once, not once an object: PR097's eight objects 1,139 -> 834 s), warm
+  6,605 s (-15 %), stale 7,108 s. The machine was shared, so a file's time moves by some tens of seconds run to run.
+
+## 122. Replays found by matching pictures, for daylit footage (`edits.replays_by_picture`, `_when`, `_follow_pictures`, `_judged`, `_Pictures`; IDEAS.md AM25; added 2026-11-22)
+
+**Why it exists.** Section 102 finds a replay along the path of a bright point on a dark sky. A replay of daylit
+footage -- the same street enlarged, a bird slowed -- was not found at all, and `run` on frames inside one would
+measure the editor's zoom as the object's growth and the slowing as its speed. The maintainer chose this next
+(handoff decision 12, 2026-11-22). It reads the scan `edits` already makes (thumbnails about 100 px wide, every frame
+up to 40,000): no second pass over the video.
+
+**What a picture is here.** Each thumbnail less the video's own pattern -- the detail of the median of an even sample
+of up to 400 of its thumbnails (`PIC_OWN`) -- by its least-squares share of the thumbnail's detail (0 to 1.5): an
+infrared sensor's fixed pattern and anything burned in at a fixed place match between any two frames unmoved, and an
+AARO video's stripes and shading passed for a replay whose crop held still until they were taken out (DOD_111294469,
+frames 5873-6792 "of" 2248-2478, slowed 4: other clouds); a scene that moves leaves its median nearly plain and its
+thumbnails nearly as they were (taking the whole median out cost the drawn calibration 136 of 160 replays -> 100, by
+its share 130). Then the video's marks and the frame's own redaction boxes filled with its level, and the picture less a
+Gaussian of 1.5 thumbnail pixels (`PIC_SIGMA`, finer than the cut test's 3, so that a picture shrunk four times keeps
+some detail). A picture taken as an earlier one enlarged m
+times is first blurred by sqrt((m^2 - 1)/12) and shrunk m times (each of its pixels then the mean of m x m of the
+enlarged picture's, as the earlier thumbnail's are), and its middle 80 % (`PIC_CORE`) is what is looked for. Dark
+frames (median under 60) are left to the point's path: their thumbnails keep each block's brightest pixel, and on
+clip C the picture method took its replay with the wrong factors (x4.12, slowed 1.37, against the point's x3.12 at
+1.00).
+
+**Where a replay may start** (`_picture_starts`): just after a card, a held or a blank picture, and at every change of
+the whole picture (`cuts`' rows; one a pan or zoom of the frame before gives counted at half its size: an unlabelled
+replay of a slow pan starts as a zoom of the frame before, and leaving those out lost 12 of the drawn replays); with
+2 s before it and 2 s after it that a replay can run through. Changes under 0.5 s apart are one join, tried at its
+first and its last frame (`PIC_BURST_S`); the largest first, 30 at most (`PIC_STARTS`).
+
+**Which earlier picture** (`_Pictures.bank`, `look`, `_refine`). The picture two frames in (past a dissolve's first
+frames) is shrunk 1 to 4 times (13 enlargements, 9 % apart to 2 and 19 % after: a large picture misses by more when its
+scale is off) and looked for, wholly inside, in every earlier picture 0.2 s apart (1,000 at most), all at once: the bank
+keeps their Fourier transforms and running sums, so one template is one batched correlation. The best match, 0.45 or
+better (`PROPOSE_BANK`), is refined over every frame near it and the enlargement to 1 %, and must reach 0.6
+(`PROPOSE`).
+
+**When it was filmed** (`_when`). A panning camera shows one piece of the scene in many frames, each at another place,
+so the first picture alone cannot say when it was filmed: on a drawn pan every frame matched at 0.8 to 0.97. The time is
+in the camera's own wander. The replay's next 3 s (`PIC_WHEN_S`) are each placed in that best earlier picture; their
+places trace the original camera's path, p(v) = c - z(u(v)), where z is the scene's place in the original (each
+thumbnail matched against the one before at the best shift up to 6 % of the width, to a fraction of a pixel, and summed
+over the stretch a candidate needs; a step matched under 0.5 starts a new piece: `_Pictures.step`, `path`) and
+u(v) = u0 + (v - v0) / slowed_by. Every candidate first thumbnail (the 24 earlier pictures it was most like, with their
+neighbours) and every slowing of SLOW_GRID (0.25 to 4) is tried; the least miss, after the crop's place c is taken out,
+gives u0 and the slowing. Before it is followed, those pictures must match their mapped originals better than the
+originals 0.5 s either side (`_sharp`, at the crop held: by 0.06 at the median, `PIC_SHARP`): a pattern fixed in the
+frame -- a sensor's, the codec's blocks, the edge of a redaction box -- matches every original alike. It is what held
+off the two false replays a census reading of an earlier version called: PURSUE's PR098 (the sea under heavy redactions,
+13,359 frames "replaying" 668-3998 slowed 4 times; a contact sheet shows other bright spots and the north pointer
+elsewhere) and the AARO video above, whose starts read -0.03 to 0.01; the drawn true replays read 0.12 and over (median
+0.77).
+
+**Following it** (`_follow_pictures`). Picture by picture from there, forward and then back: each picture's original is
+looked for within two frames of the mapping of time, which is fitted again every five pictures on those that matched
+one original clearly better than the next (by 0.01); a near tie goes to the one nearer the mapping. The crop is held
+where the first picture had it (within 1 thumbnail pixel), and the original is chosen by its match at that crop: a pan
+makes a shift of the crop and a frame of time alike, and with the crop free the time wandered by two frames. Each
+picture's original is taken to a fraction of a frame by a parabola through its match and its neighbours' (a blended
+picture lies between two). Three misses in a row, a held picture, a blank or a cut end it.
+
+**Is it a replay** (`_judged`): its originals lie on one mapping of time (slowed by 0.25 to 4, within one frame rms), 2
+s of original or more, all before the replay starts; its pictures match their originals at a median of 0.7 or better,
+and better than the originals 0.5 s either side by 0.06 (`_sharp` again, over the whole replay); and the crop held
+still -- its place wanders under 0.6 thumbnail pixels and under a quarter of the original camera's
+own wander (`PIC_STEADY`), both about a quadratic in time. The last is what tells a replay from the same view filmed
+again: a second filming has a shake of its own, so the place where its pictures match the first wanders with the
+difference of the two shakes. A camera that wandered under 0.3 px (`WANDER_MIN`) held still, and then a replay cannot be
+told from the same view filmed again: the command says so in a no-power line where such a stretch matched in all else.
+The output is the point method's (`replay a-b of c-d`, enlarged, slowed; `how` "picture"), with the match, the
+mapping's miss, the crop's wander against the camera's, and the crop's box; a point's replay comes first.
+
+**Held to.**
+- *Drawn clips* (tests/test_edits.py, `test_daytime_replays`, 11 checks): a hand-held textured scene replayed enlarged
+  2 times after a card (frames 176-275 of 21-119, slowed 1.001), enlarged 3 times and slowed 2 times by showing each
+  picture twice with no card (x2.97, slowed 1.998), enlarged 2 times and slowed 4 times by blending (4.004), and a
+  replay with a cut inside it (its two parts, each with its own original); a camera panning over a view, back over it
+  and over it again, and one whipped back to the start and over it again: no replay.
+- *A drawn calibration* (scratch, `drawn_calib.py`: true replays with an enlargement of 1 to 3.8, slowed 1, 2 or 3 times
+  by repetition or 1.67 or 4 times by blending, a random crop, after a card or not, the hand's shake 0.3 to 1.0 px a
+  frame; and the same view filmed again: whipped back, panned back, or zoomed in 1.5 to 3 times, the second pass at
+  half, the same or twice the speed). The crop's wander over the camera's: smoothing it hurts (a second filming
+  differs frame to frame too). The limit, a quarter, was chosen on seeds 100-107 (320 clips: the same view filmed
+  again 0.33 and over) and held on seeds 200-207 (320 clips): true replays 130 of 160 found (81 %), each with its
+  enlargement and slowing; the same view filmed again 0 of 160 called (its crop over the camera's 0.41 and over), under
+  3 % at 95 %. The test in time: true replays 0.12 and over (median 0.77).
+- *Unrelated videos joined end to end* (`nulls_pic.py`, the join a cut; every replay called with its original in the
+  first and itself in the second is false): 120 pairs of census videos of one size (most of them Svanström's
+  ten-second clips), up to 1,500 frames each, and 64 pairs of PURSUE and AARO videos, up to 3,000 frames each: 5
+  stretches followed, none called. Without the test in time, the second set had 4 replays called inside single PURSUE
+  videos (the fixed-pattern kind above).
+- *The seven phone clips* (scratch, numbers only): clips A, C and G's replays found by the point as before (757-1106
+  of 5-348 at x2.49; 306-475 of 136-304 at x3.12; 3692-3814 of 2758-2819 at x4.0, slowed 2); no replay by the pictures
+  on any of them. Clips A, B, C, E and G are night footage, left to the point; clips D and F are daylit and hold no
+  replay. Clip D's end, where the phone zoomed in on a view it had panned over before, was called one while the crop
+  could float (a wander of 4.2 thumbnail pixels); held, it is not.
+- *The census* of 843 videos (section 103's; every scan read again by c6f1cfc and by this code, merlin): no replay by
+  the pictures anywhere, and every other reading -- the first sentence, the pieces, cards, held and blank pictures,
+  cuts, slowed stretches, annotations, the point's replays -- the same on every video; `run`'s guard silent on all 24
+  reference spans. The picture method followed 7 stretches in all 843 videos (2 on PURSUE, 5 on Svanström's clips)
+  and took none: 6 failed as a camera that held still, the rest on the mapping or the match. On the way (the commits'
+  messages say so) an AARO infrared video and PURSUE's PR098 were called replays and contact sheets showed they were
+  not; the video's own pattern and the test in time are what held them off.
+- *The suites* on cbd0656 (`tools/suites.sbatch golden`, arthur, CPU, job 22593): all 33 pass, every count as
+  c6f1cfc's (coord job 19882) but test_edits, 40 -> 64 (the 11 checks above and section 121's 13).
+
+**What it cannot find.**
+- A replay of footage from a camera that held still (a tripod, a stabilised turret): its time and its crop cannot be
+  told from the same view filmed again. PR051's excerpts and PR055's zoomed parts are such (their camera wandered
+  0.00-0.01 px), and PR055's are sharpened and contrast-stretched too.
+- A replay changed in its pictures: sharpened, contrast-stretched, stabilised, or with a crop that moves (an editor
+  following the object); and one enlarged over about 4 times, where the shrunk picture is under 8 thumbnail pixels.
+- A replay under 2 s of original, or of dark frames other than along a point's path.
+- In the drawn calibration, about one true replay in seven: its crop's place wandered over a quarter of the camera's
+  (enlarged over 2 times, the shrunk picture is small and its place uncertain).
+
+**Cost.** It reads the scan `edits` already makes: no second pass over the video. In the census its reading took 9,835
+s on one of merlin's cores against 6,965 for c6f1cfc's (+41 %; the scan itself, 6,709 s on two of arthur's cores, is
+unchanged), most of it the earlier pictures' bank and the 13 enlargements tried at each join of the long sensor
+videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 15 videos the reference cases measure,
+scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
+121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
+followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
