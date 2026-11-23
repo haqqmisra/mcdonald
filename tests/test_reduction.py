@@ -2723,8 +2723,11 @@ def test_a_background_that_moved_under_the_sensors_pattern_did_not_hold_still():
     c = case(old, read=1, blocks=3)
     rows = {r["key"]: r for r in c.checklist()}
     check(c.moved_under() is None and "The picture behind it held still on screen" in c.conclusion()[1] and rows["camera"]["answer"] == report.CANT
-          and rows["moves"]["said"] == "about 27 pixels a second across the picture, which held still",
-          "one block of three is not the scene: the picture held still on screen, as before")
+          and rows["moves"]["answer"] == report.CANT
+          and rows["moves"]["said"] == "about 27 pixels a second across the picture, but the picture behind it held still on screen, so its "
+                                       "motion against the background is not measured",
+          "one block of three is not the scene: the picture held still on screen, as before (and since 2026-11-22, decision 8, "
+          "the object's motion Can't tell in the camera row's words, where it was Yes, 'which held still')")
     c = case(old, blocks=0)
     check(c.moved_under() is None and "The picture behind it held still on screen" in c.conclusion()[1]
           and "nothing here can tell the two apart. A background that crosses the picture faster than the search can follow looks the same too."
@@ -4168,8 +4171,8 @@ def test_checklist():
     bird = dict(hz=7.8, amplitude=0.25, comes_back=True, first=1, last=150, lookalike=[dict(source="sky lantern")])
     c = case(beat=bird, verdicts={"cadence": "NO POWER", "smear": "INCONCLUSIVE"}, companion=dict(sign="bright", r_over_size=6.9, direction_deg=76.0))
     got = rows(c)
-    want = {"video": NO, "camera": CANT, "moves": YES, "straight": NO, "closing": CANT, "beat": YES, "lookalike": YES, "flash": NO, "with": YES,
-            "added": CANT, "real": NO, "chosen": YES, "checked": NOT_YET}
+    want = {"video": NO, "camera": CANT, "moves": CANT, "straight": NO, "closing": CANT, "beat": YES, "lookalike": YES, "flash": NO, "with": YES,
+            "added": CANT, "real": NO, "chosen": YES, "checked": NOT_YET}         # moves: Yes until decision 8 (2026-11-22)
     check(list(got) == list(want) and all(got[k]["answer"] == a for k, a in want.items()) and all(r["answer"] in ANSWERS for r in got.values())
           and all(r["test"] == CHECKS[r["key"]] and r["said"] and r["stage"] for r in got.values()),
           "PR135's shape: the rows in their fixed order -- the video, the camera (Can't tell: its picture held still on screen), the motion, "
@@ -4190,7 +4193,8 @@ def test_checklist():
     check(got["beat"]["said"] == "7.8 times a second, the rate of a wingbeat: its own rhythm, not the video's"
           and got["lookalike"]["said"].startswith("a tumbling body or a blinking light would beat too; a sky lantern's flame")
           and got["straight"]["said"] == "its speed ran from 17 to 240 pixels a second, and its path bends"
-          and got["moves"]["said"] == "about 103 pixels a second across the picture, which held still"
+          and got["moves"]["said"] == "about 103 pixels a second across the picture, but the picture behind it held still on screen, so "
+                                      "its motion against the background is not measured"
           and got["with"]["said"] == "a bright feature 6.9 object widths away moves with it, at a steady angle (no swing)"
           and got["added"]["said"] == "none of the 2 checks could decide on this video"
           and got["real"]["said"] == "it needs the camera's field of view and the distance to the object"
@@ -4623,10 +4627,12 @@ def test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_i
           and got["straight"]["said"].endswith("(in the picture: the camera's motion and the object's together)"),
           "the checklist: Can't tell whether the camera moved, and Can't tell whether the object moves against the background -- "
           "the two rows agree, and the bend is said to be the picture's", f"{got['camera']['answer']}; {got['moves']['said'][:60]}")
-    check(was["camera"]["answer"] == CANT and was["moves"]["answer"] == YES
-          and was["moves"]["said"] == "about 21 pixels a second across the picture, which held still"
+    check(was["camera"]["answer"] == CANT and was["moves"]["answer"] == CANT
+          and was["moves"]["said"] == "about 21 pixels a second across the picture, but the picture behind it held still on screen, so its "
+                                      "motion against the background is not measured"
           and not was["straight"]["said"].endswith("together)"),
-          "a sensor with an overlay keeps its rows word for word (the reference cases' shape)", was["moves"]["said"])
+          "a sensor with an overlay keeps the sensor's rows, not the guard's (the reference cases' shape; its moves row Can't tell since "
+          "decision 8, 2026-11-22)", was["moves"]["said"])
     bottom, old = phone_.bottom_line(), sensor.bottom_line()
     check(NOTHING_BEHIND in bottom and NOT_READ in bottom
           and not any(w in bottom for w in ("pigeon", "quadcopter", "turn whose radius", "velocity changed suddenly", "predicts it best",
@@ -4729,6 +4735,151 @@ def test_a_copy_with_no_record_says_what_to_ask_for():
     check(_phone_case(overlay=True, history=h).copy_said() is None and _phone_case(history=h, phone=dict(found=True)).copy_said() is None
           and _phone_case(history=None).copy_said() is None,
           "no line for a sensor with an overlay, for a clip with a record, or for a case file from before")
+
+
+def _with_stars(c, verdict, rate=17.24, err=0.15, controls=69, as_fast=0, reason=None, plate=True):
+    """A drawn stars stage of `run` (the amateur handoff's decision 7) added to case `c`: the object judged against the
+    stars as clip E's was (MOVES, 17.24 +- 0.15 px/s against 69 stars; the plate solved at 27.5 px a degree, 0.626
+    degrees a second toward 98 degrees), or with another verdict. Numbers drawn, not the clip's."""
+    o = dict(rate_px_s=rate, err_px_s=err, span_s=21.2, controls=controls, share_as_fast=as_fast / controls if controls else None,
+             wander_px_s=0.7, reason=reason, rate_deg_s=None)
+    p = dict(solved=True, k_px_per_deg=27.5, object=dict(rate_deg_s=0.626, heading_deg=98.0)) if plate else None
+    report.Found("stars", {"against the stars": "drawn"}, fields=dict(verdict=verdict, object=o if verdict != "NO POWER" else None,
+                                                                    plate=p, finding="drawn")).into(c)
+    return c
+
+
+def test_a_held_sensor_picture_cannot_say_the_object_moves_against_the_background():
+    """The amateur handoff's decision 8 (Jacob, 2026-11-22: "Can't tell there too"; handoff-tune decision 5, PR169's
+    exercise report). Where a sensor's picture held still on screen -- the layers step's no-power, which a camera
+    following its target over an empty sky and a still camera over a slow scene both give -- the camera's row answered
+    Can't tell while the row of the object's motion answered "Yes -- about 72 pixels a second across the picture, which
+    held still". The two rows now agree: Can't tell, in the camera row's words. On the reference files that is 8 of 32
+    objects (PR097's 1-5 and 8, PR141's two), and nothing else of any report changes: a rate that rounds to nothing keeps
+    its No (rank reads it), a measured background its Yes, a moved camera its words."""
+    print("\nreport: a held sensor picture -- Can't tell on both background rows")
+    from mcdonald.report import CANT, NO, YES
+    rows = lambda c: {r["key"]: r for r in c.checklist()}
+    held = _phone_case(overlay=True)                       # a display read, the picture held still in 94 % of the pairs
+    r = rows(held)
+    check(not held.consumer() and r["camera"]["answer"] == CANT and r["moves"]["answer"] == CANT
+          and r["moves"]["said"] == "about 21 pixels a second across the picture, but the picture behind it held still on screen, so its "
+                                    "motion against the background is not measured"
+          and held.HELD_STILL_SAID == "The picture behind it held still on screen, so its motion against the background is not measured."
+          and r["moves"]["stage"] == "kinematics" and "held still on screen (in 94% of the frame pairs" in r["camera"]["said"],
+          "a sensor's picture that held still: the camera Can't tell, and the object's motion Can't tell, in the camera row's words "
+          "and the first line's",
+          r["moves"]["said"][:90])
+    part = _phone_case(overlay=True)                       # PR097's shape: held in most pairs, moved in the rest
+    part.stages["layers"]["fields"]["held_still"]["still_again_share"] = 0.7
+    rp = rows(part)
+    check(rp["camera"]["answer"] == CANT and rp["moves"]["answer"] == CANT
+          and rp["moves"]["said"] == "about 21 pixels a second across the picture, but the picture behind it held still on screen in 70% "
+                                     "of the frame pairs, so its motion against the background is not measured",
+          "held in 70 % of the pairs and moved in the rest: the share said, as the camera's row says it", rp["moves"]["said"][60:140])
+    still = _phone_case(overlay=True, rate=0.3)
+    check(rows(still)["moves"]["answer"] == NO and rows(still)["moves"]["said"] == "under half a pixel a second across the picture, which held still",
+          "a rate that rounds to nothing keeps its No (the batch's rank reads it as a feature of the scene)", rows(still)["moves"]["said"])
+    moved = _phone_case(overlay=True, held=False)
+    moved.stages["layers"]["fields"]["held_still"]["still_again_share"] = 0.0
+    rm = rows(moved)
+    check(rm["camera"]["answer"] == YES and rm["moves"]["answer"] == CANT and "so did the background" in rm["moves"]["said"],
+          "a camera that moved: as before (the background moved too, and was not measured against)", rm["moves"]["said"][:80])
+    measured = _phone_case(overlay=True, held=False)
+    lf = measured.stages["layers"]["fields"]
+    lf.update(px_per_s={"all": dict(median=30.0)}, over_track={"all": dict(median=30.0, windows=6, read_share=1.0)})
+    lf["held_still"]["still_again_share"] = 0.2
+    measured.stages["layers"]["no_power"] = []
+    rr = rows(measured)
+    check(measured.rate() == (30.0, "against the background") and rr["moves"]["answer"] == YES
+          and rr["moves"]["said"] == "about 30 pixels a second against the background",
+          "a background the layers step measured: Yes against it, as before", rr["moves"]["said"])
+    phone_ = rows(_phone_case())
+    check(phone_["moves"]["said"].endswith("nothing behind it could be measured against: that is the camera's motion and the object's together"),
+          "a phone's clip keeps the hand-held guard's own words", phone_["moves"]["said"][-60:])
+
+
+def test_the_stars_answer_where_the_background_gave_nothing():
+    """`stars` as a stage of `run` (the amateur handoff's decision 7, Jacob 2026-11-22; method section 118): where the
+    layers step gave the object no rate against the background and the picture is a night's, the stars stand in for it.
+    The checklist's row of the object's motion answers from them -- Yes where it moves against them (clip E), No where it
+    holds still with them, Can't tell with the part that failed (clip B) -- and the bottom line says what they found beside
+    the hand-held guard's sentence, with the picture's scale and the rate on the sky where the stars were identified. NO
+    POWER (too few stars: clips A and C) leaves the guard's words as they were; so does a case with no stars stage."""
+    print("\nreport: the stars as the background, in run")
+    from mcdonald.report import CANT, NO, NOT_READ, NOTHING_BEHIND, NOTHING_BEHIND_HEAD, NOTHING_FOLLOWED, YES
+    rows = lambda c: {r["key"]: r for r in c.checklist()}
+    moves = _with_stars(_phone_case(), "MOVES")
+    r = rows(moves)
+    check(moves.nothing_behind() and r["moves"]["answer"] == YES and r["moves"]["stage"] == "stars"
+          and r["moves"]["said"] == "about 17 pixels a second against the stars (0.63 degrees a second on the sky), faster than all 69 "
+                                    "stars measured over the same frames"
+          and r["camera"]["answer"] == CANT,
+          "clip E's shape: Yes, it moves against the stars, with its rate on the sky; the camera's row as the guard has it",
+          r["moves"]["said"][:80])
+    bottom = moves.bottom_line()
+    want = [NOTHING_FOLLOWED, "Against the stars, which show the camera's own motion, it moves about 17 pixels a second, give or take "
+                              "0.15.", "None of the 69 stars measured over the same frames moved as fast.",
+            "The stars were identified, which puts the picture's scale at about 28 pixels a degree.",
+            "On the sky, it moves about 0.63 degrees a second, toward the east.", NOT_READ]
+    check(" ".join(want) in bottom and NOTHING_BEHIND not in bottom and "pigeon" not in bottom,
+          "the bottom line: the frames had nothing to follow, the stars' finding, the scale they give and the rate on the sky, "
+          "then the guard's own sentence on the track", bottom[:150])
+    head = moves.conclusion()[1]
+    check("That is the camera's motion and the object's together; against the stars, it moves about 17 pixels a second." in head
+          and NOTHING_BEHIND_HEAD not in head, "the first line says so too", head)
+    tell = _with_stars(_phone_case(), "CANNOT TELL", rate=15.2, err=0.66, controls=34, as_fast=1, reason="as fast", plate=False)
+    t = rows(tell)
+    check(t["moves"]["answer"] == CANT
+          and t["moves"]["said"] == "about 15 pixels a second against the stars, but 1 of the 34 stars measured over the same frames moved as fast"
+          and "The stars cannot tell whether that is its own motion: 1 of the 34 stars measured over the same frames moved as fast." in tell.bottom_line()
+          and "identified" not in tell.bottom_line(),
+          "clip B's shape: Can't tell, one of its stars as fast; no scale where the stars were not identified", t["moves"]["said"])
+    hold = _with_stars(_phone_case(), "HOLDS STILL", rate=0.4, err=0.2)
+    h = rows(hold)
+    check(h["moves"]["answer"] == NO and h["moves"]["said"] == "it holds still with the stars, to within 0.7 pixels a second, so its motion "
+                                                               "in the picture was the camera's"
+          and "On the sky" not in hold.bottom_line() and "against the stars, it holds still." in hold.conclusion()[1],
+          "a point that holds still with the stars: No, its motion in the picture was the camera's", h["moves"]["said"])
+    none_ = _with_stars(_phone_case(), "NO POWER")
+    plain = _phone_case()
+    check(rows(none_) == rows(plain) and none_.bottom_line() == plain.bottom_line() and none_.conclusion() == plain.conclusion(),
+          "clips A and C's shape: the stars had no power, and every row, the first line and the bottom line are the guard's as before")
+    sensor = _with_stars(_phone_case(overlay=True), "MOVES")
+    s = rows(sensor)
+    check(not sensor.nothing_behind() and s["moves"]["answer"] == YES and "Against the stars, which show the camera's own motion" in sensor.bottom_line()
+          and NOTHING_FOLLOWED not in sensor.bottom_line(),
+          "a sensor's dark picture that held still: the stars answer the row too, and the bottom line says so without the guard's words")
+
+
+def test_a_display_must_hold_across_a_consumer_clip():
+    """The amateur handoff's decision 10 (a), Jacob 2026-11-22: clip D's symbology step "solved" a north pointer by color
+    on 59 of 175 frames of a phone's daytime clip, so the clip counted as having a display and fell outside the phone
+    population (no guard, no copy line, the thermal set weighing it). A display now takes a file a phone or consumer
+    software wrote out of the population only where it holds across the clip (`symbology.display_holds`: the step's
+    `display`, set only on such a file). A sensor's case (no `display`: every PURSUE video and reference case) is as it
+    was, and so is a file a transcoder wrote."""
+    print("\nreport: a display must hold across a consumer's clip")
+    from mcdonald import symbology
+    blob = _phone_case(overlay=True)
+    blob.stages["symbology"]["fields"]["display"] = dict(drawn_share=0.0, least=0.001, holds=False,
+                                                         pointer=dict(share=0.34, passed=False, why="not most frames"))
+    shown = _phone_case(overlay=True)
+    shown.stages["symbology"]["fields"]["display"] = dict(drawn_share=0.03, least=0.001, holds=True, pointer=None)
+    sensor = _phone_case(overlay=True)
+    transcoded = _phone_case(overlay=True, history=dict(writer="encoder", consumer=False))
+    transcoded.stages["symbology"]["fields"]["display"] = dict(drawn_share=0.0, least=0.001, holds=False, pointer=None)
+    check(blob.consumer() and blob.nothing_behind() and not shown.consumer() and not sensor.consumer() and not transcoded.consumer()
+          and _phone_case().consumer(),
+          "a colored thing on a third of a phone's frames is no display: the clip is a phone's; a display that holds, a sensor's case "
+          "and a transcoder's file are not; nothing drawn is a phone's, as before")
+    check(symbology.display_holds(dict(method="chroma")) and not symbology.display_holds(dict(method="none"))
+          and not symbology.display_holds(dict(method="chroma", display=dict(holds=False))) and not symbology.display_holds({}),
+          "display_holds: a sensor's reading holds as before, nothing drawn does not, a phone's display as its test said")
+    rb = {r["key"]: r for r in blob.checklist()}
+    check(rb["camera"]["answer"] == report.CANT and rb["moves"]["answer"] == report.CANT
+          and "nothing behind it could be measured against" in rb["moves"]["said"] and report.NOTHING_BEHIND in blob.bottom_line(),
+          "and it then gets the hand-held guard's rows and bottom line", rb["moves"]["said"][-70:])
 
 
 def main(argv=None):

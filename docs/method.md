@@ -13299,7 +13299,8 @@ point moving left, from a sum of the misses with their sign turned.
 - *`run` does not call `stars`.* Where `layers` had no power, a line saying what the object did against the stars would
   belong beside the guards strand's sentence (AM4) on the picture's motion being the camera's and the object's together.
   A guard on darkness (median grey under NIGHT) would keep it off every reference case: all 15 are 66 to 121 grey. Left
-  for the maintainer's word and for after AM4 is merged (the same lines of the report).
+  for the maintainer's word and for after AM4 is merged (the same lines of the report). Built 2026-11-22, held to the
+  phone population as well (section 118).
 - *Overlays drawn in editing* (clip E's ellipse, clip B's arrow) are points to `stars` while they are drawn; `--mask`
   leaves a part of the picture out by hand, and the edits strand's masks (AM10) would do it from the clip.
 - *Blind mode's list* (no object named) tests each track against the others in turn: with many tracks some stars are
@@ -13510,7 +13511,7 @@ line as by the code that ran (scratch `render.py`, job 17817).
   was, on 8 of the 32 objects (PR097's objects 1-5 and 8, "about 24 pixels a second across the picture"; PR141's two,
   "... which held still"). Answering Can't tell there too, in the guard's words less its "phone" (a following camera
   over an empty sky and a still camera over a slow scene both give it), would make the two rows agree everywhere; it
-  changes those 8 rows and nothing else, and is the maintainer's to decide.
+  changes those 8 rows and nothing else, and is the maintainer's to decide. Decided and built 2026-11-22 (section 118).
 - The kinematics stage's own result lines (the turn with its comparisons, the models, the break) are in the
   stage-by-stage section unchanged under the guard: they are the stage's record, and quote numbers the fields keep.
 - `flicker`'s size series and its looming reading are not given the focus runs' frames; the report refuses the reading
@@ -14282,6 +14283,7 @@ tests/test_stars.py keeps its 34.
   `sgp4` package would become a dependency or an extra. The sunlit height already rules a lit satellite in or out.
 - *ADS-B* (F38): not built.
 - *`stars` in `run`* (handoff decision 7): `run` calls neither `stars` nor `sky`; whether it should is the maintainer's.
+  Built 2026-11-22 for `stars`, with its plate solve, on a phone's night video (section 118); `sky` still not.
 - *Fields narrower than about 10 degrees* rest on the catalogue's depth (V 6.5): a 12-degree drawn field solved on 50 of
   189; a phone's main camera at 60 degrees is the case this was built for. A deeper catalogue (Hipparcos, Tycho-2) is a
   bigger file and another licence.
@@ -14292,3 +14294,187 @@ tests/test_stars.py keeps its 34.
   the catalogue); placed with a time and place it is said to sit at the planet's place. Without a time there is no
   planet to place.
 - *A mirrored picture* does not solve (by design: no camera writes one, but a front camera's preview can).
+
+## 118. The stars in `run`, and the background row on a held sensor picture (`stars.wanted`, `stars.in_run`, `report.Case.against_stars`, `Case.stars_row`, `Case.stars_said`, `Case.checklist`; IDEAS.md AM20, AM21; added 2026-11-22)
+
+**What it answers.** `mcdonald stars` (sections 104-105) measures a point of light against the stars, and since section
+114 names the stars and gives k and the point's rate on the sky. `run` did not call it, so on a phone's night clip the
+report said only that nothing behind the object could be measured against (section 106), where the stars could tell.
+The maintainer, 2026-11-22 (the amateur handoff's decision 7): `stars` becomes an optional stage of `run`.
+
+**When `run` asks the stars** (`stars.wanted`, called by `stages.run_case` right after the layers step; `stars` is in
+`STAGES` after `layers`, with its own command, so `--skip stars` leaves it out and the window's plan has a jewel for it
+that is over at once where it is not asked). All of:
+
+- a track (the object is the track given: `stars.measure(track=)`, as `mcdonald stars --track` does);
+- the layers step ran and gave the object no rate against the background (`Case.rate`: the picture held still on
+  screen, the step had nothing to follow, or its blocks read the background only under a pattern fixed on the sensor);
+- the picture is a night's: the median over 9 frames spread over the run's frames of each frame's median grey level
+  (`stars.sky_grey`, the same number as the stage's own `median_grey`) is under NIGHT = 50, the stars' own "not a night
+  sky" level (section 104);
+- **and the clip is a phone's or a consumer camera's** (`Case.consumer`, the hand-held guard's population, section 106;
+  read from the symbology step's fields and the ingest's history, so a run with `--only` asks the stars only with
+  `symbology` among its stages, or on a phone's own file with its record).
+
+The last condition was not in the brief (decision 7 named the first three, the stage "beside the guard's sentence").
+It was added after measuring the grey level alone on the data folder's videos (scratch census, jobs 19941 and 20263;
+numbers only): 27 of the 147 PURSUE videos are under 50 over the whole video (26 over their middle 301 frames), 21 of
+them at 0 to 11 (night video, and pictures in a black frame, where the median is the frame's black) and 6 at 40 to 47;
+none from 12 to 39; 7 of the 32 AARO files. `mcdonald stars` with no object over the middle 301 frames of each of
+the 27 followed five or more points at once -- power, for its test -- on 13, up to 139 points followed and 73 at once
+(DOD_111719723, grey 45; two of the 13 are the FBI's digital recreations), and the plate solve named none of the 13
+(jobs 20308 and 20479: no pattern matched on any frame tried; a sensor's narrow field would not solve either, section
+115). Those points are the
+scene's, the display's drawing or the sensor's own, and the stars' null would take them for stars. On a sensor's video
+the grey level is no test of a night sky, and a verdict against such "stars" would be read as one against the sky. No PURSUE
+video is in the phone population (every one was written by DVIDS' transcoder: the census's 147, and the data folder's
+32 AARO files too, all `encoder`, none `consumer`), so with the population asked none is. A better test of a night sky on a sensor's video
+would be the plate solve itself (the points are catalogue stars, held to its null of 0 in 1,200); not built (section
+119). The phone clips' grey levels are 1.6 to 3.6 (section 104); every reference stretch 66 to 121.
+
+**What runs.** `stars.measure` over the run's frames, the object the track given, with the plate solve (on by default on
+the command line, decision 17; about 30 s on a clip with no stars), no k handed in and no mask (as the command does,
+so the recorded command `mcdonald stars VIDEO --track TRACK --n0 --n1` makes it again). Its need of a k is the scale
+step's, and is not said twice.
+
+**What the report says** (`Case.against_stars`: the stage's verdict where it judged the object, MOVES, HOLDS STILL or
+CANNOT TELL; NO POWER and no stage are as before).
+
+- The checklist's row "Does the object move against the background?" answers from the stars, its stage "stars": **Yes**,
+  "about 17 pixels a second against the stars (0.63 degrees a second on the sky), faster than all 69 stars measured over
+  the same frames"; **No**, "it holds still with the stars, to within 0.7 pixels a second, so its motion in the picture
+  was the camera's"; **Can't tell**, with the part of the test that failed, "about 15 pixels a second against the stars,
+  but 1 of the 34 stars measured over the same frames moved as fast". The rate on the sky is the plate's path rate where
+  the stars were named, else the stage's own with a given k, else none.
+- The bottom line, under the hand-held guard: in place of the guard's first sentence, whose "nothing here separates
+  them" the stars contradict, "Nothing behind the object could be followed from frame to frame, so its motion in the
+  picture is the camera's and the object's together." (`NOTHING_FOLLOWED`), then the stars' sentences ("Against the
+  stars, which show the camera's own motion, it moves about 17 pixels a second, give or take 0.15." "None of the 69 stars
+  measured over the same frames moved as fast."; HOLDS STILL and CANNOT TELL in their words), the picture's scale where
+  the stars were named ("The stars were identified, which puts the picture's scale at about 28 pixels a degree.") and the
+  rate on the sky with its heading in words; then the guard's own sentence on the track (`NOT_READ`: the track in the
+  picture is still the camera's and the object's together, so its bends are not read as the object's). Outside the guard
+  the stars' sentences come before the track's.
+- The first line's guard sentence (`guard_head`): "That is the camera's motion and the object's together; against the
+  stars, it moves about 17 pixels a second." (HOLDS STILL: "...; against the stars, it holds still."; CANNOT TELL: "...,
+  and the stars cannot tell the two apart.").
+
+The stars' k is said, not handed to the scale step: a k from the stars would give the conclusion an angular rate and
+the four unknowns a constrained k (left, section 119).
+
+**Decision 8: the background row on a held sensor picture** (`Case.checklist`; IDEAS.md AM21; a report-changer, the
+maintainer's word of 2026-11-22: "Can't tell there too"). Where the layers step's frame pairs held the picture still on
+screen (`behind_held_still`, or the held share over half), and its blocks did not read the background moving under the
+sensor's pattern, the camera's row answers Can't tell (since 0.4.2): a camera following its target over an empty sky and
+a still camera over a slow scene both give that picture. The row of the object's motion answered "Yes -- about 72 pixels
+a second across the picture, which held still" beside it (PR169, exercise 1's own report; handoff-tune decision 5),
+while the first line said its motion against the background is not measured. It now answers **Can't tell** in the camera
+row's words and the first line's: "about 72 pixels a second across the picture, but the picture behind it held still on
+screen, so its motion against the background is not measured"; where the picture held in part of the pairs only, "...
+held still on screen in 62% of the frame pairs, so ...". Its stage is the layers step's where the rate is "as the camera
+held it", else kinematics'. Unchanged: a rate that rounds to nothing keeps its No ("under half a pixel a second across
+the picture, which held still": `rank` reads a No as a feature of the scene, and changing it is not in the decision); a
+rate against a measured background; a camera that moved ("so did the background"); the hand-held guard's own row. The
+exercise pages quote only conclusions, which do not change.
+
+## 119. A display must hold across a phone's clip; what `stars` in `run` and the held row were held to (`symbology.pointer_test`, `symbology.display_holds`, `phone.consumer_file`, `report.Case.consumer`; IDEAS.md AM22, AM20, AM21; added 2026-11-22)
+
+**What it answers.** Clip D, a phone's daytime clip from a car, fell outside the phone population (section 106): its
+symbology step found a "colored reticle" on the first frame (four colored things near the middle), so the "no overlay"
+gate did not fire, and the chroma method "solved" a north pointer on 59 of its 175 frames read, 377 px from the center
+with a scatter of 14 % of that, turning 13.2 degrees a second with its angle 56 degrees off a steady turn: colored
+things of the scene. So the case had no history kept, no copy line, and the thermal set still weighed its beat. The
+maintainer, 2026-11-22 (decision 10, both fixes).
+
+**(b) The pointer's own test on a phone's video** (`symbology.pointer_test`; `measure(phone=True)`). Where the file was
+written by a phone or consumer software (`phone.consumer_file`: a camera's record, or `history`'s `consumer`; read once
+before the step, any failure read as no), a pointer the automatic methods read (chroma or hue; a template is a person's
+choice and is not held to it) must:
+
+- be found on most of the frames read (POINTER_MOST 0.5, the share HUE_FRAMES asks of a pointer's color);
+- keep its distance from its center (the fitted circle's, where it sweeps enough to fit one, else the boresight's) to
+  POINTER_RADIUS 2 % (the rule `radius_is_fixed` already holds a drawn pointer's reading to);
+- turn steadily: its angle within POINTER_RESID 5 degrees rms of a steady turn. The 13 reference displays read by chroma
+  scatter 0.02 to 0.74 degrees (PR077-PR149, the reruns of c6f1cfc); PR141's two read 13 and 14 of 71 frames with a 27-34
+  degree scatter and are a sensor's, untested. A tolerance of the drawing, not a level from a null: a phone's video has
+  no population of displays to draw one from (left).
+
+The rate itself is not bounded: PR141's display turns 5 to 10 degrees a second, clip D's "pointer" 13, and a sensor
+slewing or an aircraft turning hard can turn faster; it is the steadiness that tells. A pointer that fails is not taken:
+no rotation is read, the result says "none: what the chroma method found on 59 of 175 frames is not a display's pointer
+(...)" and the no-power line why; the fields keep the readings (`frames_solved`, the radius) and say
+`display: {drawn_share, least, pointer: the test, holds}`.
+
+**(a) A display must hold across the clip** (`symbology.display_holds`; `Case.consumer`; `stages.run_case` keeps the
+file's history where no display holds). On such a file the display holds where something stays drawn across the clip
+(the static mask's share, OVERLAY_MIN, 0.1 %: section 106) or a pointer passed (b). Nothing drawn holds nothing, as
+before. A file not written by a phone or consumer software has no `display` field: it holds as before, so every PURSUE
+video and reference case reads as it did (all 147 PURSUE files, DVIDS' Elemental, and the 32 AARO files are `encoder`, none `consumer`; every
+reference object reads its pointer by chroma or hue). `mcdonald symbology` holds a pointer on such a file to (b) too.
+
+Clip D after (scratch, job 20394): the pointer fails all three parts (found on 59 of 175 frames, its distance 377 px
+with a scatter of 13.6 %, its angle 56 degrees rms off a steady turn); no rotation is read; no display holds (nothing
+drawn across the clip: 0.00 %); the file's history is kept (Apple's Core Media, no sound track) and the clip is a
+phone's. Its report gains the copy's line above the conclusion and the history line, and the beat's reason and the
+labelled set's figure say the thermal set carries no weight ("On 432 labelled tracks of thermal infrared video, it was
+about 2.7 times as common on aircraft, drones and helicopters as on birds" goes). Its layers step measured the object against the background ("about 20
+pixels a second", the scene's clouds, walls and lorries together: the follow strand's note), so the hand-held guard's
+rows (section 106, which ask for no rate against the background) do not fire; what joining the population changes is the
+copy's line, the file's history at ingest, and the thermal set's weight.
+
+**The older issue** (the "no overlay" gate firing on windows of PR051 and PR113 that have a display elsewhere): not
+settled here. Those files are DVIDS' and never in the population, so the gate there changes no report; the symbology
+step's own reading of such a window is as before.
+
+**Held to.**
+
+- Drawn data (the suites): tests/test_reduction.py `test_a_held_sensor_picture_cannot_say_the_object_moves_against_the_background`
+  (6 checks), `test_the_stars_answer_where_the_background_gave_nothing` (7), `test_a_display_must_hold_across_a_consumer_clip`
+  (3), and three stored expectations moved to the new row (`test_a_background_that_moved_under_the_sensors_pattern_did_not_hold_still`,
+  `test_checklist`, `test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_its_own`);
+  tests/test_golden.py's reference objects: the 8 held objects' rows Can't tell in those words (1 check);
+  tests/test_stars.py `test_run_asks_the_stars_on_a_dark_sky` (4: a dark drawn star field with a mover in an Apple copy,
+  through `run_case`: the stage asked, MOVES at the drawn rate, the row Yes from the stars; the same field bright, the
+  same dark field written by ffmpeg alone, and `--skip`: no stage); tests/test_phone.py
+  `test_a_pointer_on_a_phones_video_must_be_a_displays` (5: a real-looking burned-in display passes and holds, every
+  reading as without the test; a colored patch on a third of the frames read is no display's on a phone's video and read
+  as before elsewhere; nothing colored, the hue method's path, holds no display) and `test_run_keeps_a_phones_clip_with_no_display_in_the_population` (3, through `run_case`).
+- The 15 reference files rerun --strict (array 20504) against the coordinator's reruns of c6f1cfc (array 19884,
+  `coord/runs/ref_m1`; the follow strand's `compare_ref.py`): 8 differences, each the one Markdown line of the moves row
+  on PR097's objects 1-5 and 8 and PR141's two; no case field, JSON field, CSV cell or figure differs. Both sides
+  rerun every file to its own numbers but for PR113, PR135, PR144, PR149 and PR43, whose integrity record counts 147
+  catalogue videos for the stored 144 (release 8 in the catalogue since the tune round): the base's too. Every case JSON
+  of those reruns rendered by both trees (job 20506): 16 of 64 differ, the 8 objects as stored and as rerun, each in the
+  moves row alone. PR169's exercise case rendered the same way (job 20408): its moves row, Yes to Can't tell; its
+  conclusion, which exercise 1 quotes, as before. The reruns caught a fault in a first version (the new closure in
+  `symbology.measure` shared its name with a count the hue method sets, so every hue reading raised): fixed, and every
+  check here is of the fixed tree.
+- The suites on the CPU (job 20503): ALL SUITES PASS, 33 suites, every count as on c6f1cfc (job 19882) but
+  test_reduction 755 -> 771, test_stars 34 -> 38, test_phone 53 -> 60 (61 with the hue check added after), test_golden
+  266 -> 267; test_gui 879 + 1 skip, test_measurement 851. No card code was touched.
+- Five of the seven phone clips through `run`, before (c6f1cfc, jobs 19956 and 19978) and after (job 20394), scratch
+  only, the same marks and tracks (clip E's and clip B's tracks are the points `stars --at` followed, job 19937):
+
+  | clip, frames | before | after |
+  |---|---|---|
+  | clip E, 1-606 | the guard's rows: "Can't tell -- about 13 pixels a second across the picture, but nothing behind it could be measured against" | the stars asked (grey 1.7): MOVES, 17.23 +- 0.15 px/s against 66 stars (113 times its error); 44 stars named, 27.5 px a degree, 0.62 degrees a second toward the east. The row **Yes**, "about 17 pixels a second against the stars (0.62 degrees a second on the sky), faster than all 66 stars measured over the same frames"; the first line and the bottom line as above |
+  | clip B, 188-662 | the guard's rows, 22 px/s across the picture | the stars asked (grey 1.0): CANNOT TELL, 15.2 +- 0.66 px/s, 1 of its 34 stars as fast; 39 stars named (Vega, Altair, Deneb), 18.4 px a degree, 0.75 degrees a second toward the southeast. The row **Can't tell**, "... but 1 of the 34 stars measured over the same frames moved as fast" |
+  | clip A, 1-470 | the guard's rows | the stars asked (grey 4.0): NO POWER (at most one other point followed at once). Rows, first line and bottom line as before, but for "13 tests could not decide" now 14, and the stage's own section |
+  | clip C, 90-300 | the guard's rows | NO POWER (grey 3.0; no other point followed at once); as clip A |
+  | clip D, 256-780 (template link) | chroma pointer on 59 of 175 frames, -13.2 degrees a second; not a phone's | the pointer refused; a phone's: the copy's line, the history line, the thermal set no weight; its rows as before (the layers step measured it against the background) |
+
+  Times on four CPUs: clip E 250 to 349 s, clip A 230 to 276, clip C 174 to 200, clip B 123 to 147, clip D 331 to 323.
+  Every sentence that changed is in the strand's notes.
+
+**Left, and why.**
+
+- *`stars` on a sensor's night video.* Held to the phone population; with the plate solve as the test of a night sky
+  (the points named as catalogue stars), `run` could ask it on any dark picture. The maintainer's.
+- *The stars' k into the scale step.* A named field gives k (section 114); the scale step and the conclusion do not take
+  it, so the report's "real speed" row still asks for the field of view. Not built: it would move the conclusion of every
+  clip whose stars solve.
+- *The pointer test's threshold from a null.* POINTER_RESID is a tolerance of the drawing. A set of phone clips with
+  colored scenes, read by chroma, would give the rate at which a scene passes it.
+- *A No over a held picture* ("under half a pixel a second across the picture, which held still") stays: decision 8 named
+  the Yes. The same logic would make it Can't tell; `rank` reads it.
+- *Time and place in `run`*: the stage takes none, so nothing is placed in bearing and height.

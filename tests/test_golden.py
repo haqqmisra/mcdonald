@@ -472,6 +472,12 @@ def test_checklist_on_the_case_files():
           "the 18 objects whose blocks read the background moving under the sensor's pattern say the camera moved (PR089's, PR088's object 2 "
           "followed into the second part of its recording, since 2026-11-18), and the 8 with no such "
           "reading that the picture held still on screen (Can't tell), as before", f"moved {len(moved)}, held {len(held)}: {held}")
+    # the amateur handoff's decision 8 (Jacob, 2026-11-22): on those 8 the row of the object's motion agrees with the camera's,
+    # in its words -- it was "Yes, about N pixels a second across the picture[, which held still]"
+    check(all(seen[k]["moves"]["answer"] == CANT and "but the picture behind it held still on screen" in seen[k]["moves"]["said"]
+              and seen[k]["moves"]["said"].endswith(", so its motion against the background is not measured") for k in held),
+          "and on those 8 the object's motion against the background is Can't tell, in the camera row's words (decision 8, "
+          "2026-11-22: it was Yes)", str({k: seen[k]["moves"]["answer"] for k in held}))
     # the beat row's "No" only where a bird's beat would have shown, and integrity's agreement (2026-11-07, method section 47)
     beat = {k: v["beat"]["answer"] for k, v in seen.items() if "beat" in v}
     deaf = sorted(k for k, a in beat.items() if a == CANT and "too noisy to show a bird's" in seen[k]["beat"]["said"])
