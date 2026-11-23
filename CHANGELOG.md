@@ -3,6 +3,48 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
+
+The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
+ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
+signals planted in the 35 PURSUE and AARO sound tracks long enough to read, through the release's own encode
+(docs/method.md §11; the studies are in the PURSUE analysis repository). It goes out with its paper in Acta Acustica.
+
+**An electronic clock is not something turning.** A digital circuit makes a comb of lines, as a propeller does. PR166's
+"harmonic series on 19.61 Hz" was read as "something turning steadily". A family is now an electronic clock when its
+lines are held as a crystal holds them (at least 45 % of a member's nearby power in one steady tone's width) and it
+shows a mark a turning machine does not make: its lowest harmonics missing, odd harmonics only, a comb held past its
+40th harmonic, or a fit to a round clock such as 10000/n Hz that chance would rarely give. Held but unmarked is said
+as "an electronic clock or a machine, not decided". PR166 now carries two electronic clocks, on 19.608 and 256.409 Hz.
+
+**The band edge.** A brick wall well under the file's own encoder's (AWS Elemental's 14.8-15.1 kHz on every PURSUE
+and AARO file) was made by an earlier, narrower stage; a wall just under half a common sample rate names it. PR106's
+sound passed an earlier encode (11.18 kHz), and PR166's an 8-kHz stage (3.92 kHz).
+
+**Cuts and joins from a clock's phase.** A cut moves every steady line's phase by 2 pi f dt. The stage now reads each
+clock's lines for steps, judges them jointly, and says a step is timing only when two independent sources agree.
+Each step says the period it is known modulo. A muted passage is a gap, not a zero. PR113 was joined every 19.99 s,
+losing 0.74 ms at each join (not the 0.12 ms first measured).
+
+**Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
+sourced gun rates, and only on an aircraft.
+
+**More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
+with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
+harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage named 19 correctly,
+none wrongly, and nothing on 15 spans of airframes not in the table. Guards set by false namings: a series needs its
+fundamental, a series inside a denser comb names nothing, and a rotor's comb is not mains with sidebands.
+
+**Faint mains.** Where no line rule finds the mains, the stage looks for its higher harmonics as lines, its comb summed
+over the record, and its harmonics wandering together. On ENF-WHU (130 recordings with mains, 50 without) it finds the
+mains in 98 and in none of the 50 (55 before).
+
+**An outdoor microphone.** On 100 hours of the Galileo Project's Argyle microphone it names no airframe, clock, supply,
+or codec family; each such false reading of an earlier version is now a rule.
+
+**In the window.** The sound page's plain sentences carry the clocks, the band edge, the joins, and the bursts, and its
+figure marks the clock lines.
+
 ## 0.5.10 (2026-11-23)
 
 **The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary

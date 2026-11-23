@@ -984,7 +984,7 @@ The window's players also play the sound (`speaker.py`, `mark_qt.SoundControl`):
   SDL gives it (`speaker.outputs`), passed in `SDL_AUDIO_DEVICE_NAME`. SDL plays nothing for a name it does not know,
   so one ffplay refuses is played around, on the system default, for the rest of the session (`speaker.refused`).
 
-**Tested.** `tests/test_audio.py` (54 checks, portable):
+**Tested.** `tests/test_audio.py` (95 checks, portable, on 2026-11-23; the 54 of 2026-10-16 are listed here, and each later section says what it added):
 - a four-bladed propeller with its second tone, and a six-bladed one heard alone, with and without it;
 - a lone line 1.2 % off;
 - the codec's frames, at the file's rate and at another;
@@ -1002,7 +1002,7 @@ The window's players also play the sound (`speaker.py`, `mark_qt.SoundControl`):
 - the card;
 - the sound played with the picture, in both players. A stand-in for ffplay writes down what it was asked to play.
 
-`test_golden.py`'s `test_audio_cases` (25 checks):
+`test_golden.py`'s `test_audio_cases` (61 checks on 2026-11-23; the first 25 were):
 - PR117-PR119, PR106, PR107;
 - PR113: its mains at 60.011, apart from its field rate; its bus only possible;
 - AARO's FLIR video: its field rate, its bus at 399.095, the off-grid 60.32-Hz hum;

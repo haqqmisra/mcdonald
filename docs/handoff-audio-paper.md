@@ -219,3 +219,23 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
 - 2026-11-23, Jacob: "We can keep the audio branch for a later release with the audio paper." Not in 0.5.10. Before its
   release: merge the then-main (0.5.10 = main 30d27b6 + tune 91cde5d; tune touches report.py, report_qt, run.py,
   case_cli.py, several.py -- no overlap with this branch), full suites on the tip, CHANGELOG, README counts, IDEAS cells.
+- 2026-11-23 (session after 0.5.10; Jacob: "Finish mcdonald audio and its Acta Acustica paper"):
+  * main 9271e75 merged into audio-paper: 63c185f, clean. Full suites on 63c185f: ALL SUITES PASS (golden 302, audio 95; `mcdonald-test --on arthur --golden`,
+    run 20261123-162847-audio-paper-63c185f (job 22724).
+  * FROZEN SNAPSHOT for every number in the paper: /scratch/mcdonald/audio-paper-2026-11-22/snap-63c185f (arthur).
+    Reruns (uap repo, outputs kept apart from the earlier rounds): validation airframes/clocks/edge/timing job 22725 and
+    real/joins 22726 -> analysis/corpus/audio_validate_63c185f/; ENF-WHU 22727 -> audio_enf_whu_63c185f/; the tracks'
+    mains 22728 -> audio_track_mains_63c185f/; corpus 22729/22730 -> audio_63c185f/, audio_aaro_63c185f/ (+ _summary.tsv);
+    steadiness 22731 -> audio_concentration_63c185f.json. The harness scripts gained output overrides (AUDIO_ENF_OUT,
+    AUDIO_CONC_OUT, a third argument to audio_track_mains.py).
+  * The planted studies use 35 tracks, not 38: PR119 (2.8 s), PR168 and PR169 (digital silence) are skipped by the
+    harness. The earlier text's "38 sound tracks" was wrong.
+  * Galileo answered (Slack, 2026-11-23): microphone 3.35 m above the ground at Argyle and Pigeon Run, ADS-B antenna
+    top ~0.5 m below it on the same tower (drawing GP-ARG-A013 in uap manuscript/audio/). No latitude/longitude: the
+    flyover test now locates the tower from the passes themselves (an agent; uap argyle_audio_pilot/flyover/). Pigeon Run
+    (MA): over a year of AMOS data, maybe not on AWS, not calibrated to pascals, higher gain; ADS-B there unknown.
+    Still unanswered: why 66 % of Argyle hours sit at the floor; the exact-zero mutes.
+  * Release prep done on the branch: CHANGELOG "Unreleased" entry, IDEAS Ac3-Ac7 shipped, Ac9 dropped. README-technical
+    has no suite-count table to update; method §11's "Tested" counts are old (54/25) -- update from the suite logs.
+  * Paper: draft 1 in uap manuscript/audio/main.tex (all sections, three tables, five figures from
+    analysis/tools/audio_paper_figs.py -> analysis/corpus/audio_paper/). Numbers marked CHECK await the reruns.
