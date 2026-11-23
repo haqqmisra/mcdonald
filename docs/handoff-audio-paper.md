@@ -135,3 +135,14 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   * Galileo Project: the three Nevada Roulette arrays are LWIR cameras only (FACTS.md), their MP4s carry no sound.
   * In progress: two sourcing agents (held-out cabin clips -> scratch airframes2/; native-frame-rate 400-Hz bus
     recordings -> scratch bus400/); ENF-WHU (ghua-ac/ENF-WHU-Dataset, MIT, 2.8 GB) cloning to scratch enf_whu/.
+- 2026-11-22, item "400/1.001" (an agent; /hugespace/scratch/mcdonald/audio-paper/bus400/, 21 tracks, summary.tsv):
+  UNDECIDED. No public recording with an aircraft's 400-Hz bus and a checkable chain; nothing native 30/25/60 fps shows
+  400.00. Found: (1) AARO's FLIR official copy and the 2007 leak give the same bus, 399.0951 Hz, to 0.1 ppm, though the
+  official copy was relabelled 29.97 -> 30 by repeated frames: the release chain leaves the sound's speed alone (a 30/1
+  label says nothing of the source). (2) F/A-18 supplies are not held to 400.000: FLIR's two at -2262 and +3175 ppm,
+  against a crystal-referenced VSCF spec of 0.05 % (US 4,618,920; SAE 892228 on the F/A-18's 30/40-kVA VSCF) -- so
+  399.60 by chance is ~1 % (PR106/107/111 probably one jet, one coincidence). (3) The field rate cannot decide (bus/field
+  ratio 20/3 either way); PR111's 199.80 family is half the bus (-2.7 ppm), no second clock. Decisive: an on-screen
+  GPS/IRIG clock ticking >= 60 s (to ~70 ppm), or AARO/NORTHCOM giving the native export's frame rate -- a council ask.
+  MIL-STD-704F copy at bus400/refs/dl704/atec704f.pdf (Table I: 393-407 Hz steady, 4 Hz/min modulation).
+  Recorders: TEAC V-80AB-F tape -> MDR-80 (MPEG-2) on C/D and E/F; Mercury HD ordered 2022.
