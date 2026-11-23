@@ -630,6 +630,8 @@ def _boxes(th):
     """A thumbnail's redaction boxes: areas at BOX_DN or under that are flat to a grey level over 3 x 3 pixels, in pieces
     of BOX_SHARE of the picture or more, grown by two pixels. PURSUE's redactions change shape inside a stretch of footage
     (PR057a's grows over most of the picture at 17.6 s and shrinks at 22.5 s); a night sky is not flat, a box is."""
+    if th.min() > BOX_DN:                              # nothing dark enough: no box (and no filter to run)
+        return np.zeros(th.shape, bool)
     t = th.astype(np.int16)
     flat = (ndimage.maximum_filter(t, 3) - ndimage.minimum_filter(t, 3) <= 1) & (ndimage.maximum_filter(t, 3) <= BOX_DN)
     lab, n = ndimage.label(flat)
@@ -1136,7 +1138,9 @@ PIC_CORE = 0.8         # the middle of a replay's picture, shrunk to the earlier
 PIC_MIN = 8            # ... with this many thumbnail pixels on its shorter side at least (enlargements to about 4)
 PIC_STEP_S = 0.2       # s: a replay's first picture is looked for in the earlier pictures this far apart ...
 PIC_MAX = 1000         # ... at most this many of them (a longer video's further apart)
-PIC_STARTS = 60        # places a replay is looked for from, at most (the largest changes first)
+PIC_STARTS = 30        # places a replay is looked for from, at most (the largest changes first) ...
+PIC_BURST_S = 0.5      # s: ... changes this close together one join (its first and last frames tried)
+PIC_WHEN_CANDS = 24    # earlier pictures (with their neighbours) a first picture is most like, whose times are tried
 PROPOSE = 0.6          # a first picture found in an earlier one this well (normalised correlation of their detail) is followed,
 PROPOSE_BANK = 0.45    # where it was found this well among the enlargements tried, before they were refined
 FOLLOW = 0.6           # each picture of a replay matches its original this well, at least, or it is a miss
@@ -1146,6 +1150,7 @@ PIC_LEARN = 10         # pictures, at least, placed to say when a replay was fil
 PIC_SLACK = 1.5        # frames: once fitted, each picture's original lies this close to the mapping of time
 PIC_MAP_RMS = 1.0      # frames: the originals lie this close to one mapping of time, rms
 PIC_NCC = 0.7          # the replay's pictures match their originals this well at the median
+PIC_OWN = 400          # thumbnails, at most, an even sample of which makes the video's own pattern (`_Pictures.own`)
 
 
 def _pic(th, mask, m=1.0):
@@ -1171,10 +1176,18 @@ class _Pictures:
     transforms and running sums kept, so that one template is looked for in all of them at once."""
 
     def __init__(self, sc, static):
-        self.sc, self.static, self.memo = sc, static, {}
-        self._z = None
+        self.sc, self.static, self.memo, self.steps = sc, static, {}, {}
         dark = np.asarray(sc.dark, bool)              # a dark frame is the point's (`replays_by_point`): its thumbnail keeps
         self.dark = dark[np.minimum(np.arange(len(sc.thumbs)) * sc.thumb_every, len(dark) - 1)]   # brightest pixels
+        # the video's own pattern -- the detail of the median of an even sample of its thumbnails -- is taken out of each
+        # as far as the thumbnail holds it: a sensor's fixed pattern (an infrared camera's stripes and shading) and
+        # anything burned in at a fixed place match between any two frames, unmoved, and would pass for a replay whose
+        # crop held still; a scene that moves leaves its median nearly plain, and its thumbnails nearly as they were
+        lit = np.nonzero(~self.dark)[0]
+        idx = lit[np.unique(np.linspace(0, len(lit) - 1, min(PIC_OWN, len(lit))).astype(int))] if len(lit) else lit
+        own = np.median(sc.thumbs[idx].astype(np.float32), axis=0) if len(idx) else np.zeros(sc.thumbs.shape[1:], np.float32)
+        self.own = own - ndimage.gaussian_filter(own, PIC_SIGMA, mode="nearest")
+        self.own_n = float((self.own * self.own).sum())
 
     def mask(self, k):
         return self.static | _boxes(self.sc.thumbs[k])
@@ -1185,15 +1198,25 @@ class _Pictures:
             if len(self.memo) > 6000:
                 self.memo.clear()
             th = self.sc.thumbs[k]
-            got = self.memo[k] = (np.zeros(th.shape, np.float32), 0.0) if self.dark[k] else _pic(th, self.mask(k))
+            got = self.memo[k] = (np.zeros(th.shape, np.float32), 0.0) if self.dark[k] else _pic(self.less(k), self.mask(k))
         return got
+
+    def less(self, k):
+        """Thumbnail k less the video's own pattern (`own`), as much of it as the thumbnail's detail holds (its least
+        squares share, 0 to 1.5)."""
+        th = self.sc.thumbs[k].astype(np.float32)
+        if self.own_n <= 1e-6:
+            return th
+        d = th - ndimage.gaussian_filter(th, PIC_SIGMA, mode="nearest")
+        a = float(np.clip((d * self.own).sum() / self.own_n, 0.0, 1.5))
+        return th - a * self.own
 
     def template(self, k, m):
         """The middle PIC_CORE of thumbnail k shrunk m times, and where that middle starts in the shrunk picture; None
         where it is too small or too plain, or a dark frame's."""
         if self.dark[k]:
             return None
-        d, sd = _pic(self.sc.thumbs[k], self.mask(k), m)
+        d, sd = _pic(self.less(k), self.mask(k), m)
         h, w = d.shape
         ch, cw = int(round(h * PIC_CORE)), int(round(w * PIC_CORE))
         if min(ch, cw) < PIC_MIN or sd < DETAIL_DN:
@@ -1201,33 +1224,31 @@ class _Pictures:
         y0, x0 = (h - ch) // 2, (w - cw) // 2
         return d[y0:y0 + ch, x0:x0 + cw], (y0, x0)
 
-    def path(self, upto):
-        """The scene's place in each thumbnail before `upto` (complex x + iy, thumbnail pixels) and the piece of the
-        camera's path it is in: each thumbnail's detail matched against the one before's at the best shift up to PAN of
-        the width, to a fraction of a pixel, and summed; a pair too plain to match (DETAIL_DN), or matched under COHERE,
-        starts a new piece. Made as far as asked, once."""
-        K = len(self.sc.thumbs)
-        if self._z is None:
-            self._z, self._seg, self._prev = np.zeros(K, complex), np.zeros(K, int), None
-            self._made = 0
-        z, seg = self._z, self._seg
-        for k in range(self._made, min(int(upto), K)):
-            cur = self.memo.get(k) or ((None, 0.0) if self.dark[k] else _pic(self.sc.thumbs[k], self.mask(k)))
-            prev, ok = self._prev, False
-            if prev is not None and min(prev[1], cur[1]) >= DETAIL_DN:
-                d = cur[0]
-                h, w = d.shape
-                mg = max(1, int(round(PAN * w)))
-                r = ncc_valid(prev[0], d[mg:h - mg, mg:w - mg]) if h > 2 * mg + 4 and w > 2 * mg + 4 else None
+    def step(self, k):
+        """The scene's shift from thumbnail k - 1 to k (complex x + iy, thumbnail pixels): k's detail matched against
+        k - 1's at the best shift up to PAN of the width, to a fraction of a pixel; NaN where the pair is too plain to
+        match (DETAIL_DN) or matched under COHERE. Made once each."""
+        got = self.steps.get(k)
+        if got is None:
+            got = complex(np.nan, np.nan)
+            (da, sa), (db, sb) = self.get(max(k - 1, 0)), self.get(k)
+            h, w = db.shape
+            mg = max(1, int(round(PAN * w)))
+            if k > 0 and min(sa, sb) >= DETAIL_DN and h > 2 * mg + 4 and w > 2 * mg + 4:
+                r = ncc_valid(da, db[mg:h - mg, mg:w - mg])
                 if r is not None:
                     v, py, px = _peak(r)
                     if v >= COHERE:                    # where k's middle lies in k - 1: the scene moved the other way
-                        z[k], seg[k], ok = z[k - 1] + complex(mg - px, mg - py), seg[k - 1], True
-            if not ok and k:
-                seg[k] = seg[k - 1] + 1
-            self._prev = cur
-            self._made = k + 1
-        return z, seg
+                        got = complex(mg - px, mg - py)
+            self.steps[k] = got
+        return got
+
+    def path(self, lo, hi):
+        """The scene's place in thumbnails lo to hi - 1 (complex, thumbnail pixels, 0 at lo; `step` summed) and the piece
+        of the camera's path each is in: a step that could not be matched starts a new piece."""
+        st = np.array([self.step(k) for k in range(lo + 1, hi)], complex)
+        bad = ~np.isfinite(st)
+        return np.r_[0, np.cumsum(np.where(bad, 0, st))], np.r_[0, np.cumsum(bad)]
 
     def bank(self, ks):
         """The pictures `ks` (thumbnails) made the bank `look` searches: their details' Fourier transforms and running
@@ -1307,8 +1328,10 @@ def _match_at(P, k, T, y, x, R=PIC_SHIFT):
 
 def _picture_starts(sc, held, cut_rows, blank, stops, taken):
     """Frames (indices) where a replay may start: just after a held picture, a card or a blank, and at every change of
-    the whole picture (`cuts`' rows), each with STRETCH_S before it and STRETCH_S of frames a replay can run through
-    after it; not inside a replay found already (`taken`). The largest changes first, PIC_STARTS at most."""
+    the whole picture (`cuts`' rows; one a pan or zoom of the frame before gives counted as half its size), each with
+    STRETCH_S before it and STRETCH_S of frames a replay can run through
+    after it; not inside a replay found already (`taken`); of a burst of changes PIC_BURST_S apart, its first and last.
+    The largest changes first, PIC_STARTS at most."""
     n, fps = sc.frames, sc.meta["fps"]
     d = np.nan_to_num(np.asarray(sc.diff, float))
     cand = {}
@@ -1318,18 +1341,28 @@ def _picture_starts(sc, held, cut_rows, blank, stops, taken):
     for a, b in blank:
         if b + 1 < n:
             cand[int(b) + 1] = np.inf
-    for c in cut_rows:
+    for c in cut_rows:                                 # (a replay of a slow pan can start as a zoom of the frame before)
         i = c["frame"] - 1
-        cand.setdefault(i, float(d[i]))
+        cand.setdefault(i, float(d[i]) * (0.5 if c["kind"] == "camera" else 1.0))
     span = int(round(STRETCH_S * fps))
     free = np.r_[0, np.cumsum(~np.asarray(stops, bool))]
-    out = []
-    for i, size in cand.items():                       # (frame i itself may be a cut's, a stop for a point's path)
+    ok = []
+    for i, size in sorted(cand.items()):               # (frame i itself may be a cut's, a stop for a point's path)
         if sc.t[i] < STRETCH_S or i + 1 + span > n or free[i + 1 + span] - free[i + 1] < span:
             continue
         if any(a <= i <= b for a, b in taken):
             continue
-        out.append((size, i))
+        ok.append((i, size))
+    # a burst of changes is one join: its first frame and its last (the first after it settles) are tried, at the
+    # burst's largest change
+    out, group = [], []
+    for i, size in ok + [(None, None)]:
+        if group and (i is None or sc.t[i] - sc.t[group[-1][0]] > PIC_BURST_S):
+            top = max(g[1] for g in group)
+            out += [(top, g) for g in sorted({group[0][0], group[-1][0]})]
+            group = []
+        if i is not None:
+            group.append((i, size))
     return [i for _, i in sorted(out, key=lambda x: (-x[0], x[1]))[:PIC_STARTS]]
 
 
@@ -1338,11 +1371,13 @@ PIC_MISS = 3           # pictures in a row that miss end a replay (EXTEND_RUN's 
 PIC_REFIT = 5          # pictures: the mapping of time is fitted again after this many more ...
 PIC_DECISIVE = 0.01    # ... of those that matched one original better than the next by this much (a still camera's do not)
 PIC_TIE = 0.005        # a near tie between originals goes to the one nearer the mapping: this much match a frame off it
-PIC_SMOOTH_S = 0.0     # s: the crop's place is averaged this far either side before its wander is taken
+PIC_SMOOTH_S = 0.0     # s: the crop's place is averaged this far either side before its wander is taken (none: in the drawn
+                       # calibration averaging hurt -- the same view filmed again differs from frame to frame too)
 WANDER_MIN = 0.3       # thumbnail px: an original camera that wandered less than this held still
 CROP_MAX = 0.6         # thumbnail px: a replay's crop holds still, its place wandering under this (an editor crops once)
-PIC_STEADY = 0.25      # ... and under this share of the original camera's own wander (drawn calibration: true replays 0.002-0.67,
-                       # median 0.08; the same view filmed again 0.33 and over)
+PIC_STEADY = 0.25      # ... and under this share of the original camera's own wander (drawn calibration, method section 122:
+                       # chosen on 320 clips where the same view filmed again went from 0.33, true replays' median 0.08;
+                       # held on 320 others, the same view filmed again from 0.41, none called)
 
 
 def replays_by_picture(sc, static, stops, held, cut_rows, blank, taken=()):
@@ -1401,7 +1436,8 @@ def replays_by_picture(sc, static, stops, held, cut_rows, blank, taken=()):
         if r is None:
             log.append((int(j0) + 1, "refine", float(top[b])))
             continue
-        cands = sorted({k for b in np.nonzero(top >= PROPOSE_BANK)[0] for k in range(ks[b] - step, ks[b] + step + 1)
+        near = [b for b in np.argsort(-top)[:PIC_WHEN_CANDS] if top[b] >= PROPOSE_BANK]     # the best few, each
+        cands = sorted({k for b in near for k in range(ks[b] - step, ks[b] + step + 1)       # with its neighbours
                         if 0 <= k < limit and not stops[min(k * every, n - 1)]})
         when = _when(sc, P, j, r, cands, kof, stops, limit)
         if when is None:
@@ -1483,19 +1519,29 @@ def _when(sc, P, j, r, cands, kof, stops, limit):
         return None
     dv = np.asarray(tv) - t[j]
     pz = np.asarray(pz)
-    z, seg = P.path(limit)
     tk = t[np.minimum(np.arange(K) * every, n - 1)]
     best = (np.inf, None, None)
     S = SLOW_GRID
-    for a in range(0, len(cands), 64):
-        kk = np.asarray(cands[a:a + 64])
+    reach = int(np.searchsorted(tk, tk[0] + dv[-1] / S[0])) + 2      # thumbnails an original can take at the most
+    groups, cur = [], [cands[0]]                      # candidates near each other share one stretch of the camera's path
+    for k in cands[1:]:
+        if k - cur[-1] > reach or len(cur) >= 64:
+            groups.append(cur)
+            cur = []
+        cur.append(k)
+    groups.append(cur)
+    for kk in groups:
+        kk = np.asarray(kk)
+        base = int(kk[0])
+        z, seg = P.path(base, min(limit, int(kk[-1]) + reach + 1))
         u = tk[kk][:, None, None] + dv[None, None, :] / S[None, :, None]
-        lo = np.clip(np.searchsorted(tk, u, side="right") - 1, 0, K - 1)
-        hi = np.minimum(lo + 1, K - 1)
+        lo = np.clip(np.searchsorted(tk, u, side="right") - 1, base, base + len(z) - 1)
+        hi = np.minimum(lo + 1, base + len(z) - 1)
         w = np.clip((u - tk[lo]) / np.maximum(tk[hi] - tk[lo], 1e-9), 0.0, 1.0)
-        zu = z[lo] * (1 - w) + z[hi] * w
-        s0 = seg[kk][:, None, None]
-        ok = ((seg[lo] == s0) & (seg[hi] == s0) & (hi < limit)).all(axis=2)
+        zu = z[lo - base] * (1 - w) + z[hi - base] * w
+        s0 = seg[kk - base][:, None, None]
+        ok = ((seg[lo - base] == s0) & (seg[hi - base] == s0) & (hi < limit) & (lo + 1 == hi)
+              & (u <= tk[min(limit, base + len(z) - 1)])).all(axis=2)
         res = pz[None, None, :] + zu
         res = res - res.mean(axis=2, keepdims=True)
         rms = np.sqrt((np.abs(res) ** 2).mean(axis=2))
@@ -1615,8 +1661,7 @@ def _judged(sc, P, rep):
     z = np.array([p[4] + 1j * p[3] for p in g])     # the crop's place in the original's thumbnail, averaged over
     crop = _wander(v[keep], _smooth(v[keep], z, PIC_SMOOTH_S))   # PIC_SMOOTH_S (a blend's picture lies between two)
     k0, k1 = min(p[1] for p in g), max(p[1] for p in g)
-    zc, seg = P.path(k1 + 1)
-    zs, ss = zc[k0:k1 + 1], seg[k0:k1 + 1]
+    zs, ss = P.path(k0, k1 + 1)
     main = ss == np.bincount(ss - ss.min()).argmax() + ss.min()     # the longest piece of the camera's path there
     tt = np.array([tk(k) for k in range(k0, k1 + 1)])
     wander = _wander(tt[main], zs[main]) if main.sum() >= 5 else 0.0
@@ -2059,8 +2104,8 @@ def read_scan(sc):
                                                  f"{STRETCH_S:g} s or longer: a replay is not looked for that way"))
     still = [r for r in pic_tried if r.get("still")]
     if still:
-        npw.append(("replays by the picture", f"{len(still)} later stretch(es) show earlier pictures again, but the camera "
-                                              "held too still there to tell a replay from the same view filmed again"))
+        npw.append(("replays by the picture", f"{len(still)} later stretch(es) look like earlier footage, but the camera held "
+                                              "still there, and a replay cannot be told from the same view filmed again"))
     untested = [c for c in cut_rows if c["kind"] == "untested"]
     if untested:
         npw.append(("cuts", f"{len(untested)} change(s) of the whole picture could not be tested for a pan or zoom: the "
