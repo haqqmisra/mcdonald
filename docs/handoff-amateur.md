@@ -53,6 +53,10 @@ untouched.
 
 ## Decisions from the second round, each with a recommendation
 
+**Jacob's answers, 2026-11-23** (multiple choice): 22, 25, 26, 27, 30 and 31 kept as recommended; 23 and 28 kept, each
+with a null to measure later; the next strand (24, 29 or AM26) **held for his reading** of the 0.6 line; 33 **left as it
+is**. 32 (the first Space-Track fetch, and the clips' times and places) and 34 (scratch) remain his.
+
 22. **Kinematics on one scale under a confirmed zoom** (scale). Without it clip D kept a "sudden change" that is a zoom
     burst. *Recommendation:* keep.
 23. **The zoom check's 0.25 margin** is `record_check`'s judgement, not a null; a mixed drawn case clears it by 0.02.
