@@ -1,4 +1,4 @@
-# Handoff: what seven amateur phone clips taught mcdonald, on branch `amateur` (2026-11-20 to 11-22)
+# Handoff: what seven amateur phone clips taught mcdonald, on branch `amateur` (2026-11-20 to 11-23)
 
 Jacob, 2026-11-20, after seven phone clips sent to him were run through mcdonald 0.5.9 (the case, with the gap list, is
 in the private uap repository: `analysis/cases/amateur_2026_11/README.md` and `mcdonald_gaps.md`): "Great, proceed with
@@ -11,6 +11,80 @@ the improvements to mcdonald learned from this."
   `/scratch/mcdonald/amateur-2026-11-20/COORDINATOR.md` (those of the dev-0.6 round, plus the clips' privacy), with
   their notes in `/scratch/mcdonald/amateur-2026-11-20/<strand>/NOTES.md`. The coordinator's log is `coord/NOTES.md`.
 - **The decisions are at the end.**
+
+## Second round (2026-11-22 evening to 11-23): Jacob's answers, and four strands
+
+Jacob answered all 21 decisions below on 2026-11-22 (multiple choice; the log is
+`/scratch/mcdonald/amateur-2026-11-20/coord/NOTES.md`). What was done on his word:
+
+- **The 0.6 line joined (1, 20).** `tune-06` merged into `amateur` (3500738; IDEAS and method kept both, 110-112 before
+  114-115), the checks run once (suites 19882 CPU, 19883 card: all pass, 33 suites + golden; the 15 reference files
+  19884: every output as before but the catalogue's count, 144 -> 147 videos, from tune's release 8), then **`dev-0.6`
+  fast-forwarded to c6f1cfc**.
+- **The clips by letter (2).** clip A to clip G in every tracked file (c6f1cfc); the key is only in the private case
+  folder. Jacob then chose to **rewrite the unpushed history** so no commit carries a file name (done at the round's end,
+  see below), and to rename the witness's clip of the phone round (`handoff-phone.md`) as **clip W** from now on.
+- **Kept as recommended:** 3, 4, 6, 9, 17. **Built:** 5 and 12 (the cache, daytime replays), 7 (`stars` in `run`),
+  8 (Can't tell on a held sensor picture, an approved report-changer), 10 (both fixes), 11 (b) (the template's scale),
+  18 (satellites), 15 and 21 (CI runs test_edits, test_stars, test_phone, test_sky, and now test_satellites).
+  **Queued as IDEAS rows:** 13 (AM26 rotation model), 14 (AM27 uneven clock, AM28 dark repeats), 19 (AM29 rolling
+  shutter, AM30 deeper catalogue, F38 ADS-B). **Cleared:** the six merged strand worktrees (branches kept) and the
+  scratch named in 16 and 21.
+
+| strand | what | where | held to |
+|---|---|---|---|
+| **sat** (AM18-AM19; method 116-117) | SGP4 2.27 vendored (MIT; 11 import lines made relative, stated); element sets from CelesTrak (no account, once a day) and Space-Track's `gp_history` (one query a case; the login file the maintainer makes, read only by mcdonald at run time); TEME to J2000; **the match** on place, rate and direction together over the whole time window allowed, named only where SGP4 itself agrees, lit or in shadow said, with its chance from 20,000 random paths and the path at 20 other times; `sky --elements celestrak\|spacetrack\|FILE --plate --time-error --place-error` | `satellites.py`, `_vendor/sgp4/`, `sky`; test_satellites 128 | Vallado et al. 2006: 33 cases, 700 lines within 2e-7; TEME->J2000 within 0.11" of ERFA; ISS within 0.37 km of Horizons; a drawn ISS pass named 0.0001 deg off, refused four ways wrong; false-match rate (17,032 objects): a 21-s path 0.001 / 0.018 / 0.19 / 1.1 % at +-1 s / 1 min / 10 min / 1 h, a 5-s path 0.009 / 0.19 / 1.6 / 6.8 %; "too common" beyond about 50 min (21 s) or 6 min (5 s); 30,032 objects in 13 s (1 min, 1 CPU), 120 s (1 h, 8 CPUs) |
+| **runguard** (AM20-AM22; method 118-119) | `stars` a step of `run` where the clip is a phone's or a consumer camera's, `layers` had no power and the median grey is under 50; the moves row and bottom line answer from the stars, with deg/s and k where the plate solves; the background row Can't tell where the picture held still on screen; on a consumer file a display must hold across the clip, and the chroma pointer passes its own test | `stars.wanted/in_run`, `report`, `symbology.pointer_test/display_holds`, `stages` | the 15 reference files: exactly the 8 approved rows change (PR097 objects 1-5 and 8, PR141's two: Yes -> Can't tell), and PR169's; no PURSUE or AARO file changes population; clip E's moves row Yes against the stars (17 px/s, 0.62 deg/s, faster than all 66 stars), clip B Can't tell, A and C as before; clip D now a phone's (copy line, history; thermal set no weight) |
+| **scale** (AM23; method 120) | the template link's scale and its error in the track file; `camera.template_check` reads the scene round the object against it: zoom, own (approach), partly, not measured, held; under zoom the zoom is taken out of the track, the size and the kinematics | `autolink`, `camera`, `stages`, `report`; test_camera 171 | drawn: 40 of 40 called right (zoom slope 0.993-1.007, approach within 0.001 of 0, mixed 0.69-0.73); find_rank identical; no reference report changes; clip D: zoom 6.5x found (scene 4.33x, object 4.40x on 41 pairs), size held within 1.5x with the zoom out, the 23.4-s "sudden change" gone (a zoom burst) |
+| **edits2** (AM24-AM25; method 121-122) | the edit reading kept per video in `<storage>/readings/edits/` (size, ctime, head and tail hashes, version), shared by `run` and `edits` (`--fresh`); replays in daylight found by matching pictures (an FFT bank on the scan's thumbnails, the camera's own shake for timing, a steadiness and a sharpness test) | `edits.py`; test_edits 64 | reference reruns cold / warm / stale: 812 of 812 identical each, 7,788 -> 6,605 s warm; census of 843: no reading differs, no replay called, the guard silent on 24 spans; drawn: 130 of 160 true replays found, 0 of 160 re-filmed views called |
+
+**Checks on the merged tree** (71df60f, snapshot `coord/snap_m2`): suites on the CPU (22654) and the card (22655): ALL SUITES PASS,
+34 suites and golden; every count is c6f1cfc's plus the strands' (reduction 771, edits 64, camera 171, stars 38,
+phone 61, satellites 128 new, golden 267; gpu 203 and 276; gui 879). The 15 reference files rerun --strict (22656)
+against c6f1cfc's (19884): of 812 output files exactly the 8 approved rows differ. The five clips through `run` (22657,
+scratch): clip D's zoom of 6.5 times found and the clip a phone's; clip E "Yes: about 17 pixels a second against the
+stars (0.62 degrees a second on the sky), faster than all 66 stars"; clip B Can't tell (1 of 34 stars as fast); clips A
+and C as before.
+
+**History.** The unpushed commits were rewritten after these checks (`git filter-repo` over everything not on
+`origin/main` or local `main`): the seven file names became the clip letters in every file and message; every tree at a
+branch tip that had no name is byte for byte as before, so the checks above stand. `main` and every pushed commit are
+untouched.
+
+## Decisions from the second round, each with a recommendation
+
+22. **Kinematics on one scale under a confirmed zoom** (scale). Without it clip D kept a "sudden change" that is a zoom
+    burst. *Recommendation:* keep.
+23. **The zoom check's 0.25 margin** is `record_check`'s judgement, not a null; a mixed drawn case clears it by 0.02.
+    *Recommendation:* keep; measure a null on more mixed drawn cases.
+24. **An approach's time to contact from a template link is not read** (the template's sky margin does not grow with the
+    object). *Recommendation:* next, the object's own outline per frame (`object_box`).
+25. **`stars` in `run` only on a phone's or a consumer camera's video** (runguard went beyond the brief: the grey test
+    alone catches 27 of 147 PURSUE videos, where the plate solve names no star). *Recommendation:* keep.
+26. **Clip D gets no hand-held guard rows**: its layers measured about 20 px/s against a mixed background (lorries,
+    walls, clouds). *Recommendation:* keep the guard's rule; the mixed background is the follow work's open point.
+27. **A "No" over a held picture is kept** (`rank` reads it). *Recommendation:* leave.
+28. **The pointer test's 5-degree steadiness** is a drawing tolerance. *Recommendation:* a null from coloured phone
+    scenes later.
+29. **The stars' k is not fed to the scale step** (it would change conclusions wherever the stars are named; a
+    report-changer). *Recommendation:* the next `stars` step, with your word.
+30. **Daytime replays by picture find nothing on real data** (held to drawn clips and nulls; about one drawn replay in
+    seven missed). *Recommendation:* keep it on (+14 % of the edit reading, once per video); add a real daytime
+    known answer when one exists (AM13).
+31. **The kept edit readings** (`<storage>/readings/edits/`, 6-70 kB a video) have no cap, and `mcdonald clear` leaves
+    them. *Recommendation:* keep; a purge option later.
+32. **Satellites: the first live Space-Track fetch is yours** (the account, the file, then one command; README-technical
+    and method 116). The match needs the clip's time (to the second is best; a 21-s path stays worth reporting to
+    about 50 minutes either side, a 5-s path to about 6) and place: for clips B and E, the sender's originals.
+33. **A person's name in public history.** The phone round's handoff (`docs/handoff-phone.md`, on public `main` since
+    2026-11-01, so in the releases v0.4.3 to v0.5.9 and their Zenodo archives) named the witness's external folder,
+    which carries a surname, and the place and date of filming. The tree no longer does (clip W). Removing it from
+    pushed history needs a force-push, and from Zenodo a new version cannot unpublish the old ones.
+    *Recommendation:* your call; at least confirm with the witness that it is acceptable.
+34. **Scratch to clear after reading** (the clips' outputs): `runguard/runs/{clips_before,clips_after,clips_after2,
+    clips_m2,stars_at,tracks,clip_report_diffs.txt}`, `scale/runs/clipd_*` and `scale/tmp/` clip files, `sat/runs/clips`,
+    the first round's `clock/runs`, `edits/runs`, `follow/runs`, `follow/frwork_*`, `guards/runs`, `stars/home*`,
+    `coord/runs` (public data, kept as the baselines), `edits2/runs/ref_*` (2.2 GB, public).
 
 ## On `amateur` now
 
@@ -51,7 +125,7 @@ the improvements to mcdonald learned from this."
 | Clip G, clip F | -- | `edits`: clip G's arc, card, two slowed stretches, a slowed replay and stickers; nothing on telegram |
 | (all) | `phone`: "no timed-metadata track" | `phone`: the writer (Apple Core Media, or an ffmpeg-based app's blank template), a dropped sound track, that the time is the copy's, and the request for the original |
 
-## Decisions for Jacob, each with a recommendation
+## Decisions for Jacob, each with a recommendation (all answered 2026-11-22: see "Second round" above)
 
 1. **Where `amateur` goes.** It is dev-0.6 7531ede plus this round, and changes no reference report. *Recommendation:*
    merge it into `dev-0.6` when you have read dev-0.6 (a fast-forward of dev-0.6 to `amateur` is possible: nothing was
