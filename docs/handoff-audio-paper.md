@@ -163,3 +163,11 @@ Each item lands with portable checks in `tests/test_audio.py`, golden checks in 
   the hum against the day's true frequency: 45-46/120 within 5 s (shorter records better). Planted cuts in
   mains-only recordings: 75/208 found, dt biased +0.16 ms (unexplained); 33 steps in the 130 uncut recordings (false,
   or the phones' own dropped samples -- cannot tell). Threshold ROC for mains_search: job 19880 -> enf_whu/roc.json.
+- 2026-11-22 late, weak-mains search final (bff966f): grid +-0.2 % (1 % was worse: PR107 false at z 6.5, ENF-WHU
+  accuracy 58 % vs 81 % within 10 mHz), peak outside the range searched -> rejected (PR-002's 59.72 Hz had been read off
+  the edge), lines other families explain left out. Threshold kept at z >= 6, present >= 3: ENF-WHU mains 61/130, H0
+  0/50, no new call on the 36 tracks. Curve in uap analysis/corpus/audio_mains_threshold/summary.txt (z >= 3: +52, 81 %
+  within 10 mHz, H0 1/50, PR107 called). Lost by the narrow range: D026's 60.149 Hz (a transport, like its sisters'
+  60.13-60.17 that the lines find). PR-002 (AARO, Africa 2024): a steady 59.72-Hz line with odd harmonics x3, 5, 7 in
+  the mean spectrum (16, 8, 9 dB) -- a local ~60-Hz supply or a square-wave clock; the census still says "two
+  unexplained tones". uap commit 1d30112 (ENF-WHU, threshold, real/joins plant results).

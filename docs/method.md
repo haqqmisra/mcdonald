@@ -1064,6 +1064,18 @@ same T56 and four-bladed 54H60s near 68 Hz, is not in the T56 entry: two P-3 cab
 MC-130H 1 of 3 -- the P-3s missing --, H-60 3 of 6); on 15 spans of airframes not in the table (UH-1Y, CH-53E, NP2000
 C-130H) nothing. The targeted search's frequency grid was made finer after it: in steps of a quarter bin it never tried
 a CH-47's 11.25 Hz (0.56 % apart) and looked for its tone 2.5 Hz off; now 0.05 %.
+*Mains too faint for a line* (`mains_search`, 2026-11-22). ENF-WHU (Hua et al. 2021: 130 phone and recorder
+recordings with the grid's frequency logged beside them, 50 without mains) showed the line rules miss most faint mains:
+55 of 130 found, none of the 50 false. The first harmonics stood 6-11 dB over their surroundings on average, under the
+12 dB a line needs in half the windows, or only the 4th and higher stood as lines. Where no line rule found mains or hum,
+the record's mean excess spectrum is now summed at k F (k = 1-8, each harmonic capped), F within 0.2 % of 50 or 60 Hz,
+against the same sum at 2,500 other fundamentals; it is the mains at z >= 6 with three harmonics standing 4 dB, unless
+its lines are another family's (PR107's 99.9-Hz series and 400-Hz power had made a "50-Hz mains"), its peak lies
+outside the range searched, it is the field rate, or it is part of a denser comb. Found: 61 of 130, still none of 50
+false, and nothing new on the 36 PURSUE/AARO tracks. The threshold's cost, measured
+(`analysis/corpus/audio_mains_threshold/summary.txt` in the PURSUE repository): at z >= 3 it would find 52 more of the
+84 missed, 81 % within 10 mHz of the logged mean, but call mains in one recording of 50 without and in PR107 (z 5.3).
+Searching 1 % wide, as the line rules do, found more combs that are not mains and read the true ones less well.
 Three traps came with them:
 - *A fundamental under the band.* The CH-47's blade-pass lies under the 12-Hz band, so its comb is heard from x2; with
   fundamentals looked for from 15 Hz it was read as 22.5 Hz and its odd members left over. Series fundamentals are now
