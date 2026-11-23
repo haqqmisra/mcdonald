@@ -1965,6 +1965,70 @@ def airframe_search(x, fams, fs=FS):
     return out
 
 
+# ---- mains too faint for a line: its comb summed over the record ------------------------------------------------
+# A phone's recording of a room holds the mains (electric network frequency) faintly: on ENF-WHU (Hua et al. 2021; 130
+# recordings with the true mains logged beside them) the line rules found it in 55, though its first harmonics stood
+# 6-11 dB over their surroundings on average in nearly all -- under the 12 dB a line needs in half the windows, or heard
+# at the 4th harmonic and above only, or at one harmonic alone. As `airframe_search` does for an airframe, the record's
+# mean excess spectrum is summed (each harmonic capped) at k F, k = 1..8, F within MAINS_STRAY of 50 or 60 Hz, against the
+# same sum at other fundamentals.
+MAINS_SEARCH_K = 8
+MAINS_SEARCH_Z = 6.0
+MAINS_SEARCH_PRESENT = 3      # harmonics standing SEARCH_PRESENT (4 dB) on average, of the first MAINS_SEARCH_K
+
+
+def mains_search(x, fams, fs=FS):
+    """The mains, where no line rule found it: {nominal_hz, f0_hz, z, present, ks, weak: True} or None. Not where its
+    fundamental is the video's field rate (59.94 beside an NTSC frame comb), nor where its comb is part of a denser one
+    (a rotor's: F / m, m = 2-8, half the places between its harmonics filled)."""
+    f, E, n = _mean_excess(x, fs)
+    if f is None or n < 3:
+        return None
+    res = f[1] - f[0]
+
+    def heights(F):
+        return [(k, _peak_near(f, E, k * F, max(res / 2, 5e-4 * k * F))) for k in range(1, MAINS_SEARCH_K + 1)
+                if BAND[0] <= k * F <= COMB_TOP]
+
+    def score(F):
+        h = heights(F)
+        return float(np.mean([min(v, SEARCH_CAP) for _, v in h])) if h else 0.0
+
+    null = np.array([score(F) for F in np.geomspace(9.0, 400.0, 2500)])
+    med = float(np.median(null))
+    mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
+    best = None
+    for nominal, _ in MAINS:
+        grid = np.arange(nominal * (1 - MAINS_STRAY), nominal * (1 + MAINS_STRAY), min(res / 4, 5e-5 * nominal))
+        vals = [score(F) for F in grid]
+        i = int(np.argmax(vals))
+        z = (vals[i] - med) / mad
+        if best is None or z > best[1]:
+            best = (nominal, z, float(grid[i]))
+    nominal, z, F = best
+    h = heights(F)
+    ks = [k for k, v in h if v >= SEARCH_PRESENT]
+    if z < MAINS_SEARCH_Z or len(ks) < MAINS_SEARCH_PRESENT:
+        return None
+    fr = fams.get("frame")
+    if fr and nominal == 60.0 and abs(F - 2 * fr["hz"]) <= 0.05:
+        return None                                       # the field rate, not the mains
+    for m in range(2, 9):                                 # part of a denser comb: a rotor's, not the mains
+        g = F / m
+        spots = [j * g for j in range(1, MAINS_SEARCH_K * m) if j % m and BAND[0] <= j * g <= MAINS_SEARCH_K * F]
+        if len(spots) >= 4 and np.mean([_peak_near(f, E, q, max(res / 2, 5e-4 * q)) >= SEARCH_PRESENT for q in spots]) >= 0.5:
+            return None
+    # its frequency from its strongest harmonic's peak in the mean spectrum, between bins (refine() may do better)
+    k = max(ks, key=lambda k: dict(h)[k])
+    sel = np.flatnonzero(np.abs(f - k * F) <= max(res, 5e-4 * k * F))
+    j = sel[int(np.argmax(E[sel]))]
+    if 0 < j < len(E) - 1:
+        a, b, c = np.log(E[j - 1] + 1e-12), np.log(E[j] + 1e-12), np.log(E[j + 1] + 1e-12)
+        d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
+        F = (f[j] + np.clip(d, -0.5, 0.5) * res) / k
+    return dict(nominal_hz=nominal, f0_hz=round(float(F), 4), z=round(float(z), 1), ks=ks, weak=True)
+
+
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
@@ -2122,6 +2186,18 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     ls, used, res, peaks = lines(x)
     fields.update(windows=used, resolution_hz=None if res is None else round(res, 3), lines=ls)
     fams, ls = families(ls, fields["sample_rate"], rate, peaks, used, platform=platform)
+    if not fams.get("mains") and not fams.get("hum"):
+        try:
+            w = mains_search(x, fams)
+        except Exception as e:                      # the lines stand without it
+            w, fams["mains_search_error"] = None, str(e)
+        if w:
+            nom, f0 = w["nominal_hz"], w["f0_hz"]
+            fams["mains"] = dict(nominal_hz=nom, f0_hz=f0, members=[dict(k=k, hz=None) for k in w["ks"]],
+                                 speed=round(f0 / nom, 5),
+                                 speed_range=(round(f0 / (nom * (1 + MAINS_STRAY)), 4), round(f0 / (nom * (1 - MAINS_STRAY)), 4)),
+                                 field_rate_if=(nom == 60.0 and abs(f0 - FIELD) <= FIELD_RATE_IF),
+                                 grid=abs(f0 / nom - 1) <= GRID_REL, weak=True, search_z=w["z"])
     try:
         refine(x, fams)
     except Exception as e:                          # the 4-s reading stands without it
@@ -2217,7 +2293,9 @@ def finding(fields):
                     f"x{', x'.join(str(q['k']) for q in m['members'])}): further off than a grid strays, so a local supply (a "
                     "generator, an inverter, a ship's power) or a copy retimed by that much.")
                    + (" At 59.94 Hz it may instead be an NTSC chain's field rate (the file has no video to tell)."
-                      if m.get("field_rate_if") else ""))
+                      if m.get("field_rate_if") else "")
+                   + (f" (Faint: no line stands out, but its comb summed over the record does, z {m['search_z']:.0f}.)"
+                      if m.get("weak") else ""))
     for sb in fam.get("sidebands", []):
         say.append(f"Lines at {sb['hz'][0]:.2f} and {sb['hz'][1]:.2f} Hz are sidebands of {sb['of']} (x{sb['k']}, "
                    f"-+{sb['offset_hz']:.2f} Hz): the hum modulated at {sb['offset_hz']:.2f} Hz, as by a tape transport.")
