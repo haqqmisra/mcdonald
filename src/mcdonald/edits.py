@@ -1176,7 +1176,7 @@ class _Pictures:
     transforms and running sums kept, so that one template is looked for in all of them at once."""
 
     def __init__(self, sc, static):
-        self.sc, self.static, self.memo, self.steps = sc, static, {}, {}
+        self.sc, self.static, self.memo, self.steps, self.masks = sc, static, {}, {}, {}
         dark = np.asarray(sc.dark, bool)              # a dark frame is the point's (`replays_by_point`): its thumbnail keeps
         self.dark = dark[np.minimum(np.arange(len(sc.thumbs)) * sc.thumb_every, len(dark) - 1)]   # brightest pixels
         # the video's own pattern -- the detail of the median of an even sample of its thumbnails -- is taken out of each
@@ -1190,7 +1190,12 @@ class _Pictures:
         self.own_n = float((self.own * self.own).sum())
 
     def mask(self, k):
-        return self.static | _boxes(self.sc.thumbs[k])
+        got = self.masks.get(k)
+        if got is None:
+            if len(self.masks) > 6000:
+                self.masks.clear()
+            got = self.masks[k] = self.static | _boxes(self.sc.thumbs[k])
+        return got
 
     def get(self, k):
         got = self.memo.get(k)
@@ -1367,6 +1372,10 @@ def _picture_starts(sc, held, cut_rows, blank, stops, taken):
 
 
 PIC_WHEN_S = 3.0       # s: so much of a replay is placed in one earlier picture to say when its first picture was filmed
+PIC_AWAY_S = 0.5       # s: a replay's pictures match their originals better than the originals this far either side ...
+PIC_SHARP = 0.06       # ... by this much at the median (a pattern fixed in the frame matches them all alike: PURSUE's PR098
+                       # and an AARO video -0.03 to 0.01; drawn true replays 0.12 and over, median 0.77) ...
+PIC_SHARP_N = 30       # ... of this many of them, at most
 PIC_MISS = 3           # pictures in a row that miss end a replay (EXTEND_RUN's rule)
 PIC_REFIT = 5          # pictures: the mapping of time is fitted again after this many more ...
 PIC_DECISIVE = 0.01    # ... of those that matched one original better than the next by this much (a still camera's do not)
@@ -1436,6 +1445,10 @@ def replays_by_picture(sc, static, stops, held, cut_rows, blank, taken=()):
         if r is None:
             log.append((int(j0) + 1, "refine", float(top[b])))
             continue
+        pre = _sharp(sc, P, [j], [r[1]], r[2], r[5], r[6], kof, j)      # the first picture alone, before its time is
+        if pre is not None and pre < PIC_SHARP:                          # sought (a fixed pattern fails at once)
+            log.append((int(j0) + 1, "time", pre))
+            continue
         near = [b for b in np.argsort(-top)[:PIC_WHEN_CANDS] if top[b] >= PROPOSE_BANK]     # the best few, each
         cands = sorted({k for b in near for k in range(ks[b] - step, ks[b] + step + 1)       # with its neighbours
                         if 0 <= k < limit and not stops[min(k * every, n - 1)]})
@@ -1452,8 +1465,15 @@ def replays_by_picture(sc, static, stops, held, cut_rows, blank, taken=()):
         if v < FOLLOW:
             log.append((int(j0) + 1, "start", float(v)))
             continue
+        # before following it: do the pictures placed match their mapped originals better than the originals half a
+        # second away? A pattern fixed in the frame (a sensor's, a codec's blocks, a mask's edge) matches all alike
+        fr = [i for i in range(j, min(n, j + int(round(PIC_WHEN_S * fps)) + 1), every) if not stops[i]]
+        sharp0 = _sharp(sc, P, fr, [k0 + (sc.t[i] - sc.t[j]) / s * fps / every for i in fr], r[2], y, x, kof, j)
+        if sharp0 is None or sharp0 < PIC_SHARP:
+            log.append((int(j0) + 1, "time", sharp0))
+            continue
         rep = _follow_pictures(sc, P, j, (v, k0, r[2], T, r[4], y, x), stops, kof, slowed_by=s)
-        rep.update(start=int(j0) + 1, when_rms_px=float(rms))
+        rep.update(start=int(j0) + 1, when_rms_px=float(rms), sharp_start=float(sharp0))
         _judged(sc, P, rep)
         tried.append(rep)
         if rep["accepted"]:
@@ -1619,6 +1639,30 @@ def _follow_pictures(sc, P, j, r, stops, kof, slowed_by=None):
     return dict(pairs=[(f, *pairs[f]) for f in sorted(pairs)], enlarged_by=float(m), corner=list(corner))
 
 
+def _sharp(sc, P, frames, origins, m, y, x, kof, start):
+    """How much better a replay's pictures match their mapped originals than the originals PIC_AWAY_S either side, at
+    the crop held (y, x): the median over up to PIC_SHARP_N of them (evenly) of the match at the original less the
+    better of the two away, None where fewer than 5 (or than were given) can be read. `frames` are the replay's
+    (indices), `origins` their originals (thumbnails, fractions), `start` the replay's first frame (every original lies
+    before it)."""
+    every, n, K = sc.thumb_every, sc.frames, len(sc.thumbs)
+    d = max(1, int(round(PIC_AWAY_S * sc.meta["fps"] / every)))
+    idx = np.unique(np.linspace(0, len(frames) - 1, min(PIC_SHARP_N, len(frames))).astype(int)) if len(frames) else []
+    got = []
+    for i in idx:
+        k = int(round(origins[i]))
+        tp = P.template(kof(frames[i]), m)
+        if tp is None or not 0 <= k < K:
+            continue
+        at = _match_at(P, k, tp[0], y, x)
+        away = [_match_at(P, a, tp[0], y, x) for a in (k - d, k + d)
+                if 0 <= a < K and a * every < start and not P.dark[a]]
+        away = [w[3] for w in away if w is not None]
+        if at is not None and away:
+            got.append(at[3] - max(away))
+    return float(np.median(got)) if len(got) >= min(5, len(frames)) else None
+
+
 def _smooth(t, z, half):
     """z (at times t, sorted) averaged over `half` either side of each time."""
     c = np.r_[0, np.cumsum(z)]
@@ -1686,6 +1730,11 @@ def _judged(sc, P, rep):
         why.append(f"enlarged {m:.2f}")
     if vr[0] < ur[1]:
         why.append("it starts before its original ends")
+    sharp = _sharp(sc, P, [p[0] for p in g], [p[6] for p in g], m, rep["pairs"][0][3], rep["pairs"][0][4],
+                   lambda i: min(int(round(i / every)), len(sc.thumbs) - 1), int(min(p[0] for p in g)))
+    rep["sharp"] = sharp
+    if sharp is None or sharp < PIC_SHARP:
+        why.append(f"its pictures match the originals {PIC_AWAY_S:g} s away nearly as well (by {sharp or 0:.3f})")
     still = wander < WANDER_MIN
     if still:
         why.append(f"the camera held still: it wandered {wander:.2f} px")
