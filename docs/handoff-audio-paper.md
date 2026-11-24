@@ -25,6 +25,12 @@ requests (uap `analysis/methods/audio_benchmark_request_{carioca1,enf-whu,pave,g
 the SP Cup 2016 ENF data. Next version: IDEAS Ac11-Ac17. The sealed set is spent: a new held-out set before any rule
 change that affects naming.
 
+**Pigeon Run (2026-11-24, after the round):** Alex Delacroix located the Pigeon Run ADS-B and AMOS data (PR NAS, recent;
+CfA NAS SAT-06, older). The flyover checks were set on Argyle, so Pigeon Run is their first independent propeller test.
+Protocol fixed before any data, on 50d5c53: uap `analysis/corpus/pigeon_run_audio/PROTOCOL.md`; reply draft asking
+Richard Cloete for the data on Cannon in the same folder (Jacob sends). Its result would go into the paper's
+"An outdoor microphone" section as a test, not development.
+
 ## START HERE: THE COMPLETION ROUND (Jacob, 2026-11-23, for a new session)
 
 Jacob, after draft 1.4: "There is no rush on the release or paper. I'd like the paper to represent a completion of
