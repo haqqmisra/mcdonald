@@ -90,6 +90,57 @@ published numbers. Our own studies (planted, held-out, Argyle false alarms and f
   Still general partitions only (no blackhole/ITC partitions without his word), no GPUs unless needed and said; on
   arthur, sweeps at nice >= 5000.
 
+## Completion round: log (from 2026-11-23 night)
+
+**How the round works.** Code changes are prototyped OFF the branch, in `/hugespace/scratch/mcdonald/audio-paper/
+completion/proto` (its own git, starting from 63c185f's `src`), until the new held-out set is sealed; then they come to
+the branch as one reviewed change. Each development round is frozen (`completion/rounds/rN/snap`, `ROUND.txt`) before
+any job reads it -- never run jobs on `proto/src` (a round was spoiled that way: tasks started after an edit read the new
+code). Planted studies run on arthur (same ffmpeg 7.1.5 as the checkpoint) and, for speed, on Cannon
+(`GalileoProject/jacob/audio_rounds`, a mirror of the 38 tracks, the cabin recordings and the harness; ffmpeg 9.0.2
+there, so Cannon rounds are compared with Cannon's own run of 63c185f, "r0", never with arthur's numbers). The final
+frozen validation runs on arthur. Argyle reruns on Cannon (`argyle_audio_pilot/code/snap-rN`, `results_rN`).
+
+**Agents (2026-11-23/24):** new held-out set (sealed `heldout_2026-11-23`, open `dev_2026-11-23`; sourced without any
+frequency analysis); benchmark survey (uap `analysis/methods/audio_benchmark_survey.md`, four request drafts for Jacob:
+`audio_benchmark_request_{carioca1,enf-whu,pave,gaudi-di}.md`); benchmark harnesses (`audio_benchmark_protocols.md`,
+`analysis/tools/audio_bench_*.py`; test splits NOT scored until the final code); silent tracks (`audio_silent_tracks.md`:
+all 150 are byte-identical digital zero; the files cannot say removed or never recorded; records decide 20); crew
+speech (`audio_crew_speech.md`); sound against picture (`audio_vs_picture.md`).
+
+**Rounds (proto commits; each frozen):**
+- r1 (c1f3a7e): (A) a lone line on a finer comb heard ABOVE it names nothing -- the CH-47-through-a-phone -> T56 trap:
+  the phone's 150-Hz cut leaves the rotor's x6 (67.48 Hz) alone with x13-x16 over it, and a real ~549-Hz cabin line sits
+  at 8.134 x 67.49; (B) the search's tone and fundamental must peak in their window, not lean in from a neighbour
+  (AC-130J's 550.1 for a T56's 551.4; a CH-47's ~547-549 for a C-130J's 547.3); (C) a searched comb whose members belong
+  to another comb at a rational ratio is that comb's (MV-22 16.62 -> "CH-47" 11.08); a searched fundamental on another
+  comb is not heard (CH-47 x9 101.27 for a C-130J's 101.54). All four traced misnamings gone.
+- r2 (ac668ab): mains -- the one-line rule takes a steady line only (Argyle's 60.033 came from a line wandering 3.4 Hz);
+  two steady lines whose fundamentals agree to 0.003 Hz (or 3 sigma) make the mains (36 Argyle pieces with x6 + x10).
+- r3 (213e6f1): a possible bus yields to a clock family holding its own lines and more: PR113's "399.587-Hz power" was
+  the 2nd and 4th harmonics of a steady tone family on 998.97 Hz (x1-x4), 31 ppm under 1000/1.001 -- withdrawn.
+- r4 (2201612): flyover checks in the tool (`fly_checks`, `measured`): range at a bound, turnover r0/v < 1 s, and other
+  rest tones fitting as well. On Argyle (the DEV set for this rule) kept 52 -> 44: r0/ADS-B 0.95 (16-84 % 0.84-1.06), v
+  0.99 (0.97-1.02); helicopters 5 kept, all within 10 %. Residual structure and split fits did NOT separate bad passes.
+  Test set for it: RECORD 139 / AeroSonicDB (benchmark harnesses).
+- r5 (9d4f26a): a clock or supply heard through the frame rate (`_framed`): FLIR1's 31 unexplained lines -> 2; 29 are
+  k x 42.667 +- j x 29.968 Hz (chance 5e-8). FLIR1's "second supply" at 401.27 Hz = 2 x 170.667 + 2 x 29.968: WITHDRAWN
+  (paper draft 1.4 lines 515-516, survey §2, census, method.md line 2181).
+- r6 (54d61b3): the search's F from its harmonics' own peaks (the grid's best F can sit 0.3 % off: the two held-out
+  namings lost on 5864c2a); framed families named by frequency.
+- r3 on arthur cost ~6 % of the synthetic plants' namings (19 tracks: 503 -> 471; false 2 -> 2): weak search namings
+  at 6-12 dB (some had been right only by leakage into a misplaced tone window) and C-130J/T56 singles vetoed by chance
+  finer combs on line-rich tracks. r7 (c778f0d): the peak test only refuses a window edge with a higher bin just outside;
+  the finer-comb guard against the record's own density (same places on spacings 2-8 % off); the search tries its 3 best
+  fundamentals.
+
+**Ledger (uap `analysis/corpus/audio_ledger.md`, `audio_ledger_lines.md`):** 175 unexplained lines on 33 tracks tested
+against harmonics/fractions/mixing of the track's families, sidebands of any line by a low family, sums/differences,
+codec frame rates, TV line rates and their aliases, round clocks, small combs; chance by moving each track's lines by a
+random factor. Findings above, plus: PR106's supply is 399.58-399.61 from its own x5-x10 (not 399.75); PR106/PR111 share
+9 lines (0.28 by chance), PR107/PR111 2 (0.02); lines recurring across unrelated tracks are at chance level; small
+families (PR44 1105.6 x1/x2; D013 3.745 Hz x4-x6; Flyby 386.37 and 1170.82 families with +-35.69-Hz sidebands).
+
 ## Where draft 1.4 left things (2026-11-23 evening)
 
 Done on 2026-11-23: main (0.5.10) merged in (63c185f; ALL SUITES PASS, golden 302); every number the paper quotes
