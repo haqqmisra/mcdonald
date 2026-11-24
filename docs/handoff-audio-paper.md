@@ -12,7 +12,78 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## START HERE (next session, from 2026-11-23 evening)
+## START HERE: THE COMPLETION ROUND (Jacob, 2026-11-23, for a new session)
+
+Jacob, after draft 1.4: "There is no rush on the release or paper. I'd like the paper to represent a completion of
+mcdonald audio. We should have exhausted everything that can be learned from the PURSUE sensor video audio tracks, and
+we should score as high on benchmark/comparison tests as feasible." So the paper waits for this round. Snapshot
+63c185f and Overleaf draft 1.4 (c0c0da9) stay as the CHECKPOINT: every later number is compared with it.
+
+**Rules for the round (set before any change):**
+- *Seal a NEW held-out set first.* Source fresh on-board DVIDS clips of every table airframe and of look-alikes (other
+  units, dates; an agent, as on 2026-11-22), write spans.tsv + SHA256SUMS into
+  /models/data/mcdonald/aircraft_audio/heldout_<date>/, and do not read them until the final frozen code. The
+  2026-11-22 held-out set is now partly spent (two rules were diagnosed on it); report it beside the new one.
+- *Benchmarks: tune on their dev/train splits only; run each test split ONCE, on the final frozen code.* State in the
+  paper which rules were set on what.
+- *Every rule change is checked on everything:* the 35 tracks, the Argyle 593 pieces, the planted studies, ENF-WHU
+  (lesson of 2026-11-22/23: each fix for one fault made a false naming elsewhere, caught only by rerunning all of it).
+  Keep each round's results (as analysis/corpus/audio_validate_rounds/).
+- Slurm on arthur at nice >= 5000 for sweeps; Cannon `test` for Argyle (harvard skill). The Argyle site position and
+  per-pass tables stay out of git (argyle_audio_pilot/flyover/.gitignore).
+
+**WP1. Known faults, found on the planted/outdoor studies (fair to fix there):**
+- CH-47 cabin 909460 through the phone chain named a T56 C-130 (16 of 280 runs): trace which lines served as the
+  blade-pass and the 8.129x tone; suspect the phone's 150-Hz high-pass thinning the 11.25-Hz comb so `_denser_comb` /
+  the series-in-a-denser-comb rule no longer fire. Also the other real-plant misnamings (951831 -> C-130J beside CH-47;
+  846222 MV-22 -> CH-47; 826283 phone -> C-130 beside C-130J).
+- Flyover: the checks keep turning aircraft (Argyle P151, P166, P226) and a held fit at r0 = 13 m (P198): add a
+  straight-path test (residual structure, or the fit on each half) and reject fits at a bound; helicopters (rotor tone
+  not fixed: 10 passes at r0 0.76, v 0.86); the "rest tone trades" warning marked 7 of 12 bad passes -- use it.
+- Faint mains: 38 Argyle pieces with only x6 + x10 lines (two-line rule); the doubtful single-line 60.033 Hz reading.
+- The CH-47 -> C-130J guard (SEARCH_FIRST) is to be revisited only against the NEW held-out set (see WP2).
+
+**WP2. Decisions that need the new held-out set:** SEARCH_FIRST for fixed-wing propellers only (it cost an MV-22 cabin);
+the search's tone window vs the comb's own F uncertainty, or F refined from the tone (cost a CH-47 and an MV-22);
+more airframes with sourced speeds (MQ-9; P-3 with its 23.385x tone; C-130H with NP2000; UH-1Y; CH-53E; E-2D).
+
+**WP3. Exhaust the PURSUE (and AARO) sound.** A per-track ledger (uap analysis/corpus/audio_ledger.md): every line,
+family, edge, step, gap and impulse of every track with sound, each "explained by X" or "unexplained, tried A, B, C".
+Leads already in the final corpus run (`audio_63c185f_summary.tsv`, the findings' "Unexplained" lists):
+- *Lines that recur across unrelated tracks* -- the phone, the display, the playback chain, or the release's own
+  encoder? 1520.3 Hz in PR117, PR118 and PR119 (and 1584.8 in PR119); 905-906 Hz in PR118 and AARO Flyby (a phone in a
+  cockpit); 1170-1183 Hz in PR113, PR166 and Flyby; 218.7 Hz in PR113 and PR166 (and 472-474 Hz in both); 1594-1596 Hz
+  in PR-017. Test each against the silent tracks' noise floor, the DVIDS controls and a phone filming a screen.
+- *The 124 silent PURSUE tracks (and AARO's 26)*: exact zeros or not, encoder priming and padding, track length against
+  the video's, any bitstream difference -- was the sound stripped by the release, or never recorded?
+- *Sound against picture*: A/V offset; do PR113's 20-s joins (and D009's) line up with the picture's cadence breaks
+  (mcdonald `integrity`); do PR117/PR118's cut edges match picture cuts.
+- *Same platform?* PR106, PR107 and PR111's two supplies and 199.80-Hz families compared (one aircraft or several).
+- *Clocks*: PR166's 19.608 and 256.409 Hz, FLIR's 42.667 Hz and 99.774 Hz, PR111's 243.78 Hz against known device
+  clocks (displays, recorders, inverters); PR166's 123 other lines.
+- *The rest*: PR072's 688/2064.6/201 Hz; PR44's 1105.6/2211.4 Hz; PR106's 93.09-Hz series and 1.17-Hz sidebands;
+  PR107's wandering 99.89-Hz series and 301.88 Hz; PR113's 176.60 (held, not decided) and 472.09-Hz series; Puerto
+  Rico's six series (a DHC-8 control); the Mercury tapes' 7.58-Hz family; D014's second hum family; D008's 58.07 Hz;
+  D027's one-source step; PR-002's 59.72 Hz with odd harmonics.
+- *Crew speech* (Gimbal, Go Fast, PR111, PR44; Whisper transcripts in uap data/text/): ask Jacob whether speech
+  content is in scope for the paper.
+- Any new PURSUE tranche: rerun the corpus on the then-current code (release-watch tooling).
+
+**WP4. Benchmarks with published numbers.** First an agent survey: public datasets for each reader, with the metric
+and the best published score, license and access. Candidates to VERIFY (not assumed to exist or to fit): ENF-WHU
+detection against Hua et al.'s own detectors (same protocol); ENF edit/splice detection sets (the Carioca databases of
+Nicolalde Rodriguez, Esquef et al.); AeroSonicDB's aircraft-detection task and baselines (Downward & Nordby 2023);
+double-compression and transcoding detection sets for AAC/MP3 (the codec-family and band-edge readers); rotorcraft and
+propeller recordings with known rpm. Then tune on dev splits, score test splits once, and tabulate against the
+published numbers. Our own studies (planted, held-out, Argyle false alarms and flyovers, AeroSonicDB flyovers) stay.
+
+**WP5. Close:** one frozen snapshot, every study rerun (`audio_paper_numbers.py` lists them), full suites, paper v2
+(benchmark table; the PURSUE ledger as a table or supplement), CHANGELOG/IDEAS/method §11, then Jacob's release steps.
+
+**Open questions for Jacob** (ask at the start): is crew speech in scope; may we ask dataset authors for data or
+splits; how much Cannon beyond `test` (the harvard skill's limit is 100 CPU-hours without asking).
+
+## Where draft 1.4 left things (2026-11-23 evening)
 
 Done on 2026-11-23: main (0.5.10) merged in (63c185f; ALL SUITES PASS, golden 302); every number the paper quotes
 rerun on the frozen snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-63c185f` (uap `analysis/corpus/*_63c185f`,
