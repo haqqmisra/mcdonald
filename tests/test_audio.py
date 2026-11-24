@@ -897,20 +897,17 @@ def test_the_flyover_checks():
 
 def test_the_t56_familys_other_tone():
     """A 68-Hz comb with the C-130's 8.13x tone (and the T56's faint 23.38x): a C-130. With the 23.38x alone (a P-3's
-    cabin; a C-130's when its 8.13x is masked): the T56 family, a C-130 or a P-3 -- not one of them."""
-    print("the T56 family's other tone")
+    cabin; a C-130's when its 8.13x is masked): nothing is named -- the 23.38x tone is the T56 family's, and named so it
+    took steady lines of other tracks near 1,590 Hz for it (completion round r15)."""
+    print("the T56 family's other tone names nothing alone")
     F = 68.0
     base = [(F, 0.3), (2 * F, 0.2), (3 * F, 0.12), (4 * F, 0.08)]
     x = tones_(base + [(8.129 * F, 0.12), (23.38 * F, 0.08)])
     ls, fams = read_ac(x)
-    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
-    check(len(m) == 1 and m[0]["airframe"].startswith("C-130 with T56") and not m[0].get("as"),
-          "with 8.13x: the C-130", f"{[(q['airframe'][:6], q.get('as')) for q in m]}")
+    check(named(fams) == ["C-130"], "with 8.13x: the C-130", f"{named(fams)}")
     x = tones_(base + [(23.38 * F, 0.08)])
     ls, fams = read_ac(x)
-    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
-    check(len(m) == 1 and "P-3" in (m[0].get("as") or ""), "with 23.38x alone: a T56 airframe, a C-130 or a P-3",
-          f"{[(q['airframe'][:6], q.get('as')) for q in m]}")
+    check(not named(fams), "with 23.38x alone: nothing named", f"{named(fams)}")
 
 
 def test_an_np2000_c130h_is_not_named():
