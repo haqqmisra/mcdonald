@@ -169,6 +169,17 @@ the final frozen code. The 2026-11-22 set is reported beside it (partly spent: r
   mains, conc, heldout_old; heldout_new and bench ONLY by name, once). Held-out harness takes HELDOUT_SET (the sealed set's
   keys: c130_54h60, c130j, h60, ch47, v22_*; look-alikes c27j/p3/c130h_np2000 scored as "named as its engine family").
 
+- r16 (= branch 4a5422c): the T56 family tone withdrawn too (round r15: MQ-9-like decoys named C-130 via tracks' own
+  lines near 1,590 Hz). Cannon r16 vs r0 (same ffmpeg): synthetic plants named by lines or search 1041 vs 893 (+17 %; CH-47
+  at 12 dB 36 vs 4), by lines 727 vs 738; false 5 vs 3 (two are one decoy comb x 8.129 landing on PR111's own 553.4-Hz
+  line); real recordings encoded 434 vs 363 found, false 1 vs 1; phone 186 vs 178, false 1 vs 5 (CH-47 -> T56 gone).
+- **FROZEN 2026-11-24 ~03:00: commit 4a5422c**, snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-4a5422c`
+  (read-only; `snap-4a5422c.SHA256SUMS` beside it, 346 files). ALL SUITES PASS on it (golden 304, run
+  20261124-022500-audio-paper-4a5422c). Final runs launched from it: validate, enf, enfbench, corpus, mains, conc,
+  heldout_old on arthur; **the sealed held-out set (heldout_new) and the benchmarks' test splits, ONCE**; Argyle pieces
+  (Cannon results_4a5422c) and flyover fits (fits_free_4a5422c.jsonl, fits_held_4a5422c.jsonl). Outputs:
+  uap analysis/corpus/*_4a5422c and audio_bench_*; numbers: `AUDIO_TAG=4a5422c python3 analysis/tools/audio_paper_numbers.py`.
+
 **Ledger (uap `analysis/corpus/audio_ledger.md`, `audio_ledger_lines.md`):** 175 unexplained lines on 33 tracks tested
 against harmonics/fractions/mixing of the track's families, sidebands of any line by a low family, sums/differences,
 codec frame rates, TV line rates and their aliases, round clocks, small combs; chance by moving each track's lines by a
