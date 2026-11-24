@@ -348,7 +348,7 @@ EARLIER_RATES = (8000, 11025, 16000, 22050, 24000, 32000, 44100)   # sample rate
                                                                      # under half of them: an earlier stage at one
 
 
-def band_edge(path, info=None, t0=0.0, seconds=EDGE_S):
+def band_edge(path, info=None, t0=0.0, seconds=EDGE_S, average="mean", _x=None):
     """Where the sound's band ends, how sharply, and what that says of the encodes it went through: {sample_rate,
     edge_hz, kind ('brick wall', 'steep', 'gradual'), drop_db, level_db (under the 1-4 kHz level just below the edge),
     encoder, expected_hz, reading, rates}. `reading`: 'final' (the file's own encoder's wall), 'earlier' (a wall under
@@ -358,10 +358,10 @@ def band_edge(path, info=None, t0=0.0, seconds=EDGE_S):
     info = info or probe(path)
     a = (info.get("audio") or [{}])[0]
     fs = int(a.get("sample_rate") or 48000)
-    x = np.asarray(decode(path, t0, seconds, fs=fs), float)
+    x = np.asarray(decode(path, t0, seconds, fs=fs), float) if _x is None else _x
     if len(x) < fs or np.max(np.abs(x)) < 10 ** (SILENT_DBFS / 20):
         return None
-    f, P = welch(x, fs, nperseg=fs, noverlap=fs // 2)         # 1-Hz bins
+    f, P = welch(x, fs, nperseg=fs, noverlap=fs // 2, average=average)         # 1-Hz bins
     L = 10 * np.log10(P + 1e-30)
     ref = float(np.median(L[(f >= 1000) & (f <= 4000)]))
     Ls = np.convolve(L, np.ones(100) / 100, mode="same")
@@ -394,6 +394,17 @@ def band_edge(path, info=None, t0=0.0, seconds=EDGE_S):
         e = out["expected_hz"]
         out["reading"] = ("unknown" if e is None else "earlier" if fc < (1 - EDGE_UNDER) * e[0] else
                           "above" if fc > (1 + EDGE_UNDER) * e[1] else "final")
+    # the background's edge too: the median over 1-s segments, which a few loud seconds do not set. Where it differs, the
+    # loud passages and the background went through different stages (PR111's keyed speech, clipped after its background's
+    # 11.12-kHz wall, read as a gradual 13.1-kHz edge; D013's radio speech ends at 3.94 kHz over a background that runs on
+    # to the release's own wall)
+    if average == "mean":
+        bg = band_edge(path, info, t0, seconds, average="median", _x=x)
+        # (said only where the background shows a stage under the release's that the loud passages do not: a background
+        # at the release's own wall is its encoder's floor in quiet seconds, and two gradual edges differ by chance)
+        if (bg and bg.get("edge_hz") and bg.get("reading") in ("earlier", "unknown") and bg.get("reading") != out.get("reading")
+                and bg.get("kind") in ("brick wall", "steep")):
+            out["background"] = {k: bg.get(k) for k in ("edge_hz", "kind", "drop_db", "reading", "expected_hz", "encoder", "rates")}
     return out
 
 
@@ -424,6 +435,14 @@ def edge_said(e):
         txt = f"{head}: the sound itself runs out (a microphone or a channel), so no encode's wall can be read."
     if e.get("rates") and r in ("earlier", "unknown"):
         txt += f" It also sits just under half of {', '.join(f'{q / 1000:g}' for q in e['rates'])} kHz: an earlier stage at that sample rate would cut there."
+    b = e.get("background")
+    if b:
+        what = {"earlier": "an earlier, narrower stage's wall", "final": "this file's own encoder's wall",
+                "content": "where its sound runs out", "unknown": "a lossy encode's wall", "above": "over this encoder's setting"}
+        txt += (f" The background (the record's quieter seconds) ends elsewhere, at {b['edge_hz'] / 1000:.2f} kHz"
+                f"{', a ' + b['kind'] if b.get('kind') and b['kind'] != 'gradual' else ', gradually'}: "
+                f"{what.get(b.get('reading'), 'not read')}. The loud passages and the background went through different "
+                "stages (sound mixed in, or cut in, after the background's stage, or the reverse).")
     return txt
 
 

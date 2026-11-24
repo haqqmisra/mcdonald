@@ -2047,8 +2047,11 @@ def test_audio_cases():
         fr = fam.get("frame") or {}
         check(fr.get("ntsc") and fr.get("field_hz") and abs(fr["field_hz"] - 59.944) < 0.01,
               "PR113: its NTSC frame clock and field rate (59.944) are heard", f"{fr.get('hz')}, {fr.get('field_hz')}")
-        check(fam.get("bus") is None and fam.get("bus_possible") is not None,
-              "PR113: its 400-Hz power is possible, not shown (x3, x6, x9 are the field comb's)")
+        cl = [(c["f0_hz"], (c.get("named") or {}).get("pulled_down")) for c in fam.get("clocks", [])]
+        check(fam.get("bus") is None and fam.get("bus_possible") is None
+              and any(abs(F - 998.97) < 0.02 and pd for F, pd in cl),
+              "PR113: no 400-Hz power; a steady family on 998.97 Hz (x1-x4), fitting 1000 Hz slowed by 1.001, holds the "
+              "lines once read as its possible 399.587-Hz power (completion round, 2026-11-24)", f"{cl}")
         check(not _airframes(f), "PR113: its 68.92-Hz line is no airframe", f"{_airframes(f)}")
     flir = reference_data.root() / "aaro" / "videos" / "DOD_110872545-1920x1080-9000k.mp4"
     if not flir.exists():
@@ -2069,6 +2072,12 @@ def test_audio_cases():
         c = [(q["f0_hz"], q.get("kind"), q.get("related")) for q in fam.get("clocks", [])]
         check(any(abs(q[0] - 399.095 / 4) < 0.002 and q[1] == "power" for q in c),
               "FLIR (AARO): a family at a quarter of its 400-Hz power", f"{c}")
+        g = fam.get("framed") or []
+        un = [L["hz"] for L in f.get("lines", []) if not L.get("is")]
+        check(any(abs(q["f0_hz"] - 42.667) < 0.01 and len(q["members"]) >= 25 for q in g) and len(un) <= 4
+              and not any(abs(h - 401.27) < 0.05 for h in un) and not (r.get("second") or None),
+              "FLIR (AARO): its clock on 42.667 Hz heard through the frame rate holds the lines left unexplained "
+              "(401.27 Hz among them: no second supply)", f"{[(q['f0_hz'], len(q['members'])) for q in g]}; unexplained {un}")
     # electronic clocks (2026-11-22): held as a crystal holds them, with a mark a turning machine does not make
     def clocks_of(f):
         return [(c["f0_hz"], c.get("kind"), c.get("signs")) for c in (f.get("families") or {}).get("clocks", [])]
@@ -2095,6 +2104,11 @@ def test_audio_cases():
         check(any(abs(q[0] - 243.779) < 0.005 and q[1] == "electronic" and "odd_only" in q[2] for q in c)
               and any(abs(q[0] - 199.802) < 0.005 and q[1] == "power" for q in c),
               "PR111: an odd-harmonic electronic clock at 243.78 Hz, and a 199.80-Hz family at half its 400-Hz power", f"{c}")
+        e = f.get("edge") or {}
+        b = e.get("background") or {}
+        check(e.get("reading") == "content" and b.get("reading") == "earlier" and abs((b.get("edge_hz") or 0) - 11200) < 200,
+              "PR111: its clipped, keyed speech runs past the background's earlier wall (about 11.2 kHz, as PR106's and "
+              "PR107's): the band edge of the background is read apart (completion round)", f"{e.get('edge_hz')}, {b}")
     for rid in ("PR117", "PR118", "PR119"):
         path, why = have_clip(rid)
         if path is not None:
