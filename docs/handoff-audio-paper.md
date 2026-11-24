@@ -200,6 +200,8 @@ the final frozen code. The 2026-11-22 set is reported beside it (partly spent: r
   rest was rerun on snap-50d5c53 (validate, enf, corpus, mains, conc, heldout_old on arthur; Argyle on Cannon,
   results_50d5c53) to show it. ALL SUITES PASS on 50d5c53 (run 20261124-032742-audio-paper-50d5c53). Paper's code of record: 50d5c53.
 
+- **For the release (not done, to keep the code of record exact):** `audio.py` `refine`'s docstring still says "FLIR's 399.10 and 401.27" (401.27 is the 42.667-Hz clock x frame rate; FLIR1 has one supply).
+
 **Ledger (uap `analysis/corpus/audio_ledger.md`, `audio_ledger_lines.md`):** 175 unexplained lines on 33 tracks tested
 against harmonics/fractions/mixing of the track's families, sidebands of any line by a low family, sums/differences,
 codec frame rates, TV line rates and their aliases, round clocks, small combs; chance by moving each track's lines by a

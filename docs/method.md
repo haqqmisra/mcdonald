@@ -2248,7 +2248,7 @@ decides anything: they mark and they report, beside §9's lines.
 
 **Bands, not lines** (`flicker.LOOKALIKE_BANDS`, `fold_band`). §9's table holds exact lines; some look-alikes are
 bands. An aircraft's 400-Hz power is not 400.000 Hz in the sound recorded on aircraft: PURSUE's buses sit at 399.60
-and 399.82 Hz, AARO's FLIR video at 399.10 (and 401.27), a CBP aircraft at 398.41 -- folded at 30 frames a second,
+and 399.82 Hz, AARO's FLIR video at 399.10 (its 401.27 is a clock heard through the frame rate, §11), a CBP aircraft at 398.41 -- folded at 30 frames a second,
 8.41-11.27 Hz, which holds PR077 (9.92) and PR088's object 2 (10.59) though neither is within its resolution of
 400.000's 10.00; a lamp on that power folds from twice it. Flames are bands too, and not folded: a bundle of candles
 flickers near 10 Hz (Kitahata et al. 2009; Chen et al. 2019, 9.9 Hz), a pool fire puffs at about 1.5 D^-1/2 Hz, so a
