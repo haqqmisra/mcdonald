@@ -45,6 +45,27 @@ or codec family; each such false reading of an earlier version is now a rule.
 **In the window.** The sound page's plain sentences carry the clocks, the band edge, the joins, and the bursts, and its
 figure marks the clock lines.
 
+**The completion round (2026-11-23/24).** Every rule below was found on a planted study, the outdoor microphone, or
+the PURSUE/AARO tracks, checked on all of them, and then read once on a new held-out set sealed before it reached the
+code (docs/method.md §11, "The completion round"):
+- *Fewer false namings.* A lone line on a finer comb heard above it names nothing (a CH-47 cabin heard through a phone
+  had been named a T56 C-130). A second tone must beat the record's own rate of peaks in a band as wide beside it. The
+  targeted search reads its fundamental from the harmonics' own peaks, tries its three best, wants its tone and
+  fundamental to peak inside their windows, and gives a comb at a rational ratio of another comb to that comb.
+- *More found.* The search's loud-fundamental rule is for fixed-wing propellers only: weak CH-47 and MV-22 cabins are
+  now found far more often.
+- *The mains.* Two steady lines that agree make the mains (a quiet microphone outdoors hears only the grid's 6th and
+  10th); `mains_track` follows the mains frame by frame (the two harmonics that wander together; on ENF-WHU it dates a
+  recording against the grid's record within 5 s in 115 of 130 cases).
+- *Clocks.* A clock heard through the video's frame rate is read as such (AARO's FLIR video: 29 of 31 unexplained lines;
+  its "second 400-Hz supply" was one of them). A possible 400-Hz supply yields to a clock family that holds its lines
+  and more (PR113: a 998.97-Hz family, 1000 Hz slowed by 1.001).
+- *The band edge* of the background is read apart from the loud passages' (PR111's clipped speech over an earlier wall).
+- *A pass's speed and range* say whether they are measurements: not where the curve turns over faster than the window,
+  the range sits at a bound, or other rest tones fit as well.
+- Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
+  aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
 ## 0.5.10 (2026-11-23)
 
 **The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary
