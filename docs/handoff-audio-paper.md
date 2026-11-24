@@ -180,6 +180,26 @@ the final frozen code. The 2026-11-22 set is reported beside it (partly spent: r
   (Cannon results_4a5422c) and flyover fits (fits_free_4a5422c.jsonl, fits_held_4a5422c.jsonl). Outputs:
   uap analysis/corpus/*_4a5422c and audio_bench_*; numbers: `AUDIO_TAG=4a5422c python3 analysis/tools/audio_paper_numbers.py`.
 
+- **Results on 4a5422c (2026-11-24).** Sealed held-out set, read once: 72 table spans -> 40 right, 0 wrong, 32 none
+  (T56 12/18, C-130J 9/14, H-60 9/12, CH-47 5/12, V-22 5/16, 0 of the 4 with the nacelles seen); 30 others -> none,
+  except the C-27J's 2 spans named C-130J (its family). Old held-out: 18 of 36 (16 at 63c185f), 0 wrong. Planted:
+  synthetic lines-or-search 1074 vs 935 at 63c185f, by lines 758 vs 772, false 3 vs 2 (all search: MQ-9 x2 on PR111, nofund
+  on PR107); real encoded found 281 vs 243 (of 692, 24 dB), wrong 0 vs 2; phone wrong 1 vs 18 (951831 CH-47 +C-130J by
+  search); real decoys 12/1680 (C-130J idling 10; MQ-9 ground 2, by the search, via PR111's 553.4 and PR-017's 569.3
+  Hz = 8.129 x 68.08 / 70.0: IDEAS Ac14). ENF-WHU 98/130, 0/50 (as r12); mains track dating 115/130, MSE 32.5e-5. Argyle
+  593: mains 467 (434), no false namings, clocks, bus, codec or hum; flyover checks keep 44 of 52 (fits identical to
+  63c185f), range 0.95 (0.84-1.06), speed 0.99 (0.97-1.02). Benchmarks (test, once): RECORD 139 measured 0 of 231 (93
+  fits all wrong, all refused); AeroSonicDB 0 of 99 aircraft / 317 background named; DREGON room 1 10 of 25, all within
+  2 % (0.99 of the fastest rotor), room 2 0 of 19, motors 2 of 21 within 1 % of the name (ratio fixed per motor); Kabealo
+  P 0.30 R 0.76 at 10 ms; ATCO2 val small.en 48.8 % normalized (19 OOM tasks rerun at 4 GB, job 27779). Details:
+  uap analysis/methods/audio_benchmark_protocols.md, "Results of the final run".
+- **r17 = 50d5c53 (2026-11-24, after the final runs): the background's band edge** is said apart only past a brick wall
+  the loud passages run 1 kHz beyond (`_background_apart`). Found on the corpus: 4a5422c called Gimbal (14.07/13.80 kHz,
+  both steep, either side of the 5 % threshold; one open path by its speech) and NASA D010 two stages. The field feeds
+  only the finding's text and the rule is strictly stricter, so the sealed set and the benchmarks were NOT reread; the
+  rest was rerun on snap-50d5c53 (validate, enf, corpus, mains, conc, heldout_old on arthur; Argyle on Cannon,
+  results_50d5c53) to show it. ALL SUITES PASS on 50d5c53 (run 20261124-032742-audio-paper-50d5c53). Paper's code of record: 50d5c53.
+
 **Ledger (uap `analysis/corpus/audio_ledger.md`, `audio_ledger_lines.md`):** 175 unexplained lines on 33 tracks tested
 against harmonics/fractions/mixing of the track's families, sidebands of any line by a low family, sums/differences,
 codec frame rates, TV line rates and their aliases, round clocks, small combs; chance by moving each track's lines by a
