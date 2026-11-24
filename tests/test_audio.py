@@ -611,6 +611,41 @@ def test_the_band_edge_records_an_earlier_encode():
           "the window says an earlier saving only where there is one")
 
 
+def test_a_backgrounds_wall_the_loud_passages_pass():
+    """PR111's case, and Gimbal's: the background's own edge says the loud passages came in after a stage only where
+    the background stops at a brick wall and the loud passages run well past it. Two steep edges a few hundred hertz
+    apart (Gimbal's 14.07 kHz over 13.80, on one always-open path) are one filter heard at two loudnesses. Drawn: quiet
+    noise through a 64-kb/s encode (a wall near 12 kHz), loud bursts added after it, then the release's settings; and
+    the same mix all through the 64-kb/s encode."""
+    print("a background's wall that the loud passages pass")
+    wall = lambda hz, kind, reading: dict(edge_hz=hz, kind=kind, reading=reading)
+    check(A._background_apart(wall(13110, "gradual", "content"), wall(11221, "brick wall", "earlier"))
+          and not A._background_apart(wall(14070, "steep", "final"), wall(13800, "steep", "earlier"))
+          and not A._background_apart(wall(5257, "gradual", "content"), wall(4643, "steep", "earlier"))
+          and not A._background_apart(wall(3940, "gradual", "content"), wall(11221, "brick wall", "earlier"))
+          and not A._background_apart(wall(11600, "brick wall", "earlier"), wall(11221, "brick wall", "earlier")),
+          "apart: PR111 (a 63-dB wall, 1.9 kHz under the loud edge); not Gimbal's or D010's steep edges, not loud "
+          "passages that end under the wall, not two walls 0.4 kHz apart")
+    eti = "ETI ISO Audio Media Handler"
+    release = ["-ac", "2", "-c:a", "aac", "-b:a", "96k", "-cutoff", "15000"]
+    early = ["-ac", "2", "-c:a", "aac", "-b:a", "64k"]       # 32 kb/s a channel: a wall near 12 kHz
+    n = 48000 * 12
+    bursts = np.zeros(n)
+    for s0 in (1, 5, 9):
+        bursts[s0 * 48000:(s0 + 1) * 48000] = RNG.normal(0, 0.25, 48000)
+    with tempfile.TemporaryDirectory() as tmp:
+        bg = A.decode(_encoded(tmp, "bg", RNG.normal(0, 0.02, n), [early]), 0, 12, fs=48000)[:n]
+        after = A.band_edge(_encoded(tmp, "after", bg + bursts[:len(bg)], [release], eti))
+        through = A.band_edge(_encoded(tmp, "through", RNG.normal(0, 0.02, n) + bursts, [early, release], eti))
+    b = (after or {}).get("background") or {}
+    check(b.get("kind") == "brick wall" and 11000 < (b.get("edge_hz") or 0) < 13000 and after["edge_hz"] > 14000
+          and "run past it" in A.edge_said(after),
+          "loud bursts added after the background's 64-kb/s encode run past its wall: read apart, and said",
+          f"{after and (after['edge_hz'], after['kind'])}, {b}")
+    check(through and not through.get("background"), "the same mix all through that encode: one wall, nothing apart",
+          f"{through and (through['edge_hz'], through['kind'], through.get('background'))}")
+
+
 def test_a_clocks_phase_finds_the_joins():
     """PR113's case: the sound rejoined every 20 s, losing a little at each join, so every steady line's phase skips
     by 2 pi f dt with one dt. Drawn: the mains (60.011 Hz, odd harmonics) and a 400-Hz supply (399.6 Hz), two
@@ -1072,7 +1107,8 @@ def main():
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
-              test_the_band_edge_records_an_earlier_encode, test_a_clocks_phase_finds_the_joins,
+              test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
+              test_a_clocks_phase_finds_the_joins,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,

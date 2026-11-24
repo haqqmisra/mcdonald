@@ -60,7 +60,9 @@ code (docs/method.md §11, "The completion round"):
 - *Clocks.* A clock heard through the video's frame rate is read as such (AARO's FLIR video: 29 of 31 unexplained lines;
   its "second 400-Hz supply" was one of them). A possible 400-Hz supply yields to a clock family that holds its lines
   and more (PR113: a 998.97-Hz family, 1000 Hz slowed by 1.001).
-- *The band edge* of the background is read apart from the loud passages' (PR111's clipped speech over an earlier wall).
+- *The band edge* of the background is read apart from the loud passages', and said only where the background stops at a
+  brick wall the loud passages run at least 1 kHz past (PR111's clipped speech over an 11.22-kHz wall); two steep edges
+  a few hundred hertz apart are one filter heard at two loudnesses (Gimbal, NASA D010).
 - *A pass's speed and range* say whether they are measurements: not where the curve turns over faster than the window,
   the range sits at a bound, or other rest tones fit as well.
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong

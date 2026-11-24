@@ -314,6 +314,8 @@ EDGE_S = 300.0          # s: the band edge is read from at most this much, at th
 EDGE_DOWN = 30.0        # dB under the 1-4 kHz level, smoothed over 100 Hz: where the sound ends
 EDGE_WALL, EDGE_STEEP = 20.0, 10.0   # dB fallen from 200-600 Hz under the edge to 200-600 Hz over it: a brick wall; steep
 EDGE_UNDER = 0.05       # a wall more than this share under the file's own encoder's is an earlier, narrower encode's
+EDGE_BG_GAP = 1000.0    # Hz: the loud passages must run this far past the background's brick wall to show they did
+                        # not pass it (a louder sound through one filter reads its edge higher, by up to the slope's width)
 # Encoders recognised by their tags, with where their low-pass falls as measured (kb/s per channel -> Hz). A file
 # re-wrapped without re-encoding (`ffmpeg -c copy`) loses its encoder's tag, so only a tag that comes with the encoder
 # itself gives an expectation: AWS Elemental's handler, on every PURSUE and AARO file.
@@ -376,18 +378,25 @@ def band_edge(path, info=None, t0=0.0, seconds=EDGE_S, average="mean", _x=None):
         e = out["expected_hz"]
         out["reading"] = ("unknown" if e is None else "earlier" if fc < (1 - EDGE_UNDER) * e[0] else
                           "above" if fc > (1 + EDGE_UNDER) * e[1] else "final")
-    # the background's edge too: the median over 1-s segments, which a few loud seconds do not set. Where it differs, the
-    # loud passages and the background went through different stages (PR111's keyed speech, clipped after its background's
-    # 11.12-kHz wall, read as a gradual 13.1-kHz edge; D013's radio speech ends at 3.94 kHz over a background that runs on
-    # to the release's own wall)
+    # the background's edge too: the median over 1-s segments, which a few loud seconds do not set. Where the loud
+    # passages run well past a wall the background stops at, they did not go through that stage (PR111's keyed speech,
+    # clipped, reaches 13.1 kHz over its background's 11.22-kHz brick wall)
     if average == "mean":
         bg = band_edge(path, info, t0, seconds, average="median", _x=x)
-        # (said only where the background shows a stage under the release's that the loud passages do not: a background
-        # at the release's own wall is its encoder's floor in quiet seconds, and two gradual edges differ by chance)
-        if (bg and bg.get("edge_hz") and bg.get("reading") in ("earlier", "unknown") and bg.get("reading") != out.get("reading")
-                and bg.get("kind") in ("brick wall", "steep")):
+        if _background_apart(out, bg):
             out["background"] = {k: bg.get(k) for k in ("edge_hz", "kind", "drop_db", "reading", "expected_hz", "encoder", "rates")}
     return out
+
+
+def _background_apart(loud, bg):
+    """Did the loud passages bypass a stage the background went through? Only where the background stops at a brick
+    wall under the release's own (an earlier stage's, or one no encoder accounts for) and the loud passages run at least
+    EDGE_BG_GAP past it. A steep edge is not enough: through one steep filter a louder sound reads its edge higher, and
+    two readings either side of the earlier-encode threshold are not two stages (round r17, 2026-11-24, on the corpus:
+    Gimbal's 14.07 kHz over its background's 13.80, both steep, on one always-open path by its speech; NASA D010's
+    5.26-kHz gradual edge over a steep 4.64; PR111's 13.11 kHz over its background's 11.22-kHz wall, 63 dB down, kept)."""
+    return bool(bg and loud and bg.get("edge_hz") and loud.get("edge_hz") and bg.get("kind") == "brick wall"
+                and bg.get("reading") in ("earlier", "unknown") and loud["edge_hz"] >= bg["edge_hz"] + EDGE_BG_GAP)
 
 
 def edge_said(e):
@@ -421,10 +430,9 @@ def edge_said(e):
     if b:
         what = {"earlier": "an earlier, narrower stage's wall", "final": "this file's own encoder's wall",
                 "content": "where its sound runs out", "unknown": "a lossy encode's wall", "above": "over this encoder's setting"}
-        txt += (f" The background (the record's quieter seconds) ends elsewhere, at {b['edge_hz'] / 1000:.2f} kHz"
-                f"{', a ' + b['kind'] if b.get('kind') and b['kind'] != 'gradual' else ', gradually'}: "
-                f"{what.get(b.get('reading'), 'not read')}. The loud passages and the background went through different "
-                "stages (sound mixed in, or cut in, after the background's stage, or the reverse).")
+        txt += (f" The background (the record's quieter seconds) stops lower, at {b['edge_hz'] / 1000:.2f} kHz, a brick wall: "
+                f"{what.get(b.get('reading'), 'not read')}. The loud passages run past it to {fc:.2f} kHz, so they did not go "
+                "through that stage: sound mixed in, or cut in, after it.")
     return txt
 
 

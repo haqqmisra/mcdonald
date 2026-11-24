@@ -1392,6 +1392,15 @@ the sound) is read once, on the final code. Numbers marked [final] are filled in
   plants completed it (its blade-pass is the 54H60's 2nd harmonic, its tone the same engine's; r9). None is named. The
   C-27J has the C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087); whether it carries the C-130J's 5.39x
   tone is untested.
+- *The background's band edge* (`band_edge(average="median")`, `_background_apart`): the median spectrum over 1-s
+  segments, which a few loud seconds do not set, gives the background's own edge. Where the loud passages run at least
+  EDGE_BG_GAP = 1 kHz past a brick wall the background stops at (an earlier stage's, or one no encoder accounts for), the
+  loud passages did not go through that stage: PR111's keyed speech, clipped, reaches 13.11 kHz over its background's
+  11.22-kHz wall (63 dB down). Said first (r13) wherever the two readings differed, it called Gimbal's loud 14.07 kHz and
+  background 13.80 kHz (both steep, either side of the earlier-encode threshold, on a path its speech shows to be one) and
+  NASA D010's 5.26 / 4.64 kHz two stages; a louder sound through one steep filter reads its edge higher, so a steep edge
+  or a small gap is not enough (r17, 2026-11-24, after the final runs on 4a5422c: the field reaches nothing but the
+  finding's text, and the stricter rule can only drop sentences).
 - *The flyover's own checks* (`fly_checks`, `measured`): a range at the fit's bound; a curve that turns over (r0 / v)
   faster than 1 s, which the 0.5-s window cannot resolve (r0 is then only an upper bound); and, with the rest tone free,
   other rest tones fitting as well. On the Argyle passes against ADS-B (the development set for these checks) they keep
