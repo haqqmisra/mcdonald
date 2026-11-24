@@ -1381,13 +1381,17 @@ the sound) is read once, on the final code. Numbers marked [final] are filled in
   the frame rate fr, so many that the record's own line density gives them under 1 in 10,000. AARO's FLIR1: 29 of its 31
   lines left unexplained are k x 42.667 +- j x 29.968 Hz (chance 5e-8), a signal repeated or gated once a frame. One of
   them, 401.270 Hz = 2 x 170.667 + 2 x 29.968, had been read as a second 400-Hz supply: FLIR1 carries one, 399.095 Hz.
-- *Two more airframes.* The P-3 (the T56 gearbox's 1,020 rpm, four blades; a second tone at 23.38x, measured 23.374-
-  23.387 on three cabins) yields to the C-130: AC-130H/U and MC-130H cabins carry the 23.38x tone faintly beside their
-  strong 8.13x, so where the 8.13x names a C-130 the P-3 is not named. A C-130H re-fitted with eight-bladed NP2000s
-  keeps the 1,020 rpm (136 Hz); its second tone was predicted before it was looked for, from the rule that the tone
-  follows the engine: the T56's 552.8 Hz at 4.0645x. Found at 4.0640 on one of five development spans (DVIDS 808050),
-  weak or absent on the rest. The C-27J has the C-130J's engines and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087); whether
-  it carries the C-130J's 5.39x tone is untested.
+- *The T56 family's other tone, and two entries tried and withdrawn.* P-3 cabins (the same T56 and four-bladed 54H60s
+  near 68 Hz) carry no 8.13x tone but one at 23.38x (23.374-23.387 on three cabins); AC-130H/U and MC-130H cabins carry
+  it too, faintly, beside their strong 8.13x. A P-3 entry named where the 8.13x was not heard was tried: in the planted
+  studies a real C-130 cabin whose 8.13x the track masked was named a P-3 (r9, the most common false naming). So the
+  23.38x tone is the T56 entry's `companion_alt`: heard alone, it names "a T56 airframe with four-bladed propellers: a
+  C-130 or a P-3". A C-130H re-fitted with eight-bladed NP2000s keeps the gearbox's 1,020 rpm (136 Hz), and its second
+  tone was predicted before it was looked for, from the rule that the tone follows the engine: the T56's 552.8 Hz at
+  4.0645x -- found at 4.0640 on one of five development cabins (DVIDS 808050), weak or absent on the rest. It is not an
+  entry: its blade-pass is the 54H60's second harmonic and its tone the same engine's, so T56 C-130 plants completed it
+  (r9). The C-27J has the C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087); whether it carries the
+  C-130J's 5.39x tone is untested.
 - *The flyover's own checks* (`fly_checks`, `measured`): a range at the fit's bound; a curve that turns over (r0 / v)
   faster than 1 s, which the 0.5-s window cannot resolve (r0 is then only an upper bound); and, with the rest tone free,
   other rest tones fitting as well. On the Argyle passes against ADS-B (the development set for these checks) they keep

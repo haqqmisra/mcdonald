@@ -65,7 +65,7 @@ def test_a_four_bladed_propeller_in_flight():
     m = p["matches_in_flight"] if p else []
     ids = [q for q in m if q.get("identified")]
     check(len(ids) == 1 and ids[0]["airframe"].startswith("C-130 with T56") and all(q["blades"] == 4 for q in m),
-          "it is the four-bladed T56 airframe in flight (the P-3, on the same blade-pass, is not named: no 23.38x tone)",
+          "it is the four-bladed T56 airframe in flight",
           f"{[(q['airframe'][:6], q['identified']) for q in m]}")
     m = ids or m
     c = m[0]["companion"] if m else None
@@ -895,6 +895,152 @@ def test_the_flyover_checks():
               f"{None if r is None else (r['r0_m'], r['v_ms'], r['checks'])}")
 
 
+def test_the_t56_familys_other_tone():
+    """A 68-Hz comb with the C-130's 8.13x tone (and the T56's faint 23.38x): a C-130. With the 23.38x alone (a P-3's
+    cabin; a C-130's when its 8.13x is masked): the T56 family, a C-130 or a P-3 -- not one of them."""
+    print("the T56 family's other tone")
+    F = 68.0
+    base = [(F, 0.3), (2 * F, 0.2), (3 * F, 0.12), (4 * F, 0.08)]
+    x = tones_(base + [(8.129 * F, 0.12), (23.38 * F, 0.08)])
+    ls, fams = read_ac(x)
+    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    check(len(m) == 1 and m[0]["airframe"].startswith("C-130 with T56") and not m[0].get("as"),
+          "with 8.13x: the C-130", f"{[(q['airframe'][:6], q.get('as')) for q in m]}")
+    x = tones_(base + [(23.38 * F, 0.08)])
+    ls, fams = read_ac(x)
+    m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+    check(len(m) == 1 and "P-3" in (m[0].get("as") or ""), "with 23.38x alone: a T56 airframe, a C-130 or a P-3",
+          f"{[(q['airframe'][:6], q.get('as')) for q in m]}")
+
+
+def test_an_np2000_c130h_is_not_named():
+    """A C-130H re-fitted with eight-bladed NP2000s: 136 Hz with the T56's engine tone at 4.0645x, as the engine-locked
+    tone predicts -- but a 54H60 C-130's own 2nd harmonic and tone look the same, so it is not an entry: nothing named."""
+    print("an NP2000 C-130H is not named")
+    x = tones_([(135.9, 0.25), (4.0645 * 135.9, 0.12)])
+    ls, fams = read_ac(x)
+    check(not named(fams), "136 Hz with a tone at 4.0645x names nothing", f"{named(fams)}")
+
+
+def test_a_mains_track_follows_the_grid():
+    """The mains frame by frame: two harmonics of a wandering 50-Hz hum, and a strong steady line at 200.0 Hz that does
+    not wander: the track follows the hum (the co-wandering pair), not the strong line."""
+    print("a mains track follows the grid, not a strong steady line")
+    fs, T = FS, 120.0
+    t = np.arange(int(T * fs)) / fs
+    f = 50.0 + 0.03 * np.sin(2 * np.pi * t / 47.0)
+    ph = 2 * np.pi * np.cumsum(f) / fs
+    x = RNG.normal(0, 1.0, len(t)) + 0.08 * np.sin(2 * ph) + 0.06 * np.sin(6 * ph) + 1.0 * np.sin(2 * np.pi * 200.0 * t)
+    r = A.mains_track(x.astype(np.float32), 50.0)
+    tr = np.array(r["hz"]) if r else None
+    truth = np.interp(np.array(r["t"]), t, f) if r else None
+    rms = float(np.sqrt(np.mean((tr - truth) ** 2))) if r else None
+    check(r is not None and 4 not in r["ks"] and rms < 0.004, "the track follows the wandering hum, not the 200-Hz line",
+          f"{None if not r else (r['ks'], r['how'][:40], round(rms, 4))}")
+
+
+def test_a_rotor_through_a_phone_is_no_t56():
+    """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
+    line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
+    print("a rotor heard through a phone is no T56")
+    g = 11.248
+    x = tones_([(6 * g, 0.30)] + [(k * g, 0.22) for k in (13, 14, 15, 16)] + [(549.0, 0.15)])
+    ls, fams = read_ac(x)
+    check(not any(n.startswith("C-130") for n in named(fams)), "the CH-47's x6 with a tone at 8.13x names no C-130",
+          f"{named(fams)}; near {[(m['airframe'][:6], m.get('on_finer_comb')) for m in fams['near']]}")
+    x = tones_([(68.05, 0.30), (8.129 * 68.05, 0.15)])
+    ls, fams = read_ac(x)
+    check(any(n.startswith("C-130") for n in named(fams)), "a T56's lone blade-pass with its tone is still named", f"{named(fams)}")
+
+
+def test_a_tone_beside_its_window_is_not_the_tone():
+    """A weak T56 comb (under the line threshold) with a strong line 1.3 Hz below where its tone should be (an AC-130J's
+    550.1 Hz beside 8.129 x 67.83 = 551.4): the search names no T56; with the tone where it should be, it does."""
+    print("a tone beside its window is not the tone")
+    F = 67.83
+    comb = [(F, 0.02), (2 * F, 0.016), (3 * F, 0.014), (4 * F, 0.012)]
+    bad = 0
+    for d in range(10):
+        x = tones_(comb + [(550.1, 0.4)], seconds=60)
+        ls, fams = read_ac(x)
+        bad += "search:C-130" in named(fams, x)
+    check(bad == 0, "a strong line 1.3 Hz off is not the T56's tone (10 draws)", f"{bad} named")
+    x = tones_(comb + [(8.129 * F, 0.015)], seconds=60)
+    ls, fams = read_ac(x)
+    check("search:C-130" in named(fams, x), "the tone where the ratio puts it: found by the search", f"{named(fams, x)}")
+
+
+def test_a_comb_at_a_ratio_of_another_is_that_combs():
+    """An MV-22's comb on 16.62 Hz, too faint for a series, and a line at 61.44 x 11.08 Hz: the search's CH-47 comb on
+    11.08 Hz (its x3 and x6 are the MV-22's x2 and x4) is the MV-22's, not a CH-47."""
+    print("a comb at a ratio of another is that comb's")
+    G = 16.62
+    x = tones_([(k * G, 0.03) for k in range(1, 9)] + [(61.44 * 2 * G / 3, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    hits = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("CH-47")]
+    check(not any(q["identified"] for q in hits), "no CH-47 from the MV-22's comb",
+          f"{[(q['f0_hz'], q['z'], q.get('other_comb_hz'), q['identified']) for q in hits]}")
+
+
+def test_two_agreeing_lines_are_the_mains():
+    """A grid's 6th and 10th over a quiet microphone (359.908 and 599.856 Hz: 59.9847 and 59.9856): the mains; two
+    lines that disagree by 0.03 Hz on the fundamental are not."""
+    print("two agreeing lines are the mains")
+    x = tones_([(6 * 59.9850, 0.2), (10 * 59.9850, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    m = A.mains_high(ls, fams) or {}                  # measure's weak-mains stage (after the line rules found none)
+    check(bool(m) and abs(m["f0_hz"] - 59.985) < 0.003, "two lines at x6 and x10 of 59.985 Hz: the mains", f"{m.get('f0_hz')}")
+    x = tones_([(6 * 59.985, 0.2), (10 * 59.955, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    m = A.mains_high(ls, fams)
+    check(not m, "two lines 0.03 Hz apart on the fundamental: no mains", f"{(m or {}).get('f0_hz')}")
+
+
+def test_a_tone_family_is_not_a_possible_bus():
+    """PR113's case: an NTSC frame comb, and a steady family on 998.97 Hz (x1-x4) whose x2 and x4 are also 5 and 10 x
+    399.587: no possible 400-Hz power; the family is read on its own."""
+    print("a tone family is not a possible bus")
+    fr = 29.9710                                       # PR113's frame line
+    parts = [(k * fr, 0.06) for k in (1, 2, 3, 4, 6, 8, 10, 20, 40, 80, 120)] + [(k * 998.97, 0.12) for k in (1, 2, 3, 4)]
+    x = tones_(parts, seconds=60)
+    ls, fams = read_ac(x, fps=fr)
+    check(not fams.get("bus") and not fams.get("bus_possible"), "no bus and no possible bus",
+          f"{(fams.get('bus_possible') or {}).get('f0_hz')}")
+    check(any(abs(c["f0_hz"] - 998.97) < 0.05 for c in fams.get("clocks", [])), "a steady family on 998.97 Hz",
+          f"{[round(c['f0_hz'], 3) for c in fams.get('clocks', [])]}")
+
+
+def test_a_clock_heard_through_the_frame_rate():
+    """FLIR1's case: a clock family on 170.667 Hz (x1-x12) and the frame rate, with lines at k x 170.667 +- j x 29.97:
+    they are the clock heard through the frame rate, not unexplained."""
+    print("a clock heard through the frame rate")
+    fr = 30 / 1.001
+    C = 512 / 3
+    parts = [(k * fr, 0.05) for k in (1, 2, 3, 4)] + [(k * C, 0.10) for k in range(1, 13)]
+    parts += [(k * C + s * j * fr, 0.06) for k in (2, 3, 4, 6, 8) for j in (1, 2) for s in (1, -1)]
+    x = tones_(parts, seconds=60)
+    ls, fams = read_ac(x, fps=fr)
+    fr_ = fams.get("framed", [])
+    un = [L["hz"] for L in ls if not L["is"]]
+    check(bool(fr_) and len(fr_[0]["members"]) >= 12, "the products are claimed as the clock through the frame rate",
+          f"{[(g['of'], len(g['members'])) for g in fr_]}; unexplained {len(un)}")
+
+
+def test_the_flyover_checks():
+    """A pass whose curve turns over faster than the window (r0 / v < 1 s) gives r0 only as a bound; a well-resolved
+    pass is a measurement."""
+    print("the flyover's own checks")
+    fs = A.FLY_FS
+    t = np.arange(int(120 * fs)) / fs
+    for r0, v, ok in ((900.0, 80.0, True), (40.0, 80.0, False)):
+        f = A.doppler(t, 110.0, v, r0, 60.0)
+        x = 0.3 * np.sin(2 * np.pi * np.cumsum(f) / fs) + 0.3 * np.sin(2 * np.pi * np.cumsum(2 * f) / fs)
+        x = (x + RNG.normal(0, 0.05, len(t))).astype(np.float32)
+        r = A.flyover(x, 80, 140, rest_hz=110.0)
+        check(r is not None and r["measured"] == ok, f"r0 {r0:.0f} m at {v:.0f} m/s: measured is {ok}",
+              f"{None if r is None else (r['r0_m'], r['v_ms'], r['checks'])}")
+
+
 def test_the_p3_yields_to_the_c130():
     """A 68-Hz comb with the C-130's 8.13x tone and the T56's faint 23.38x: a C-130 only. With 23.38x alone: a P-3."""
     print("the P-3 yields to the C-130")
@@ -934,8 +1080,8 @@ def main():
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
-              test_a_clock_heard_through_the_frame_rate, test_the_flyover_checks, test_the_p3_yields_to_the_c130,
-              test_an_np2000_c130h, test_a_mains_track_follows_the_grid):
+              test_a_clock_heard_through_the_frame_rate, test_the_flyover_checks, test_the_t56_familys_other_tone,
+              test_an_np2000_c130h_is_not_named, test_a_mains_track_follows_the_grid):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

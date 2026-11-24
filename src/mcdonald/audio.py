@@ -180,17 +180,25 @@ ROUND_CHANCE = 0.01   # ... and counts as a mark only where a match that close c
 
 # Known airframes: what their propellers sound like. Each entry carries its sources; add one only with them.
 PROPELLERS = [
-    # The P-3 has the same T56 and four-bladed 54H60s near 68 Hz, but its cabins carry no 8.13x tone: one at 23.38x
-    # instead (its own entry below). A C-130H re-fitted with eight-bladed NP2000s keeps the gearbox's 1,020 rpm (136 Hz)
-    # and, the second tone following the engine, the T56's 552.8-Hz tone at 4.0645x (its entry below). The C-27J has the
-    # C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087), so the same 102-Hz blade-pass; whether it carries the
-    # C-130J's 5.39x tone is untested (its one on-board clip is in the sealed held-out set of 2026-11-23).
+    # The P-3 has the same T56 and four-bladed 54H60s near 68 Hz; its cabins carry no 8.13x tone but one at 23.38x
+    # (23.374-23.387 on three: CBP 403628, Navy 160670, 77795), which C-130 cabins carry faintly too (AC-130H/U, MC-130H:
+    # 3-4 dB in the mean, in 14-30 % of the windows). So the 23.38x tone names the T56 family, a C-130 or a P-3 (the T56
+    # entry's `companion_alt`); a P-3 entry of its own, named where the 8.13x was not heard, was tried and withdrawn: a
+    # C-130 cabin whose 8.13x tone a track masks was named a P-3 (round r9's planted studies). A C-130H re-fitted with
+    # eight-bladed NP2000s keeps the 1,020 rpm (136 Hz) and, the second tone following the engine, the T56's 552.8 Hz at
+    # 4.0645x -- predicted, then found at 4.0640 on one of five cabins (DVIDS 808050). Not an entry: its blade-pass is the
+    # 54H60's second harmonic and its tone the same engine's, so a T56 C-130 completes it (round r9). The C-27J has the
+    # C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087), the same 102-Hz blade-pass; whether it carries
+    # the C-130J's 5.39x tone is untested.
     dict(name="C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)",
          plain=("a C-130 with four-bladed propellers", "T56 engines: the older C-130s, and the AC-130H, U and W gunships"),
          blades=4, rpm=1020.0,
          measured_flight_hz=(68.00, 68.25), measured_ground_hz=(66.25, 70.75),
          companion=dict(ratio=8.129, what="a steady tone at 8.13 x the blade-pass (553 Hz at 68 Hz)",
                         measured="8.127-8.130 in flight on DVIDS 387408/387446 (41 windows each)"),
+         companion_alt=dict(ratio=23.38, what="a steady tone at 23.38 x the blade-pass (1,590 Hz at 68 Hz)",
+                            measured="23.374-23.387 on three DVIDS P-3 cabins (403628, 160670, 77795); faint in C-130 cabins",
+                            as_="a T56 airframe with four-bladed propellers: a C-130 or a P-3"),
          sources="AOPA, 'Lockheed Martin C-130H Hercules' (2017): 1,021 rpm; T56 13,820 rpm through 13.54:1. "
                  "Measured on DVIDS 387408/387446 (AFSOC AC-130H/U, 2011): 68.00-68.25 Hz in flight; 66.25-66.75 "
                  "taxiing, 70.25-70.75 at engine start"),
@@ -240,30 +248,6 @@ PROPELLERS = [
          sources="Schiff, AOPA Pilot, November 2009: 397 rpm in helicopter mode. Measured on DVIDS 431732, 749465, 525296, "
                  "967062, 930394, 971712, 770489 (ramp and cabin gunnery in flight): blade-pass 19.800-19.830 Hz (396 rpm). "
                  "On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone to say"),
-    dict(name="P-3 Orion with T56 engines and four-bladed 54H60 propellers (P-3C, EP-3, CBP P-3)",
-         plain=("a P-3 Orion", "the four-engined patrol aircraft"),
-         blades=4, rpm=1020.0,
-         measured_flight_hz=(67.80, 68.04), measured_ground_hz=None,
-         companion=dict(ratio=23.38, what="a steady tone at 23.38 x the blade-pass (1,590 Hz at 68 Hz)",
-                        measured="23.374-23.387 on three DVIDS P-3 cabins (CBP 403628, Navy 160670, 77795); none at the C-130's 8.13x"),
-         # the 23.38x tone is the T56's: AC-130H/U and MC-130H cabins carry it faintly (in 14-30 % of their windows, 3-4 dB
-         # in the mean) beside their strong 8.13x, and PR117/PR118 carry it too; what marks a P-3 is the 8.13x tone's absence
-         yields_to="C-130 with T56 engines and four-bladed 54H60 propellers",
-         sources="The T56's reduction gear, 13,820 rpm through 13.54:1 = 1,021 rpm (NASA TM-87014, Lewicki et al. 1985), "
-                 "as on the C-130; four-bladed Hamilton Standard 54H60-77 (P-3 PQS study guide). Measured on DVIDS 403628, "
-                 "160670 and 77795 (cabin and cockpit, in flight): blade-pass 67.80-68.04 Hz, tone 23.374-23.387 x"),
-    dict(name="C-130H with T56 engines re-fitted with eight-bladed NP2000 propellers (C-130H, LC-130H)",
-         plain=("a C-130H with eight-bladed propellers", "an older C-130 re-fitted with NP2000 propellers"),
-         blades=8, rpm=1020.0,
-         measured_flight_hz=(135.83, 135.95), measured_ground_hz=None,
-         companion=dict(ratio=4.0645, what="the T56 engine's tone at 4.0645 x the blade-pass (552.8 Hz at 136 Hz): the "
-                                           "C-130's 8.129 x 68 Hz, the same engine",
-                        measured="4.0640 on DVIDS 808050 (165th AW, 2021), as the engine-locked tone predicts; weak or "
-                                 "absent on four other spans"),
-         sources="The T56 gearbox's 1,020 rpm (NASA TM-87014) is the propeller's, whichever propeller: Collins's NP2000 "
-                 "brochure (EPCS controls 'either the 54H60 or the NP2000'; '100% RPM adjustment unnecessary'). Measured on "
-                 "DVIDS 957725, 808050, 893627 (182nd, 165th, 302nd AW): blade-pass 135.83-135.95 Hz. The second tone was "
-                 "PREDICTED from the C-130's (the tone follows the engine: 2.4015 x the T56's shaft) before it was looked for"),
     dict(name="C-2A Greyhound with T56 engines and eight-bladed NP2000 propellers at 1,106 rpm (also the E-2C/D)",
          plain=("a C-2A Greyhound with eight-bladed propellers", "the Navy's carrier transport, and the E-2 Hawkeye"),
          blades=8, rpm=1106.0,
@@ -705,29 +689,6 @@ def _framed(ls, fams):
         out.append(dict(f0_hz=F, frame_hz=fr, of=label, chance=chance, label=lab,
                         members=[dict(k=k, j=j, hz=L["hz"]) for (k, j), L in mem], _lines=[L for _, L in mem]))
     return out
-
-
-def _yield(fams):
-    """Drop an identification whose airframe `yields_to` another identified in the same record: the P-3's 23.38x tone
-    is heard faintly in C-130 cabins too, so where the C-130's own 8.13x tone names a C-130 the P-3 is not named."""
-    by = {a["name"]: a for a in PROPELLERS}
-    ids = [m for s in fams.get("series", []) if s.get("propeller") for m in s["propeller"]["matches_in_flight"]
-           if m.get("identified")]
-    named = {m["airframe"] for m in ids} | {m["airframe"] for m in fams.get("single", [])}
-    over = lambda y: bool(y) and any(n.startswith(y) for n in named)      # yields_to names the other's entry by its start
-    for m in ids:
-        y = by.get(m["airframe"], {}).get("yields_to")
-        if over(y):
-            m["identified"], m["yields_to"] = False, y
-    keep = []
-    for m in fams.get("single", []):
-        y = by.get(m["airframe"], {}).get("yields_to")
-        if over(y):
-            m["yields_to"] = y
-            fams.setdefault("near", []).append(m)
-        else:
-            keep.append(m)
-    fams["single"] = keep
 
 
 def _finer_comb_above(F, blades, ls, peaks, nwin, mmax=16, need=4):
@@ -1364,8 +1325,14 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
             continue
         L = max(cand, key=lambda L: L["excess_db"])
         comp = companion(a, L["hz"], peaks, nwin)
+        alt = None
+        if not (comp and comp["found_hz"]) and a.get("companion_alt"):
+            c2 = companion(dict(a, companion=a["companion_alt"]), L["hz"], peaks, nwin)
+            if c2 and c2["found_hz"]:
+                comp, alt = c2, a["companion_alt"]["as_"]
         entry = dict(airframe=a["name"], hz=L["hz"], blade_pass_hz=round(bpf, 2), off=round((L["hz"] - bpf) / bpf, 4),
-                     companion=comp, within_ground_range_of=propeller(L["hz"])["within_ground_range_of"])
+                     companion=comp, within_ground_range_of=propeller(L["hz"])["within_ground_range_of"],
+                     **({} if alt is None else {"as": alt}))
         short = a["name"].split(" with ")[0]
         finer = _finer_comb_above(L["hz"], a["blades"], ls, peaks, nwin)
         if finer:
@@ -1379,8 +1346,6 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                     claim(M, f"the blade-pass of {short} (x{j})")
         else:
             fams["near"].append(entry)
-    # an airframe that yields to another (the P-3 to the C-130, whose own 8.13x tone was heard) is not named beside it
-    _yield(fams)
     # an airframe's second tone, once heard, is that and not an unexplained line
     for m in [m for s in fams["series"] if s["propeller"] for m in s["propeller"]["matches_in_flight"]
               if m.get("identified")] + fams["single"]:
@@ -2250,7 +2215,7 @@ def airframe_search(x, fams, fs=FS):
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
     out = []
     for a in PROPELLERS:
-        if a["name"] in named or (a.get("yields_to") and any(m.startswith(a["yields_to"]) for m in named)):
+        if a["name"] in named:
             continue
         bpf = a["blades"] * a["rpm"] / 60
         # a step of a twentieth of a per cent: in steps of res/4 a CH-47's 11.25 Hz was never tried (0.56 % apart), and
@@ -2317,7 +2282,19 @@ def airframe_search(x, fams, fs=FS):
                   and tz >= SEARCH_TONE_Z
                   and _peak_in(f, E, c, max(res, COMPANION_TOL * c)) >= SEARCH_PRESENT and (fz is None or fz >= SEARCH_TONE_Z)
                   and coarser is None)
+            as_ = None
+            if not ok and a.get("companion_alt"):
+                # the T56 family's other tone (23.38x: a C-130 or a P-3), tried only where the main one fails
+                c2 = a["companion_alt"]["ratio"] * F
+                tz2 = _z_local(f, E, c2, max(res, COMPANION_TOL * c2), peak=True)
+                ok2 = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and on_other(c2, F) is None
+                       and loud and first_theirs is None and tz2 >= SEARCH_TONE_Z
+                       and _peak_in(f, E, c2, max(res, COMPANION_TOL * c2)) >= SEARCH_PRESENT
+                       and (fz is None or fz >= SEARCH_TONE_Z) and coarser is None)
+                if ok2:
+                    ok, c, tz, as_ = True, c2, tz2, a["companion_alt"]["as_"]
             tried.append(dict(airframe=a["name"], f0_hz=round(F, 3), z=round(z, 1), present=round(most, 2), denser_hz=dense,
+                              **({} if as_ is None else {"as": as_}),
                               on_other=round(len(taken) / len(there), 2) if there else None,
                               tone_on_other=None if tone_theirs is None else round(tone_theirs, 3),
                               tone_hz=round(c, 2), tone_z=round(tz, 1), first_z=None if fz is None else round(fz, 1),
@@ -2757,6 +2734,11 @@ def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MA
         off = (F - bpf) / bpf
         if abs(off) <= match:
             c = companion(a, F, peaks, nwin, wander=wander)
+            alt = None
+            if not (c and c["found_hz"]) and a.get("companion_alt"):
+                c2 = companion(dict(a, companion=a["companion_alt"]), F, peaks, nwin, wander=wander)
+                if c2 and c2["found_hz"]:
+                    c, alt = c2, a["companion_alt"]["as_"]
             # a propeller or rotor heard from its own cabin is loudest at its blade-pass: a comb without it (in band) is
             # not that airframe's, whatever tone sits at the ratio (a CH-47 cabin's 102.14-Hz comb from x2, with a
             # tone at 5.39x, had read as a C-130J)
@@ -2764,7 +2746,7 @@ def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MA
             matches.append(dict(airframe=a["name"], blades=a["blades"], rpm_flight=a["rpm"], blade_pass_hz=round(bpf, 2),
                                 off=round(off, 4), shaft_rpm_here=round(60 * F / a["blades"], 1), sources=a["sources"],
                                 companion=c, identified=bool(c and c["found_hz"] and first),
-                                **({} if first else dict(no_fundamental=True))))
+                                **({} if first else dict(no_fundamental=True)), **({} if alt is None else {"as": alt})))
         if a.get("measured_ground_hz"):
             lo, hi = a["measured_ground_hz"]
             if lo - 0.5 <= F <= hi + 0.5:
@@ -3178,9 +3160,9 @@ def plainly(fields):
         for m in (s.get("propeller") or {}).get("matches_in_flight", []):
             c = m.get("companion") or {}
             if m.get("identified") and c.get("found_hz"):
-                named.append((m["airframe"], s["f0_hz"], c))
+                named.append((m["airframe"], s["f0_hz"], c, m.get("as")))
     for m in fam.get("single", []):
-        named.append((m["airframe"], m["hz"], m.get("companion") or {}))
+        named.append((m["airframe"], m["hz"], m.get("companion") or {}, m.get("as")))
     bus, mains, hum, sidebands = fam.get("bus"), fam.get("mains"), fam.get("hum"), fam.get("sidebands", [])
     turning = [s for s in series if s.get("propeller") and not s.get("odd_only") and not s.get("mains_if") and not s.get("clock")
                and not any(m.get("identified") for m in s["propeller"].get("matches_in_flight", []))]
@@ -3195,7 +3177,7 @@ def plainly(fields):
               "hand": "an inverter or charger near the microphone"}.get(
                   platform, "an aircraft's electrical power, or an inverter or generator on a boat or in a vehicle")
     if named:
-        head = f"The sound names the aircraft: {plain_name(named[0][0])}, in flight."
+        head = f"The sound names the aircraft: {named[0][3] or plain_name(named[0][0])}, in flight."
     elif bus and mains and mains.get("grid", True):
         head = ("The sound was recorded on an aircraft, then copied on the ground." if aircraft else
                 f"The sound holds a 400-cycle power hum ({supply}) under mains hum: copied on the ground, or both were near.")
@@ -3237,7 +3219,7 @@ def plainly(fields):
     else:
         head, nothing = "There is sound, with steady tones in it, but they name nothing known.", True
     rest = []
-    for airframe, hz, c in named:
+    for airframe, hz, c, _as in named:
         kinds = plain_name(airframe, 1)
         rest.append(f"Two tones agree: the propellers' hum at {hz:.2f} Hz, and a second tone at {c['ratio_heard']:.3f} "
                     f"times that ({c['found_hz']:.1f} Hz). Either alone would not be enough. So whatever recorded the "
