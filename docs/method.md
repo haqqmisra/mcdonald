@@ -1349,6 +1349,63 @@ the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
     start from the curve's asymptotes, not from an f0 scan's lowest residual: along the trade the residual is nearly
     flat.
 
+**The completion round (2026-11-23/24).** Rules added after the paper's draft 1.4, each found on a planted study, the
+outdoor microphone or the corpus, checked on all of them, and written down with the case that set it. A new held-out set
+of 102 cabin spans (`heldout_2026-11-23`, sealed before any of these rules reached the branch; sourced without reading
+the sound) is read once, on the final code. Numbers marked [final] are filled in from that run.
+- *A lone line on a finer comb heard above it names nothing* (`_finer_comb_above`). A CH-47 cabin through a phone: the
+  phone's 150-Hz low cut leaves the rotor's x6 (67.48 Hz) alone, with x13-x16 (146-180 Hz) over it, and a ~549-Hz
+  cabin line sits at 8.134 x 67.49 -- a T56's blade-pass with its second tone (16 of 280 phone runs had named a C-130).
+  The comb's places between F and 4F, off F's own harmonics, are counted against the same places on spacings 2-8 % off
+  (a line-rich track put four lines on a chance comb under a planted C-130J); a spacing that divides the blade count is
+  the propeller's own shaft orders and does not count.
+- *The search's tone and fundamental must stand in their own window* (`_peak_in`): a window's edge with a higher bin just
+  outside is a stronger line beside it leaning in (an AC-130J's 550.1-Hz tone had stood, 1.3 Hz off, for a T56's 551.4).
+  A searched comb whose members belong to another comb at a rational ratio is that comb's (an MV-22's 16.62 Hz had made a
+  "CH-47" comb on 11.08 Hz), and a fundamental on another found comb is not heard (a CH-47's x9, 101.27 Hz, for a
+  C-130J's 101.54). The comb's F is read from its harmonics' own peaks, in its own +-0.3 % windows and twice (the grid's
+  best F sat up to 0.3 % off, which put a CH-47's tone 2 Hz from where it was looked for, and let a weak T56 comb slide
+  until its tone fell on a strong line); the search tries its three best fundamentals.
+- *A second tone must beat the record's own peak rate* (`companion`): its band grows with the tone (+-2.4 Hz at 1,590 Hz),
+  and noise alone put an 8-dB peak in it in about a fifth of the windows. The windows with a peak in the band are now held
+  against the same count in bands as wide 5-30 Hz beside it (binomial, chance under COMPANION_P = 1 %).
+- *Two steady lines that agree make the mains* (`mains_high`, `_agree`): a grid's 6th and 10th over a quiet microphone
+  (36 Argyle pieces: 359.908 / 6 and 599.856 / 10 agree to 0.001 Hz) where the rule had needed three. They must agree to
+  0.003 Hz or three standard errors. (Requiring the one-line rule's line to be steady was tried and withdrawn: a phone's
+  faint mains lines scatter 0.3-1.4 Hz from window to window, and 9 of ENF-WHU's 98 true mains were lost.)
+- *A possible 400-Hz supply yields to a clock family holding its own lines and more.* PR113's "399.587-Hz power" kept
+  only its x5 and x10, which are x2 and x4 of a steady tone family on 998.97 Hz (x1-x4), 31 ppm under 1000/1.001. Read
+  now as "a steady family on 998.970 Hz ... it fits 1000 Hz slowed by 1.001 (a fit this close comes by accident 2 % of
+  the time)". Not an IRIG-B time code: no sidebands at +-1 or +-100 Hz.
+- *A clock heard through the frame rate* (`_framed`): lines at k F +- j fr (j <= 3) for a found clock or supply F and
+  the frame rate fr, so many that the record's own line density gives them under 1 in 10,000. AARO's FLIR1: 29 of its 31
+  lines left unexplained are k x 42.667 +- j x 29.968 Hz (chance 5e-8), a signal repeated or gated once a frame. One of
+  them, 401.270 Hz = 2 x 170.667 + 2 x 29.968, had been read as a second 400-Hz supply: FLIR1 carries one, 399.095 Hz.
+- *Two more airframes.* The P-3 (the T56 gearbox's 1,020 rpm, four blades; a second tone at 23.38x, measured 23.374-
+  23.387 on three cabins) yields to the C-130: AC-130H/U and MC-130H cabins carry the 23.38x tone faintly beside their
+  strong 8.13x, so where the 8.13x names a C-130 the P-3 is not named. A C-130H re-fitted with eight-bladed NP2000s
+  keeps the 1,020 rpm (136 Hz); its second tone was predicted before it was looked for, from the rule that the tone
+  follows the engine: the T56's 552.8 Hz at 4.0645x. Found at 4.0640 on one of five development spans (DVIDS 808050),
+  weak or absent on the rest. The C-27J has the C-130J's engines and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087); whether
+  it carries the C-130J's 5.39x tone is untested.
+- *The flyover's own checks* (`fly_checks`, `measured`): a range at the fit's bound; a curve that turns over (r0 / v)
+  faster than 1 s, which the 0.5-s window cannot resolve (r0 is then only an upper bound); and, with the rest tone free,
+  other rest tones fitting as well. On the Argyle passes against ADS-B (the development set for these checks) they keep
+  44 of the 52 that the earlier checks kept: closest range / ADS-B 0.95 (16-84 % 0.84-1.06), speed 0.99 (0.97-1.02);
+  all 8 rejected were wrong by more than 25 % in range or 10 % in speed (five of them helicopters: every one that was). A
+  straight-path test (residual structure in time, or approach and recession fitted apart) did not separate turning passes.
+  Test set: RECORD 139 (DLR's A320 flyover with its trajectory) [final].
+- *The mains frame by frame* (`mains_track`): each harmonic's own track (16-s frames stepped 1 s, rectangular window),
+  and the mean of the two that wander together best (correlation >= 0.5) -- a grid moves every harmonic alike, a device's
+  line near k x the nominal holds still, noise jumps; else the 2nd harmonic (a transformer's acoustic hum). On ENF-WHU
+  (development data; the policy was chosen on it) the mean squared error at the 2nd harmonic's scale is 33e-5 (median
+  8.5e-5) over its 130 recordings, against the authors' single-tone STFT 54e-5, RFA 20e-5 and fP-MLE 13e-5 (Hua et al.
+  2021, Table II). Weighting harmonics by strength (spectrum combining) did worse: strong lines near 200 Hz that do not
+  follow the grid dragged the track.
+- *Benchmarks* (the PURSUE analysis, `analysis/methods/audio_benchmark_survey.md`, `audio_benchmark_protocols.md`):
+  ENF-WHU on the published crop protocol (development data), RECORD 139, AeroSonicDB's test aircraft (false namings),
+  DREGON (rotor speeds), ATCO2 and ATCOSIM (Whisper's word error), Kabealo (gunshots) -- each test split run once [final].
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a
