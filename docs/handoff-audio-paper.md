@@ -29,7 +29,7 @@ we should score as high on benchmark/comparison tests as feasible." So the paper
 - *Every rule change is checked on everything:* the 35 tracks, the Argyle 593 pieces, the planted studies, ENF-WHU
   (lesson of 2026-11-22/23: each fix for one fault made a false naming elsewhere, caught only by rerunning all of it).
   Keep each round's results (as analysis/corpus/audio_validate_rounds/).
-- Slurm on arthur at nice >= 5000 for sweeps; Cannon `test` for Argyle (harvard skill). The Argyle site position and
+- Slurm on arthur at nice >= 5000 for sweeps; Cannon (harvard skill) as large as needed, `--approved` (see answers below). The Argyle site position and
   per-pass tables stay out of git (argyle_audio_pilot/flyover/.gitignore).
 
 **WP1. Known faults, found on the planted/outdoor studies (fair to fix there):**
@@ -65,8 +65,7 @@ Leads already in the final corpus run (`audio_63c185f_summary.tsv`, the findings
   PR107's wandering 99.89-Hz series and 301.88 Hz; PR113's 176.60 (held, not decided) and 472.09-Hz series; Puerto
   Rico's six series (a DHC-8 control); the Mercury tapes' 7.58-Hz family; D014's second hum family; D008's 58.07 Hz;
   D027's one-source step; PR-002's 59.72 Hz with odd harmonics.
-- *Crew speech* (Gimbal, Go Fast, PR111, PR44; Whisper transcripts in uap data/text/): ask Jacob whether speech
-  content is in scope for the paper.
+- *Crew speech* (Gimbal, Go Fast, PR111, PR44; Whisper transcripts in uap data/text/): IN SCOPE (Jacob, 2026-11-23).
 - Any new PURSUE tranche: rerun the corpus on the then-current code (release-watch tooling).
 
 **WP4. Benchmarks with published numbers.** First an agent survey: public datasets for each reader, with the metric
@@ -80,8 +79,16 @@ published numbers. Our own studies (planted, held-out, Argyle false alarms and f
 **WP5. Close:** one frozen snapshot, every study rerun (`audio_paper_numbers.py` lists them), full suites, paper v2
 (benchmark table; the PURSUE ledger as a table or supplement), CHANGELOG/IDEAS/method §11, then Jacob's release steps.
 
-**Open questions for Jacob** (ask at the start): is crew speech in scope; may we ask dataset authors for data or
-splits; how much Cannon beyond `test` (the harvard skill's limit is 100 CPU-hours without asking).
+**Jacob's answers (2026-11-23):**
+- *Crew speech is IN SCOPE* (Gimbal, Go Fast, PR111, PR44, and any other track with speech): what it records about the
+  platform, the crew's work, the recording chain and its timing, from the file alone. Whisper transcripts are in uap
+  data/text/ (they are a start, not the reading).
+- *Dataset authors: Jacob contacts them himself.* When a benchmark needs data or splits that are not public, draft the
+  request (as a .md in the uap repo, beside the benchmark survey) and tell Jacob; do not write to anyone.
+- *Compute: use whatever the round needs.* No CPU-hour cap for this work. On Cannon the harvard skill's `submit`
+  refuses jobs over 100 CPU-hours; for this round's jobs rerun them with `--approved` (Jacob's standing yes, 2026-11-23).
+  Still general partitions only (no blackhole/ITC partitions without his word), no GPUs unless needed and said; on
+  arthur, sweeps at nice >= 5000.
 
 ## Where draft 1.4 left things (2026-11-23 evening)
 
