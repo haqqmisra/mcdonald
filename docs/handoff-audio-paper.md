@@ -31,6 +31,21 @@ Protocol fixed before any data, on 50d5c53: uap `analysis/corpus/pigeon_run_audi
 Richard Cloete for the data on Cannon in the same folder (Jacob sends). Its result would go into the paper's
 "An outdoor microphone" section as a test, not development.
 
+**Work for the next session (2026-11-24), in order; none of it is urgent:**
+1. **Pigeon Run, when the data reach Cannon** (Richard Cloete; reply draft in uap
+   `analysis/corpus/pigeon_run_audio/`, Jacob sends). Follow `PROTOCOL.md` there exactly, on the frozen
+   `snap-50d5c53` (already on Cannon at `GalileoProject/jacob/argyle_audio_pilot/code/snap-50d5c53`), reusing the Argyle
+   scripts in `argyle_audio_pilot/flyover/scripts/` (an ADS-B reader for the `GP_PR_ADSB-*.csv` columns first, checked
+   on ADS-B alone). Read the sound only in the protocol's order; no rule changes before both tests are scored. Then
+   the result into the paper ("An outdoor microphone", "Limits") and the numbers sheet. Position: never in git.
+2. **Three references to confirm** in `manuscript/audio/refs.bib`: RECORD 139's title (`REC139`; Zenodo answered 403
+   from arthur), van Doorn et al.'s first names (`vanDoorn2024`), and the ATCO2 author list (`ZuluagaGomez2023`).
+3. **When Jacob says release:** merge the then-main into audio-paper, full suites (`mcdonald-test --release`), README
+   suite counts, CHANGELOG, IDEAS cells, `refine`'s docstring (FLIR has one supply); then the paper's Zenodo package
+   (recompute every number from the archive before the DOI: memory "check calculations before a DOI").
+4. **Next version only** (after the paper): IDEAS Ac11-Ac17. Any change that affects naming needs a new sealed
+   held-out set first; the 2026-11-23 set is spent.
+
 ## START HERE: THE COMPLETION ROUND (Jacob, 2026-11-23, for a new session)
 
 Jacob, after draft 1.4: "There is no rush on the release or paper. I'd like the paper to represent a completion of
