@@ -108,6 +108,18 @@ frequency analysis); benchmark survey (uap `analysis/methods/audio_benchmark_sur
 all 150 are byte-identical digital zero; the files cannot say removed or never recorded; records decide 20); crew
 speech (`audio_crew_speech.md`); sound against picture (`audio_vs_picture.md`).
 
+**THE NEW HELD-OUT SET IS SEALED (2026-11-24 ~01:00):** `/models/data/mcdonald/aircraft_audio/heldout_2026-11-23/`,
+read-only, 102 spans from 78 DVIDS clips, `sha256sum SHA256SUMS` = 189dd446b4fceb9e987a6dd0765941f21a94a30426bf2150a7f1aaae9dee7d90
+(240 files, 237 MB). Table airframes: T56/54H60 C-130 18 spans (16 clips), C-130J family 14 (14), H-60 12 (9), CH-47 12 (9),
+V-22 16 (12; 2 airplane mode, 2 helicopter mode, 12 not seen), C-2A/E-2 NONE (none found). Look-alikes: C-27J 2, P-3 4,
+C-130H NP2000 4, CH-53E 4, UH-1Y 4, UH-1N 1, MH-65 4, MQ-9 from the ground 4, jets 3 (C-17, KC-135, KC-46). Sourced by an
+agent from page text and keyframes only, with loudness and a Whisper speech/music screen: NO frequency analysis; labels
+needing care are in its README. Open development set beside it: `dev_2026-11-23/` (17 spans, 15 clips: C-130H NP2000,
+P-3, CH-53E, UH-1Y, MH-65, MQ-9, CH-47). Sources for new speeds: `/hugespace/scratch/mcdonald/audio-paper/airframes3/
+rpm_sources_more.txt` (C-27J: same Dowty R391 at 1,020.7 rpm as the C-130J, EASA TCDS P.087 -> 102.0 Hz). Prototype
+changes (below) began while the sourcing ran, in scratch, never touching the set; nothing has read it. READ IT ONCE, on
+the final frozen code. The 2026-11-22 set is reported beside it (partly spent: rules were diagnosed on it).
+
 **Rounds (proto commits; each frozen):**
 - r1 (c1f3a7e): (A) a lone line on a finer comb heard ABOVE it names nothing -- the CH-47-through-a-phone -> T56 trap:
   the phone's 150-Hz cut leaves the rotor's x6 (67.48 Hz) alone with x13-x16 over it, and a real ~549-Hz cabin line sits
