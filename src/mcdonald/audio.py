@@ -2307,8 +2307,11 @@ def airframe_search(x, fams, fs=FS):
             # was named a C-130J where it was injected into PURSUE tracks; on every T56, C-130J and C-2A clip the fundamental
             # is 1.6-140 times the next member, on those CH-47s 0.02-0.25
             first = _peak_near(f, E, F, max(res / 2, 0.003 * F))
+            # (for a fixed-wing propeller only: its cabin is loudest at the blade-pass; a rotorcraft's is heard from the
+            # rotor's multiples -- an MV-22 cabin whose fundamental stood under its x2 had been lost, held-out 2026-11-22)
+            fixed = a.get("kind") not in ("rotor", "proprotor")
             loud = F < BAND[0] or (bool(h) and first >= 0.5 * float(np.median(h))
-                                   and (len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
+                                   and (not fixed or len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
             ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None and loud
                   and first_theirs is None
                   and tz >= SEARCH_TONE_Z
