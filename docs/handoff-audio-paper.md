@@ -38,6 +38,12 @@ Richard Cloete for the data on Cannon in the same folder (Jacob sends). Its resu
    scripts in `argyle_audio_pilot/flyover/scripts/` (an ADS-B reader for the `GP_PR_ADSB-*.csv` columns first, checked
    on ADS-B alone). Read the sound only in the protocol's order; no rule changes before both tests are scored. Then
    the result into the paper ("An outdoor microphone", "Limits") and the numbers sheet. Position: never in git.
+   Since 2026-11-24 the site team has given the tower's position and the site's weather (5-min WS-5000,
+   2025-12-06 to 2026-07-21): both in that folder as git-ignored `PRIVATE_*` files. The position picks the passes and
+   is itself tested (the solved offset in metres goes in the paper; the position never does). The follow-up reply asks
+   Richard for the ADS-B first; the session then sends him the list of AMOS hours (`PROTOCOL.md`, "What to ask for").
+   Cannon jobs: `-c 1` for serial code, more array tasks for speed, and `cpuuse JOBID` on each new kind of job
+   (CLAUDE.md, 2026-11-24: FASRC flagged this round's `-c 2` audio arrays; the scripts are fixed).
 2. **Three references to confirm** in `manuscript/audio/refs.bib`: RECORD 139's title (`REC139`; Zenodo answered 403
    from arthur), van Doorn et al.'s first names (`vanDoorn2024`), and the ATCO2 author list (`ZuluagaGomez2023`).
 3. **When Jacob says release:** merge the then-main into audio-paper, full suites (`mcdonald-test --release`), README
