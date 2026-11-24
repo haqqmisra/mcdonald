@@ -12,6 +12,19 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
+## STATE 2026-11-24: THE COMPLETION ROUND IS DONE
+
+Code of record **50d5c53** (r17; all suites pass, golden 304); the sealed held-out set and the benchmarks' test splits
+were read once on 4a5422c (differs only in the background band edge's sentence). Results: "Completion round: log" below,
+the PURSUE repo's `analysis/methods/audio_benchmark_protocols.md` ("Results of the final run") and
+`analysis/corpus/audio_paper/numbers.txt`. Paper draft 2: `manuscript/audio` (Overleaf repo), local commits up to
+6937ff4, NOT pushed. Ledger: uap `analysis/corpus/audio_ledger.md`. Uap commits aad1324a, d1cd49ff.
+**Jacob's word:** push the Overleaf commits; merge/tag/release (merge the then-main in first, full suites, README
+counts; fix `refine`'s docstring, below); Zenodo package + version DOI; co-authors, funding, thanks; send the dataset
+requests (uap `analysis/methods/audio_benchmark_request_{carioca1,enf-whu,pave,gaudi-di}.md`) and ask IEEE DataPort for
+the SP Cup 2016 ENF data. Next version: IDEAS Ac11-Ac17. The sealed set is spent: a new held-out set before any rule
+change that affects naming.
+
 ## START HERE: THE COMPLETION ROUND (Jacob, 2026-11-23, for a new session)
 
 Jacob, after draft 1.4: "There is no rush on the release or paper. I'd like the paper to represent a completion of

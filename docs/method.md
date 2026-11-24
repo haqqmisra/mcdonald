@@ -1352,7 +1352,8 @@ the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
 **The completion round (2026-11-23/24).** Rules added after the paper's draft 1.4, each found on a planted study, the
 outdoor microphone or the corpus, checked on all of them, and written down with the case that set it. A new held-out set
 of 102 cabin spans (`heldout_2026-11-23`, sealed before any of these rules reached the branch; sourced without reading
-the sound) is read once, on the final code. Numbers marked [final] are filled in from that run.
+the sound) was read once, on 4a5422c: 40 of its 72 spans of the table's airframes named right, none wrong; of 30
+others none, but the C-27J's two, named as the C-130J whose engines and propellers it shares. Code of record: 50d5c53.
 - *A lone line on a finer comb heard above it names nothing* (`_finer_comb_above`). A CH-47 cabin through a phone: the
   phone's 150-Hz low cut leaves the rotor's x6 (67.48 Hz) alone, with x13-x16 (146-180 Hz) over it, and a ~549-Hz
   cabin line sits at 8.134 x 67.49 -- a T56's blade-pass with its second tone (16 of 280 phone runs had named a C-130).
@@ -1407,7 +1408,8 @@ the sound) is read once, on the final code. Numbers marked [final] are filled in
   44 of the 52 that the earlier checks kept: closest range / ADS-B 0.95 (16-84 % 0.84-1.06), speed 0.99 (0.97-1.02);
   all 8 rejected were wrong by more than 25 % in range or 10 % in speed (five of them helicopters: every one that was). A
   straight-path test (residual structure in time, or approach and recession fitted apart) did not separate turning passes.
-  Test set: RECORD 139 (DLR's A320 flyover with its trajectory) [final].
+  Test set: RECORD 139 (DLR's A320 flyover with its trajectory), read once on 4a5422c: 138 of 231 channels held no
+  line to follow; the 93 fits made were all wrong (median an eighth of the true range and speed) and all refused.
 - *The mains frame by frame* (`mains_track`): each harmonic's own track (16-s frames stepped 1 s, rectangular window),
   and the mean of the two that wander together best (correlation >= 0.5) -- a grid moves every harmonic alike, a device's
   line near k x the nominal holds still, noise jumps; else the 2nd harmonic (a transformer's acoustic hum). On ENF-WHU
@@ -1417,7 +1419,11 @@ the sound) is read once, on the final code. Numbers marked [final] are filled in
   follow the grid dragged the track.
 - *Benchmarks* (the PURSUE analysis, `analysis/methods/audio_benchmark_survey.md`, `audio_benchmark_protocols.md`):
   ENF-WHU on the published crop protocol (development data), RECORD 139, AeroSonicDB's test aircraft (false namings),
-  DREGON (rotor speeds), ATCO2 and ATCOSIM (Whisper's word error), Kabealo (gunshots) -- each test split run once [final].
+  DREGON (rotor speeds), ATCO2 and ATCOSIM (Whisper's word error), Kabealo (gunshots) -- each test split read once on
+  4a5422c: AeroSonicDB no airframe named in 99 aircraft or 317 background clips; DREGON a series in 10 of 25 pieces with
+  measured rotor speeds, each within 2 % of a rotor (0.99 of the fastest), none in 19 with commanded speeds only;
+  Kabealo precision 0.30, recall 0.76 within 10 ms (2.5 onsets a shot); small.en 48.8 % (ATCO2) and 23.9 % (ATCOSIM)
+  normalized word error, against large-v2's 29.1 % and 18.0 % zero-shot.
 
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
