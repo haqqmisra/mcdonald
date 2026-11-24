@@ -146,6 +146,29 @@ the final frozen code. The 2026-11-22 set is reported beside it (partly spent: r
   the finer-comb guard against the record's own density (same places on spacings 2-8 % off); the search tries its 3 best
   fundamentals.
 
+- r8-r9 (2026-11-24): a P-3 entry (23.38x) and a C-130H-with-NP2000 entry (engine tone predicted at 4.0645x, found at
+  4.0640 on one of five development cabins); the steady-line requirement of the one-line mains rule REVERTED (it cost 9 of
+  ENF-WHU's 98 mains). Cannon round r9 vs r0: synthetic namings up 13 %, but false ones 3 -> 32 and on real recordings
+  2 -> 47 (phone 6 -> 39): C-130 cabins whose 8.13x the track masked were named P-3, and T56 plants completed the NP2000
+  entry (its blade-pass is the 54H60's 2nd harmonic, its tone the same engine's). Both entries WITHDRAWN in r15.
+- r10: the search refines F in the comb's own +-0.3 % windows, twice (a weak T56 comb had slid 0.2 % until its tone sat on
+  a strong line 1.3 Hz off: 4 of 20 draws -> 0). r11: `mains_track` (the co-wandering pair of harmonics, else x2) -- on
+  ENF-WHU (dev) MSE 33e-5 vs the authors' 54e-5 (STFT), 20e-5 (RFA), 13e-5 (fP-MLE); dating within 5 s 115 of 130 (46 of
+  121 with the timing demodulator). r12: a second tone must beat the record's own peak rate beside it (binomial; noise put
+  an 8-dB peak in the P-3 tone's +-2.4-Hz band in a fifth of windows). r13: the band edge of the background (median over
+  1-s segments) said where it shows an earlier stage the loud passages do not (PR111: 11.22-kHz wall under its clipped
+  speech, as PR106/PR107; D010). r14: SEARCH_FIRST for fixed-wing propellers only. r15: P-3 and NP2000 entries out; the
+  T56 entry's `companion_alt` 23.38x names "a T56 airframe, a C-130 or a P-3".
+- A blind periodic chunk-mark reader (the 19.9993-s marks the speech study found on PR36/PR44/PR113/PR-002) was tried and
+  NOT shipped (chance periods on speech-filled tracks; the marks sit on quiet stereo channels the mono mix hides): IDEAS
+  Ac11. Step times placed to the sample (PR113's joins are at 20.0005 s, not the tool's 19.989): IDEAS Ac12.
+- Branch commits: add372f (r12), a8189b0 (r13 + golden checks for PR113's 998.97-Hz family, FLIR1's framed clock, PR111's
+  background edge), 994c23f (r14), 810a83f (r15), 7ee752b (IDEAS). Branch audio.py == proto r15. Suites on add372f: all
+  pass but one golden (PR113's possible bus, now withdrawn on purpose; check rewritten).
+- Final runs: `analysis/tools/audio_final_runs.sh SNAP TAG [studies]` in the uap repo (validate, enf, enfbench, corpus,
+  mains, conc, heldout_old; heldout_new and bench ONLY by name, once). Held-out harness takes HELDOUT_SET (the sealed set's
+  keys: c130_54h60, c130j, h60, ch47, v22_*; look-alikes c27j/p3/c130h_np2000 scored as "named as its engine family").
+
 **Ledger (uap `analysis/corpus/audio_ledger.md`, `audio_ledger_lines.md`):** 175 unexplained lines on 33 tracks tested
 against harmonics/fractions/mixing of the track's families, sidebands of any line by a low family, sums/differences,
 codec frame rates, TV line rates and their aliases, round clocks, small combs; chance by moving each track's lines by a
