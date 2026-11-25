@@ -1,0 +1,36 @@
+# The counts of record: how many checks each suite makes (PASS) and how many it skips (SKIP) on Linux, on CPUs, with
+# the reference data ($MCDONALD_DATA). tools/suite_counts.py sets every test job's counts against these, because a
+# suite that skips its checks still passes: on 2026-11-10 a job said ALL SUITES PASS with no window opened (test_gui
+# 33 for 769), and on 2026-11-23 three jobs passed with the footage checks skipped (test_drift 359 for 373).
+# A change that adds checks raises a count: write the new counts with `python3 tools/suite_counts.py LOGS JOB --update`
+# in the same commit. Recorded at 0.5.10 on arthur (job 22696).
+suite	pass	skip
+test_aspect	10	0
+test_audio	65	0
+test_batch	74	0
+test_beat	72	0
+test_camera	152	0
+test_cli	165	0
+test_controls	118	0
+test_drift	373	0
+test_focus	19	0
+test_golden	266	0
+test_gpu	137	0
+test_gui	875	1
+test_haze	9	0
+test_horizon	39	0
+test_measurement	722	0
+test_noise	29	0
+test_plant	83	0
+test_published	32	0
+test_rank	65	0
+test_reduction	744	0
+test_share	31	0
+test_slew	95	0
+test_stabilize	13	0
+test_streak	20	0
+test_sweep	20	0
+test_tether	78	0
+test_unknowns	105	0
+test_waves	14	0
+test_zoom	39	0
