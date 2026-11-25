@@ -84,6 +84,26 @@ Cannon); `docs/method.md` §11; memory note `mcdonald-audio-paper`.
 **Done when:** the named share at 24 dB rises clearly on development data with no rise in false namings, the new sealed
 set has been read once on the frozen code, and the paper carries the result, good or bad.
 
+## Round 2: log (from 2026-11-25)
+
+**How the round is run.** Workspace `/hugespace/scratch/mcdonald/audio-paper/round2/` (arthur): `RULES.md` (what every
+agent works by), `eval.sh SNAP OUT diag|airframes|real|heldout22|heldout23` (one study on one frozen copy; `--summary`
+prints its table), `proto/` (its own git, from the branch at 4b6a21f: `audio.py` is the code of record 50d5c53 but for
+`refine`'s docstring), `agents/<name>/` (each agent's clone, snapshots, outputs and `REPORT.md`), `rounds/rN/` (frozen
+integration rounds). Agents: `sealer` (the new sealed set `heldout_2026-11-25` and an open `dev_2026-11-25`; working
+folder scratch `audio-paper/airframes4/`), `wpa` (the fundamental), `wpb` (the order-tracked second tone), `wpc` (combs
+never found, guards, MV-22 967062), `hdiag` (why the spent held-out sets' recordings, read alone, are not named), `lit`
+(references read and checked, and the gear trains behind each second tone: uap
+`analysis/methods/audio_order_tracking_refs.md`). The lead merges the agents' changes by hand into `proto`, freezes a
+round, and reruns everything on it.
+
+- 2026-11-25: Jacob: "Go ahead and merge to main first." `main` (c87311a) merged into `audio-paper` (48c1422, no file in
+  common); `refine`'s docstring corrected (4b6a21f); ALL SUITES PASS on 4b6a21f (job 29121: 4,551 checks, audio 114,
+  golden 304); the counts of record raised to them (fcb8957); **`main` fast-forwarded to fcb8957** (local; not pushed, not
+  tagged, version still 0.5.10). Round 2's work goes on the branch `audio-paper` from there.
+- Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
+  span for span, so the gain is a paired comparison on recordings neither code was set on.
+
 ## STATE 2026-11-24: THE COMPLETION ROUND IS DONE
 
 Code of record **50d5c53** (r17; all suites pass, golden 304); the sealed held-out set and the benchmarks' test splits
