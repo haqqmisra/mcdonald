@@ -101,6 +101,33 @@ round, and reruns everything on it.
   common); `refine`'s docstring corrected (4b6a21f); ALL SUITES PASS on 4b6a21f (job 29121: 4,551 checks, audio 114,
   golden 304); the counts of record raised to them (fcb8957); **`main` fast-forwarded to fcb8957** (local; not pushed, not
   tagged, version still 0.5.10). Round 2's work goes on the branch `audio-paper` from there.
+- 2026-11-25, `hdiag` (report `round2/agents/hdiag/REPORT.md`; per-span tables in its `out/`): why the spent held-out sets,
+  read alone, are not named. 11-23 set, 32 misses: a guard refusing a sound case 9, the tone absent with the comb strong 9
+  (six are flight decks or cockpits: a T56 flight deck has the tone 3.8-4.8 dB over its floor, a cabin 12.9-23.9), F
+  misread 3, the tone under the thresholds 3 (by 0.3-5.6 dB), off the entry 3, nothing to hear 3, comb missed 2. Ceiling
+  with the curable ones cured: 57 of 72, 59 with a third MV-22 entry; 11-22 set 32 of 36. **Why the search misreads F:**
+  where every member is over SEARCH_CAP the capped sum is exactly flat (CH-47 420225: 44 grid points, 2.2 % wide) and the
+  grid takes the flat top's low edge; `_comb_f0` cannot climb back from more than 0.6 %; 32 of 40 misreads are low, and
+  the CH-47's F is 0.4-1.2 % low on 15 of 23 spans. The refined F is not held to MATCH (P-3 465041 ended 1.72 % off an
+  MV-22's and is 0.04 short of being named). **About the aircraft:** the MV-22 has three rotor settings in steps (333,
+  397, about 410 rpm: 20.41-20.60 Hz, the same 55.49x tone; the table's note on 409 rpm was wrong); the CH-47's 61.44x is
+  the 6th member of a family on 10.24x (115.2, 345.6, 691.2 Hz); the P-3's tone holds near 1,583-1,599 Hz and does not
+  follow the blade-pass; the C-27J carries the C-130J's tone (5.3905). `hdiag` is now building these into the table.
+- 2026-11-25, `lit` (uap `analysis/methods/audio_order_tracking_refs.md`): the T56 C-130's and C-130J's tones fit a
+  nine-piston engine-driven hydraulic pump on a geared pad (2.403 an engine turn for 2.4006-2.4015 measured; the C-130J's
+  on the condition of nine pistons); the P-3 has no such pump; the H-60's ratio from tooth counts is 4.6136; the CH-47's
+  61.4387 is six a turn of its synchronizing shafts; the MV-22's is not found; MQ-9: three blades, 1,591 rpm at 100 %.
+  The main-to-tail-rotor ratio as a helicopter's name is published prior art (DE 39 29 077, US 6,307,810): the H-60 entry
+  is an instance of it; no fixed-ratio tone naming a propeller aircraft was found in print. 17 of the usual first
+  citations could not be read from this host (the note marks each): a person with library access before they are cited.
+- 2026-11-25, **r1 = `wpb`'s tone followed in step** (`follow_comb`, `tone_in_step`; proto 0ea4896, frozen `rounds/r1`):
+  the rotorcraft's tones keep the ratio (CH-47 61.4414 within 3 parts in 10^4 on 19 spans while the rotor wanders
+  0.1-0.5 %), a lock of frequency, not of phase at the microphone (coherence 2-8 s), so the gain is robustness, not
+  depth: diag 287 -> 324 of 700 (CH-47 909460 18 -> 49: the follower finds the comb's F itself, and a tone in step is
+  not refused for lying on the CH-47's own 115-Hz series), real 281 -> 316 of 692, heldout23 40 -> 42, no false-naming
+  count moved (3 / 12 / 0 / 1, the same runs). The four-engine C-130s keep the windows' tests (their heard blade-pass is
+  four propellers' sum; following adds noise). A comb that holds still claims nothing. Three of the five "weak-tone"
+  training recordings are spans cut from several takes, the tone in one part and the comb in another.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
