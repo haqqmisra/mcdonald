@@ -128,6 +128,18 @@ round, and reruns everything on it.
   count moved (3 / 12 / 0 / 1, the same runs). The four-engine C-130s keep the windows' tests (their heard blade-pass is
   four propellers' sum; following adds noise). A comb that holds still claims nothing. Three of the five "weak-tone"
   training recordings are spans cut from several takes, the tone in one part and the comb in another.
+- **THE NEW HELD-OUT SET IS SEALED (2026-11-25 18:45):** `/models/data/mcdonald/aircraft_audio/heldout_2026-11-25/`,
+  read-only, 211 spans from 148 DVIDS clips (15,471 s), `sha256sum SHA256SUMS` =
+  136b3be3825d31fc2d6edb312fc167d0517b1a5f0e049a65f7a7fd971c56db7c (653 files). Table airframes 121 spans (112 in flight,
+  9 on the ground): T56/54H60 C-130 24, C-130J 23, H-60 21, CH-47 20, V-22 33 (4 airplane mode, 7 helicopter mode, 22 not
+  seen); C-2A/E-2 none found. Look-alikes and negatives 90 spans of 31 kinds (UH-1Y 12, MQ-9 from the ground 9, A400M,
+  C-130H NP2000, C-146, C-295, E-3 and KC-135 4 each, A-29, CH-46, CH-53E, CH-53K, P-8, NH90, T-6 3 each, and others).
+  Sourced by the agent `sealer` as the 2026-11-23 set was (page text and keyframes; loudness and a Whisper screen; NO
+  frequency analysis), same layout and columns; 93 spans carry an inferred part of the label (its README lists them);
+  repeats of used footage posted by a second DVIDS unit were caught by title, date, and length and dropped. No code
+  change of the round had reached the branch when it was sealed (prototypes in scratch only). READ IT ONCE, on the final
+  frozen code (and on 50d5c53 beside it). An open `dev_2026-11-25/` (76 spans planned) and a reserve of reviewed,
+  never-analysed clips follow.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
