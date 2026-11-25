@@ -3,10 +3,11 @@
 # suite that skips its checks still passes: on 2026-11-10 a job said ALL SUITES PASS with no window opened (test_gui
 # 33 for 769), and on 2026-11-23 three jobs passed with the footage checks skipped (test_drift 359 for 373).
 # A change that adds checks raises a count: write the new counts with `python3 tools/suite_counts.py LOGS JOB --update`
-# in the same commit. Recorded at 0.5.10 on arthur (job 22696).
+# in the same commit. Recorded at 0.5.10 on arthur (job 22696); test_audio (65 to 114) and test_golden (266 to 304) with
+# the audio-paper branch's checks, on its merge with main (job 29121, 2026-11-25).
 suite	pass	skip
 test_aspect	10	0
-test_audio	65	0
+test_audio	114	0
 test_batch	74	0
 test_beat	72	0
 test_camera	152	0
@@ -14,7 +15,7 @@ test_cli	165	0
 test_controls	118	0
 test_drift	373	0
 test_focus	19	0
-test_golden	266	0
+test_golden	304	0
 test_gpu	137	0
 test_gui	875	1
 test_haze	9	0
