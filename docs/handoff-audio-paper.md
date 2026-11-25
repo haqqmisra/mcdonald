@@ -12,13 +12,85 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
+## START HERE: IMPROVEMENT ROUND 2 -- NAMING AIRFRAMES (Jacob, 2026-11-25, for a new session)
+
+Jacob, on the paper's abstract ("recordings made inside aircraft were named correctly in 41 % of trials at the loudest
+level tested"): "Can't we do better than 41%?" Then: "That is fine. We want mcdonald audio to be as good as we possibly
+can. Set this work up in a handoff." **Goal:** name recorded aircraft more often, with no more false namings, then test
+the result fairly on a NEW sealed held-out set and update the paper.
+
+**Read first:** the diagnosis, uap `analysis/corpus/audio_diag_named41/README.md` (tool `analysis/tools/audio_diag_named41.py`,
+uap commit 43bb4897); then "Completion round: log" below (how a round works: changes prototyped off the branch in their
+own git workspace, each round frozen as a snapshot, jobs only on frozen snapshots, Cannon mirror compared Cannon to
+Cannon); `docs/method.md` §11; memory note `mcdonald-audio-paper`.
+
+**What the diagnosis found** (development recordings only, frozen code 50d5c53, planted at 24 dB, release encode): 287 of
+700 runs named (41 %). Of the runs not named:
+- **111 are a misread fundamental:** the targeted search finds the propeller's comb but reads its fundamental more than
+  0.15 % (the second tone's window) off what the same recording reads alone, so it looks for the second tone in the
+  wrong place. CH-47 909460: F read 11.188 Hz for 11.243 in all 37 of its failures, while its 691-Hz tone stands 6 dB
+  over the planted line. If every misread were then named: at most 57 %.
+- **About 140 have a second tone too weak to hear:** in five cabin recordings the tone is 23-40 dB under the planted
+  line (the study sets the planted line, not the tone, at 24 dB). Ten to 15 dB more sensitivity alone: about 47-49 %.
+- **About 160 never find the comb**, or a guard refuses it (69 of these are MV-22 967062, not named even alone).
+
+**Rules for the round (as the completion round's; set before any change):**
+- **Seal a NEW held-out set before any code change.** The 2026-11-23 set was read once and is spent; it is development
+  data now, and its 32 misses are worth diagnosing. Follow `/models/data/mcdonald/aircraft_audio/heldout_2026-11-23/README.md`
+  exactly (an agent did it in a few hours): DVIDS via a stealth Chromium under xvfb, scripts in
+  `/hugespace/scratch/mcdonald/audio-paper/airframes3/scripts/` (`dvids_search.py`, `dvids_pages_browser.py`,
+  `get_clip.py`); labels from each clip's page and keyframes only; nothing measured in the sound but loudness; spans
+  in flight, on board; `SHA256SUMS`; read once, on the final code. Exclude every clip already used: the 291 ids in
+  `/hugespace/scratch/mcdonald/audio-paper/dvids_ids_already_used_2026-11-23.txt`, the clips of `heldout_2026-11-22`,
+  `heldout_2026-11-23` and `dev_2026-11-23` (their `pages.json`), and any clip from the same unit and date as one of them.
+  Aim for at least 72 spans of the table's airframes (more MV-22s whose nacelle angle the frames show) and look-alikes.
+- **Grow the open development set** (`dev_2026-11-23` holds only 2 spans of table airframes) from other shoots, the same
+  way, for tuning. Development data: the 11 training recordings (`audio_validate.REAL`), the dev sets, both earlier
+  held-out sets, the planted studies, and Argyle.
+- **After every rule change, rerun everything** and compare with the round's baseline: the planted studies on the 35
+  tracks (synthetic and real; decoys), the Argyle 593 pieces (Cannon), ENF-WHU, the corpus, and the diagnostic.
+  **False namings must not rise:** at 50d5c53, synthetic decoys 3 of 1050 (all by the search), real decoys 12 of 1680
+  (the C-130J idling 10, the MQ-9 2), real recordings as another airframe 0 of 3048 encoded and 1 of 3048 through a
+  phone, Argyle none, AeroSonicDB's training folds none.
+- **Job sizing:** `-c 1` for serial code (more array tasks for speed); `cpuuse JOBID` on each new kind of Cannon job;
+  arthur jobs at `--nice` 1000 or more, `--constraint=avx2` where they read `/scratch`.
+- **Jacob's word:** merging, tagging, releases, and pushing the code. Ask him first whether to merge `main` (c87311a,
+  which added the suite-count check to the test job) into `audio-paper` before the round. Overleaf: fetch first; push the
+  paper when he asks (he did for draft 3 and its abstract).
+
+**Work, in order:**
+1. **WP-A, the fundamental (most of the gain).** Find why `airframe_search` reads F off on these mixes (it refines F from
+   its harmonics' own peaks in +-0.3 % windows, twice, since round r10). Candidates: weight harmonics by their own
+   strength and by order (a high harmonic places F k times more precisely); leave out harmonics that sit on the
+   track's own lines (`before`); or look for the tone over F's own uncertainty and accept it only if the comb refitted
+   at tone/R still holds, with the same chance test as `companion`. Start with CH-47 909460 and C-130 387408/387446,
+   C-130J 1016616 (the diagnosis lists the runs). Check the series path too (3 of its 84 failures misread F).
+2. **WP-B, hear weaker second tones: order tracking.** Every entry's second tone is geared to its propeller or rotor
+   (the T56 gearbox, the H-60's tail rotor, the CH-47's and MV-22's transmissions), so it keeps step with the
+   blade-pass. Follow the blade-pass's phase through the record from its strongest member, resample the sound to a
+   constant shaft angle (computed order tracking; cite the standard references after reading them), and read the tone
+   at order R in one long spectrum; chance from orders 2-8 % off R, as the finer-comb rule does. Expected gain about
+   10-15 dB on records of one to two minutes. It may also cure IDEAS Ac14 (a track's own steady line standing in for a
+   second tone, the MQ-9 decoys on PR111 and PR-017): a line that does not keep step with the blade-pass loses.
+3. **WP-C, combs never found** (126 runs besides MV-22 967062), and 967062 itself; after A and B.
+4. **Freeze, suites, final runs** as the completion round did ("Final runs" in its log; uap
+   `analysis/tools/audio_final_runs.sh SNAP TAG`, the new sealed set by name once: add it to `audio_heldout.py`'s sets).
+   Benchmarks a naming change touches: AeroSonicDB (its test fold was read once already; report a second read as such,
+   or use AeroSonicDB 3K v2 as a fresh test, `analysis/methods/audio_benchmark_survey.md`) and DREGON if a series' F
+   changes. RECORD 139, Kabealo, and ATCO2/ATCOSIM only if their code changes. Argyle on Cannon.
+5. **Paper** (`manuscript/audio`, five pages): the new numbers (abstract, Validation, Limits), the new sealed set in
+   place of the old, the abstract rechecked with the sciencespeak skill; method notes §11, CHANGELOG, IDEAS.
+
+**Done when:** the named share at 24 dB rises clearly on development data with no rise in false namings, the new sealed
+set has been read once on the frozen code, and the paper carries the result, good or bad.
+
 ## STATE 2026-11-24: THE COMPLETION ROUND IS DONE
 
 Code of record **50d5c53** (r17; all suites pass, golden 304); the sealed held-out set and the benchmarks' test splits
 were read once on 4a5422c (differs only in the background band edge's sentence). Results: "Completion round: log" below,
 the PURSUE repo's `analysis/methods/audio_benchmark_protocols.md` ("Results of the final run") and
-`analysis/corpus/audio_paper/numbers.txt`. Paper draft 2: `manuscript/audio` (Overleaf repo), local commits up to
-6937ff4, NOT pushed. Ledger: uap `analysis/corpus/audio_ledger.md`. Uap commits aad1324a, d1cd49ff.
+`analysis/corpus/audio_paper/numbers.txt`. Paper: `manuscript/audio` (Overleaf repo); draft 3, five pages, pushed
+2026-11-25 (b69dce4; full draft 2 in its `archive/`). Ledger: uap `analysis/corpus/audio_ledger.md`. Uap commits aad1324a, d1cd49ff.
 **Jacob's word:** push the Overleaf commits; merge/tag/release (merge the then-main in first, full suites, README
 counts; fix `refine`'s docstring, below); Zenodo package + version DOI; co-authors, funding, thanks; send the dataset
 requests (uap `analysis/methods/audio_benchmark_request_{carioca1,enf-whu,pave,gaudi-di}.md`) and ask IEEE DataPort for
