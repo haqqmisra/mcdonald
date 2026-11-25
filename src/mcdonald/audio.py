@@ -1460,7 +1460,7 @@ def _combined(per_piece, same):
 def refine(x, fams, fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
     """The clocks again, at full resolution, where a 4-s window's 0.25-Hz bins blend lines: the frame rate's field line
     apart from 60-Hz mains (59.94 against 60.00), and one 400-Hz supply apart from two (PR107's 399.60 and 399.82;
-    FLIR's 399.10 and 401.27). Read in pieces of piece_s seconds (a supply's own wander smears a longer one), up to
+    FLIR's one supply, 399.10, apart from its 401.27, a clock heard through the frame rate). Read in pieces of piece_s seconds (a supply's own wander smears a longer one), up to
     n_pieces of them, a supply counting where most pieces find it. Adds `refined` to the frame, bus (or bus_possible)
     and mains families and moves their f0 (and speed range) to it; a bus also says how far it sits from 400 and from
     400/1.001 (`pulldown_if`), and names a second supply where there is one. Returns fams."""
