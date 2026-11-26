@@ -142,6 +142,19 @@ round, and reruns everything on it.
   change of the round had reached the branch when it was sealed (prototypes in scratch only). READ IT ONCE, on the final
   frozen code (and on 50d5c53 beside it). An open `dev_2026-11-25/` (76 spans planned) and a reserve of reviewed,
   never-analysed clips follow.
+- 2026-11-25, `sealer`'s report (working folder scratch `audio-paper/airframes4/`): **`dev_2026-11-25/`** built, 105 spans from
+  70 clips (table 53: T56 C-130 13, C-130J 8, H-60 21, CH-47 10, V-22 12; look-alikes 52), sharing no clip or shoot with
+  the sealed set. **The lead holds it as a VALIDATION set: no agent tunes on it** (`eval.sh ... dev25`); it is read at each
+  integration round to see whether rules set on the older sets hold on recordings nobody tuned on, before the sealed set
+  is spent. A reserve of 65 reviewed, never-analysed spans (50 clips) is listed in scratch
+  `audio-paper/reserve_reviewed_unused_2026-11-25.tsv`; used ids now 602 (`dvids_ids_already_used_2026-11-25_after_round2.txt`).
+  Found on the way: (1) `get_clip.py` stamped contact-sheet tiles with the wrong time on old renditions (a later keyframe
+  than asked); in the earlier sets no label changes airframe, but five span starts take in boarding or a slate (11-23:
+  128149, 137639, 336023 from 30 s; dev 11-23: 158563; 11-22: 302350), 146457's airplane mode was not seen, and P-3 160670
+  is a narrated report; corrected sheets in `airframes4/oldsets/`. (2) 892431 of the 11-23 set (CH-47) is the same shoot
+  as training clip 892553 (same unit and subject, a day apart): one of that set's 12 CH-47 spans was not independent.
+  (3) `/models/data/mcdonald/README.md` and its checksum list name none of the held-out or dev sets: add rows at release.
+  Not found on DVIDS: any on-board C-2A or E-2; AH-64, AH-1Z, MH-6, Mi-17 on board.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
