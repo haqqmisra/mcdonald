@@ -155,6 +155,45 @@ round, and reruns everything on it.
   as training clip 892553 (same unit and subject, a day apart): one of that set's 12 CH-47 spans was not independent.
   (3) `/models/data/mcdonald/README.md` and its checksum list name none of the held-out or dev sets: add rows at release.
   Not found on DVIDS: any on-board C-2A or E-2; AH-64, AH-1Z, MH-6, Mi-17 on board.
+- 2026-11-25, `wpa` (report `round2/agents/wpa/REPORT.md`; clone head 2399f48 = its frozen s3): **the search's F.** The
+  capped sum is exactly flat wherever the same bins fall in the harmonics' windows; the three "best places" were the
+  three lowest grid points of one flat stretch (CH-47 909460 reads 11.188 on every track because 2 x 11.1875 + 0.125 =
+  22.5: the number comes from the bin grid), and `_comb_f0` could not climb back. Now: each flat stretch one place at its
+  middle (`_search_places`), a harmonic's place its hump's centre of power (`_search_humps`), a ladder that lets a
+  harmonic join only within 3 sigma of the fit so far, weights k^2 / sigma^2 (`_search_f0`), and a fitted F outside the
+  entry's range names nothing (`in_range`). Alone: misreads 117 -> 23 (22 of them with no tone at the right F), but named
+  only 287 -> 293 of 700; heldout23 40 -> 42, heldout22 18 -> 17 (MV-22 389015 lost: the old low reading had happened to
+  reach its tone); synthetic plants 1,074 -> 1,122; no false naming new (real decoys 12 -> 11). What it unlocks is then
+  refused by guards (comb found, tone z >= 6, refused: 28 -> 71 runs): `wpc`'s. Its s4 (the tone looked for over the
+  comb's 3 sigma, F from the tone; branch `wpa-s4`) is measured and NOT merged: +9 namings, three wrong candidates
+  stopped only by later tests.
+- 2026-11-25, `orders` (report saved by the lead, `round2/agents/orders/REPORT.md`; catalog `out/CATALOG.md`): every
+  development recording stacked on the order axis. Each airframe carries a set of orders that recur from unit to unit
+  (CH-47 47 windows with 12 or more of 27 witnesses; chance 0.04): the CH-47's synchronizing shafts (10.24, 20.48,
+  30.72, 61.44 x), its 12,263-rpm shafts (18.167 x), its engines' output shafts (22.32 x), and four unexplained; the
+  H-60's tail rotor, 57.51 x (992 Hz, on 11 of 11 units), 20.26 x, 11.44 x, 113.67 x; the T56's pump (8.129), 4 a turn of
+  the engine (13.535 x), and the supply's harmonics (the "P-3's tone", 1,590 Hz, is the supply's 4th); the C-130J's pump,
+  a 929.5-Hz family heard with the ramp open, 2.33 x (the power turbine). The CH-47's table tone is the one that
+  depends on where the camera is (0 of 5 spans with a cockpit; 10.24 x in 4 of 4). T56 flight decks carry nothing that
+  would name them. No alternative tone accepted ALONE is clean for any airframe (chance on the tracks 3 % at 550-700 Hz,
+  4-10 % over 800 Hz). **Built: `tones_together`** (table key `geared`): the CH-47's 7 sources and the H-60's 5 counted at
+  one common fundamental; named with 5 (4) sources where the comb stands, or all 7 (5) whatever the comb. On development
+  spans and cached mixes against r1: CH-47 spans 20 -> 26 of 34, H-60 13 -> 15 of 19, CH-47 cabins planted 69 -> 89 of 140
+  at 24 dB, no look-alike named (0 of 60), the same 7 wrong namings on mixes; chance 0 of 6,560 and 0 of 7,008 null
+  placements. It touched 44 spans of `dev_2026-11-25` before the set was reserved (results unread, quarantined).
+- 2026-11-25, `hdiag` as `tables` (notes `round2/agents/hdiag/TABLES.md`; clone head 988f7c4): **a third MV-22 entry**
+  (3 blades, 410 rpm, 20.50 Hz, its own window +-0.75 % through a new `_match(a)`; Karem US 6,641,365 and 218 windows on
+  24 clips); **the multiples rule** (a comb whose standing members all lie on multiples of one m >= 2 is the comb of
+  m x F; m = 2 spared where the blade-pass lies under the band); **the CH-47's family** (10.24 x and 30.72 x TOGETHER
+  stand in for a 61.44 x not heard; the 3rd member alone named an H-60 a CH-47, so never alone); the table's notes. On
+  its own: heldout23 41, heldout22 19, real + 20 encoded and + 5 through a phone (all CH-47), no false naming new.
+  `audio_validate` scores an MV-22 named at its other setting as wrong (5 runs of DVIDS 431732, which holds two
+  settings): count them apart (`agents/hdiag/scripts/count_planted.py`).
+- 2026-11-25, **integration** (`round2/proto`, branch `integ`; the lead merges by hand; `freeze.sh` + `eval.sh` + `cmp.py`):
+  r2 = r1 + `orders` + `wpa` (75b73a7; `in_range` joins `comb_ok`); r3 = r2 + `tables` (c2124ba; `multiple` joins
+  `comb_ok`, the family's naming takes `comb_ok`, the in-range guard and the follower read an entry's own window). 156
+  portable checks pass on r3. Their studies (diag, airframes, real, heldout22, heldout23, dev25) are queued. Still
+  out: `wpc` (guards, combs never found), `wpb`'s second pass (the chance door, steady combs, passages, co-modulation).
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
