@@ -252,6 +252,24 @@ round, and reruns everything on it.
 - 2026-11-26, **r6 = r4 + the short-record rule + `wpb`'s second pass** (proto 96614d1; 200 portable checks pass). Its
   studies, the validation set, AeroSonicDB's training clips, Argyle, and the audio golden cases are running.
   The PURSUE and AARO corpus on r3: PR117, PR118, and PR119 named a T56 C-130 as before, nothing else named.
+- 2026-11-26, **r6 against the code of record** (`round2/rounds/r6/out`): diag 287 -> 372 of 700 (53 %); real, training at
+  24 dB 281 -> 358 of 770 encoded and 124 -> 297 through a phone; synthetic plants 1,074 -> 1,146; heldout23 40 -> 54 of 72,
+  heldout22 20 -> 28 of 38, **dev25 (validation) 25 -> 39 of 64**, none wrong anywhere; synthetic decoys 3 -> 1, real decoys
+  12 -> 11, another airframe 0 / 1 (the same run), look-alike spans 0 of 30 and 0 of 41, Argyle none (`results_r2r6`),
+  AeroSonicDB's training clips 1 -> 0 of 1,479. By family on dev25: T56 C-130 6 of 13, C-130J 5 of 8, H-60 17 of 21,
+  CH-47 6 of 10, V-22 5 of 12.
+- 2026-11-26, **to the branch as one change** (fb22c4f; b6f5a25, 72e7113): `audio.py` and `tests/test_audio.py` = round2/proto
+  51f4da4 (r6 + the window's words: `plainly` leads with an airframe the search named and says which evidence named it;
+  a rotor's hum is called a rotor's); the golden check of the MV-22 door gunner accepts the Osprey at two settings, and
+  three golden checks are new (1009490 from 30 s and 749465 at the 410-rpm setting; 967062 by its long comb); method
+  §11 "Round 2"; CHANGELOG; IDEAS Ac14 and Ac18-Ac22. **ALL SUITES PASS** on b6f5a25 (job 42474: 4,643 checks, audio
+  203, golden 307); counts of record raised (72e7113).
+- **FROZEN 2026-11-26 11:00: commit 72e7113**, snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-72e7113` (read-only;
+  `snap-72e7113.SHA256SUMS` beside it, 348 files; its `audio.py` is byte for byte round2/proto's 51f4da4). Final runs from
+  it (uap `analysis/tools/audio_final_runs.sh`, which gained `diag`, `heldout23`, `dev25`, `aero_train`, and `heldout_r2`):
+  first every development study (validate, enf, corpus, mains, conc, heldout_old, diag, heldout23, dev25, aero_train;
+  Argyle on Cannon, `results_72e7113`), to be set against r6's numbers; **then the sealed set, once, by 72e7113 and by
+  50d5c53**. `audio_heldout.py` records the search's evidence in each row; `audio_validate.py` knows the 410-rpm entry.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
