@@ -270,6 +270,28 @@ round, and reruns everything on it.
   first every development study (validate, enf, corpus, mains, conc, heldout_old, diag, heldout23, dev25, aero_train;
   Argyle on Cannon, `results_72e7113`), to be set against r6's numbers; **then the sealed set, once, by 72e7113 and by
   50d5c53**. `audio_heldout.py` records the search's evidence in each row; `audio_validate.py` knows the 410-rpm entry.
+- **FINAL RESULTS on 72e7113 (2026-11-26; uap `analysis/corpus/audio_paper/round2_numbers.txt`, gathered by
+  `analysis/tools/audio_round2_numbers.py` with the code of record beside the frozen code).** The frozen snapshot gives
+  r6's counts in every study (checked line for line before the sealed set was opened).
+  - **THE SEALED SET (`heldout_2026-11-25`), read once by each code** (uap `analysis/corpus/audio_heldout_r2_50d5c53`,
+    `audio_heldout_r2_72e7113`): of 121 spans of the table's airframes the code of record names **44 right (36 %)**, the
+    round's code **64 right (53 %)**, neither any wrong; paired, 20 spans gained and none lost (exact McNemar p = 2e-6).
+    T56 C-130 12 -> 12 of 24, C-130J 12 -> 13 of 23, H-60 10 -> 12 of 21, CH-47 8 -> 11 of 20, V-22 2 -> 16 of 33; in flight
+    only 43 -> 61 of 112; spans under 40 s 13 -> 26 of 57. Of the 90 spans of other aircraft (31 kinds) the code of
+    record names one (an A-29's span, 969523 from 122 s, as a C-130J) and the round's code none. This set is harder than
+    the 2026-11-23 one for both codes (34 spans under 18 s; 93 labels with an inferred part).
+  - Development data: planted cabins at 24 dB, of the 692 runs the code of record names alone, 281 (41 %) -> 358 (52 %)
+    encoded and 124 (18 %) -> 297 (43 %) through a phone (at 12 dB 110 -> 182 and 27 -> 141); the diagnostic 287 -> 372
+    of 700, and **where the second tone itself stands 6 dB or more over the track's noise 196 -> 259 of 296 (66 % ->
+    88 %)**: the 41 % was set by tones under the noise (246 of the 700 runs have the tone 10 dB or more under it);
+    synthetic plants 1,074 -> 1,146 of 2,080; the 2026-11-23 set 40 -> 54 of 72 and the 2026-11-22 set 20 -> 28 of 38
+    (one lost: MV-22 389015), the validation set 25 -> 39 of 64, none wrong.
+  - False namings: synthetic decoys 3 -> 1 of 1,050; real decoys 12 -> 11 of 1,680; a cabin as another airframe 0 of
+    3,048 encoded and 1 of 3,048 through a phone (the same run); look-alike spans named: 2026-11-23 none of 30 (the
+    C-27J's two as a C-130J, as before), validation none of 41; AeroSonicDB's training clips 1 -> 0 of 1,479; Argyle
+    none in 593 pieces (mains 467); the corpus as before (PR117-PR119 a T56 C-130, nothing else on PURSUE or AARO).
+  - Unchanged, as they must be: clocks, edge, timing, joins (the planted studies' tables identical), ENF-WHU (98 of 130,
+    0 of 50), the steadiness study, the corpus's summaries.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 

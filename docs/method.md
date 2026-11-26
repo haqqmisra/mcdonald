@@ -1506,12 +1506,19 @@ log").
   tone is not there to hear. Of the 2026-11-23 set's 18 spans still unnamed, most are flight decks and cockpits (a T56
   flight deck holds the 8.129 x tone 3.8-4.8 dB over its floor, where noise alone gives 4-5; cargo compartments
   12.9-23.9 dB), music, or speech.
-- *Tested* (development data; the frozen code's final runs are in the handoff). Planted cabins named at 24 dB: 281 ->
-  358 of the 770 runs encoded, 124 -> 297 through a phone; synthetic plants 1,074 -> 1,146 of 2,080; spans read alone:
-  the 2026-11-23 set 40 -> 54 of 72, the open validation set 25 -> 39 of 64, none wrong. False namings: synthetic decoys
-  3 -> 1 of 1,050; real decoys 12 -> 11 of 1,680; a cabin named as another airframe 0 encoded and 1 through a phone, the
-  same run as before; look-alike spans named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and
-  propellers); Argyle none in 593 pieces; AeroSonicDB's training clips none of 1,479 (the code of record names one).
+- *Tested.* The sealed set of round 2 (`heldout_2026-11-25`: 121 spans of the table's airframes and 90 of 31 other
+  kinds, from 148 DVIDS clips of 92 units, sourced from page text and keyframes with no frequency analysis), read once by
+  the round's frozen code (72e7113) and once by the code of record (50d5c53): **44 -> 64 of 121 right (36 % -> 53 %),
+  none wrong by either**; span for span, 20 gained and none lost (exact McNemar p = 2e-6); T56 C-130 12 -> 12 of 24,
+  C-130J 12 -> 13 of 23, H-60 10 -> 12 of 21, CH-47 8 -> 11 of 20, V-22 2 -> 16 of 33. Of the 90 other spans the code of
+  record names one (an A-29, as a C-130J) and the frozen code none. On development data: planted cabins named at 24 dB
+  281 -> 358 of the 692 runs the code of record names alone (41 % -> 52 %), 124 -> 297 through a phone; where the second
+  tone itself stands 6 dB or more over the track's noise 66 % -> 88 % of runs (the 41 % was set by tones under the
+  noise); synthetic plants 1,074 -> 1,146 of 2,080; spans read alone: the 2026-11-23 set 40 -> 54 of 72, the open
+  validation set 25 -> 39 of 64, none wrong. False namings: synthetic decoys 3 -> 1 of 1,050; real decoys 12 -> 11 of
+  1,680; a cabin named as another airframe 0 encoded and 1 through a phone, the same run as before; look-alike spans
+  named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and propellers); Argyle none in 593 pieces;
+  AeroSonicDB's training clips none of 1,479 (the code of record names one).
 
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
