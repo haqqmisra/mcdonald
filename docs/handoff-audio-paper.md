@@ -12,7 +12,38 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## START HERE: IMPROVEMENT ROUND 2 -- NAMING AIRFRAMES (Jacob, 2026-11-25, for a new session)
+## STATE 2026-11-26: ROUND 2 IS DONE (start here)
+
+**Code of record: 72e7113** (branch `audio-paper`; frozen snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-72e7113`;
+ALL SUITES PASS on b6f5a25, the same code: job 42474, 4,643 checks). `main` holds the branch as it was before the round
+(fcb8957, merged on Jacob's word of 2026-11-25); round 2 is NOT merged into `main`:
+`git -C /hugespace/models/mcdonald merge --ff-only audio-paper` does it (a fast-forward). Nothing is pushed or tagged.
+
+**The result** (uap `analysis/corpus/audio_paper/round2_numbers.txt`, uap commit 5fab8f9d; "Round 2: log" below has every
+step): the new sealed set, read once by each code, 44 -> 64 of 121 right, none wrong, none of 90 other aircraft named
+(the code of record named one); planted cabins at 24 dB 41 % -> 52 % (through a phone 18 % -> 43 %), and 88 % where the
+second tone itself stands 6 dB over the track's noise; every false-naming count equal or lower.
+
+**Paper:** draft 4 is a LOCAL commit in `manuscript/audio` (4ea1e1c; not pushed to Overleaf: Jacob's word), preview at uap
+`analysis/corpus/audio_paper/main_draft4_preview.pdf`. It runs to six pages by 21 lines of references (draft 3 filled
+five exactly). Cuts are Jacob's to choose; candidates, each about two to four lines: the sentence on synthetic tones
+(Validation), the "Public benchmarks" paragraph under Table 2, the earlier version's counts on the sealed set, the
+tone-level sentence, the table's third MV-22 row's range. Left out for length, with their numbers in
+`round2_numbers.txt`: the open validation set (25 -> 39 of 64), the first sealed set as development data (40 -> 54 of
+72), AeroSonicDB's training clips (1 -> 0 of 1,479), the comparison with the earlier version on the planted study, the
+CH-47's tone family, and what turns at the C-130's tone (a nine-piston hydraulic pump: its source, FAA data sheet
+E-282, was read from an archive capture and needs a person's re-read; `refs_check.md`).
+
+**Jacob's:** push the paper; merge round 2 into `main`, tag, release, Zenodo; the 17 usual first citations for order
+tracking that no agent could read (uap `analysis/methods/audio_order_tracking_refs.md` marks each); co-authors, funding.
+**Spent:** `heldout_2026-11-25` (read once by each code) and `dev_2026-11-25` (read at each integration round as the
+validation set; never tuned on). For a later round: the reserve of 65 reviewed, never-analysed spans
+(scratch `audio-paper/reserve_reviewed_unused_2026-11-25.tsv`), and IDEAS Ac18-Ac22 (flight decks; a UH-1Y entry once
+its rotor speed is sourced; the tone's window from the comb's own uncertainty; the two-member comb; what turns at the
+unexplained tones). `/models/data/mcdonald/README.md` and its checksum list still name none of the held-out sets.
+Scratch to delete when no longer wanted: `round2/agents/wpb/cache` (18 GB), `round2/agents/*/cache*`, `bank`.
+
+## ROUND 2 AS IT WAS SET UP (Jacob, 2026-11-25; done 2026-11-26)
 
 Jacob, on the paper's abstract ("recordings made inside aircraft were named correctly in 41 % of trials at the loudest
 level tested"): "Can't we do better than 41%?" Then: "That is fine. We want mcdonald audio to be as good as we possibly

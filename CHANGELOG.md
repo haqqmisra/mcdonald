@@ -73,6 +73,11 @@ planted in the corpus's sound tracks were named in 41 % of runs. A sealed set of
 of 72 right. Each change below was set on open recordings only, after a new sealed set was sourced, and was checked on
 recordings no rule was tuned on. The method notes give each rule's numbers (docs/method.md §11, "Round 2").
 
+The result, on the frozen code. A new sealed set of 121 on-board recordings was read once by the new version and once
+by the old. The old version named 44 of them and the new one 64, neither any wrongly, and the new one named none of 90
+recordings of other aircraft. Planted cabin recordings are now named in 52 % of runs, and in 43 % through a phone's
+recording (18 % before). Where the second tone itself stands clear of the track's noise, 88 % are named.
+
 - *The search reads the comb's pitch where its tones peak.* A strong comb made the search's sum flat over a stretch
   up to 2 % wide, and the search took the stretch's low end. A CH-47's rotor read 11.188 Hz for 11.243, so its second
   tone was looked for 4 Hz away. The pitch now comes from the tones' own centers, each weighed by how well it is known.
