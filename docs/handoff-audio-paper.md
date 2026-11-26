@@ -220,6 +220,38 @@ round, and reruns everything on it.
   fold untouched): one background clip named a C-2A by a lone line (147.468 Hz) whose "second tone" is the 21st
   harmonic of the clip's own 26.317-Hz series -- **and 50d5c53 names it too**: the claim above that the training folds
   gave no false naming rested on five check clips. The lines' path has no "tone on another comb" test; `wpb` has it.
+- 2026-11-26, `wpc` (report `round2/agents/wpc/REPORT.md`, section 0; rebased by the agent onto r3): **r4 = r3 + the guards'
+  cures** (9e6f49d): a rotor's or proprotor's comb read member by member to x24 against the record's own spectrum
+  (`_long_comb`, Fisher's method over the members' ranks, and over those off every 2nd, 3rd, 5th, and 7th): where it stands
+  it does for the sum's z and for the fundamental's two tests, so a camera that never recorded x1, or a phone's 150-Hz
+  cut, no longer hides a rotor; `denser` / `other_comb` spare the rotor's OWN shaft orders only (by frequency and
+  strength); `read_low`; `shaft_of`. Against r3, run by run, nothing lost: diag 353 -> 364, heldout23 47 -> 52,
+  heldout22 21 -> 27, real 24 dB encoded 343 -> 351 and through a phone 234 -> 294, every false-naming count r3's.
+  MV-22 967062 (never named alone) is a montage of two rotor speeds and is now named at 333 rpm where the harness
+  expects 397. **Its second commit (a fixed-wing comb of two members in place of SEARCH_MOST, 91b55ab; diag 378,
+  heldout23 54) is NOT taken:** on Argyle it named piece 20250509T071500_p4 a T56 C-130 (68.75 and 137.5 Hz with a
+  steady 559.6-Hz line through ten minutes at 3 am: a source at the site, the very case the agent said it did not guard).
+- 2026-11-26, **AeroSonicDB's training clips found a false naming of r4's**: the background clip
+  000000_2022-12-08_16-17-03 (10 s, no aircraft) named an Osprey at 397 rpm: a true rotor's comb on 19.77 Hz (21 of 22
+  members to x24; a three-bladed light helicopter at 394 rpm has that blade-pass) and a peak of z 9.6 at the tone's place,
+  where the same test passes at 5 of 42 places beside it. **The lead's rule (6c17527): on a record under SEARCH_SHORT = 20
+  windows the search's tone must stand unrivalled among the places beside it** (`_tone_rivals`: ratios 2-8 % off, the
+  comb's own shaft orders left out). Of the 31 held-out spans the search names by the windows' tone, the 6 on 18 windows
+  or fewer have no rival; the 3 that have one run 51-134 windows (`round2/tools/tone_null*.py`).
+- 2026-11-26, `wpb`'s second pass (report `round2/agents/wpb/REPORT2.md`; branch `t2r3`, d1129a5), merged: (1) the lines'
+  second door: a tone in fewer windows than COMPANION_SHARE (0.15 at least, 5 windows) is heard where so many are less
+  likely than 1e-7 at the record's own rate; (2) a tone held through one passage with the comb (`_tone_stretch`); (3) a
+  fixed-wing comb and tone heard at different times are not one aircraft's (`_apart`, hypergeometric chance 0.05):
+  refuses the synthetic MQ-9 decoy's namings through PR111's own 554-Hz line (the first test with power on an Ac14
+  case; it has power only where the track's line comes and goes); (4) a lines' second tone that is a member of another
+  comb of the record is that comb's (`_tone_on_other_comb`): removes the AeroSonicDB C-2A naming the code of record
+  makes, at the price of 6 of 1,633 lines' namings in the synthetic study (four of them a track's own line read as the
+  planted tone). NOT built or not shipped: a governed propeller's tone held in long blocks (nothing tells it from a
+  track's own steady line: co-modulation, steadiness, and the tone's harmonics were measured and do not separate).
+  On r3 alone the stack gave diag 361, heldout23 49, synthetic decoys 3 -> 1.
+- 2026-11-26, **r6 = r4 + the short-record rule + `wpb`'s second pass** (proto 96614d1; 200 portable checks pass). Its
+  studies, the validation set, AeroSonicDB's training clips, Argyle, and the audio golden cases are running.
+  The PURSUE and AARO corpus on r3: PR117, PR118, and PR119 named a T56 C-130 as before, nothing else named.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
