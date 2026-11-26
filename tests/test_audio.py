@@ -1097,6 +1097,608 @@ def test_an_np2000_c130h():
     check(n == ["C-130H"], "136 Hz with the engine's tone at 4.0645x: the re-fitted C-130H", f"{n}")
 
 
+def _wandering_rotor(seed, tone="in step", wander=0.0025, amp=0.015, seconds=60.0):
+    """Noise and a CH-47-like comb (x2 to x8 of 11.25 Hz) that wanders slowly by `wander`, with a weak tone at 61.44x:
+    'in step' with the comb, 'steady' (holding its own frequency at 61.44 x the mean blade-pass), or None."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(int(seconds * FS)) / FS
+    F = 11.25
+    ph = 2 * np.pi * np.cumsum(F * (1 + wander * np.sin(2 * np.pi * 0.037 * t + rng.uniform(0, 6.3)))) / FS
+    x = rng.normal(0, 1.0, len(t))
+    for k in range(2, 9):
+        x += 0.3 / (1 + 0.15 * (k - 2)) * np.sin(k * ph + rng.uniform(0, 6.3))
+    if tone == "in step":
+        x += amp * np.sin(61.44 * ph)
+    elif tone == "steady":
+        x += amp * np.sin(2 * np.pi * 61.44 * F * t)
+    return x.astype(np.float32)
+
+
+def test_a_tone_in_step_with_a_wandering_comb():
+    """Order tracking without a tachometer (`tone_in_step`): a rotor's comb that wanders a quarter of a per cent spreads
+    its 691-Hz tone over 3.5 Hz, and no 4-s window holds it; followed in step with the comb it stands. A steady line
+    at the same place does not keep step and is not the tone; and a comb that does not wander proves no lock."""
+    print("a second tone followed in step with a wandering comb")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-47"))
+    named = {"in step": 0, "steady": 0, None: 0}
+    for seed in (1, 2, 3):
+        x = _wandering_rotor(seed, "in step")
+        ls, fams = read_ac(x)
+        by_lines = [m["airframe"][:5] for s in fams["series"] for m in (s.get("propeller") or {}).get("matches_in_flight", [])
+                    if m.get("identified")] + [m["airframe"][:5] for m in fams.get("single", [])]
+        hits = [q for q in A.airframe_search(x, fams) if q["identified"]]
+        st = A.tone_in_step(x, 11.25 * 1.004, a)          # started 0.4 % off: the comb is found again by itself
+        ok = (not by_lines and [q["airframe"][:5] for q in hits] == ["CH-47"] and hits[0].get("evidence") == "in step"
+              and st["found"] and abs(st["ratio_heard"] / 61.44 - 1) <= A.FOLLOW_TOL and abs(st["f0_hz"] / 11.25 - 1) < 5e-4)
+        named["in step"] += ok
+        if seed == 1:
+            check(st["gain_db"] >= 3.0 and st["loss_db"] <= -A.FOLLOW_LOSS_DB,
+                  "followed, the tone stands higher than plain, and a steady line would have lost as much",
+                  f"followed {st['height_db']} dB, plain {st['plain_db']} dB, a steady line's loss {st['loss_db']} dB")
+            fams["searched"] = A.airframe_search(x, fams)
+            said = A.finding(dict(lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None))
+            check("followed through the whole record in step with the blade-pass" in said, "the finding says which evidence named it",
+                  said[-300:])
+        for tone in ("steady", None):
+            y = _wandering_rotor(seed, tone)
+            ls, fams = read_ac(y)
+            st = A.tone_in_step(y, 11.25, a)
+            got = [q for q in A.airframe_search(y, fams) if q.get("evidence") == "in step"]
+            named[tone] += bool(st["found"] or got)
+            if tone == "steady" and seed == 1:
+                check(st["gain_db"] <= -3.0, "a steady line at the tone's place loses by the following: it does not keep step",
+                      f"followed {st['height_db']} dB, plain {st['plain_db']} dB")
+    check(named["in step"] == 3, "a wandering comb's locked tone, too spread for the windows, is named by following it (3 draws)",
+          f"{named['in step']} of 3")
+    check(named["steady"] == 0 and named[None] == 0, "a steady line at the ratio, or no tone, is not a tone in step",
+          f"steady {named['steady']}, none {named[None]} of 3")
+    # a comb that does not wander: every steady line keeps step with it, so the test claims nothing new
+    x = _wandering_rotor(4, "in step", wander=0.0, amp=0.02)
+    st = A.tone_in_step(x, 11.25, a)
+    check(not st["found"] and "does not wander" in (st["why"] or "") and st["loss_db"] > -1.0,
+          "a steady comb claims nothing new, however the tone stands", f"{st['why']}; followed {st['height_db']} dB, z {st['z']}")
+    check(not A.tone_in_step(x[:int(10 * FS)], 11.25, a)["found"], f"a record under {A.FOLLOW_MIN_S:g} s is not read")
+
+def test_geared_tones_read_together():
+    """An airframe's geared tones read together (`tones_together`): a CH-47 whose 691-Hz tone is not heard (a glass
+    cockpit) is named by five of its other sources standing at one rotor speed with its comb; four are not enough; one
+    shaft's line with its multiples (as a hum with harmonics would stand) is one source; without the comb all seven
+    are needed."""
+    print("an airframe's geared tones read together")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-47"))
+    F = 11.243
+    comb = [(k * F, 0.3 / (1 + 0.15 * (k - 2))) for k in range(2, 9)]
+    src = [s_["ratios"][0] for s_ in a["geared"]["tones"]]            # one tone of each source
+
+    def reading(parts, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=60)
+        ls, fams = read_ac(x)
+        hits = [q for q in A.airframe_search(x, fams) if q["identified"] and q["airframe"].startswith("CH-47")]
+        return x, ls, fams, hits
+    five = 0
+    for seed in (11, 12, 13):
+        x, ls, fams, hits = reading(comb + [(r * F, 0.05) for r in src[:5]], seed)
+        five += bool(hits and hits[0].get("evidence") == "together" and hits[0]["together"]["standing"] == 5
+                     and abs(hits[0]["f0_hz"] / F - 1) < 1e-3 and not named(fams))
+        if seed == 11:
+            fams["searched"] = A.airframe_search(x, fams)
+            said = A.finding(dict(lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None))
+            check("of its geared tones standing together at one rotor speed" in said, "the finding says which evidence named it",
+                  said[-260:])
+    check(five == 3, "five sources with the comb, and no 61.44x tone: named by its tones together (3 draws)", f"{five} of 3")
+    x, ls, fams, hits = reading(comb + [(r * F, 0.05) for r in src[:4]], 14)
+    check(not hits, "four sources with the comb are not enough", f"{[(q.get('evidence'), q.get('together')) for q in hits]}")
+    x, ls, fams, hits = reading(comb + [(r * F, 0.05) for r in (10.24, 20.48, 30.72)] + [(r * F, 0.05) for r in src[3:6]], 15)
+    f_, E_, n_ = A._mean_excess(x)
+    tg = A.tones_together(f_, E_, a)
+    check(not hits and tg["standing"] == 4, "a shaft's line with its 2nd and 3rd multiples is one source (with three more: four)",
+          f"standing {tg['standing']}, named {bool(hits)}")
+    x, ls, fams, hits = reading([(r * F, 0.05) for r in src], 16)
+    check(bool(hits) and hits[0]["together"]["standing"] == 7 and hits[0]["together"]["comb_z"] < A.SEARCH_Z,
+          "all seven sources name it without the comb", f"{[q.get('together') for q in hits]}")
+    x, ls, fams, hits = reading([(r * F, 0.05) for r in src[:6]], 17)
+    check(not hits, "six sources without the comb do not", f"{[q.get('together') for q in hits]}")
+    check(A.tones_together(f_, E_, A.PROPELLERS[0]) is None, "an entry with no geared tones listed is not read this way")
+
+
+# ---- improvement round 2 (2026-11-25): the targeted search's fundamental (WP-A) ---------------------------------
+def _search_of(x, word):
+    ls, fams = read_ac(x)
+    return [q for q in A.airframe_search(x, fams) if q["airframe"].startswith(word)], fams
+
+
+def test_the_search_reads_f_where_the_harmonics_peak():
+    """Held-out CH-47 420225's case (and DVIDS 909460's, planted): a CH-47's comb with every harmonic far over the
+    search's cap, and its tone at 61.44 x. The capped sum is then exactly flat over the whole range searched (each
+    harmonic's window holds a bin of its skirt); the code of record took the flat stretch's low end, 0.6-1.4 % under the
+    comb, could not climb back, and looked for the tone 4-10 Hz off. F is read where the harmonics peak, and the tone
+    found. (The search alone, as the planted studies call it: the lines' own reading of this comb is set aside.)"""
+    print("the search reads F where its harmonics peak, not at the flat stretch's end")
+    F = 11.243
+    x = tones_([(k * F, 0.1) for k in range(2, 10)] + [(61.44 * F, 0.05)], seconds=60)
+    q = [t for t in A.airframe_search(x, dict(series=[], clocks=[], single=[])) if t["airframe"].startswith("CH-47")]
+    check(bool(q) and abs(q[0]["f0_hz"] / F - 1) < 5e-4, "F within 0.05 % of 11.243 Hz", f"{q and (q[0]['f0_hz'], q[0].get('f0_sd_hz'))}")
+    check(bool(q) and q[0]["identified"], "named a CH-47 by the search", f"{q and (q[0]['z'], q[0]['tone_hz'], q[0]['tone_z'])}")
+    flat = A._search_places([1, 3, 3, 3, 2, 3, 3, 1, 4])
+    check(flat[0] == 8 and sorted(flat[1:]) == [2, 5], "a flat stretch of the grid is one place, at its middle", f"{flat}")
+
+
+def test_the_fit_is_not_dragged_by_a_neighbours_line():
+    """A T56 comb with another source's line 0.4 Hz over its 5th harmonic and one 0.6 Hz under its 6th: fitted with
+    every peak in the windows, the high harmonics (weight k^2) dragged F; the ladder leaves them out."""
+    print("the comb's fit is not dragged by a neighbour's line")
+    F = 68.03
+    x = tones_([(F, 0.1), (2 * F, 0.06), (3 * F, 0.05), (4 * F, 0.04), (5 * F + 0.4, 0.1), (6 * F - 0.6, 0.1)], seconds=60)
+    f, E, n = A._mean_excess(x)
+    for F0 in (67.83, 68.0, 68.2):
+        r = A._search_f0(f, E, F0)
+        check(r is not None and abs(r[0] / F - 1) < 3e-4 and all(k <= 4 for k, _, _ in r[2]),
+              f"from {F0} Hz: F within 0.03 % of {F}, the neighbours' lines left out",
+              f"{r and (round(r[0], 4), round(r[1], 4), [k for k, _, _ in r[2]])}")
+
+
+def test_a_wandering_rotors_f_and_its_uncertainty():
+    """A rotor that wanders 0.3 % smears harmonic k over k times as many bins: the fit reads the humps' centres, and says
+    how well it knows F (a steady comb's sigma is several times smaller)."""
+    print("a wandering rotor: F from the humps' centres, with an uncertainty that knows the wander")
+    F = 17.24
+    parts = [(k * F, 0.1) for k in range(1, 7)]
+    t = np.arange(int(90 * FS)) / FS
+    dev = 0.003 * np.sin(2 * np.pi * 0.07 * t + 1.0)                  # every harmonic wanders together, as a rotor's do
+    x = RNG.normal(0, 1.0, len(t))
+    for hz, amp in parts:
+        x += amp * np.sin(2 * np.pi * np.cumsum(hz * (1 + dev)) / FS + RNG.uniform(0, 6.3))
+    f, E, n = A._mean_excess(x.astype(np.float32))
+    r = A._search_f0(f, E, 17.2)
+    f2, E2, n2 = A._mean_excess(tones_(parts, seconds=90))
+    s = A._search_f0(f2, E2, 17.2)
+    check(r is not None and abs(r[0] / F - 1) < 1.5e-3, "the wandering comb's F within 0.15 %", f"{r and (round(r[0], 4), round(r[1], 4))}")
+    check(s is not None and abs(s[0] / F - 1) < 3e-4, "the steady comb's F within 0.03 %", f"{s and (round(s[0], 4), round(s[1], 4))}")
+    check(r is not None and s is not None and r[1] > 2 * s[1], "the wandering comb's sigma is the larger",
+          f"{r and round(r[1], 4)} against {s and round(s[1], 4)}")
+    check(r is not None and s is not None and abs(r[0] - F) <= 3 * r[1] and abs(s[0] - F) <= 3 * s[1], "both within 3 sigma of the truth")
+
+
+def test_a_comb_outside_the_range_is_not_the_airframes():
+    """Held-out P-3 465041's case: a propeller shaft's orders on 16.98 Hz, 2 % over an MV-22's 16.65, reached by the
+    search from the top of the MV-22's range, with a line where 55.49 x 16.98 puts the MV-22's tone: no MV-22."""
+    print("a comb whose fitted F leaves the airframe's range names nothing")
+    G = 16.98
+    x = tones_([(k * G, 0.08) for k in range(1, 7)] + [(55.49 * G, 0.05)], seconds=60)
+    q, fams = _search_of(x, "MV-22/CV-22 Osprey in airplane")
+    check(not any(t["identified"] for t in q), "no MV-22 from a comb on 16.98 Hz",
+          f"{[(t['f0_hz'], t.get('in_range'), t['z'], t['tone_z'], t['identified']) for t in q]}")
+
+
+# ---- improvement round 2 (2026-11-25), the table: the Osprey's third setting, an entry's own window, the multiples rule
+def _names(fams, x=None):
+    """The full names of the airframes identified (lines, and the search where x is given)."""
+    out = [m["airframe"] for s in fams.get("series", []) if s.get("propeller")
+           for m in s["propeller"]["matches_in_flight"] if m.get("identified")]
+    out += [m["airframe"] for m in fams.get("single", [])]
+    if x is not None:
+        out += [q["airframe"] for q in A.airframe_search(x, fams) if q["identified"]]
+    return sorted(set(out))
+
+
+def test_an_osprey_at_its_third_setting():
+    """The Osprey hovering, taking off, and landing turns its proprotors near 410 rpm (20.5 Hz) with the same tone at
+    55.49x (24 DVIDS clips, 2026-11-25). The entry's window is its own, +-0.75 %: a CH-53E's main rotor (20.74-21.10 Hz
+    measured) with a tone at 55.49x is not it, by the lines or by the search (whose refinement had carried a fundamental
+    0.8 % past the grid); nor is a comb between the settings."""
+    print("an Osprey at its third setting")
+
+    def osprey(F):
+        return tones([(k * F, 0.3 / k ** 0.5) for k in range(1, 15)] + [(55.49 * F, 0.08)], seconds=30, wander=0.0005)
+    x = osprey(20.5)
+    ls, fams = read_ac(x, fps=30)
+    got = _names(fams)
+    check(len(got) == 1 and "410 rpm" in got[0], "a comb on 20.5 Hz with its tone at 55.49x: an Osprey at 410 rpm",
+          f"{[g[:50] for g in got]}, series {[s['f0_hz'] for s in fams['series']]}")
+    for F, what in ((20.75, "a CH-53E's rotor on 20.75 Hz"), (20.25, "a comb between the settings, on 20.25 Hz")):
+        x = osprey(F)
+        ls, fams = read_ac(x, fps=30)
+        got = _names(fams, x)
+        check(not any("410 rpm" in g for g in got), f"{what}, with a tone at 55.49x: no Osprey at 410 rpm",
+              f"{[g[:50] for g in got]}")
+    x = tones_([(k * 20.5, 0.03) for k in range(1, 9)] + [(55.49 * 20.5, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if "410 rpm" in q["airframe"]]
+    check(len(q) == 1 and q[0]["identified"] and q[0].get("multiple_hz") is None and abs(q[0]["f0_hz"] - 20.5) < 0.02,
+          "the same too weak for lines: found by the search, on 20.5 Hz",
+          f"{[(v['f0_hz'], v['z'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}")
+    a = next(a for a in A.PROPELLERS if "410 rpm" in a["name"])
+    check(A._match(a) == 0.0075 and A._match(a, A.SINGLE_MATCH) == 0.0075 and A._match(A.PROPELLERS[0]) == A.MATCH
+          and A._match(A.PROPELLERS[0], A.SINGLE_MATCH) == A.SINGLE_MATCH,
+          "an entry's own window is read where MATCH was; an entry without one keeps MATCH and SINGLE_MATCH")
+    p = A.propeller(20.74)["matches_in_flight"] + A.propeller(20.25)["matches_in_flight"]
+    check(not any("410 rpm" in m["airframe"] for m in p) and any("410 rpm" in m["airframe"] for m in A.propeller(20.6)["matches_in_flight"]),
+          "a series on 20.74 or 20.25 Hz does not match the 410-rpm entry; one on 20.60 Hz does")
+
+
+def test_a_comb_on_multiples_is_the_multiples_comb():
+    """A comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F. A C-130J's blade-pass
+    (102.06 Hz) is every 5th place of a comb on 20.41 Hz, an Osprey's at 410 rpm, and one C-130J cabin (DVIDS 547512) has
+    tones of its own at 1,138 Hz, 55.49 x 20.5; an NP2000 C-130H's 136 Hz is every 2nd place of a T56's 68, with the same
+    engine's tone at 8.129 x 68 (round r9)."""
+    print("a comb on multiples is the multiples' comb")
+    x = tones_([(102.06, 0.05), (204.12, 0.03), (55.49 * 20.412, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if "410 rpm" in q["airframe"]]
+    check(len(q) == 1 and not q[0]["identified"] and q[0].get("multiple_hz") is not None and abs(q[0]["multiple_hz"] - 102.06) < 0.4,
+          "a C-130J's 102.06 Hz with a tone at 55.49 x 20.41: the comb is 102 Hz's (x5), no Osprey",
+          f"{[(v['f0_hz'], v['z'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}")
+    x = tones_([(136.0, 0.04), (272.0, 0.03), (408.0, 0.02), (8.129 * 68.0, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("C-130 with T56")]
+    check(len(q) == 1 and not q[0]["identified"] and q[0].get("multiple_hz") is not None and abs(q[0]["multiple_hz"] - 136.0) < 0.5,
+          "an NP2000's 136, 272, 408 Hz with the T56's tone: the comb is 136 Hz's (x2), no T56 C-130",
+          f"{[(v['f0_hz'], v['z'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}")
+    x = tones_([(k * 11.25, 0.03) for k in range(2, 9)] + [(61.44 * 11.25, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("CH-47")]
+    check(len(q) == 1 and q[0].get("multiple_hz") is None and (q[0]["identified"] or "CH-47" in " ".join(_names(fams))),
+          "a CH-47's comb heard from x2 (x2-x6 standing) is its own: still named",
+          f"{[(v['f0_hz'], v['z'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}, lines {[g[:6] for g in _names(fams)]}")
+    x = tones_([(k * 11.25, 0.03) for k in (2, 4, 6)] + [(61.44 * 11.25, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("CH-47")]
+    check(len(q) == 1 and q[0].get("multiple_hz") is None and q[0]["identified"],
+          "a CH-47 heard at a low level, only x2, x4, and x6 standing (its blade-pass is under the band): still named",
+          f"{[(v['f0_hz'], v['z'], v['present'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}")
+    x = tones_([(k * 11.33, 0.03) for k in (3, 6)] + [(61.44 * 11.33, 0.03)], seconds=60)
+    ls, fams = read_ac(x)
+    q = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("CH-47")]
+    check(len(q) == 1 and not q[0]["identified"] and q[0].get("multiple_hz") is not None,
+          "a P-3's 34 and 68 Hz as a CH-47's x3 and x6, with a tone at 61.44x: the comb is 34 Hz's, no CH-47",
+          f"{[(v['f0_hz'], v['z'], v['present'], v['tone_z'], v.get('multiple_hz'), v['identified']) for v in q]}")
+
+
+def test_a_chinooks_tone_is_a_family():
+    """A CH-47's tone at 61.44x is the 6th member of a family on 10.24x the blade-pass (115.2, 345.6, 691.2 Hz); a glass
+    cockpit carried the 1st and 3rd and no 6th (DVIDS 892431). The 1st and 3rd TOGETHER stand in for the 6th; either
+    alone names nothing (the 3rd alone had named an H-60 cockpit a CH-47 on the development spans)."""
+    print("a Chinook's tone is a family")
+    F = 11.25
+    comb = [(k * F, 0.25 / (1 + 0.1 * k)) for k in range(2, 13)]
+    for extra, want, label in (([(10.24 * F, 0.12), (30.72 * F, 0.12)], True, "the family's 1st and 3rd members, no tone at 61.44x: a CH-47"),
+                               ([(30.72 * F, 0.12)], False, "the 3rd member alone: no CH-47"),
+                               ([(10.24 * F, 0.12)], False, "the 1st member alone: no CH-47"),
+                               ([(61.44 * F, 0.12)], True, "the tone at 61.44x, as before: a CH-47")):
+        x = tones(comb + extra, seconds=30, wander=0.0004)
+        ls, fams = read(x, fps=30)
+        m = [q for s in fams["series"] for q in (s.get("propeller") or {}).get("matches_in_flight", []) if q.get("identified")]
+        ok = len(m) == 1 and m[0]["airframe"].startswith("CH-47")
+        fam = bool(m and (m[0].get("companion") or {}).get("by_family"))
+        check(ok == want and (not want or fam == (len(extra) == 2)), label,
+              f"{[q['airframe'][:6] for q in m]}, by the family {fam}")
+    weak = [(k * F, 0.03) for k in range(2, 9)]
+    for extra, want, label in (([(10.24 * F, 0.03), (30.72 * F, 0.03)], True, "too weak for lines, the 1st and 3rd members: a CH-47 by the search"),
+                               ([(30.72 * F, 0.03)], False, "too weak for lines, the 3rd member alone: no CH-47 by the search")):
+        x = tones_(weak + extra, seconds=60)
+        ls, fams = read_ac(x)
+        q = [q for q in A.airframe_search(x, fams) if q["airframe"].startswith("CH-47")]
+        check(len(q) == 1 and q[0]["identified"] == want and (not want or bool(q[0].get("tone_family"))), label,
+              f"{[(v['f0_hz'], v['z'], v['tone_z'], v.get('tone_family'), v['identified']) for v in q]}")
+
+
+def searched(x):
+    """The search's reading for each airframe not named by the lines, by a short key ("MV-22/CV-22 333"), and the families."""
+    ls, fams = read_ac(x)
+    key = lambda n: n.split()[0] + next((" " + r for r in ("333", "397", "410") if r + " rpm" in n), "")
+    return {key(q["airframe"]): q for q in A.airframe_search(x, fams)}, fams
+
+
+def test_a_long_comb_stands_member_by_member():
+    """A rotor's comb read to x24, each member ranked against the record's own spectrum (`_long_comb`): it stands on F
+    only where its members off every 2nd, 3rd, 5th, and 7th stand too; so an MV-22 whose 16.6-Hz fundamental the
+    microphone never recorded is still named from x2-x16, and a comb on 2 F, or a C-130J's blade-pass as x5 and x10 of
+    20.41 Hz, is not F's."""
+    print("a long comb stands member by member")
+    F = 16.61
+    spec = lambda parts: A._mean_excess(tones_(parts, seconds=60))[:2]
+    full = A._long_comb(*spec([(k * F, 0.03) for k in range(1, 20)]), F)
+    check(full["stands"] and full["p_all"] < 1e-9, "a comb of 19 members stands", f"p {full['p_all']:.1e}, off {max(full['p_off'].values()):.1e}")
+    noise = A._long_comb(*spec([]), F)
+    check(not noise["stands"] and noise["p_all"] > 1e-3, "noise does not", f"p {noise['p_all']:.2f}")
+    even = A._long_comb(*spec([(k * F, 0.03) for k in range(2, 25, 2)]), F)
+    check(not even["stands"] and even["p_off"][2] > 1e-2, "a comb on 2 F is not F's: its odd members do not stand",
+          f"p {even['p_all']:.1e}, off every 2nd {even['p_off'][2]:.2f}")
+    third = A._long_comb(*spec([(k * F, 0.03) for k in range(3, 25, 3)]), F)
+    check(not third["stands"] and third["p_off"][3] > 1e-2, "nor a comb on 3 F", f"off every 3rd {third['p_off'][3]:.2f}")
+    j = A._long_comb(*spec([(102.06, 0.3), (204.12, 0.1), (306.18, 0.05)]), 20.412)
+    check(not j["stands"], "a C-130J's blade-pass, x5 and x10 of 20.41 Hz, is no proprotor's comb",
+          f"p {j['p_all']:.2f}, off every 5th {j['p_off'][5]:.2f}")
+    got, _ = searched(tones_([(k * F, 0.03) for k in range(2, 17)] + [(55.49 * F, 0.03)], seconds=60))
+    q = got["MV-22/CV-22 333"]
+    check(q["identified"] and q["long_comb"] and (q["first_z"] or 0) < A.SEARCH_TONE_Z,
+          "an MV-22 heard from x2 (its fundamental under the microphone's cut) is named by its long comb",
+          f"fundamental z {q['first_z']}, long comb p {q['long_p']}, tone z {q['tone_z']}")
+    got, _ = searched(tones_([(k * F, 0.03) for k in range(2, 25, 2)] + [(55.49 * F, 0.03)], seconds=60))
+    q = got["MV-22/CV-22 333"]
+    check(not q["identified"] and q["present"] < A.SEARCH_MOST and not q["long_comb"],
+          "the comb on 2 F with the same tone is not", f"harmonics present {q['present']}, long comb {q['long_comb']}, z {q['z']}")
+    # the long comb does for the sum's z and the fundamental, not for the first six harmonics: one of them (x3) with
+    # x7-x24 over it and the tone is no MV-22 (PR111's own faint comb near 20 Hz under a decoy's hum, 2026-11-25)
+    x = tones_([(3 * F, 0.05)] + [(k * F, 0.03) for k in range(7, 25)] + [(55.49 * F, 0.03)], seconds=60)
+    got, _ = searched(x)
+    f, E = A._mean_excess(x)[:2]
+    FL = A._long_comb_place(f, E, 16.65)
+    check(not got["MV-22/CV-22 333"]["identified"] and FL is not None and abs(FL / F - 1) < 3e-3,
+          "a long comb with one of its first six harmonics standing names nothing",
+          f"the long comb stands at {FL} Hz; named {got['MV-22/CV-22 333']['identified']}")
+
+
+def test_a_propellers_shaft_orders_are_no_rotor():
+    """A P-3's or a C-130's propellers turn at 17 Hz: their shaft orders make a long comb where an MV-22's proprotors or
+    an H-60's rotor beat, with the blade-pass (x4) far over the rest. Where the long comb is what carries such a comb
+    (here its fundamental is not heard), it is the propeller's. A rotor's comb that has its fundamental is asked nothing:
+    an H-60 whose x4 is the highest member (the release's encode buries the lowest three) is still an H-60."""
+    print("a propeller's shaft orders are no rotor's comb")
+    S = 16.85
+    x = tones_([(k * S, 0.012) for k in range(2, 25) if k % 4] + [(4 * S, 0.3), (8 * S, 0.1), (12 * S, 0.06), (55.49 * S, 0.03)], seconds=60)
+    got, _ = searched(x)
+    q = got["MV-22/CV-22 333"]
+    check(not q["identified"] and q["shaft_of"] == "C-130" and q["long_comb"],
+          "17-Hz shaft orders from x2 with the blade-pass on x4: a propeller's, no MV-22",
+          f"shaft of {q['shaft_of']}, long comb {q['long_comb']} (p {q['long_p']}), fundamental z {q['first_z']}, tone z {q['tone_z']}")
+    x = tones_([(k * 16.61, 0.03) for k in range(1, 17)] + [(55.49 * 16.61, 0.03)], seconds=60)
+    got, fams = searched(x)
+    check(any(n.startswith("MV-22") and "333 rpm" in n for n in _names(fams, x)), "an MV-22's own comb is still an MV-22's",
+          f"{[n[:40] for n in _names(fams, x)]}")
+    H = 17.23
+    bare = dict(series=[], single=[], clocks=[], codec=[])
+    x = tones_([(H, 0.03), (2 * H, 0.03), (3 * H, 0.03), (4 * H, 0.09), (4.611 * H, 0.05)], seconds=60)
+    q = next(q for q in A.airframe_search(x, bare) if q["airframe"].startswith("H-60"))
+    check(q["identified"] and q["shaft_of"] is None and q["first_z"] >= A.SEARCH_TONE_Z,
+          "an H-60's comb with its fundamental, its x4 the highest by 9 dB: an H-60 still",
+          f"z {q['z']}, fundamental z {q['first_z']}, shaft of {q['shaft_of']}, tone z {q['tone_z']}, named {q['identified']}")
+
+
+def test_a_guard_spares_the_rotors_own():
+    """Two guards that had refused sound cases: shaft orders far under a rotor's comb are not a denser comb (as strong as
+    the comb, they still are); and a series that is the searched comb read an octave low is not another comb."""
+    print("a guard spares the rotor's own")
+    C = 11.25
+    # (the search alone, handed no families, so that the lines' own naming does not stand in for it)
+    bare = dict(series=[], single=[], clocks=[], codec=[])
+    ch47 = lambda x: next(q for q in A.airframe_search(x, bare) if q["airframe"].startswith("CH-47"))
+    q = ch47(tones_([(k * C, 0.08) for k in range(2, 18)] + [(k * C / 3, 0.012) for k in range(4, 19) if k % 3] + [(61.44 * C, 0.03)], seconds=60))
+    check(q["identified"] and q["denser_hz"] is None and q["other_comb_hz"] is None and q.get("evidence") is None,
+          "shaft orders 16 dB under a CH-47's comb are its own: the search names the CH-47",
+          f"denser {q['denser_hz']}, other comb {q['other_comb_hz']}, tone z {q['tone_z']}, evidence {q.get('evidence')}")
+    q = ch47(tones_([(k * C, 0.08) for k in range(2, 18)] + [(k * C / 3, 0.08) for k in range(4, 19) if k % 3] + [(61.44 * C, 0.03)], seconds=60))
+    check(not q["identified"] and (q["denser_hz"] is not None or q["other_comb_hz"] is not None),
+          "a comb on a third of its blade-pass as strong as its own is a denser comb still",
+          f"denser {q['denser_hz']}, other comb {q['other_comb_hz']}")
+    x = tones_([(k * C, 0.05) for k in range(2, 30)] + [(8.129 * 6 * C, 0.05)], seconds=60)
+    got, fams = searched(x)
+    check(not any(n.startswith("C-130") for n in _names(fams, x)), "a CH-47's comb as strong as its every sixth member is still no T56",
+          f"{[n[:30] for n in _names(fams, x)]}")
+    H = 19.8
+    x = tones_([(H, 0.06), (3 * H, 0.06), (5 * H, 0.06), (29.7, 0.06), (2 * H, 0.02), (4 * H, 0.02), (55.49 * H, 0.03)], seconds=60)
+    got, fams = searched(x)
+    low = [s["f0_hz"] for s in fams["series"] if abs(s["f0_hz"] - H / 2) < 0.1]
+    q = got["MV-22/CV-22 397"]
+    check(bool(low) and q["identified"] and q.get("evidence") is None,
+          "an MV-22's comb read as a series on half its blade-pass: still its own",
+          f"series {[s['f0_hz'] for s in fams['series']]}, on another comb {q.get('on_other')}, evidence {q.get('evidence')}")
+
+
+def test_on_a_short_record_the_tone_stands_unrivalled():
+    """AeroSonicDB's background clip 000000_2022-12-08_16-17-03 (10 s, four windows, no aircraft): a true rotor's comb
+    on an Osprey's blade-pass and a peak where the Osprey's tone belongs, with as high a peak beside it. On a record
+    under SEARCH_SHORT windows the search's tone must stand unrivalled among the places beside it; on a long record a
+    rival (another geared tone of the same machine, on three held-out Ospreys and Chinooks) does not refuse it. (The
+    search alone, as the planted studies call it: the lines' own reading of this comb is set aside.)"""
+    print("on a short record the search's second tone must stand unrivalled beside it")
+    global RNG
+    a = next(q for q in A.PROPELLERS if "397 rpm" in q["name"])
+    F = 19.80
+    comb = [(k * F, 0.05) for k in range(1, 13)]
+    tone = [(55.49 * F, 0.03)]
+    rival = [(55.49 * F * 1.031, 0.06)]          # 3.1 % over the tone's place, off the rotor's shaft orders
+
+    def search(parts, seconds, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=seconds)
+        q = [t for t in A.airframe_search(x, dict(series=[], clocks=[], single=[])) if t["airframe"] == a["name"]]
+        return A._mean_excess(x)[2], (q[0] if q else {})
+    alone = [search(comb + tone, 10, s) for s in (1, 2, 3)]
+    check(all(n < A.SEARCH_SHORT and q.get("identified") and q.get("tone_rivals") == 0 for n, q in alone),
+          "10 s, the tone alone beside its place: named (3 draws)", f"{[(n, q.get('identified'), q.get('tone_z'), q.get('tone_rivals')) for n, q in alone]}")
+    beside = [search(comb + tone + rival, 10, s) for s in (1, 2, 3)]
+    check(all(not q.get("identified") and (q.get("tone_rivals") or 0) >= 1 for n, q in beside),
+          "10 s, a higher peak 3 % beside the tone's place: not named (3 draws)",
+          f"{[(n, q.get('identified'), q.get('tone_z'), q.get('tone_rivals')) for n, q in beside]}")
+    long_ = [search(comb + tone + rival, 60, s) for s in (1, 2, 3)]
+    check(all(n >= A.SEARCH_SHORT and q.get("identified") and q.get("tone_rivals") is None for n, q in long_),
+          "60 s, the same rival: named, as before (3 draws)", f"{[(n, q.get('identified'), q.get('tone_z'), q.get('tone_rivals')) for n, q in long_]}")
+    f_, E_, n_ = A._mean_excess(tones_(comb + tone, seconds=10))
+    r0, places = A._tone_rivals(f_, E_, F, 55.49, 3, 1e9)
+    check(r0 == 0 and 25 <= places <= 60, "the places beside the tone leave the rotor's own shaft orders out", f"{places} places read of 82")
+
+
+def test_a_tone_in_few_windows_but_too_many_for_chance():
+    """`companion`'s second door: a tone in fewer windows than COMPANION_SHARE is heard where so many windows are
+    unlikely enough at the record's own rate (a cabin cut from several takes holds its tone in some of them)."""
+    print("a tone in fewer windows than the share, too many for chance")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("C-130 with T56"))
+    F, nwin = 68.0, 59
+    tone = lambda ks: [(8.129 * F + 0.05 * ((k % 3) - 1), 9.0, k) for k in ks]
+    c = A.companion(a, F, tone(range(0, 32, 2)), nwin)               # 16 of 59 windows, none beside
+    check(c["found_hz"] is not None and c["by_chance"] and c["share"] < A.COMPANION_SHARE and c["chance"] <= A.COMPANION_RARE_P,
+          "16 of 59 windows with the tone and none beside it: heard, by the chance", f"share {c['share']}, chance {c['chance']:.1e}")
+    check("of the windows only" in A._companion_said(c), "... and said so")
+    c = A.companion(a, F, tone(range(0, 40, 2)), nwin)               # 20 of 59: the share's own rule, as before
+    check(c["found_hz"] is not None and not c["by_chance"], "20 of 59 windows: heard by the share, as before", f"share {c['share']}")
+    c = A.companion(a, F, tone(range(0, 8, 2)), nwin)                # 4 of 59
+    check(c["found_hz"] is None, "4 of 59 windows: not heard", f"share {c['share']}, chance {c['chance']:.1e}")
+    # the record's own peaks beside the tone's place in a fifth of the windows: 16 of 59 is then no rarity
+    beside = [(8.129 * F + o, 9.0, k) for o in (-20.0, -10.0, 10.0, 20.0) for k in range(0, nwin, 5)]
+    c = A.companion(a, F, tone(range(0, 32, 2)) + beside, nwin)
+    c0 = A.companion(a, F, tone(range(0, 22, 2)) + beside, nwin)     # 11 of 59 beside a busy band
+    check(c0["found_hz"] is None and c0["chance"] > A.COMPANION_RARE_P, "11 of 59 windows in a band the record fills itself: not heard",
+          f"share {c0['share']}, the record's own rate {c0['noise_share']}, chance {c0['chance']:.1e}")
+    # the members of a tone's family keep the share's rule (the family was measured with it)
+    ch = next(q for q in A.PROPELLERS if q["name"].startswith("CH-47"))
+    fam = lambda ks: [(r * 11.25, 9.0, k) for r in ch["companion"]["family"]["ratios"] for k in ks]
+    c, c2 = A.companion(ch, 11.25, fam(range(0, 32, 2)), nwin), A.companion(ch, 11.25, fam(range(0, 40, 2)), nwin)
+    check(c["found_hz"] is None and not c.get("by_family") and bool(c2.get("by_family")),
+          "a family's members in 16 of 59 windows: not heard by the chance; in 20 of 59, by the share, as before")
+
+
+def test_a_tone_and_a_comb_at_different_times_are_not_one_aircraft():
+    """The record's own line at a second tone's place sounds with the record's own loud passages, and a comb from
+    elsewhere is drowned in them: comb and tone are then heard in different windows, and the search, which sums the
+    whole record, would complete a pair of them (IDEAS Ac14; `_comb_with_tone`). Comb and tone rising and falling together
+    are named."""
+    print("a tone and a comb heard at different times")
+    t = np.arange(int(60 * FS)) / FS
+    F = 68.1
+
+    def record(seed, kind):
+        rng = np.random.default_rng(seed)
+        loud = (t % 10.0) < 6.0                      # the record's own source: loud for 6 s of every 10
+        comb = sum(a * np.sin(2 * np.pi * k * F * t + rng.uniform(0, 6.3)) for k, a in ((1, 0.10), (2, 0.07), (3, 0.05), (4, 0.04)))
+        if kind == "apart":                          # its own line at 8.129 F, with its loud passages; the comb steady under it
+            return (rng.normal(0, 1, len(t)) * np.where(loud, 12.0, 1.0) + comb + 1.2 * np.sin(2 * np.pi * 8.129 * F * t) * loud).astype(np.float32)
+        return (rng.normal(0, 1, len(t)) * np.where(loud, 3.0, 1.0) + comb * np.where(loud, 1.0, 0.3)
+                + 0.25 * np.sin(2 * np.pi * 8.129 * F * t) * loud).astype(np.float32)
+
+    got = {"apart": 0, "together": 0}
+    for seed in (1, 2, 3):
+        for kind in got:
+            x = record(seed, kind)
+            ls, fams = read_ac(x)
+            q = next(q for q in A.airframe_search(x, fams) if q["airframe"].startswith("C-130 with T56"))
+            share, held_in, elsewhere, others = A._comb_with_tone(x, q["f0_hz"], 8.129 * q["f0_hz"])
+            if kind == "apart":
+                got[kind] += (not named(fams) and not q["identified"] and q["tone_apart"] is not None and share < A.APART_MIN
+                              and q["refused_apart"]["share"] == q["tone_apart"]
+                              and elsewhere - share >= A.APART_GAP and q["z"] >= A.SEARCH_Z and q["tone_z"] >= A.SEARCH_TONE_Z)
+            else:
+                got[kind] += (q["identified"] and q["tone_apart"] is None and "refused_apart" not in q and share >= 0.9)
+            if seed == 1:
+                print(f"    {kind}: the comb in {share:.2f} of the {held_in} windows that hold the tone, {elsewhere:.2f} of the {others} others; "
+                      f"comb z {q['z']:.0f}, tone z {q['tone_z']:.0f}")
+    check(got["apart"] == 3, "a comb and a tone that pass every test of the summed record, heard at different times: not named (3 draws)",
+          f"{got['apart']} of 3")
+    check(got["together"] == 3, "comb and tone rising and falling together: named (3 draws)", f"{got['together']} of 3")
+    # a comb too faint to stand in any one window is missing from none: the count alone must not refuse it
+    rng = np.random.default_rng(7)
+    x = (rng.normal(0, 1, len(t)) + sum(a * np.sin(2 * np.pi * k * F * t) for k, a in ((1, 0.013), (2, 0.012), (3, 0.011), (4, 0.010)))
+         + 0.06 * np.sin(2 * np.pi * 8.129 * F * t) * ((t % 10.0) < 6.0)).astype(np.float32)
+    share, held_in, elsewhere, others = A._comb_with_tone(x, F, 8.129 * F)
+    check(A._apart(x, F, 8.129 * F) is None and share < A.APART_MIN,
+          "a comb under 8 dB in every window, its tone held in some: not apart", f"the comb in {share:.2f} of {held_in} windows with the tone, {elsewhere:.2f} of {others} without")
+
+
+def test_a_tone_held_through_one_passage():
+    """`companion`'s third door (`_tone_stretch`): a cabin cut from several takes holds its second tone through one of
+    them. A contiguous stretch of windows with the tone, too unlikely at the record's own rate even counted over every
+    stretch tried, and with the comb in the same windows, is the tone; the same windows scattered, or without the
+    comb there, are not."""
+    print("a second tone held through one passage of the record")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("C-130J"))
+    F, nwin = 102.05, 39
+    comb = [(F + 0.01, 20.0, k) for k in range(nwin)]
+    tone = lambda ks: [(5.39 * F + 0.03 * ((k % 3) - 1), 9.5, k) for k in ks]
+    beside = [(5.39 * F + o, 9.0, k) for o in (-20.0, -10.0, 10.0, 20.0) for k in range(0, nwin, 10)]   # the record's own peaks
+    c = A.companion(a, F, tone(range(2, 10)) + comb + beside, nwin)
+    check(c["found_hz"] is not None and c["stretch"] and not c["by_chance"] and c["share"] < A.COMPANION_SHARE
+          and c["stretch"]["windows"] == 8 and c["stretch"]["chance"] <= A.COMPANION_STRETCH_P,
+          "8 windows in a row of 39 with the tone and the comb: heard, through the passage", f"{c['stretch']}")
+    check("through one passage" in A._companion_said(c), "... and said so")
+    c = A.companion(a, F, tone(range(2, 10)) + [q for q in comb if not 2 <= q[2] < 10] + beside, nwin)
+    check(c["found_hz"] is None, "the same passage with the comb missing from it: not heard")
+    c = A.companion(a, F, tone(range(0, 39, 5)) + comb + beside, nwin)
+    check(c["found_hz"] is None, "the same 8 windows scattered through the record: not heard", f"chance {c['chance']:.1e}")
+    c = A.companion(a, F, tone(range(2, 6)) + comb + beside, nwin)
+    check(c["found_hz"] is None, "4 windows in a row: not heard")
+
+
+def test_a_second_tone_on_another_comb_is_that_combs():
+    """The lines' path refuses a second tone that is a member of another comb of the record, as the search does
+    (`_tone_on_other_comb`): a background recording with no aircraft in it (AeroSonicDB, training) held a lone line at a
+    C-2A's blade-pass and, at 3.749 x, the 21st harmonic of its own series on 26.3 Hz. The airframe's own combs (its
+    shaft orders, its tone's family) are not another's; a comb too dense, or read too poorly to place the multiple,
+    claims nothing."""
+    print("a second tone on another comb of the record")
+    t = np.arange(int(30 * FS)) / FS
+    F = 147.468
+
+    def record(comb_hz, seed=0):
+        rng = np.random.default_rng(seed)
+        x = rng.normal(0, 1, len(t)) + 0.3 * np.sin(2 * np.pi * F * t) + 0.1 * np.sin(2 * np.pi * 3.749 * F * t)
+        if comb_hz:                                  # the members the clip's series was read with
+            x = x + sum(0.2 * np.sin(2 * np.pi * k * comb_hz * t + k) for k in (1, 2, 3, 12, 13, 16))
+        return x.astype(np.float32)
+
+    c2a = lambda fams: ([m for m in fams["single"] if m["airframe"].startswith("C-2A")],
+                        [m for m in fams["near"] if m["airframe"].startswith("C-2A")])
+    x = record(26.317)                               # 21 x 26.317 = 552.66 Hz, 0.2 Hz under the tone's place
+    ls, fams = read_ac(x)
+    one, near = c2a(fams)
+    on = near[0].get("tone_on_other_comb") if near else None
+    check(not one and bool(on) and on["k"] == 21 and abs(on["f0_hz"] - 26.317) < 0.01 and not named(fams, x),
+          "a lone line at a C-2A's blade-pass, its 'tone' the 21st harmonic of the record's own series: not named", f"{on}")
+    said = A.finding(dict(lines=ls, families=fams, windows=14, resolution_hz=0.25, fps=None, platform="aircraft"))
+    check("21st harmonic of the record's own" in said, "... and said so")
+    for comb_hz, label in ((None, "the same line and tone with no other comb: a C-2A, as before"),
+                           (27.9, "... and with a comb the tone is not on (27.9 Hz): a C-2A")):
+        ls, fams = read_ac(record(comb_hz))
+        one, near = c2a(fams)
+        check(len(one) == 1 and not one[0].get("tone_on_other_comb"), label, f"{[(m['hz'], m['companion']['found_hz']) for m in one]}")
+    # the rule itself, on made-up families: what is another's comb, and what is not
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("C-2A"))
+    T = 3.749 * F
+    series = lambda f0, ks, err=0.0: dict(f0_hz=f0, members=[dict(k=k, hz=k * f0 + err * (-1) ** k) for k in ks])
+    on = lambda c: A._tone_on_other_comb(a, F, T, dict(series=[c], clocks=[]))
+    check(on(series(T / 21, (1, 2, 3, 12, 13, 16))) is not None, "a series with the tone on its 21st: another's")
+    check(on(series(F / 8, range(1, 17))) is None and on(series(F / 4, range(1, 9))) is None,
+          "the propeller's own shaft orders (F / 8, F / 4; the tone is their 30th and 15th): not another's")
+    check(on(series(T / 105, range(1, 17))) is None, "a comb so dense that it claims one place in nine (5.3 Hz): claims nothing")
+    check(on(series(T / 21, (1, 2), err=0.3)) is None, "a comb read too poorly to place its 21st multiple: claims nothing")
+    check(on(series(T / 21, (1, 2, 3, 4))) is None, "a comb read to its 4th does not reach its 21st: claims nothing")
+    check(on(series(T, (1, 2, 3))) is None, "a series on the tone itself: the tone's own harmonics")
+    ch = next(q for q in A.PROPELLERS if q["name"].startswith("CH-47"))
+    check(A._tone_on_other_comb(ch, 11.25, 61.44 * 11.25, dict(series=[series(10.24 * 11.25, (1, 2, 3))], clocks=[])) is None,
+          "a CH-47's tone on the 6th of its own 115-Hz series: the airframe's own")
+
+
+def test_the_window_says_a_search_naming():
+    """The window's words (`plainly`) lead with an airframe the targeted search named, as they do with one the lines
+    named, and say which evidence named it: until round 2 a search's naming was in the finding only, and the window
+    said "something turning" (or "no aircraft is named") beside it."""
+    print("the window says an airframe the search named")
+    global RNG
+    RNG = np.random.default_rng(1)
+    F = 67.9
+    x = tones([(F, 0.02), (2 * F, 0.016), (3 * F, 0.014), (4 * F, 0.012), (8.129 * F, 0.015)], seconds=60)
+    ls, fams = read_ac(x)
+    fams["searched"] = A.airframe_search(x, fams)
+    head, rest = A.plainly(dict(audio_streams=[1], lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None,
+                                platform="aircraft"))
+    said = " ".join(rest)
+    check(not named(fams) and head.startswith("The sound names the aircraft: a C-130 with four-bladed propellers"),
+          "a T56 too faint for the lines: the headline names it", head)
+    check("too faint for any one tone to stand out" in said and "So is a second tone, at 8.13 times that" in said
+          and "no aircraft is named" not in said and "Something turns" not in said,
+          "its sentences say the comb added up and the second tone, and nothing says no aircraft is named", said[:400])
+    x = _wandering_rotor(1, "in step")
+    ls, fams = read_ac(x)
+    fams["searched"] = A.airframe_search(x, fams)
+    head, rest = A.plainly(dict(audio_streams=[1], lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None,
+                                platform="aircraft"))
+    said = " ".join(rest)
+    check(head.startswith("The sound names the aircraft: a CH-47 Chinook helicopter") and "The rotor's hum" in said
+          and "would not keep step" in said and "no aircraft is named" not in said,
+          "a rotor's tone followed in step: named in the headline, said in plain words", head + " | " + said[:300])
+
 
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
@@ -1114,7 +1716,17 @@ def main():
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
               test_a_clock_heard_through_the_frame_rate, test_the_flyover_checks, test_the_t56_familys_other_tone,
-              test_an_np2000_c130h_is_not_named, test_a_mains_track_follows_the_grid):
+              test_an_np2000_c130h_is_not_named, test_a_mains_track_follows_the_grid,
+              test_a_tone_in_step_with_a_wandering_comb, test_geared_tones_read_together,
+              test_the_search_reads_f_where_the_harmonics_peak, test_the_fit_is_not_dragged_by_a_neighbours_line,
+              test_a_wandering_rotors_f_and_its_uncertainty, test_a_comb_outside_the_range_is_not_the_airframes,
+              test_an_osprey_at_its_third_setting, test_a_comb_on_multiples_is_the_multiples_comb,
+              test_a_chinooks_tone_is_a_family,
+              test_a_long_comb_stands_member_by_member, test_a_propellers_shaft_orders_are_no_rotor,
+              test_a_guard_spares_the_rotors_own, test_on_a_short_record_the_tone_stands_unrivalled,
+              test_a_tone_in_few_windows_but_too_many_for_chance,
+              test_a_tone_and_a_comb_at_different_times_are_not_one_aircraft, test_a_tone_held_through_one_passage,
+              test_a_second_tone_on_another_comb_is_that_combs, test_the_window_says_a_search_naming):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

@@ -1425,6 +1425,94 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   Kabealo precision 0.30, recall 0.76 within 10 ms (2.5 onsets a shot); small.en 48.8 % (ATCO2) and 23.9 % (ATCOSIM)
   normalized word error, against large-v2's 29.1 % and 18.0 % zero-shot.
 
+**Round 2 (2026-11-25/26): naming airframes more often.** Real cabin recordings planted in the 35 tracks at 24 dB were
+named in 41 % of runs (281 of the 692 the tool names alone), and a sealed held-out set of on-board recordings read alone
+gave 40 of 72 right, none wrong (2026-11-24). The diagnosis (the PURSUE analysis, `analysis/corpus/audio_diag_named41`),
+a span-by-span reading of both spent held-out sets, and a stack of every development recording on the order axis found
+what stood in the way; each rule below was set on development recordings only (the training cabins, the held-out sets of
+2026-11-22 and 2026-11-23, the planted studies), a new sealed set having been sourced first, and checked on a second
+open set that no rule was tuned on (`dev_2026-11-25`, 64 spans of table airframes and 41 look-alikes), on Argyle's 593
+outdoor pieces, and on AeroSonicDB's 1,479 training clips. The rounds are in `docs/handoff-audio-paper.md` ("Round 2:
+log").
+- *The search's fundamental* (`_search_places`, `_search_humps`, `_search_f0`). Where every harmonic stands over
+  SEARCH_CAP the capped sum is exactly flat, over the whole stretch in which the same bins fall in the harmonics' windows
+  (a CH-47's: 44 grid points, 2.2 % wide), and the grid's "best" place was the flat stretch's low end: CH-47 DVIDS 909460
+  read 11.188 Hz on every track because 2 x 11.1875 + 0.125 = 22.5 (the number came from the bin grid), and the tone,
+  61.44 times further out, was looked for 4 Hz away. The search's F was more than 0.15 % off on 40 held-out spans, 32 of
+  them low; on the CH-47 0.4-1.2 % low on 15 of 23. Now a flat stretch is one place, at its middle; a harmonic's place is
+  its hump's center of power, with an uncertainty from its width and height; and a ladder lets a harmonic join the fit
+  only within 3 sigma of where the fit so far puts it, with weights of order squared over variance (the weighted estimator
+  for a harmonic comb: Li, Stoica, and Li 2000). A fitted F outside the entry's own range names nothing (`in_range`: a
+  P-3's shaft orders had been refined 1.7 % past an Osprey's blade-pass). Misreads over 0.15 % among the planted runs:
+  117 -> 23, of which 22 have no tone to find.
+- *A rotor's second tone followed in step* (`follow_comb`, `tone_in_step`): order tracking without a tachometer. The
+  comb's own phase is followed through the record from its members (each brought to rest, the phase steps divided by the
+  order and averaged with weights of order squared times signal-to-noise), the sound is put on an axis of blade-pass
+  cycles, and the tone is read at its order in 16-s blocks against the same reading at orders 2-8 % off. On 19 CH-47
+  spans the heard ratio is 61.4414 within 3 parts in 10^4 while the rotor wanders 0.1-0.5 %, and the tone stands 3.3 dB
+  higher followed than plain (H-60 +1.1 dB, MV-22 at 333 rpm +1.7 dB). It is a lock of frequency, not of phase at the
+  microphone: against the ratio times the comb's phase the tone keeps 35 % of its power over 4 s and 7 % over 30 s, so
+  one long spectrum gains little, and what the following buys is the wander undone, a ratio known three times closer, the
+  comb's F found again by itself, and a test of whether a line at the place belongs to the comb at all. It names only
+  where a steady line at the place would have lost FOLLOW_LOSS_DB = 6 dB in the same resampling and the tone stands
+  FOLLOW_GAIN_DB = 1 dB higher followed than plain: **a comb that holds still claims nothing** (every steady line keeps
+  step with it). The four-engine C-130s keep the windows' tests: their heard blade-pass is the sum of four propellers and
+  not the phase of the engine whose tone is heard (followed, T56 -0.1 dB on 13 spans, C-130J -0.1 dB on 12).
+- *An airframe's geared tones read together* (`tones_together`; table key `geared`). Stacked on the order axis, the 34
+  development CH-47 spans (27 units) carry a set of orders that recur from unit to unit: the 6,912-rpm synchronizing
+  shafts' own turning at 10.24 x the blade-pass with its 2nd, 3rd, and 6th multiples (10.2398 from the transmission's
+  tooth counts; the table's 61.44 x is the 6th), the 12,263-rpm shafts at 18.167 x, the engines' output shafts at
+  22.32 x, and four tones whose source was not found (124.11, 131.40, 133.83, and 158.72 x); the H-60's are its tail rotor
+  (4.611 x, and twice it), 57.51 x (992 Hz, on 11 of 11 units), 20.26 x, 11.44 x, and 113.67 x. The table tone is the one
+  that depends on where the camera is (a CH-47's 61.44 x passes on 0 of 5 spans with a cockpit in them; 10.24 x stands in
+  4 of 4). One tone accepted alone in place of the table's is clean for no airframe (on the bare tracks a single order
+  passes at 0.6-2.6 % of comb places under 350 Hz, about 3 % at 550-700 Hz, 4-10 % over 800 Hz); the sources counted
+  together at one common fundamental are: a CH-47 with 5 of its 7 sources standing where its comb stands, or all 7
+  whatever the comb; an H-60 with 4 of 5, or all 5. A shaft's line and its multiples count once (a hum with harmonics
+  matches a 1 : 2 : 3 pattern as one thing). Chance: 0 of 6,560 and 0 of 7,008 placements off the airframe's range.
+- *The table* (`PROPELLERS`, `_match`). A third Osprey entry: its proprotors run at three settings in steps (333, 397, and
+  about 410 rpm: 218 windows on 24 clips at 20.41-20.60 Hz, with the same 55.49 x tone; 2 of 821 windows lie between the
+  upper two), so the earlier note that near 409 rpm there was too little of the tone to say was wrong. Its window is its
+  own, +-0.75 % (a CH-53E's main rotor beats 1.2 % above it), read wherever MATCH was. The CH-47's entry accepts the 1st
+  and 3rd members of its tone's family together (115.2 and 345.6 Hz) where the 6th is not heard; the 3rd alone named an
+  H-60 a CH-47, so never alone. A comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F (a
+  C-130J's 102.06-Hz blade-pass is x5 and x10 of 20.41 Hz, where the new entry looks; m = 2 is spared where the
+  blade-pass lies under the band). What turns at the tones (the PURSUE analysis,
+  `analysis/methods/audio_order_tracking_refs.md`): the T56 C-130's 8.129 x and the C-130J's 5.390 x fit a nine-piston
+  engine-driven hydraulic pump on a geared pad (2.403 an engine turn against 2.4006-2.4015 measured; the C-130J's on the
+  condition of nine pistons), which the P-3 does not have; the H-60's ratio from tooth counts is 4.6136. The P-3's own
+  1,590-Hz tone is its supply's 4th harmonic and holds its frequency while the blade-pass moves.
+- *A rotor's comb read member by member* (`_long_comb`): each harmonic to x24 ranked among the record's own places
+  beside it, the ranks combined by Fisher's method over all members and over those off every 2nd, 3rd, 5th, and 7th.
+  Where it stands it does for the sum's z and for the fundamental's two tests, so a camera that never recorded a rotor's
+  17-20 Hz, or a phone's 150-Hz cut, no longer hides it (through the phone chain the planted cabins are named 297 times
+  of 770 at 24 dB against 124). The denser-comb and other-comb guards spare the rotor's OWN shaft orders only (blade-pass
+  over blades and its multiples, 10 dB under the comb): spared wholesale they name an MV-22 a CH-47.
+- *The tone's chance.* On a record under SEARCH_SHORT = 20 windows the search's tone must stand unrivalled among the
+  places beside it (`_tone_rivals`: ratios 2-8 % off, the comb's own shaft orders left out): a 10-s background clip with a
+  three-bladed rotor's comb on an Osprey's blade-pass and a peak of z 9.6 at the tone's place had been named, where the
+  same test passed at 5 of 42 places beside it. On the lines' path a tone in fewer windows than COMPANION_SHARE is heard
+  where so many windows are less likely than 1e-7 at the record's own rate (15 % of them and five at least), or where it
+  is held through one passage of the record with the comb (`_tone_stretch`); a second tone that is a member of another
+  comb of the record is that comb's (`_tone_on_other_comb`: a lone 147.5-Hz line with the 21st harmonic of the clip's own
+  26.3-Hz series had been named a C-2A, by the code of record too); and a fixed-wing comb and tone heard at different
+  times are not one aircraft's (`_apart`), which refuses the planted MQ-9-like comb completing a pair through PR111's
+  own 554-Hz line (IDEAS Ac14): the first test with power there, and only where the track's line comes and goes.
+- *Tried and not shipped.* A fixed-wing comb of two members in place of SEARCH_MOST (it named an Argyle piece a T56
+  C-130: 68.75 and 137.5 Hz with a steady 559.6-Hz line through ten minutes at night); the tone looked for over the
+  comb's own 3 sigma with F then taken from the tone (three wrong candidates stopped only by later tests); a governed
+  propeller's tone held in long blocks (nothing measured tells it from a track's own steady line: co-modulation,
+  steadiness, and the tone's harmonics do not separate); any single alternative tone. What no rule reaches: a cabin whose
+  tone is not there to hear. Of the 2026-11-23 set's 18 spans still unnamed, most are flight decks and cockpits (a T56
+  flight deck holds the 8.129 x tone 3.8-4.8 dB over its floor, where noise alone gives 4-5; cargo compartments
+  12.9-23.9 dB), music, or speech.
+- *Tested* (development data; the frozen code's final runs are in the handoff). Planted cabins named at 24 dB: 281 ->
+  358 of the 770 runs encoded, 124 -> 297 through a phone; synthetic plants 1,074 -> 1,146 of 2,080; spans read alone:
+  the 2026-11-23 set 40 -> 54 of 72, the open validation set 25 -> 39 of 64, none wrong. False namings: synthetic decoys
+  3 -> 1 of 1,050; real decoys 12 -> 11 of 1,680; a cabin named as another airframe 0 encoded and 1 through a phone, the
+  same run as before; look-alike spans named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and
+  propellers); Argyle none in 593 pieces; AeroSonicDB's training clips none of 1,479 (the code of record names one).
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a

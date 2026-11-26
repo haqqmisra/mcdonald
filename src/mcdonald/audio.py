@@ -129,12 +129,31 @@ REFINE_SAME = 0.02    # Hz: per-harmonic estimates (hz / k) this close to a grou
 REFINE_MIN_K = 3      # harmonics a supply found in the full record needs
 BUS_SHOWN_K = 6       # ... and a bus only possible in 4-s windows (its lines shared with the frame comb) is shown by this
                       # many off that comb in the whole record
-MATCH = 0.015         # a series within this share of an airframe's blade-pass in flight matches it
+MATCH = 0.015         # a series within this share of an airframe's blade-pass in flight matches it (an entry may carry
+                      # a narrower window of its own, `match`: `_match`)
 COMPANION_TOL = 0.0015  # an airframe's second tone sits within this share of its ratio x the blade-pass heard ...
                         # (measured: within 0.05 %; a wider search lets noise peaks in on short records)
 COMPANION_DB = 8.0     # ... as a peak this far over the local median (it is looked for where it should be, so lower
 COMPANION_SHARE = 0.3  # than a line's EXCESS_DB) in at least this share of the windows,
 COMPANION_P = 0.01     # the chance of so many windows with a peak in the tone's band, at the record's own rate beside it
+COMPANION_RARE_SHARE, COMPANION_RARE_P, COMPANION_RARE_N = 0.15, 1e-7, 5   # ... or in fewer windows (this share and this
+                       # many at least) where that chance is this small. The chance governs, the share does not bind. Mapped
+                       # 2026-11-25 on 3,663 cached planted mixes and the 203 development spans read alone, over chances 1e-3
+                       # to 1e-10 and shares 0.10-0.25: at 1e-7 two held-out spans are heard that the share refused (T56
+                       # 326533 from 330 s: 42 of 149 windows, chance 4.5e-16; C-130J 581701: 21 of 104, 6.3e-8) and no
+                       # decoy; the nearest tone that is not the airframe's stands at 7.7e-6 (the C-130J idling on the
+                       # ground, 16 of 59 windows, which the share's rule names in other draws), the next at 2.1e-4 (a
+                       # CH-47 cabin's 146- and 549-Hz lines as a C-2A's), and on look-alike cabins at 0.085. From 1e-5 up
+                       # the idling C-130J is named once more; at 1e-4 a third span is heard (C-130J 853390, 8.3e-5)
+COMPANION_STRETCH, COMPANION_STRETCH_P = 6, 1e-4   # ... or through one passage: a contiguous stretch of this many windows
+                       # or more, half of them holding the tone, whose chance at the record's own rate, times the stretches
+                       # tried, is at most this (see `_tone_stretch`). Mapped 2026-11-25 on the same mixes and spans, on
+                       # the lines' combs: at 1e-4 two held-out spans the share refused (C-130J 853390, 8 of 8 windows in a
+                       # row, 2.2e-7; 581701, 7 of 7, 2.7e-6) and 13 planted cabins more at 24 and 18 dB, no decoy; the
+                       # nearest tone that is not the airframe's at 4.8e-3 (a track's own 554-Hz line under a planted
+                       # MQ-9-like series), then 1.9e-2. At 1e-2 that decoy is named. Through the search's combs the same
+                       # reading named a P-3's shaft orders an MV-22 (held-out 465041, 14 of 28 windows): not built there
+COMPANION_STRETCH_COMB = 0.5   # ... with the comb heard in at least this share of the stretch's windows
 COMPANION_SPREAD, COMPANION_SPREAD_HZ = 0.0015, 0.3  # its frequency spread across them at most 0.15 % (or 0.3 Hz):
                       # real second tones spread 0.02-0.11 %, noise in a +-0.4 % band about 0.23 % (1.3 Hz at 550)
 SINGLE_MATCH = 0.0075  # a lone line (no harmonics) within this share of an airframe's blade-pass, AND its second tone
@@ -185,27 +204,40 @@ PROPELLERS = [
     # 3-4 dB in the mean, in 14-30 % of the windows). Neither naming held up in the planted studies: a P-3 entry of its
     # own (named where the 8.13x was not heard) named C-130 cabins whose 8.13x a track masked (round r9), and the 23.38x
     # as the T56 family's second tone named MQ-9-like decoys on tracks with their own steady line near 1,590 Hz (r15).
-    # So a P-3 is not named. A C-130H re-fitted with
+    # So a P-3 is not named. And its tone is not at a ratio at all (round 2, 2026-11-25; 7 spans of 5 P-3 clips): on
+    # DVIDS 465041 it holds 1,583.2-1,583.6 Hz through three spans while the blade-pass moves from 68.03 to 67.74 Hz
+    # (0.43 %), so "the ratio" reads 23.27, 23.28, 23.38; across the five clips it stands at 1,583-1,599 Hz (apparent
+    # ratio 23.27-23.43). A fixed tone near 1,590 Hz, which is what a track's own line mimics; the 8.13x tone is on none
+    # of the seven (z 1-4.5). A C-130H re-fitted with
     # eight-bladed NP2000s keeps the 1,020 rpm (136 Hz) and, the second tone following the engine, the T56's 552.8 Hz at
-    # 4.0645x -- predicted, then found at 4.0640 on one of five cabins (DVIDS 808050). Not an entry: its blade-pass is the
+    # 4.0645x -- predicted, then found at 4.0640 on one of five cabins (DVIDS 808050), and since on 3 of 9 spans of 7
+    # clips (808050 and 1029111, a cargo bay, strongly: 4.0642 and 4.0674; 893627 weakly; the other six are flight decks
+    # but one; blade-pass 135.8-136.1 Hz). Not an entry: its blade-pass is the
     # 54H60's second harmonic and its tone the same engine's, so a T56 C-130 completes it (round r9). The C-27J has the
-    # C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087), the same 102-Hz blade-pass; whether it carries
-    # the C-130J's 5.39x tone is untested.
+    # C-130J's AE2100 and Dowty R391 at 1,020.7 rpm (EASA TCDS P.087), the same 102-Hz blade-pass, and carries the
+    # C-130J's tone exactly: 5.3905 and 5.3907 x on the two spans of the one on-board clip found (RAAF, DVIDS 873979;
+    # blade-pass 102.05-102.06 Hz), with its second harmonic at 10.78 x. By its sound a C-27J is named a C-130J.
+    # The second tone of both C-130 entries (and of the C-2A's and the NP2000 C-130H's: 550-553 Hz whatever the blades)
+    # is a sound of the cargo compartment: over its surroundings it stands 12.9-23.9 dB in five T56 cabins, gun decks,
+    # and cargo bays and 3.8-6.8 dB on five T56 flight decks in flight (four not named), 19.9-22.7 dB in three C-130J
+    # cargo bays and 3.8-8.0 dB on six C-130J flight decks (three not named): held-out sets of 2026-11-22/23.
     dict(name="C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)",
          plain=("a C-130 with four-bladed propellers", "T56 engines: the older C-130s, and the AC-130H, U and W gunships"),
          blades=4, rpm=1020.0,
-         measured_flight_hz=(68.00, 68.25), measured_ground_hz=(66.25, 70.75),
+         measured_flight_hz=(67.65, 68.45), measured_ground_hz=(66.25, 70.75),
          companion=dict(ratio=8.129, what="a steady tone at 8.13 x the blade-pass (553 Hz at 68 Hz)",
                         measured="8.127-8.130 in flight on DVIDS 387408/387446 (41 windows each)"),
          sources="AOPA, 'Lockheed Martin C-130H Hercules' (2017): 1,021 rpm; T56 13,820 rpm through 13.54:1. "
                  "Measured on DVIDS 387408/387446 (AFSOC AC-130H/U, 2011): 68.00-68.25 Hz in flight; 66.25-66.75 "
-                 "taxiing, 70.25-70.75 at engine start"),
+                 "taxiing, 70.25-70.75 at engine start. On 18 held-out spans in flight (16 clips, 2012-2021: AC-130U/W, "
+                 "MC-130H, HC-130N/P, C-130H) 67.65-68.45 Hz, the tone at 8.129 x wherever it stood (14 of them)"),
     dict(name="C-130J with AE2100 engines and six-bladed Dowty R391 propellers (C-130J, AC-130J, MC/HC/KC-130J)",
          plain=("a C-130J with six-bladed propellers", "the newer C-130s, and the AC-130J gunship"),
          blades=6, rpm=1020.0,
          measured_flight_hz=(102.0, 102.0), measured_ground_hz=(65.75, 75.0),
          companion=dict(ratio=5.390, what="a steady tone at 5.39 x the blade-pass (550 Hz at 102 Hz)",
-                        measured="5.390 in flight on six DVIDS C-130J/AC-130J clips; on the ground it scatters (7.4-8.2)"),
+                        measured="5.390 in flight on six DVIDS C-130J/AC-130J clips; on the ground it scatters (7.4-8.2); "
+                                 "a C-27J carries it too (5.3905, 5.3907 on DVIDS 873979)"),
          sources="EASA TCDS P.087 (R391: maximum continuous 1,020.7 rpm); Lockheed Martin Service News v26n3 (one "
                  "1,020-rpm setting in flight but flight idle). Measured on DVIDS 826283 (AC-130J live fire) and "
                  "1012667 (C-130J cockpit): 102.0 Hz in flight; 65.75-75 Hz loading and taxiing, 102 on the "
@@ -216,15 +248,62 @@ PROPELLERS = [
          measured_flight_hz=(17.20, 17.28), measured_ground_hz=(17.20, 17.28),
          companion=dict(ratio=4.611, what="the tail rotor's blade-pass at 4.61 x the main rotor's (79.5 Hz at 17.2 Hz)",
                         measured="4.605-4.614 on five DVIDS UH-60 clips (878819, 694543, 833893, 911411, 920268)"),
+         # Its geared tones, read together (`tones_together`). From the stack of every development recording on the order
+         # axis (round 2, agent `orders`: 12 spans of 11 clips from 11 units, 2015-2026, with the comb there): the tail
+         # rotor's blade-pass and its double on 10 and 5 units, 57.51 x on all 11 (992 Hz, 22 dB over its floor: 230.05 a
+         # turn of the main rotor; what turns there was not found), 20.26 x on 9 (349.5 Hz), 11.44 x on 8 (197.6 Hz), 113.67 x
+         # on 9 (1,962 Hz); each keeps its order while the rotor's speed differs from clip to clip (slopes of log hz on
+         # log F 0.84-1.11). None alone is fit to name: a C-130J's own lines sit at two of them, read at its 17.0-Hz
+         # propeller shaft (976 Hz on 8 of 23 spans at 57.51 x; its flight deck's 195-Hz line on 9 at 11.44 x), and the
+         # 57.51 x read as a second tone named two C-130J cabins.
+         geared=dict(need=(4, 5), tones=(
+             dict(ratios=(4.611, 9.2285), what="the tail rotor's blade-pass and its double (79.5 and 158.7 Hz)"),
+             dict(ratios=(57.512,), what="a tone at 57.51 x (992 Hz)"), dict(ratios=(20.261,), what="a tone at 20.26 x (349.5 Hz)"),
+             dict(ratios=(11.444,), what="a tone at 11.44 x (197.6 Hz)"), dict(ratios=(113.671,), what="a tone at 113.67 x (1,962 Hz)"))),
          sources="Main rotor 258 rpm, four-bladed main and tail rotors (YUH-60A specification, as given by This Day in "
                  "Aviation). Measured on DVIDS UH-60 clips: main rotor blade-pass 17.20-17.28 Hz (its x4, 68.8-69.1 Hz, "
-                 "is near a T56's 68), tail rotor 79.2-79.7 Hz; the rotor runs at its governed speed on the ground too"),
+                 "is near a T56's 68), tail rotor 79.2-79.7 Hz; the rotor runs at its governed speed on the ground too. "
+                 "The tail rotor also makes a series of its own on half its blade-pass (39.7 Hz: 79.3, 119.0, 158.7 Hz on "
+                 "DVIDS 955590; its 158.7 Hz, 9.227 x, on 10 of 18 held-out spans). The main rotor's harmonics do not fix "
+                 "its blade-pass to the tone's 0.15 %: their own peaks give 17.20-17.28 Hz on DVIDS 653963"),
     dict(name="CH-47 Chinook helicopter with two three-bladed rotors at 225 rpm (CH-47D/F, MH-47)",
          plain=("a CH-47 Chinook helicopter", "the tandem-rotor Chinook"),
          blades=3, rpm=225.0, kind="rotor",
          measured_flight_hz=(11.237, 11.256), measured_ground_hz=None,
+         # The tone is the 6th member of a family on 10.24 x the blade-pass (115.2 Hz; 30.72 x the rotor's shaft speed).
+         # On the 25 CH-47 spans of the held-out sets of 2026-11-22/23 (z >= 8 within 0.4 % on some axis): x1 115.2 Hz
+         # stands on 19, x3 345.6 Hz on 20, x6 691.2 Hz on 18; a glass cockpit (DVIDS 892431) has x1 and x3 (21 dB) and no
+         # x6. `family`: x1 and x3 TOGETHER stand in for an x6 not heard, each by the tone's own test. Measured on 201
+         # development items read alone (34 of them CH-47s; the tool's tests at the search's every candidate with its
+         # comb found): x1 and x3 together pass on no other aircraft (highest z there 1.4 at x1); x3 ALONE passes on an
+         # H-60 cockpit with every guard passed (DVIDS 955590, z 8.1) -- so not alone; and the rotor's 92nd shaft order
+         # sits at 30.667 x, 0.17 % under x3 (x1 has none within 0.9 %). x7 (806 Hz) is no member to use: the 400-Hz
+         # supply's second harmonic stands at 800-804 Hz.
          companion=dict(ratio=61.44, what="a steady tone at 61.44 x the blade-pass (691 Hz at 11.25 Hz)",
-                        measured="61.430-61.470 on nine spans of seven DVIDS CH-47 cabin clips from five units, 2012-2025"),
+                        measured="61.430-61.470 on nine spans of seven DVIDS CH-47 cabin clips from five units, 2012-2025",
+                        family=dict(ratios=(10.24, 30.72),
+                                    what="two steady tones at 10.24 and 30.72 x the blade-pass (115 and 346 Hz at 11.25 Hz), "
+                                         "the lower members of the family whose sixth is the tone at 61.44 x",
+                                    measured="as multiples of 10.24: 10.237-10.244 (x1) and 10.234-10.245 (x3) on 19 and 20 of "
+                                             "25 held-out CH-47 spans")),
+         # Its geared tones, read together (`tones_together`). From the stack of every development recording on the order
+         # axis (round 2, agent `orders`: 34 spans of 28 clips from 27 units, 2010-2026): three shafts whose speeds are
+         # sourced show their own turning -- the 6,912-rpm synchronizing shafts at 10.24 x and its 2nd, 3rd, and 6th multiples
+         # (115.2 Hz; 249,441 / 8,120 / 3 = 10.2398 from the transmission's tooth counts; the table's 61.44 x is the 6th), heard
+         # on 20, 18, 20, and 21 units; the 12,263-rpm shafts into the combining transmission at 18.167 x and its double
+         # (204.4 Hz; 12,263 / 225 / 3 = 18.167: Rose 1990), on 17 and 15; the engines' 15,063-rpm output shafts at 22.32 x
+         # (251.1 Hz; 22.316), on 12 -- and four tones as common whose source was not found: 124.11 x (1,396 Hz) on 22,
+         # 133.83 x (1,506 Hz) on 21, 158.72 x (1,786 Hz) on 22, 131.40 x (1,478 Hz) on 20. Each keeps its order while the
+         # rotor's speed differs from clip to clip (slopes 0.88-1.11) and stands higher followed in step with the comb on
+         # 11-23 spans of those where the following can tell. Left out: its 400-Hz supply's harmonics (71.43 x and 71.12 x,
+         # 804 and 800 Hz, on 22 and 20 units: geared to the rotor here, but where every track's own supply sits) and the
+         # rotor's own shaft orders (35.33 x = 106 a turn, the upper planetary stage's mesh).
+         geared=dict(need=(5, 7), tones=(
+             dict(ratios=(10.24, 20.48, 30.72, 61.44), what="the synchronizing shafts' own turning (115.2 Hz) and its multiples"),
+             dict(ratios=(18.167, 36.333), what="the 12,263-rpm shafts' own turning (204.4 Hz) and its double"),
+             dict(ratios=(22.319,), what="the engines' output shafts' own turning (251.1 Hz)"),
+             dict(ratios=(124.107,), what="a tone at 124.11 x (1,396 Hz)"), dict(ratios=(133.832,), what="a tone at 133.83 x (1,506 Hz)"),
+             dict(ratios=(158.719,), what="a tone at 158.72 x (1,786 Hz)"), dict(ratios=(131.4,), what="a tone at 131.40 x (1,478 Hz)"))),
          sources="TM 55-1520-240-T-1 (CH-47D), para. 2-1.1: rotor speed 225 rpm at 100 % N2, '3/rev ... 11.25 cycles per "
                  "second'. Measured on DVIDS 892553, 909460, 951831, 970010, 934130 (in flight, cabin), held out 971765 and "
                  "152565: blade-pass 11.237-11.256 Hz, under the 12-Hz band, so heard as its multiples (22.5, 33.75, 45 ...)"),
@@ -245,7 +324,30 @@ PROPELLERS = [
                         measured="55.41-55.50 on six DVIDS gunnery clips at 396 rpm (55.38 on a seventh, noisy)"),
          sources="Schiff, AOPA Pilot, November 2009: 397 rpm in helicopter mode. Measured on DVIDS 431732, 749465, 525296, "
                  "967062, 930394, 971712, 770489 (ramp and cabin gunnery in flight): blade-pass 19.800-19.830 Hz (396 rpm). "
-                 "On takeoff and landing the rotors ran near 409 rpm (20.43-20.49 Hz), with too little of the tone to say"),
+                 "On takeoff, on landing, and in the hover the rotors run at a third setting near 410 rpm, with the same "
+                 "tone: the next entry (an earlier note here read 'too little of the tone to say')"),
+    # The Osprey's third setting (round 2, 2026-11-25). 39 MV-22/CV-22 clips read whole in 8-s windows (the two held-out
+    # sets of 2026-11-22/23 and the training clips): where a comb and a tone of 13 dB at 55.25-55.75 x it stand together
+    # (821 windows) the blade-pass sits at 16.57-16.64 Hz (294 windows), 19.75-19.86 (309), or 20.41-20.60 (218 windows
+    # on 24 clips, median 20.53; by the tone 1,133.8-1,142.1 Hz, ratio 55.50, 16-84 % 55.44-55.58), and between the upper
+    # two (19.98-20.33 Hz) in 2 windows of 821: three settings, in steps. The top one is 0.9 % wide, the others 0.4-0.5 %
+    # (5 clips at 408-409 rpm, 17 at 410-411). Hovering for a fast rope (DVIDS 424142, 400171: 20.55-20.56 Hz, the tone
+    # at 55.43-55.48 x, 10-11 dB), taking off, and landing (training clips 1009490, 315033, 859674: 9-10 windows each).
+    # Its window is its own, +-0.75 % (`match`): a CH-53E's main rotor beats at 20.74-21.10 Hz (8 held-out cabins), inside
+    # MATCH's 1.5 % of 20.6 Hz. And 102.06 Hz, a C-130J's blade-pass, is 5 x 20.41 Hz, with tones of the C-130J's own at
+    # 1,138.4 and 1,140.7 Hz on one cabin (DVIDS 547512): hence the search's rule that a comb standing only on multiples
+    # of one m is the comb of m x F.
+    dict(name="MV-22/CV-22 Osprey with its proprotors at 410 rpm (hover, takeoff, and landing)",
+         plain=("an MV-22 or CV-22 Osprey, its rotors at hover speed", "the tilt-rotor Osprey"),
+         blades=3, rpm=410.0, kind="proprotor", match=0.0075,
+         measured_flight_hz=(20.39, 20.60), measured_ground_hz=None,
+         companion=dict(ratio=55.49, what="a steady tone at 55.49 x the blade-pass (1,138 Hz at 20.5 Hz)",
+                        measured="55.44-55.58 (median 55.50) in 218 eight-second windows of 24 DVIDS clips; 55.43-55.48 on "
+                                 "two spans in the hover"),
+         sources="Karem, US 6,641,365 B2 (2003): 412 rpm in helicopter mode. Measured on 24 DVIDS MV-22/CV-22 clips "
+                 "(training 1009490, 315033, 859674, 431732, 749465; held out 2026-11-22/23: 424142, 400171, 67418, 1013464, "
+                 "484662, 736049, 976883, 672282, and others): blade-pass 20.41-20.60 Hz (408-412 rpm), per-clip medians "
+                 "20.39-20.59"),
     dict(name="C-2A Greyhound with T56 engines and eight-bladed NP2000 propellers at 1,106 rpm (also the E-2C/D)",
          plain=("a C-2A Greyhound with eight-bladed propellers", "the Navy's carrier transport, and the E-2 Hawkeye"),
          blades=8, rpm=1106.0,
@@ -260,7 +362,9 @@ PROPELLERS = [
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
-# -- a ratio Doppler cannot move. Hence the rule that a blade-pass alone identifies nothing.
+# -- a ratio Doppler cannot move. Hence the rule that a blade-pass alone identifies nothing. (On 4 of 8 held-out spans
+# of 5 more clips the 9.00 x measures 8.998-9.010 with the blade-pass anywhere from 76 to 109 Hz, taxiing and passing:
+# an exact integer, the comb's own 9th member, not a second machine's tone.)
 
 
 # ---- reading the file ---------------------------------------------------------------------------------
@@ -1071,6 +1175,67 @@ def _poisson_tail(n, lam):
     return float(poisson.sf(n - 1, lam))
 
 
+TONE_COMB_HZ = 0.3     # a second tone within this of a multiple of another comb read in the record is that comb's: the
+                       # search's tolerance (`on_other` in `airframe_search`) without its share of the frequency -- the
+                       # search predicts the tone's place from a fundamental it knows to 0.05 %, the lines read the tone
+                       # itself (a line that IS a clock's member was read up to 0.13 Hz from its place) -- at 0.55 Hz an
+                       # MV-22's 1,099-Hz tone was given to the 11th of PR107's own 99.9-Hz series half a hertz away
+TONE_COMB_CHANCE = 0.05   # ... of a comb whose multiples lie far enough apart: a tone falls within the tolerance of one
+                       # of them by chance in twice the tolerance over the fundamental of the places it could take, and a
+                       # comb that would claim more than this share of them claims none (under 12 Hz at 0.3 Hz)
+TONE_COMB_LINE_HZ = 0.03  # ... as far up as its fundamental places a multiple within the tolerance: the order times the
+                       # fundamental's uncertainty (the members' scatter about the fit, no member taken as read better
+                       # than this; a clock's own sigma) ...
+TONE_COMB_REACH = 2    # ... and no further than this many times the highest member read: a comb heard to its 16th is
+                       # extended to its 32nd (the background clip's series, read to x16, holds the tone at x21); PR166's
+                       # 19.6-Hz series, read to x4, had claimed a planted MV-22's 921-Hz tone as its 47th
+
+
+def _comb_sigma(c):
+    """The uncertainty of a comb's fundamental (Hz): a clock's own `sigma_hz`; a series', from its members' scatter
+    about k x f0 (each taken as read no better than TONE_COMB_LINE_HZ). None with no member."""
+    if c.get("sigma_hz"):
+        return float(c["sigma_hz"])
+    ks = np.array([m["k"] for m in c.get("members", [])], float)
+    hz = np.array([m["hz"] for m in c.get("members", [])], float)
+    if not len(ks):
+        return None
+    s = float(np.sqrt(np.sum((hz - ks * c["f0_hz"]) ** 2) / max(len(ks) - 1, 1)))
+    return max(s, TONE_COMB_LINE_HZ) / float(np.sqrt(np.sum(ks ** 2)))
+
+
+def _tone_on_other_comb(a, F, tone_hz, fams):
+    """Is the second tone heard for airframe `a` on blade-pass F a member of another comb of the record? {f0_hz, k,
+    off_hz, kind} for the first series or clock of `fams` with a multiple k >= 2 within TONE_COMB_HZ of `tone_hz`,
+    where that comb is not too dense to claim anything (TONE_COMB_CHANCE), reaches that far (its fundamental places the
+    multiple within the tolerance, `_comb_sigma`, and k is at most TONE_COMB_REACH times its highest member read), and
+    it is not the airframe's own: the
+    comb on F itself (within 1 %, as the search holds), its shaft orders (F / m, m dividing the blade count), or a
+    comb on one of the entry's own geared ratios (its tone's `family`, its `geared` tones: a CH-47's 691-Hz tone is the
+    6th harmonic of its own 115-Hz series). A series on the tone itself (k = 1) is the tone's own harmonics. Else None."""
+    tol = TONE_COMB_HZ
+    own = list((a["companion"].get("family") or {}).get("ratios", ())) + [r for t in (a.get("geared") or {}).get("tones", ())
+                                                                        for r in t["ratios"]]
+    for kind in ("series", "clocks"):
+        for c in fams.get(kind) or []:
+            G = c.get("f0_hz")
+            if not G or abs(G - F) <= 0.01 * F or 2 * tol / G > TONE_COMB_CHANCE:
+                continue
+            k = int(round(tone_hz / G))
+            if k < 2 or abs(tone_hz - k * G) > tol:
+                continue
+            sg = _comb_sigma(c)
+            if sg is None or k * sg > tol or k > TONE_COMB_REACH * max(q["k"] for q in c["members"]):
+                continue
+            m = int(round(F / G))
+            if m >= 2 and a["blades"] % m == 0 and abs(F - m * G) <= max(0.25, SERIES_TOL * F):
+                continue
+            if any(abs(G / (r * F) - 1) <= 2 * COMPANION_TOL for r in own):
+                continue
+            return dict(f0_hz=round(G, 3), k=k, off_hz=round(tone_hz - k * G, 3), kind="series" if kind == "series" else "clock")
+    return None
+
+
 def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     """Explain the lines, in order: the codec's frame families, the video's frame rate, a 400-Hz supply (an aircraft's
     bus, or on another `platform` an inverter's or a generator's: `SUPPLY`), the mains, then any other harmonic
@@ -1318,6 +1483,18 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
             for m in (s_.get("propeller") or {}).get("matches_in_flight", []):
                 if m.get("identified"):
                     m["identified"], m["in_denser_comb"] = False, d["g"]
+    # a second tone that is a member of another comb of the record is that comb's, not the airframe's: the search
+    # refuses it (`on_other`), and the lines' path had not (an AeroSonicDB background clip, no aircraft: a lone 147.47-Hz
+    # line read as a C-2A's blade-pass with "its second tone" at 552.86 Hz, the 21st harmonic of the record's own
+    # series on 26.32 Hz; `_tone_on_other_comb`)
+    for s_ in fams["series"]:
+        for m in (s_.get("propeller") or {}).get("matches_in_flight", []):
+            c = m.get("companion") or {}
+            if m.get("identified") and c.get("found_hz") and not c.get("by_family"):
+                a = next(q for q in PROPELLERS if q["name"] == m["airframe"])
+                on = _tone_on_other_comb(a, s_["f0_hz"], c["found_hz"], fams)
+                if on:
+                    m["identified"], m["tone_on_other_comb"] = False, on
     # a known airframe's blade-pass heard as a single line, its harmonics too weak to make a series (an AC-130J in
     # flight: 102 Hz alone in most windows)
     matched = {m["airframe"] for s in fams["series"] if s["propeller"] for m in s["propeller"]["matches_in_flight"]
@@ -1326,7 +1503,7 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     for a in PROPELLERS:
         bpf = a["blades"] * a["rpm"] / 60
         cand = [L for L in ls if a["name"] not in matched and L["steady"] and L["is"] is None
-                and abs(L["hz"] - bpf) <= MATCH * bpf]
+                and abs(L["hz"] - bpf) <= _match(a) * bpf]
         if not cand:
             continue
         L = max(cand, key=lambda L: L["excess_db"])
@@ -1337,7 +1514,11 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
         finer = _finer_comb_above(L["hz"], a["blades"], ls, peaks, nwin)
         if finer:
             entry["on_finer_comb"] = finer
-        if abs(entry["off"]) <= SINGLE_MATCH and comp and comp["found_hz"] and not finer:
+        theirs = (_tone_on_other_comb(a, L["hz"], comp["found_hz"], fams)
+                  if comp and comp["found_hz"] and not comp.get("by_family") else None)
+        if theirs:
+            entry["tone_on_other_comb"] = theirs
+        if abs(entry["off"]) <= _match(a, SINGLE_MATCH) and comp and comp["found_hz"] and not finer and not theirs:
             fams["single"].append(entry)
             claim(L, f"the blade-pass of {short}")
             for M in ls:                            # its harmonics, too few or too weak to have made a series
@@ -2095,6 +2276,80 @@ SEARCH_Z = 6.0        # the summed comb, against the record's own null
 SEARCH_TRY = 3        # the comb's best places tried in turn (the grid's local maxima)
 SEARCH_TONE_Z = 6.0   # the second tone (and the fundamental, where in band), against the spectrum within 50 Hz of it
                       # (4 let weak real tones of PR111 complete a T56 from a planted MQ-9-like comb)
+SEARCH_SHORT = 20     # windows (about 40 s): on a shorter record the mean of so few windows throws peaks of its own, and
+                      # the tone must stand unrivalled among the places beside it (`_tone_rivals`). A 10-s background clip
+                      # with no aircraft in it (AeroSonicDB's training fold, 000000_2022-12-08_16-17-03, four windows) held
+                      # a true rotor's comb on 19.77 Hz, 21 of 22 members to x24 -- an Osprey's blade-pass at 397 rpm to
+                      # 0.4 %, and a three-bladed light helicopter's at 394 rpm -- and a peak of z 9.6 where the Osprey's
+                      # tone belongs: the same test passed at 5 of 42 places beside it, one of them higher, and the
+                      # long comb's round (r4) named it an Osprey. Read alone, the 31 held-out spans the search names by
+                      # the windows' tone: every one of the 6 with 18 windows or fewer has no rival (z 14-57); the 3 that
+                      # have one run 51, 69, and 134 windows (their rivals another geared tone of the same machine)
+SEARCH_BESIDE = (0.02, 0.08, 0.0015)   # ... the places beside it: ratios this far off either side, in steps of half a window
+SEARCH_SKIRT = 1.5    # bins: a strong line stands over SEARCH_CAP this far either side of its peak (a Hann window's skirt),
+                      # so the capped sum finds a comb with its harmonics' windows that far off their peaks (with 0.5, a
+                      # quarter of the synthetic C-130J plants at 24 dB were read more than 0.15 % off)
+SEARCH_NOISE = 1.4427  # a noise bin's mean excess: an exponential's mean over its median, 1 / ln 2
+# A searched comb's fundamental is fitted through its harmonics' humps in the mean excess spectrum (`_search_f0`). How
+# well a hump's centre of power places its harmonic, in bins of that spectrum (0.25 Hz in 4-s windows), as a sum of
+# squares: SEARCH_FIT at best; SEARCH_FIT_WIDE of the hump's width beyond a steady tone's (SEARCH_STEADY: a rotor that
+# wanders smears harmonic k over k times as many bins, and its harmonics then peak at different F -- an H-60's, DVIDS
+# 1018491, at 17.21 (x1), 17.29 (x2), 17.26 (x3)); and SEARCH_FIT_WEAK over the root of its height above the noise.
+# Set 2026-11-25 on the synthetic plants of all 35 tracks (the planted F known: at 24 dB the fit is within 0.15 % of it in
+# 93-100 % of the plants of each kind, median error 0.001-0.003 %; the code of record's reading as tried here, 74-100 %)
+# and on the training cabins planted and the 2026-11-22 and 2026-11-23 spans read alone (truth: the second tone's own
+# place / ratio): the fit's error hardly moves over SEARCH_FIT 0.08-0.2, SEARCH_FIT_WEAK 0-0.4, SEARCH_SIGMAS 2-4;
+# SEARCH_FIT_WIDE 0 loses the H-60s (11 % of the planted 878819 off by 0.15 %, for 2 %) and 1 the C-130Js (7 % for 2 %).
+SEARCH_STEADY = 0.6      # bins: a steady tone's hump (rms width) in a Hann window's mean spectrum, 0.58-0.62
+SEARCH_FIT = 0.12        # bins (0.03 Hz)
+SEARCH_FIT_WIDE = 0.5
+SEARCH_FIT_WEAK = 0.2    # bins (0.05 Hz)
+SEARCH_SIGMAS = 3.0      # a harmonic's hump joins the fit within this many sigma of where the fit so far puts it
+
+
+# A rotor's comb is long: CH-47 and MV-22 cabins hold their 7th to 17th harmonics (CH-47 951831 to its 35th) as high as
+# their first six, and the first six are where a sound track is worst -- a camera's microphone cuts under 20-40 Hz (four
+# held-out MV-22 clips hold nothing at 16.6 Hz, 41-49 dB down), a quiet track's floor under 100 Hz is refilled by the
+# release's encode (PR39: 17 dB), and the six-harmonic sum, capped, cannot stand SEARCH_Z out of a null its own comb
+# widens (a CH-47 cabin planted in PR36: every harmonic at 9-24 dB, z 5.7; the null's spread 0.38 without it, 1.25 with).
+# So a rotor's or proprotor's comb is also read member by member to SEARCH_K_LONG, each ranked against the record's own
+# spectrum beside it (`_long_comb`). Where it stands it does for the sum's z and for the fundamental's two tests, and for
+# nothing else: SEARCH_MOST of its first six harmonics must still stand (PR111 holds a faint comb of its own near
+# 20.01 Hz and a line at 55.50 x that; a decoy's hum at 60 and 180 Hz, its x3 and x9, lifted the long comb over its
+# level with one of the first six standing, and the mix was named an MV-22 at 397 rpm), and every other guard holds.
+SEARCH_K_LONG = 24    # a rotor's comb is followed to this harmonic (270 Hz on a CH-47, 400 to 475 on an MV-22)
+SEARCH_COMB_P = 1e-6  # ... and stands where its members' ranks are this unlikely together (Fisher's method) ...
+SEARCH_OFF = (2, 3, 5, 7)   # ... and those of its members off every m-th, m each of these, ...
+SEARCH_OFF_P = 1e-3   # ... this unlikely on their own. Measured (2026-11-25, on the round's base) on the 35 PURSUE and AARO
+                      # tracks alone: none of 140 searches at the four rotor entries' places passes, and of 1,400 at
+                      # fundamentals drawn between 10 and 22 Hz five, all on a comb D009 does hold (18.53 Hz, 20 of 24
+                      # members); on 172 development spans read alone: the airframe's own comb in 23 of 25 CH-47 spans,
+                      # 12 of 21 MV-22 at 333 rpm, 8 of 18 H-60 (its comb ends near x8), and on other airframes' spans
+                      # six UH-1Y cabins at the MV-22's 397-rpm entry (a UH-1Y's rotor does beat at 19.6-19.8 Hz; none
+                      # has the tone) and two C-130J cabins at an H-60's entry, on their 17.0-Hz shaft orders (refused
+                      # by SEARCH_BLADE_DB). At 1e-4 two held-out MV-22 spans whose fundamental the camera never
+                      # recorded missed it (484662 from 325 s: 1.5e-4; 836873 from 150 s: 5e-4)
+SEARCH_OWN_DB = 10.0  # a finer comb under a rotor's or proprotor's searched comb is that rotor's own shaft orders, not
+                      # another machine, where it lies on a multiple of the shaft speed (blade-pass / blades) AND its
+                      # members between the searched comb's stand this far under that comb's own (dB, medians): a
+                      # CH-47's 3.75 and 7.5 Hz stand 10-20 dB under (training 951831, eight spans of the earlier
+                      # held-out and open sets). Another airframe's comb read on a rotor's entry stands from 5 under to
+                      # 9 over (a CH-47 on an MV-22's 2/3, an MV-22 on a CH-47's 3/2: the MV-22 clip 1013464 would be
+                      # named a CH-47 with these guards off for rotors, round r1's trap); the one case 9 under (CH-47
+                      # 909460 read as an MV-22 on its x3, x6, x9) is refused by SEARCH_MOST as well.
+                      # Not for a fixed-wing entry: there the strength test let a decoy through (a 102-Hz comb heard
+                      # from x2 over PR107's own lines near 100 Hz, the places on F / 2 standing 10 dB under: named a
+                      # C-130J). Not freed either: an H-60's 4.3 and 8.6 Hz (6-7 dB under), an MV-22's half orders
+                      # (8.3 Hz, F / 2: no multiple of its shaft speed).
+SEARCH_OWN_LOW = 0.5  # a series on F / m more than this share of whose members are F's own harmonics is F's comb read low
+SEARCH_BLADE_DB = 6.0  # a rotor entry's comb on a propeller entry's shaft speed, whose member at that propeller's blade
+                      # count stands this far over its next highest member, is the propeller's shaft orders: a T56's or
+                      # a C-130J's propellers turn at 17.0 Hz, where an H-60's rotor (17.2) and an MV-22's proprotors
+                      # (16.6) beat. Measured on development spans read alone (2026-11-25): on 40 spans of H-60s and
+                      # MV-22s their own x4 or x6 stands at most 0.8 dB over the next highest member (the fundamental or
+                      # x2-x3 are the highest); on C-130, C-130J, and P-3 cabins it stands 4-20 dB over (P-3 465041 from
+                      # 300 s: 8.4 at an MV-22's entry, 10.9 at an H-60's; C-130J 581701 14.4, 950446 12.9). A drawn H-60
+                      # comb of four near-equal members had its x4 the highest by 2.5 dB (PR160)
 
 
 def _mean_excess(x, fs=FS, top=BAND[1]):
@@ -2150,10 +2405,257 @@ def _z_local(f, E, hz, tol, span=50.0, guard=2.0, peak=False):
     return (v - med) / mad
 
 
+def _search_places(vals):
+    """The local maxima of a grid of capped sums, best first, each flat stretch counted once, at its middle. The capped sum
+    is flat wherever the same bins fall in the harmonics' windows, so its best `SEARCH_TRY` grid points used to be
+    neighbours on one flat stretch, taken at its low end: a CH-47 cabin's comb (DVIDS 909460, 11.243 Hz) was read at
+    11.188 Hz on every track it was planted in, where the window of its 2nd harmonic first reaches the 22.5-Hz bin."""
+    vals = np.asarray(vals)
+    runs, j = [], 0
+    while j < len(vals):
+        k = j
+        while k + 1 < len(vals) and vals[k + 1] == vals[j]:
+            k += 1
+        if (j == 0 or vals[j - 1] < vals[j]) and (k == len(vals) - 1 or vals[k + 1] < vals[j]):
+            runs.append((float(vals[j]), (j + k) // 2))
+        j = k + 1
+    return [i for _, i in sorted(runs, key=lambda r: -r[0])]
+
+
+def _search_humps(f, E, lo, hi):
+    """The peaks standing (SEARCH_PRESENT) in the mean excess spectrum whose top bin lies in [lo, hi], highest first:
+    [(centre, top, sigma)]. A hump is its top bin and the bins beside it down to half its height above the noise (a
+    wandering line's ragged top is one hump, not a peak a bin); its centre is its centre of power, over the hump and a bin
+    either side (a steady tone's is then right to a hundredth of a bin, where the top bin's parabola, with a neighbour
+    leaning in, was not); sigma is how well that centre places the line (SEARCH_FIT and what follows it)."""
+    res = f[1] - f[0]
+    tops = [j for j in np.flatnonzero((f >= lo) & (f <= hi))
+            if 0 < j < len(E) - 1 and E[j] >= SEARCH_PRESENT and E[j] >= E[j - 1] and E[j] >= E[j + 1]]
+    taken, out = set(), []
+    for j in sorted(tops, key=lambda j: -E[j]):
+        if j in taken:
+            continue
+        half = SEARCH_NOISE + 0.5 * (E[j] - SEARCH_NOISE)
+        a = b = j
+        while a - 1 > 0 and half <= E[a - 1] <= E[j] and (a - 1) not in taken:
+            a -= 1
+        while b + 1 < len(E) - 1 and half <= E[b + 1] <= E[j] and (b + 1) not in taken:
+            b += 1
+        taken.update(range(a, b + 1))
+        q = np.arange(max(a - 1, 0), min(b + 1, len(E) - 1) + 1)
+        w = np.maximum(E[q] - SEARCH_NOISE, 0.0)
+        c = float(np.sum(w * f[q]) / np.sum(w))
+        wide2 = max(float(np.sum(w * (f[q] - c) ** 2) / np.sum(w)) / res ** 2 - SEARCH_STEADY ** 2, 0.0)
+        sd = res * float(np.sqrt(SEARCH_FIT ** 2 + SEARCH_FIT_WIDE ** 2 * wide2
+                                 + SEARCH_FIT_WEAK ** 2 / max(E[j] - SEARCH_NOISE, 0.3)))
+        out.append((c, float(E[j]), sd))
+    return out
+
+
+def _search_f0(f, E, F0, kmax=SEARCH_K):
+    """A searched comb's fundamental from its harmonics' own humps in the mean excess spectrum, with its uncertainty:
+    (F, sigma_F, [(k, hump's centre, its top)]) or None where no harmonic stands as a peak. F0 is where the capped sum
+    found the comb, good only to the sum's windows: each harmonic's hump may lie anywhere its window (and a strong
+    line's skirt, SEARCH_SKIRT) reaches from k F0. A ladder: from each hump in turn as the first rung (F = centre / k),
+    the other harmonics join, nearest in k first, where a hump of theirs lies within SEARCH_SIGMAS sigma of where the
+    fit so far puts it -- so a higher harmonic can sharpen F (it places F k times more closely: weight k^2 / sigma^2)
+    but not drag it to a neighbour's line or a bump of the noise, which had 4-26 % of synthetic plants at 24 dB read more
+    than 0.15 % off when every peak in the window was fitted. The ladder holding most capped power is the comb's; of
+    equals, the more closely fitted. sigma_F is the fit's own, widened where the rungs scatter more than their sigmas.
+    (`_comb_f0`, in windows of +-1.5 bins about k F0 and refusing a peak at a window's edge, gave nothing for a start
+    half a bin off: see `_search_places`.)"""
+    res = f[1] - f[0]
+    ks = [k for k in range(1, kmax + 1) if BAND[0] <= k * F0 <= COMB_TOP]
+    humps = {}
+    for k in ks:
+        reach = max(res / 2, 0.003 * k * F0) + SEARCH_SKIRT * res
+        humps[k] = _search_humps(f, E, k * F0 - reach, k * F0 + reach)
+
+    def fit(rungs):
+        w = np.array([k * k / sd ** 2 for k, (c, h, sd) in rungs])
+        F = float(np.sum(w * np.array([c / k for k, (c, h, sd) in rungs])) / np.sum(w))
+        sF = float(1.0 / np.sqrt(np.sum(w)))
+        if len(rungs) >= 3:
+            chi2 = sum((c - k * F) ** 2 / sd ** 2 for k, (c, h, sd) in rungs) / (len(rungs) - 1)
+            sF *= max(1.0, float(np.sqrt(chi2)))
+        return F, sF
+
+    best = None
+    for k0 in ks:
+        for first in humps[k0]:
+            rungs = [(k0, first)]
+            F, sF = fit(rungs)
+            for k in sorted((k for k in ks if k != k0), key=lambda k: abs(k - k0)):
+                near = [q for q in humps[k] if abs(q[0] - k * F) <= SEARCH_SIGMAS * float(np.hypot(k * sF, q[2]))]
+                if near:
+                    rungs.append((k, max(near, key=lambda q: q[1])))
+                    F, sF = fit(rungs)
+            score = (round(sum(min(h, SEARCH_CAP) for _, (c, h, sd) in rungs), 6), -sF)
+            if best is None or score > best[0]:
+                best = (score, F, sF, sorted((k, c, h) for k, (c, h, sd) in rungs))
+    return None if best is None else best[1:]
+
+
+def _given(fams):
+    """The fundamentals of the families already read that no rotor makes: the mains, the 400-Hz power, the video's frame
+    rate, a codec's frames, the clocks. A harmonic sitting on one of their multiples is no evidence of a comb."""
+    out = [fams[k]["f0_hz"] for k in ("mains", "bus") if (fams.get(k) or {}).get("f0_hz")]
+    if (fams.get("frame") or {}).get("hz"):
+        out.append(fams["frame"]["hz"])
+    return out + [c["frame_hz"] for c in fams.get("codec", [])] + [c["f0_hz"] for c in fams.get("clocks", [])]
+
+
+def _long_comb(f, E, F, given=(), kmax=SEARCH_K_LONG, _cache=None):
+    """A long comb read member by member against the record's own spectrum: {stands, p_all, p_off, members, stand}.
+    Each harmonic k F (k <= kmax, in the band, not on a multiple of a family already read: `given`) is ranked among the
+    record's own places beside it: the share of the windows as wide as its own (+-0.3 %, half a bin at least), within
+    MEDIAN_HZ of it and clear of this comb's harmonics, whose highest bin of the mean excess spectrum stands as high --
+    never less than one window's share, so that one line, however strong, counts for one rank and cannot carry a comb (as
+    SEARCH_CAP sees to in the sum). The ranks are combined by Fisher's method (-2 sum ln p, chi-squared with twice as many
+    degrees of freedom): p_all over every member, and p_off[m] over those that are no multiple of m, for m in SEARCH_OFF.
+    A comb on m F -- another machine's (a C-130J's 102.06-Hz blade-pass is x5 and x10 of 20.41 Hz, where an MV-22's
+    proprotors turn in the hover), or the same comb with F read low -- fills every m-th place and no other, so the comb
+    stands on F only where p_all reaches SEARCH_COMB_P AND its members off every second, third, fifth, and seventh each
+    reach SEARCH_OFF_P without the rest. That is also what the fundamental is asked for (a comb heard from x2 is not told
+    from a comb on 2 F), so a comb that stands needs no fundamental: a camera's microphone that cut the rotor's 17 to
+    20 Hz kept its x3, x5, and x7. Three members at least in each set, else that set says nothing (p 1)."""
+    from scipy.stats import chi2
+    res = f[1] - f[0]
+    cache = {} if _cache is None else _cache
+    ranks = []
+    for k in range(1, kmax + 1):
+        h = k * F
+        if not BAND[0] <= h <= COMB_TOP:
+            continue
+        if any(round(h / G) >= 1 and abs(h - round(h / G) * G) <= max(0.3, 5e-4 * h) for G in given):
+            continue
+        tol = max(res / 2, 0.003 * h)
+        i0, i1 = np.searchsorted(f, [h - tol, h + tol + 1e-9])
+        if i1 <= i0:
+            continue
+        nb = int(i1 - i0)
+        if nb not in cache:                       # the highest bin in every window nb bins wide
+            cache[nb] = ndimage.maximum_filter1d(E, size=nb | 1, mode="nearest")
+        lo, hi = np.searchsorted(f, [max(BAND[0], h - MEDIAN_HZ), h + MEDIAN_HZ])
+        ff = f[lo:hi]
+        clear = np.ones(hi - lo, bool)
+        for j in range(max(1, int((h - MEDIAN_HZ) / F)), int((h + MEDIAN_HZ) / F) + 2):
+            clear &= np.abs(ff - j * F) > max(res / 2, 0.003 * j * F) + tol
+        places = int(clear.sum())
+        if places < 8 * nb:
+            continue
+        v = float(E[i0:i1].max())
+        ranks.append((k, v, (nb + int((cache[nb][lo:hi][clear] >= v).sum())) / (nb + places)))
+
+    def fisher(sub):
+        if len(sub) < 3:
+            return 1.0
+        return float(chi2.sf(-2 * float(np.sum(np.log([p for _, _, p in sub]))), 2 * len(sub)))
+    p_all = fisher(ranks)
+    p_off = {m: fisher([q for q in ranks if q[0] % m]) for m in SEARCH_OFF}
+    return dict(stands=bool(p_all <= SEARCH_COMB_P and max(p_off.values()) <= SEARCH_OFF_P), p_all=p_all, p_off=p_off,
+                members=len(ranks), stand=sum(v >= SEARCH_PRESENT for _, v, _ in ranks))
+
+
+def _long_comb_place(f, E, bpf, given=(), match=MATCH):
+    """Where within `match` of a blade-pass the long comb stands, and stands best (smallest p_all): that fundamental, on
+    the search's own grid (the search then reads it from the comb's humps: `_search_f0`), or None where it stands
+    nowhere."""
+    res = f[1] - f[0]
+    cache, best = {}, None
+    for F in np.arange(bpf * (1 - match), bpf * (1 + match), min(res / 4, 5e-4 * bpf)):
+        q = _long_comb(f, E, float(F), given, _cache=cache)
+        if q["stands"] and (best is None or q["p_all"] < best[1]):
+            best = (float(F), q["p_all"])
+    return None if best is None else best[0]
+
+
+def _tone_rivals(f, E, F, ratio, blades, tz):
+    """How many places beside an airframe's second tone stand as high as the tone does (its local z, `tz`): the same
+    reading at ratios SEARCH_BESIDE off `ratio`, either side, the comb's own shaft orders (multiples of F / blades) left
+    out -- they are the machine's own lines, and no rival. (rivals, places read.)"""
+    res = f[1] - f[0]
+    lo, hi, step = SEARCH_BESIDE
+    shaft = F / blades
+    rivals = places = 0
+    for o in np.r_[-np.arange(lo, hi + step / 2, step), np.arange(lo, hi + step / 2, step)]:
+        c = ratio * F * (1 + o)
+        tol = max(res, COMPANION_TOL * c)
+        if abs(c - round(c / shaft) * shaft) <= tol + res:
+            continue
+        places += 1
+        rivals += _z_local(f, E, c, tol, peak=True) >= tz
+    return int(rivals), places
+
+
+APART_MIN = 0.5        # the comb is heard in at least this share of the windows that hold the second tone ...
+APART_GAP = 0.3        # ... or is not heard this much more often in the other windows: a comb too faint to stand in any one
+                       # window is missing from none of them (the suite's T56 under the line threshold), and one that comes
+                       # and goes everywhere is not apart from the tone
+APART_N = 3            # ... the tone held (COMPANION_DB) in this many windows at least, and as many without it: fewer cannot say
+APART_P = 0.05         # ... and so few of the tone's windows with the comb less likely than this, were the comb's windows
+                       # dealt among all of them by chance (the hypergeometric tail): with the tone in three windows a
+                       # faint comb misses two of them one time in five. Track 018's refusals stand at 0.003-0.024
+# One aircraft's comb and tone are heard at the same times. A track's own line standing in for the tone (IDEAS Ac14)
+# sounds when the track's source sounds, and a comb from elsewhere is then drowned: on the round's track 018 (its own
+# 554.0-Hz line, in 5-7 of 29 windows) a planted MQ-9-like series stood in 17-40 % of those windows and in 87-96 % of
+# the others, and the search, which sums the whole record, named a T56 C-130 (3 of the 4 wrong namings of the search on
+# the diagnostic's cached mixes; the fourth, an MQ-9 heard from the ground, has its comb in 44 % of the tone's windows
+# and 45 % of the others: not apart). Of 18 combs aimed at that line on purpose and named, 10 are refused. Of 1,297
+# namings of the planted or the track's own airframe on those mixes and on the development spans read alone (the
+# lines' 781, the search's windows' 416, in step 100), none (measured on round r1's code, 2026-11-25). Asked of
+# fixed-wing entries only (see the search): of their 58 right namings by the search's windows the lowest has the comb
+# in 0.50 of the tone's 4 windows (PR118's own T56 under a planted MQ-9 recording; chance 0.31), the next 0.75; the
+# refusals stand at 0.43 or less. Three rotorcraft cabins stood between (0.50, 0.50, and 0.55; the last at chance 0.005).
+
+
+def _comb_with_tone(x, F, tone_hz, fs=FS):
+    """Are the comb on F and the second tone heard in the same windows? (the share of the windows holding the tone --
+    COMPANION_DB over its surroundings where it should be -- in which the comb stands as high, at its lowest member in the
+    band or at two members; the number of such windows; the comb's share of the other windows; their number)."""
+    starts, w = windows(len(x), fs)
+    ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
+    half = max(0.5, COMPANION_TOL * tone_hz)
+    n, with_comb = {True: 0, False: 0}, {True: 0, False: 0}
+    for s0 in starts:
+        seg = np.asarray(x[s0:s0 + w], float)
+        if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
+            continue
+        f, L, ex = excess(seg, fs, BAND[1])
+        sel = np.abs(f - tone_hz) <= half
+        held = bool(sel.any() and ex[sel].max() >= COMPANION_DB)
+        m = [bool(ex[np.abs(f - k * F) <= max(0.25, SERIES_TOL * k * F)].max() >= COMPANION_DB) for k in ks]
+        n[held] += 1
+        with_comb[held] += bool(m and (m[0] or sum(m) >= 2))
+    share = lambda held: with_comb[held] / n[held] if n[held] else None
+    return share(True), n[True], share(False), n[False]
+
+
+def _apart(x, F, tone_hz, fs=FS):
+    """The comb's share of the tone's windows where comb and tone are heard at different times (under APART_MIN there
+    and APART_GAP more elsewhere, APART_N windows of each kind at least, and so few less likely than APART_P by chance);
+    else None."""
+    with_tone, held_in, without, others = _comb_with_tone(x, F, tone_hz, fs)
+    if (held_in >= APART_N and others >= APART_N and with_tone < APART_MIN and without - with_tone >= APART_GAP):
+        from scipy.stats import hypergeom
+        a, b = int(round(with_tone * held_in)), int(round(without * others))
+        if hypergeom.cdf(a, held_in + others, a + b, held_in) <= APART_P:
+            return round(with_tone, 2)
+    return None
+
+
 def airframe_search(x, fams, fs=FS):
     """For each airframe of `PROPELLERS` not already named: {airframe, f0_hz, z, tone_hz, tone_z, first_z, identified}.
     Identified where the summed comb stands SEARCH_Z out of the record's own null and its second tone (and its
-    fundamental, where in band) SEARCH_TONE_Z out of the spectrum around them. [] where the record is too short."""
+    fundamental, where in band) SEARCH_TONE_Z out of the spectrum around them; or, failing the windows' tone, where the
+    tone followed in step with a comb the lines or the search found stands (`tone_in_step`: then `evidence` is "in
+    step", `in_step` holds its reading, `comb_from` says which comb, and z and tone_z are None unless the search's own
+    comb was the one followed); or, failing both, where enough of the airframe's geared tones stand together at one
+    fundamental (`tones_together`, for an entry with `geared`: then `evidence` is "together" and `together` holds the
+    reading). A candidate that passes the windows' tests with its comb and its tone heard at different times is not
+    identified by them (`tone_apart`: the share of the tone's windows the comb is heard in, under APART_MIN, while it is
+    heard APART_GAP more often in the others; `refused_apart` on the entry's row where that refused one of its candidates
+    and none was identified by the windows). [] where the record is too short."""
     f, E, n = _mean_excess(x, fs)
     if f is None or n < 3:
         return []
@@ -2169,18 +2671,31 @@ def airframe_search(x, fams, fs=FS):
         h = heights(F)
         return float(np.mean(np.minimum(h, SEARCH_CAP))) if h else 0.0, h
 
-    def denser(F):
+    def _stand_db(v):
+        """The median, in dB, of the heights that stand (SEARCH_PRESENT); -inf where none does."""
+        v = [q for q in v if q >= SEARCH_PRESENT]
+        return float(np.median(10 * np.log10(v))) if v else -np.inf
+
+    def denser(F, blades=None):
         """A comb on F / m (m = 2..8) with half its places between F's harmonics filled: F's comb is part of it (a
-        T56 comb on 67.5 Hz is every sixth member of a CH-47's on 11.25)."""
+        T56 comb on 67.5 Hz is every sixth member of a CH-47's on 11.25). With `blades` (a rotor's or proprotor's
+        entry), not where F / m is a multiple of the shaft speed F / blades and those places stand far under F's own
+        harmonics: the rotor's own shaft orders."""
+        ours = _stand_db(heights(F))
         for m in range(2, 9):
             g = F / m
             spots = [j * g for j in range(1, SEARCH_K * m) if j % m and BAND[0] <= j * g <= min(COMB_TOP, SEARCH_K * F)]
-            if len(spots) >= 4 and np.mean([_peak_near(f, E, h, max(res / 2, 0.003 * h)) >= SEARCH_PRESENT
-                                            for h in spots]) >= 0.5:
+            v = [_peak_near(f, E, h, max(res / 2, 0.003 * h)) for h in spots]
+            # ... unless, on a rotor's entry, the comb is on a multiple of the rotor's shaft speed (m divides the blade
+            # count) and its members between F's stand far under F's own (SEARCH_OWN_DB): then it is the rotor's own shaft
+            # orders, heard faintly under its blade-pass comb (a CH-47's 3.75 Hz), and no machine turning slower, whose
+            # comb has F's harmonics as ordinary members of its own
+            if len(spots) >= 4 and np.mean([q >= SEARCH_PRESENT for q in v]) >= 0.5 and \
+                    not (blades and blades % m == 0 and _stand_db(v) <= ours - SEARCH_OWN_DB):
                 return round(g, 3)
         return None
 
-    def other_comb(F, ks, h):
+    def other_comb(F, ks, h, blades=None):
         """Another comb G = (a / b) F (b >= 2, a, b <= 6, a and b coprime, G not a multiple of F) holding most of F's
         harmonics that stand and two of its own places off F's comb standing too: F's comb is G's (an MV-22's 16.62-Hz
         comb, too faint for a series, had made a CH-47 comb on 11.08 Hz of its x2 and x4)."""
@@ -2195,9 +2710,14 @@ def airframe_search(x, fams, fs=FS):
                 on = [k for k in there if (k * b) % a == 0]          # k F = (k b / a) G
                 if len(on) < max(2, 0.5 * len(there)):
                     continue
-                own = [j * G for j in range(1, SEARCH_K * b + 1) if (j * a) % b and BAND[0] <= j * G <= min(COMB_TOP, SEARCH_K * F)]
-                stand = sum(_peak_in(f, E, q, max(res / 2, 0.003 * q)) >= SEARCH_PRESENT for q in own)
-                if stand >= 2 and stand >= 0.5 * len(own):
+                places = [j * G for j in range(1, SEARCH_K * b + 1) if (j * a) % b and BAND[0] <= j * G <= min(COMB_TOP, SEARCH_K * F)]
+                v = [_peak_in(f, E, q, max(res / 2, 0.003 * q)) for q in places]
+                stand = sum(q >= SEARCH_PRESENT for q in v)
+                # (not a rotor's own shaft orders -- G a multiple of F / blades: b divides the blade count -- far under
+                # its comb: as in `denser`)
+                if stand >= 2 and stand >= 0.5 * len(places) and \
+                        not (blades and blades % b == 0
+                             and _stand_db(v) <= _stand_db([q for k, q in zip(ks, h) if k in on]) - SEARCH_OWN_DB):
                     return round(G, 3)
         return None
 
@@ -2206,10 +2726,44 @@ def airframe_search(x, fams, fs=FS):
     others = [s_["f0_hz"] for s_ in fams.get("series", [])] + [c["f0_hz"] for c in fams.get("clocks", [])]
     others += [m["hz"] for m in fams.get("single", [])]
 
+    lines_of = {s_["f0_hz"]: [m["hz"] for m in s_.get("members", [])] for s_ in fams.get("series", [])}
+
+    def read_low(G, F):
+        """A series on G = F / m (m = 2, 3, 4) most of whose lines are F's own harmonics is F's comb with its fundamental
+        read low, not another comb: an MV-22's 19.8, 59.4, and 99.0 Hz with one line of the track at 29.7 made a series
+        on 9.90 Hz (D025), and the search then gave the MV-22's every harmonic, and its tone (55.49 F is 110.98 x F / 2),
+        to "another comb"."""
+        m = round(F / G)
+        if not (2 <= m <= 4 and abs(F - m * G) <= 0.01 * F and lines_of.get(G)):
+            return False
+        mine = [hz for hz in lines_of[G] if round(hz / F) >= 1 and abs(hz - round(hz / F) * F) <= max(0.3, 0.003 * hz)]
+        return len(mine) > SEARCH_OWN_LOW * len(lines_of[G])
+
     def on_other(hz, F):
         return next((G for G in others if abs(G - F) > 0.01 * F and abs(hz - round(hz / G) * G) <= max(0.3, 5e-4 * hz)
-                     and round(hz / G) >= 1), None)
+                     and round(hz / G) >= 1 and not read_low(G, F)), None)
 
+    def shaft_of(F):
+        """The propeller entry whose shaft orders a rotor entry's comb on F is: F within MATCH of that propeller's shaft
+        speed, and the member at its blade count (its blade-pass) standing, SEARCH_BLADE_DB over every other member of
+        the comb (to SEARCH_K_LONG). A C-130's, a C-130J's, or a P-3's propellers turn at 17.0 Hz, inside an H-60's window
+        and at the edge of an MV-22's (where `in_range` already turns away a fit that has left the window). Asked only of
+        a comb the long comb carries (see where it is called)."""
+        for b in PROPELLERS:
+            if b.get("kind") in ("rotor", "proprotor"):
+                continue
+            n_b, bp = b["blades"], b["blades"] * b["rpm"] / 60
+            if abs(n_b * F - bp) > MATCH * bp:
+                continue
+            hk = {k: _peak_near(f, E, k * F, max(res / 2, 0.003 * k * F)) for k in range(1, SEARCH_K_LONG + 1)
+                  if BAND[0] <= k * F <= COMB_TOP}
+            rest = [v for k, v in hk.items() if k != n_b]
+            if hk.get(n_b, 0.0) >= SEARCH_PRESENT and rest and \
+                    10 * np.log10(hk[n_b]) - 10 * np.log10(max(max(rest), 1e-9)) >= SEARCH_BLADE_DB:
+                return b["name"].split()[0]
+        return None
+
+    given = _given(fams)
     null = np.array([comb(F)[0] for F in np.geomspace(9.0, 400.0, 2500)])
     med = float(np.median(null))
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
@@ -2220,42 +2774,59 @@ def airframe_search(x, fams, fs=FS):
         bpf = a["blades"] * a["rpm"] / 60
         # a step of a twentieth of a per cent: in steps of res/4 a CH-47's 11.25 Hz was never tried (0.56 % apart), and
         # its tone, 61.44 times further out, was looked for 2.5 Hz off (held-out sourcing, 2026-11-22)
-        grid = np.arange(bpf * (1 - MATCH), bpf * (1 + MATCH), min(res / 4, 5e-4 * bpf))
+        grid = np.arange(bpf * (1 - _match(a)), bpf * (1 + _match(a)), min(res / 4, 5e-4 * bpf))
         vals = [comb(F)[0] for F in grid]
         # the grid's local maxima, best first (at most SEARCH_TRY): a track's own strong line near the blade-pass can hold
         # the best place while the airframe's comb stands at the next (an H-60 planted at 17.24 Hz beside a track's line
         # at 17.37, round r3)
         vals = np.asarray(vals)
-        locs = [j for j in range(len(vals)) if (j == 0 or vals[j] >= vals[j - 1]) and (j == len(vals) - 1 or vals[j] >= vals[j + 1])]
-        locs = sorted(locs, key=lambda j: -vals[j])[:SEARCH_TRY]
-        tried = []
-        for i in locs:
+        places = _search_places(vals)
+        # a rotor's comb read member by member to SEARCH_K_LONG: where it stands, that place is tried too (last, and
+        # whatever the six-harmonic sum makes of it)
+        rotor = a.get("kind") in ("rotor", "proprotor")
+        FL = _long_comb_place(f, E, bpf, given, _match(a)) if rotor else None
+        if FL is not None:
+            grid, vals = np.append(grid, FL), np.append(vals, comb(FL)[0])
+        tried, seen = [], []
+        for i in places + ([len(grid) - 1] if FL is not None else []):
+            own_place = FL is not None and i == len(grid) - 1
+            if len(tried) >= SEARCH_TRY and not own_place:
+                continue
             F = float(grid[i])
             z = (vals[i] - med) / mad
+            # F from its harmonics' own peaks, with its uncertainty: the summed comb is flat over each harmonic's window
+            # (+-0.3 %, or half a bin: 0.56 % at a CH-47's 22.5 Hz), so the grid's F is good only to that, and the second
+            # tone, 61.44 x F out on a CH-47, would be looked for 2-3 Hz away (two held-out cabins, 2026-11-23; DVIDS
+            # 909460 planted, 2026-11-25); read where the harmonics that stand peak (`_search_f0`)
+            # (the long comb's own place from all its members' humps: the high ones place F k times more closely)
+            fit = _search_f0(f, E, F, kmax=SEARCH_K_LONG if own_place else SEARCH_K)
+            sd = None
+            if fit:
+                F, sd = fit[0], fit[1]
+            # two places of the grid on one comb (its flat top broken by the noise in a weak harmonic's window) are one:
+            # fits that agree within their uncertainties
+            if any(abs(F - G) <= max(1e-4 * G, 2 * ((sd or 0.0) + gs)) for G, gs in seen):
+                continue
+            seen.append((F, sd or 0.0))
             h = comb(F)[1]
-            # F from its harmonics' own peaks: the summed comb is flat over each harmonic's window (+-0.3 %), so the grid's
-            # best F can sit 0.3 % off, and the second tone, 61.44 x F out on a CH-47, is then looked for 2 Hz away (two held-
-            # out cabins, 2026-11-23); read where the harmonics that stand peak, as the mains' comb is read (`_comb_f0`)
-            ks_ = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
-            stand = {k: v for k, v in zip(ks_, h) if v >= SEARCH_PRESENT}
-            # (in the comb's own windows, +-0.3 %, and twice: from a candidate 0.2 % off, windows of 0.1 % missed a weak
-            # comb's 3rd and 4th harmonics and noise beside the candidate confirmed it -- a T56 tone slid onto a strong
-            # line 1.3 Hz off, 4 in 20 draws, round r9)
-            for _ in range(2):
-                if len(stand) < 2:
-                    break
-                Fr = _comb_f0(f, E, F, sorted(stand), stand, rel=0.003)
-                if not Fr or abs(Fr / F - 1) > 0.004:
-                    break
-                F = Fr
-                h = comb(F)[1]
-                stand = {k: v for k, v in zip([k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP], h)
-                         if v >= SEARCH_PRESENT}
             most = float(np.mean([v >= SEARCH_PRESENT for v in h])) if h else 0.0
             c = a["companion"]["ratio"] * F
-            tz = _z_local(f, E, c, max(res, COMPANION_TOL * c), peak=True)
+            # the tone's window is not widened by F's uncertainty (widened by 3 sigma of the tone's place, an HC-130's
+            # cabin, held-out 718954, was named a CH-47: one weak harmonic at 44.66 Hz gave F to 0.07 %, and a cabin line
+            # 1.7 Hz from the tone's place stood in the wider window)
+            ctol = max(res, COMPANION_TOL * c)
+            # a comb whose fitted F has left the airframe's range is not that airframe's: a P-3's shaft orders on 16.98 Hz,
+            # reached from the top of an MV-22's range (16.65 Hz + 1.5 %), held-out 465041
+            in_range = abs(F - bpf) <= _match(a) * bpf
+            tz = _z_local(f, E, c, ctol, peak=True)
+            # (the fundamental's window is half a bin: where the line's peak falls in the next bin the one bin held is
+            # called leaning and a true fundamental is refused -- an MV-22's 16.6 Hz at 27 dB read z -1.5 in PR072. Left
+            # so: widened to a bin either side it took a line 0.10 Hz off for the fundamental, and an MV-22 at 333 rpm
+            # planted in PR44 was named at 397 rpm too, on PR44's own 60-Hz and 1,105-Hz lines, round 2)
             fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= BAND[0] else None
-            dense = denser(F) if z >= SEARCH_Z else None
+            lc = _long_comb(f, E, F, given) if rotor else None
+            long = bool(lc and lc["stands"])
+            dense = denser(F, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
             ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
             there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
             taken = [hz for hz in there if on_other(hz, F)]
@@ -2264,7 +2835,18 @@ def airframe_search(x, fams, fs=FS):
             # ... and so is a fundamental on another comb: a CH-47 cabin's rotor 9th harmonic (101.27 Hz) had stood for a
             # C-130J's blade-pass, 0.27 Hz off, with a 547.3-Hz cabin line at 5.39 x 101.54
             first_theirs = on_other(F, F) if F >= BAND[0] else None
-            coarser = other_comb(F, ks, h) if z >= SEARCH_Z else None
+            coarser = other_comb(F, ks, h, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
+            # a comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F, not F's: a C-130J's
+            # 102.06-Hz blade-pass is every 5th place of a comb on 20.41 Hz, an Osprey's blade-pass at 410 rpm, and one
+            # C-130J cabin (DVIDS 547512) has tones of its own at 1,138.4 and 1,140.7 Hz, 55.49 x 20.5; an NP2000
+            # C-130H's 136 Hz is every 2nd place of a T56's 68 (round r9). On the 173 spans of the three development
+            # sets none of the 119 candidates named stood so, and 120 with z >= SEARCH_Z that did were all refused
+            # already by another guard (a P-3's 34 and 68 Hz as a CH-47's x3 and x6 with a tone z of 18)
+            # (But a rotor whose blade-pass lies under the band is heard from x2, and at a low level its x2, x4, and x6 are
+            # what stand: m = 2 is no sign there. Refusing it lost two of 751 namings of the planted cabin recordings, a
+            # CH-47, DVIDS 971765, at 6 and 12 dB on PURSUE track DOD_111721747; with the exception, none.)
+            on_multiples = int(np.gcd.reduce([k for k, v in zip(ks, h) if v >= SEARCH_PRESENT] or [0]))
+            multiple = round(on_multiples * F, 3) if on_multiples >= 2 and not (on_multiples == 2 and F < BAND[0]) else None
             # loudest at its blade-pass, as in its own cabin: a comb heard from x2 is no propeller's (PR107's own ~100-Hz
             # lines had stood in for a planted comb's missing fundamental)
             # ... and near the loudest of all (within SEARCH_FIRST): a CH-47 cabin's 204-Hz comb, heard at x2, 4 and 6 of 102.1
@@ -2277,23 +2859,504 @@ def airframe_search(x, fams, fs=FS):
             fixed = a.get("kind") not in ("rotor", "proprotor")
             loud = F < BAND[0] or (bool(h) and first >= 0.5 * float(np.median(h))
                                    and (not fixed or len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
-            ok = (z >= SEARCH_Z and most >= SEARCH_MOST and dense is None and not theirs and tone_theirs is None and loud
-                  and first_theirs is None
-                  and tz >= SEARCH_TONE_Z
-                  and _peak_in(f, E, c, max(res, COMPANION_TOL * c)) >= SEARCH_PRESENT and (fz is None or fz >= SEARCH_TONE_Z)
-                  and coarser is None)
-            tried.append(dict(airframe=a["name"], f0_hz=round(F, 3), z=round(z, 1), present=round(most, 2), denser_hz=dense,
+            # the comb's own tests apart from the tone's: a comb that passes them and lacks only the windows' tone is
+            # read again with the tone followed in step (`tone_in_step`, below)
+            # (a long comb that stands member by member needs neither the six-harmonic sum's z nor its fundamental:
+            # `_long_comb`; SEARCH_MOST of its first six harmonics must still stand, and every other guard holds)
+            # ... and where the long comb is what carries the comb -- the sum's z or one of the fundamental's tests
+            # fails -- it must not be a propeller's shaft orders (`shaft_of`). Asked only then: a comb with the sum's z
+            # and its fundamental is asked nothing more than before, and asked of every rotor's comb the test refused
+            # four drawn H-60 combs in PR072 (6-12 dB, release encode: the encode's floor under 60 Hz buried x1 to x3
+            # and left x4, 68.9 Hz, 6 dB the highest; round 2, the official `airframes` study on 56d4dbc)
+            carried = long and not (z >= SEARCH_Z and loud and (fz is None or fz >= SEARCH_TONE_Z))
+            shaft = shaft_of(F) if carried else None
+            comb_ok = ((z >= SEARCH_Z or long) and most >= SEARCH_MOST and dense is None and not theirs and (loud or long)
+                       and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
+                       and in_range and multiple is None and shaft is None)
+            tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
+            # on a short record the tone must stand unrivalled beside it (SEARCH_SHORT)
+            rivals = None
+            if tone_ok and n < SEARCH_SHORT:
+                rivals = _tone_rivals(f, E, F, a["companion"]["ratio"], a["blades"], tz)[0]
+                tone_ok = rivals == 0
+            ok = comb_ok and tone_theirs is None and tone_ok
+            # ... and comb and tone heard at the same times: a tone held in windows the comb is missing from, while the
+            # comb stands in the others, is another source's (`_apart`). For a fixed-wing propeller only, whose comb a
+            # governor holds through the record with its fundamental in the band: a rotor's comb fades and returns
+            # (a CH-47 cabin cut from several takes, DVIDS 152565, has its comb in 55 % of the 38 windows with its tone
+            # and 90 % of the others; a synthetic CH-47 at 6 dB stood in none of its tone's 8 windows and 31 % of the rest)
+            apart = _apart(x, F, c, fs) if ok and fixed else None
+            ok = ok and apart is None
+            # the tone's family standing in for a tone not heard (a CH-47's 115.2 and 345.6 Hz for its 691.2): every
+            # member by the tone's own tests, and none on another comb; every other test as above
+            fam, by_family = a["companion"].get("family"), None
+            if not ok and fam and not tone_ok:
+                mem = [(r, _z_local(f, E, r * F, max(res, COMPANION_TOL * r * F), peak=True),
+                        _peak_in(f, E, r * F, max(res, COMPANION_TOL * r * F)), on_other(r * F, F)) for r in fam["ratios"]]
+                by_family = [dict(ratio=r, hz=round(r * F, 2), z=round(float(v), 1), peak=round(float(pk), 2),
+                                  on_other=None if oth is None else round(oth, 3)) for r, v, pk, oth in mem]
+                ok = comb_ok and all(v >= SEARCH_TONE_Z and pk >= SEARCH_PRESENT and oth is None for r, v, pk, oth in mem)
+            tried.append(dict(airframe=a["name"], f0_hz=round(F, 3), f0_sd_hz=None if sd is None else round(sd, 4),
+                              fit_k=[k for k, _, _ in fit[2]] if fit else [], in_range=bool(in_range),
+                              z=round(z, 1), present=round(most, 2), denser_hz=dense,
                               on_other=round(len(taken) / len(there), 2) if there else None,
                               tone_on_other=None if tone_theirs is None else round(tone_theirs, 3),
                               tone_hz=round(c, 2), tone_z=round(tz, 1), first_z=None if fz is None else round(fz, 1),
                               other_comb_hz=coarser, first_on_other=None if first_theirs is None else round(first_theirs, 3),
-                              identified=bool(ok), windows=n))
+                              multiple_hz=multiple, tone_family=by_family, tone_rivals=rivals,
+                              long_comb=long if rotor else None, long_p=None if lc is None else float(f"{lc['p_all']:.2g}"),
+                              long_off_p=None if lc is None else float(f"{max(lc['p_off'].values()):.2g}"),
+                              long_stand=None if lc is None else f"{lc['stand']}/{lc['members']}", shaft_of=shaft,
+                              identified=bool(ok), comb_ok=bool(comb_ok), tone_apart=apart, windows=n))
         # the first candidate that passes every test; else the best-scoring one, as it was read
         pick = next((q for q in tried if q["identified"]), tried[0] if tried else None)
         if pick is not None:
             pick["candidates"] = len(tried)
+            # the row says so where a candidate was refused only for its tone heard apart from its comb (the best-scoring
+            # candidate, which the row shows when none is identified, need not be that one)
+            ap = next((q for q in tried if q["tone_apart"] is not None), None)
+            if ap is not None and not pick["identified"]:
+                pick["refused_apart"] = dict(f0_hz=ap["f0_hz"], tone_hz=ap["tone_hz"], share=ap["tone_apart"])
+        if pick is None or not pick["identified"]:
+            # a comb found (by the lines or here) whose tone the 4-s windows do not hold: the tone followed through the
+            # whole record in step with the blade-pass. A CH-47's rotor wanders 0.1-0.5 % and spreads its 691-Hz tone over
+            # 3-14 bins of a window; and where the comb's fundamental was misread the comb is found again by itself
+            # (a tone in step is not refused for lying on another comb of the record, as the windows' tone is: in step
+            # with this comb, that other comb is geared to it, the same machine's -- a CH-47's 691-Hz tone is the 6th
+            # harmonic of its own 115.1-Hz series, and the windows' guard had refused it in 41 of 70 plants of DVIDS 909460)
+            for F, how in _step_candidates(fams, a, tried)[:FOLLOW_TRY]:
+                st = tone_in_step(x, F, a, fs)
+                if st["found"]:
+                    base = next((q for q in tried if q["comb_ok"] and abs(q["f0_hz"] / F - 1) < 1e-6), None)
+                    pick = dict(base or dict(airframe=a["name"], z=None, tone_z=None, first_z=None, windows=n),
+                                f0_hz=round(st["f0_hz"], 3), tone_hz=st["tone_hz"], identified=True, evidence="in step",
+                                comb_from=how, in_step=st, candidates=len(tried))
+                    break
+                if pick is not None:
+                    pick.setdefault("in_step_tried", []).append(dict(st, start_hz=round(F, 3), comb_from=how))
+        if (pick is None or not pick["identified"]) and a.get("geared"):
+            # ... and its geared tones read together (`tones_together`): enough sources at one fundamental name it where
+            # its one second tone is not heard (a CH-47's glass cockpit, DVIDS 892431, or its hellhole camera, 418867)
+            # or the comb fails a test on the rotor's own lines
+            tg = tones_together(f, E, a)
+            tg["comb_z"] = round(float((comb(tg["f0_hz"])[0] - med) / mad), 1)
+            need = a["geared"]["need"]
+            tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
+            if tg["found"]:
+                pick = dict(pick or dict(airframe=a["name"], z=None, tone_z=None, first_z=None, windows=n),
+                            f0_hz=round(tg["f0_hz"], 3), identified=True, evidence="together", together=tg, candidates=len(tried))
+            elif pick is not None:
+                pick["together"] = tg
+        if pick is not None:
             out.append(pick)
     return out
+
+
+# ---- an airframe's geared tones read together ---------------------------------------------------------------------
+# An airframe is a machine with many geared parts, and its cabin carries several tones at fixed ratios to the blade-pass:
+# which of them are heard depends on where the camera is (a CH-47's 691-Hz tone is missing from 8 of 34 development spans
+# on which four to seven of its other geared tones stand). An entry's `geared` lists them, grouped by what turns: a
+# shaft's own line and its multiples are ONE source, because a hum with harmonics or a note of music matches a 1 : 2 : 3
+# pattern as one thing. `tones_together` steps the fundamental over MATCH of the blade-pass and counts the sources with a
+# tone standing at one common fundamental. Named where `need[0]` sources stand with the summed comb standing there too
+# (SEARCH_Z), or `need[1]` whatever the comb: so many tones at fixed ratios with one free number are their own guard,
+# and a rotor's comb fails the search's other tests on its own shaft orders (hdiag's class D) while its tones stand.
+# Chance, measured where nothing is geared to the entry (round 2, agent `orders`: the 35 bare tracks and every
+# development span of another airframe, each read at 32 placements of the entry's range moved by factors 0.60-1.67):
+# CH-47, 6,560 placements: 5 sources with the comb 0, 7 sources 0 (4 with the comb 2, 6 alone 2); H-60, 7,008: 4 with the
+# comb 0, 5 alone 0 (4 alone 16). At the entry's true place on the 205 (219) items that are not the airframe: none; the
+# nearest are 3 sources with the comb (one span) and 4 without (three tracks, an MQ-9 heard from the ground, and a
+# C-130J piece with music) for the CH-47; 2 with the comb and 3 without for the H-60. Read against round r1 on the same
+# families: 205 development spans alone, CH-47 20 -> 26 of 34 and H-60 13 -> 15 of 19, no naming lost, none wrong on
+# the 60 look-alike and decoy spans (the 11-22 set's unverified "uh60?" span is named an H-60 by all five sources);
+# 3,675 cached planted mixes, CH-47 cabins 256 -> 350 of 700 and the H-60 cabin 140 -> 163 of 210, the wrong namings
+# the same seven as r1's.
+TOGETHER_STEP = 0.0003  # the fundamental is stepped by this share of the blade-pass (the tones' windows are wider)
+TOGETHER_TOL = 0.0008   # each tone within this share of its order times the fundamental (or one bin of the windows): the
+                        # orders' own scatter from clip to clip is 0.02-0.10 % (robust deviation), and the fundamental is
+                        # free, so only the tones' places against each other count
+
+
+def tones_together(f, E, a, match=MATCH):
+    """An entry's geared tones (`geared`) looked for together on the mean excess spectrum (f, E): the fundamental stepped
+    over `match` of the airframe's blade-pass, and at each step the sources counted that have a tone standing where its
+    order puts it (the search's own two thresholds: the peak's mean excess SEARCH_PRESENT and SEARCH_TONE_Z out of the
+    spectrum within 50 Hz). Returns {f0_hz (the fundamental with the most sources; the nearest the blade-pass among
+    equals), standing (how many), of, tones [{ratio, hz}] (the tone found of each source standing)}; None for an entry
+    with no `geared`."""
+    src = a.get("geared")
+    if not src:
+        return None
+    bpf = a["blades"] * a["rpm"] / 60
+    res = f[1] - f[0]
+    best = None
+    for d in np.arange(-match, match + TOGETHER_STEP / 2, TOGETHER_STEP):
+        F = bpf * (1 + d)
+        got = []
+        for s_ in src["tones"]:
+            for R in s_["ratios"]:
+                c = R * F
+                w = max(res, TOGETHER_TOL * c)
+                if (c < f[-1] - 55 and _peak_in(f, E, c, w) >= SEARCH_PRESENT
+                        and _z_local(f, E, c, w, peak=True) >= SEARCH_TONE_Z):
+                    got.append(dict(ratio=R, hz=round(c, 2)))
+                    break
+        if best is None or (len(got), -abs(d)) > best[0]:
+            best = ((len(got), -abs(d)), F, got)
+    return dict(f0_hz=round(float(best[1]), 4), standing=len(best[2]), of=len(src["tones"]), tones=best[2])
+
+
+FOLLOW_TRY = 3         # combs tried for a tone in step, an airframe (a series, a lone line, the search's own)
+
+
+def _step_candidates(fams, a, tried=()):
+    """The combs a tone in step is looked for on, for airframe `a`: [(blade-pass Hz, 'series' | 'line' | 'search')]. A
+    harmonic series within MATCH of the blade-pass with its fundamental heard (or under the band), steady or not -- a
+    rotor that wanders is refused as a propeller by the lines' rules, and is what the following is for -- and on no
+    denser comb; a lone line within SINGLE_MATCH on no finer comb; the search's own combs that pass every test but
+    the tone's. The lines' first: their fundamental is read from lines, the search's from a sum."""
+    bpf = a["blades"] * a["rpm"] / 60
+    got = []
+    for s_ in fams.get("series", []):
+        F = s_["f0_hz"]
+        if (abs(F / bpf - 1) <= _match(a) and not s_.get("denser") and not s_.get("odd_only")
+                and (F < BAND[0] or any(m["k"] == 1 for m in s_["members"]))):
+            got.append((F, "series"))
+    for e in fams.get("near", []):
+        if e["airframe"] == a["name"] and abs(e["off"]) <= SINGLE_MATCH and not e.get("on_finer_comb"):
+            got.append((e["hz"], "line"))
+    got += [(q["f0_hz"], "search") for q in tried if q.get("comb_ok")]
+    out = []
+    for F, how in got:
+        if all(abs(F / G - 1) > 0.002 for G, _ in out):
+            out.append((F, how))
+    return out
+
+
+# ---- an airframe's second tone followed in step with its blade-pass ------------------------------------------------
+# Order tracking without a tachometer (round 2, WP-B). A second tone geared to the rotor (a CH-47's 61.44x, an MV-22's
+# 55.49x, an H-60's tail rotor) keeps step with the blade-pass, and a rotor wanders: a CH-47's by 0.1-0.5 % over tens of
+# seconds, which spreads its 691-Hz tone over 0.7-3.5 Hz -- 3 to 14 of a 4-s window's bins -- and the windows' tests lose
+# it. Here the comb's own phase is followed through the record from its members (`follow_comb`), the sound is put on an
+# axis of blade-pass cycles (`_in_angle`), and the tone is read at its order in blocks of FOLLOW_BLOCK_S, against the
+# same reading at orders 2-8 % off (`tone_in_step`). Measured on every development span read alone (2026-11-25; the
+# training cabins, both spent held-out sets, the open set): on 19 CH-47 spans with the tone standing followed, the heard
+# ratio is 61.4414 (16-84 % from 0.5 parts in 10^4 under to 1.8 over; the plain spectrum's peak lies 61.29-61.51 on the
+# same spans), and on 20 the tone stands 3.3 dB higher followed than plain at the median (16-84 % +1.0 to +6.0), the
+# plain tone taken wherever the comb's fundamental went. H-60 (14 spans) +1.1 dB, MV-22 at 333 rpm (9) +1.7 dB.
+# What it is not: a phase lock at the microphone. The tone's phase against the ratio times the comb's phase moves 1
+# radian (rms) in 0.5-2 s on every span measured (a hand-held camera in a cabin, and the follower's own noise), so the
+# tone followed is a line about a tenth of a hertz wide, not a spike: in blocks of 4 / 16 / 32 s a CH-47's stands 20.9 /
+# 23.1 / 25.3 dB (median of 17 spans), 2.2 dB a fourfold or twofold step where a held phase would give 6 and 3.
+# What it cannot do: a comb that does not wander proves no lock (every steady line of the track keeps step with a steady
+# comb), so the test claims a tone only where a line that did NOT keep step would have lost FOLLOW_LOSS_DB in the same
+# resampling AND the tone stands higher followed than plain. The four-engine C-130s' heard blade-pass is the sum of four
+# propellers, and its phase is not that of the engine whose tone is heard: followed, their tones stand no higher (T56
+# -0.1 dB on 13 spans, C-130J -0.1 dB on 12, at the median), and the C-130J's comb holds too still for the test to have
+# power on 10 of its 12. They keep the windows' tests.
+FOLLOW_TOP = 420.0     # Hz: the comb's members are followed up to here (a CH-47's x2 to x16 lie under 180 Hz; over 420 Hz a
+FOLLOW_K = 16          # member's band, +-3.2 Hz, no longer holds a wander of 0.6 %) and to this harmonic
+FOLLOW_FD = 8.0        # Hz: the rate each member's own band is kept at
+FOLLOW_TAUS = (0.5, 1.0, 2.0)  # s: the running mean of each pass (Hann): the last sets the band a wander is followed in,
+                       # 0.75 Hz. On four CH-47 cabins (DVIDS 152565, 971765, 909460, 951831; the prototype follower) 2 s
+                       # left the tone as high as 1 s or 4 s, or higher, in 16-s blocks (26.1 / 23.6 / 23.7 / 26.7 dB
+                       # against 23.6 / 21.0 / 23.2 / 26.9 and 25.8 / 20.3 / 23.8 / 26.2)
+FOLLOW_GATE_S = 4.0    # s: a member counts where its strength averaged over this stands FOLLOW_SNR over its band's noise
+FOLLOW_SNR = 4.0       # (power ratio in the pass's band): through its fades its phase is noise, and the others carry it
+FOLLOW_CAP = 100.0     # a member's signal-to-noise weighs at most this (20 dB), so a track's strong line on one member's
+                       # place cannot lead the comb alone
+FOLLOW_REL = 0.006     # the comb's mean fundamental is looked for within this share of the starting one (the targeted
+                       # search misreads it by up to 0.5 %: CH-47 909460 planted in the tracks, 11.188 for 11.243 Hz)
+FOLLOW_SHARE = 0.5     # the comb must be followed (a member standing) through this share of the record
+FOLLOW_NOISE = 1.0     # rad: ... with the followed phase's own noise, carried to the tone's order (the order ratio times
+                       # the phase's: 61.44 against members at x2-x16 on a CH-47), at most this at the median
+FOLLOW_BLOCK_S = 16.0  # s: the tone is read in blocks this long (Hann, half overlapping), their spectra averaged: a hand-
+                       # held camera moves through the cabin's sound field, and a 691-Hz tone's phase with it, so longer
+                       # blocks gain less than their length (CH-47, median of 17 spans: +2.2 dB from 16 to 32 s, +0.2 more
+                       # to 64 s), and a record of 30-120 s holds few of them
+FOLLOW_MIN_S = 12.0    # s: a shorter record is not read; one under 32 s is read in three blocks of half its length (11 of
+                       # the 34 development CH-47 spans run 12-24 s)
+FOLLOW_TOL = 5e-4      # the tone sits within this share of its order, or one block's resolution where that is coarser (an
+                       # H-60's 79.5-Hz tail rotor: 1 / (16 s x 79.5 Hz) = 8e-4). The followed ratio held within 2.9e-4
+                       # of 61.44 on all 19 CH-47 spans with the tone standing, within 3.9e-4 of 55.49 on 8 MV-22 spans
+                       # at 333 rpm, within 3.7e-4 of 8.129 on 13 T56 spans, and 0.4-2.6e-4 over 5.390 on 12 C-130J
+                       # spans (COMPANION_TOL, for the windows, is 15e-4). With the prototype and a 0.3 % window a
+                       # UH-1Y's own geared line at 61.27 x a seventh of its 78.8-Hz line read as a CH-47's tone in step
+                       # (four cabins, z 650-2,745): 2.8e-3 off, it stays out of this window
+FOLLOW_NULL = (0.02, 0.08)  # the same reading in windows as wide at orders this far off either side: the chance
+FOLLOW_Z = 6.0         # the tone's height against those windows' (median and median absolute deviation) ... (as the
+                       # search's. Of 16 readings with power for an airframe NOT planted, on the planted mixes of the
+                       # diagnostic, the highest stood 2.0. Of 300 with power on look-alike and other airframes' spans read
+                       # alone, 11 stood 6 or more with no null window as high -- other machines' own lines near the
+                       # place -- and every one stood LOWER followed than plain: FOLLOW_GAIN_DB is what refuses them)
+FOLLOW_RANK = 0        # ... with at most this many of them as high
+FOLLOW_HELD_Z = 8.0    # `held` (reported, names nothing): on a comb that holds still, the tone this high in the plain reading
+FOLLOW_LOSS_DB = 6.0   # the test has power where a steady line at the tone's place would lose this in the resampling ...
+FOLLOW_GAIN_DB = 1.0   # ... and the tone must stand this much higher followed than plain, where plain it may sit anywhere the
+                       # comb's fundamental went: a steady line beside the tone's place, smeared into it by the resampling,
+                       # stands higher plain. (Eight UH-1Y cabin spans read as a CH-47, their own 689-Hz line near the
+                       # place at z 15-132: 3.2-19.7 dB LOWER followed. Of the 300 readings above the nearest to passing
+                       # stood 0.1 dB lower -- an MV-22 at 397 rpm read at 333 -- and the next 2.3 dB lower. CH-47 cabins
+                       # with the tone standing and power: +1.0 to +7.1 dB on 14 of 16 spans; two read no higher
+                       # followed, 955248 and 420225 from 0 s, and are not named by this test)
+
+
+def _band(X, nf, n, fs, hz, fd):
+    """The record's complex envelope about hz, at a rate near fd (flat to +-0.4 of it), from its spectrum X (`rfft` over
+    nf points of n samples at fs): (envelope, its rate). A unit sinusoid at hz comes back as a unit phasor at rest."""
+    from scipy import fft as sfft
+    h = max(4, int(round(nf * fd / fs / 2)))
+    j0 = int(round(hz * nf / fs))
+    if j0 - h < 1 or j0 + h > len(X):
+        return None, None
+    q = np.abs(np.fft.fftfreq(2 * h, 1.0 / (2 * h)))
+    w = np.clip((h - q) / (0.2 * h), 0.0, 1.0)
+    z = sfft.ifft(np.concatenate([X[j0:j0 + h], X[j0 - h:j0]]) * (0.5 - 0.5 * np.cos(np.pi * w))) * (4.0 * h / nf)
+    rate = 2 * h * fs / nf
+    z = z[:int(n * 2 * h / nf)]
+    return z * np.exp(-2j * np.pi * (hz - j0 * fs / nf) * np.arange(len(z)) / rate), rate
+
+
+def _hann_mean(z, n, ramp=False):
+    """A Hann-weighted running mean over n samples; at the record's ends over the samples there are (with `ramp`, the
+    record continued past its ends by reflection through its end points, as a phase that keeps its slope)."""
+    if n <= 1 or len(z) < 3:
+        return z
+    w = np.hanning(n + 2)[1:-1]
+    if ramp:
+        pad = min(n, len(z) - 1)
+        return np.convolve(np.pad(z, pad, mode="reflect", reflect_type="odd"), w / w.sum(), mode="same")[pad:-pad]
+    return np.convolve(z, w, mode="same") / np.convolve(np.ones(len(z)), w, mode="same")
+
+
+def follow_comb(x, F0, rel=FOLLOW_REL, fs=FS, _X=None):
+    """A comb's phase through the record, from its own members (no tachometer). The members k F0 (in BAND, to FOLLOW_TOP)
+    are each brought to rest; the comb's mean fundamental is where their zoomed spectra (16-s blocks, each over its own
+    median, capped) sum highest within `rel` of F0; then, in passes of narrowing band (FOLLOW_TAUS), each member's phase
+    step from one instant to the next, divided by its order, is averaged over the members with weights of order squared
+    times signal-to-noise (where the member stands: FOLLOW_GATE_S, FOLLOW_SNR), and the steps are summed. Steps, not
+    phases: a member's phase unwrapped through its own fades slips whole turns. Returns {f0_hz (the mean fundamental as
+    followed), zoom_hz (before following), z (the summed zoom spectra's peak against their own spread), t, phase (the
+    comb's phase less 2 pi f0_hz t, radians, at times t), members (those standing at the median), snr {k: median},
+    followed (the share of the record with a member standing), noise_rad (the followed phase's own noise at order 1, at
+    the median), wander and range (the spread, and the farthest from its mean, of the fundamental read over 4-s steps of
+    the phase, as shares)}; None where no member lies in the band."""
+    from scipy import fft as sfft
+    x = np.asarray(x, float)
+    n = len(x)
+    if _X is None:
+        nf = sfft.next_fast_len(n, real=True)
+        _X = (sfft.rfft(x - x.mean(), nf), nf)
+    X, nf = _X
+    ks = [k for k in range(1, FOLLOW_K + 1) if BAND[0] <= k * F0 <= FOLLOW_TOP]
+    Y, fd = {}, None
+    for k in ks:
+        y, rate = _band(X, nf, n, fs, k * F0, FOLLOW_FD)
+        if y is not None:
+            Y[k], fd = y, rate
+    if not Y:
+        return None
+    ks = sorted(Y)
+    m = len(Y[ks[0]])
+    t = np.arange(m) / fd
+    # the comb's mean fundamental: the members' zoomed spectra on one axis of relative offset
+    eps = np.linspace(-rel, rel, int(round(2 * rel / 2.5e-5)) + 1)
+    nb = min(m, int(round(16.0 * fd)))
+    w = np.hanning(nb)
+    tot = np.zeros(len(eps))
+    for k in ks:
+        acc = sum(np.abs(np.fft.fft(Y[k][s:s + nb] * w, 8 * nb)) ** 2 for s in range(0, m - nb + 1, max(1, nb // 2)))
+        ff = np.fft.fftfreq(8 * nb, 1 / fd)
+        o = np.argsort(ff)
+        ff, P = ff[o], acc[o]
+        P = P / np.median(P[np.abs(ff) <= 0.4 * fd])
+        at = eps * k * F0
+        tot += np.sqrt(np.minimum(np.where(np.abs(at) <= 0.4 * fd, np.interp(at, ff, P), 1.0), FOLLOW_CAP))
+    j = int(np.argmax(tot))
+    med = float(np.median(tot))
+    zc = (tot[j] - med) / (1.4826 * float(np.median(np.abs(tot - med))) or 1e-9)
+    F1 = F0 * (1 + float(eps[j]))
+    noise = {}
+    for k in ks:
+        Y[k] = Y[k] * np.exp(-2j * np.pi * k * (F1 - F0) * t)
+        S = np.abs(np.fft.fft(Y[k] * np.hanning(m))) ** 2
+        ff = np.abs(np.fft.fftfreq(m, 1 / fd))
+        # the band's outer part (1.5-3 Hz off the member): its noise, as power a sample
+        noise[k] = float(np.median(S[(ff >= 1.5) & (ff <= 3.0)])) / np.log(2) / float(np.sum(np.hanning(m) ** 2)) + 1e-30
+    th = np.zeros(m)
+    gate = max(1, int(round(FOLLOW_GATE_S * fd)))
+    snr, total, stood = {}, np.zeros(m), np.zeros(m, bool)
+    for p, tau in enumerate(FOLLOW_TAUS):
+        ns = max(1, int(round(tau * fd)))
+        share = min(1.0, 1.5 / tau / fd) if ns > 1 else 1.0       # of the band's noise that a Hann mean of tau lets through
+        num, den = np.zeros(m - 1), np.zeros(m - 1)
+        total = np.zeros(m)
+        # the first pass on the low members only: a high member's wander (0.4 % of 400 Hz) leaves the widest pass's band
+        for k in ([k for k in ks if k * F1 <= 150.0] or ks[:1]) if p == 0 else ks:
+            u = _hann_mean(Y[k] * np.exp(-1j * k * th), ns)
+            loc = np.abs(u) ** 2 / (noise[k] * share)
+            snr[k] = float(np.median(loc))
+            slow = _hann_mean(loc, gate)
+            g = np.minimum(slow[1:], slow[:-1])
+            wgt = k * k * np.where(g >= FOLLOW_SNR, np.minimum(g, FOLLOW_CAP), 0.0)
+            num += wgt * np.angle(u[1:] * np.conj(u[:-1])) / k
+            den += wgt
+            total += k * k * np.where(slow >= FOLLOW_SNR, np.minimum(slow, FOLLOW_CAP), 0.0)
+        step = np.where(den > 0, num / np.maximum(den, 1e-30), 0.0)
+        # ... and the summed phase smoothed to this pass's band: an earlier, wider pass's noise outside it would stay
+        th = _hann_mean(th + np.concatenate([[0.0], np.cumsum(step)]), ns, ramp=True)
+        stood = total > 0
+    Fm = F1 + float(np.polyfit(t, th, 1)[0]) / (2 * np.pi) if m > 2 else F1      # the phase's mean slope
+    ts = np.arange(0.0, t[-1] - 4.0, 2.0)
+    f4 = (np.interp(ts + 4, t, th) - np.interp(ts, t, th)) / (8 * np.pi) if len(ts) > 2 else np.zeros(1)
+    f4 = f4 - (Fm - F1)                              # about the followed mean
+    return dict(f0_hz=float(Fm), zoom_hz=float(F1), z=float(zc), t=t, phase=th - 2 * np.pi * (Fm - F1) * t,
+                members=[k for k in ks if snr.get(k, 0.0) >= FOLLOW_SNR], snr={k: round(v, 1) for k, v in snr.items()},
+                followed=float(np.mean(stood)),
+                noise_rad=float(1.0 / np.sqrt(2.0 * np.median(total[stood]))) if stood.any() else None,
+                wander=float(np.std(f4) / Fm), range=float(np.max(np.abs(f4)) / Fm))
+
+
+def _in_angle(b, rate, fc, F, t=None, phase=None):
+    """The sound about fc (its envelope b at `rate`, from `_band`) on an axis of the comb's phase 2 pi F t + phase(t),
+    in constant steps: a tone at a fixed order of the comb is brought to rest however the comb wanders, and a tone
+    that holds its own frequency is spread as far as the comb wandered. With no phase, the same sound as it is.
+    Returns (the envelope about order fc / F, samples in a cycle of the comb)."""
+    m = len(b)
+    tb = np.arange(m) / rate
+    theta = 2 * np.pi * F * tb
+    if phase is not None:
+        theta = np.maximum.accumulate(theta + np.interp(tb, t, phase))
+    grid = np.linspace(theta[0], theta[-1], m)
+    tt = np.interp(grid, theta, tb)
+    ba = (np.interp(tt, tb, b.real) + 1j * np.interp(tt, tb, b.imag)) * np.exp(1j * (2 * np.pi * fc * tt - (fc / F) * (grid - grid[0])))
+    return ba, m * 2 * np.pi / (theta[-1] - theta[0])
+
+
+def _order_blocks(ba, per_cycle, R, block, span):
+    """The spectrum of `_in_angle`'s envelope in blocks of `block` samples (Hann, half overlapping, four times zero-
+    padded): (each order's offset from R as a share of R, power [block, order]) within `span`."""
+    nb = min(len(ba), block)
+    w = np.hanning(nb)
+    rel = np.fft.fftfreq(4 * nb) * per_cycle / R
+    sel = np.flatnonzero(np.abs(rel) <= span)
+    sel = sel[np.argsort(rel[sel])]
+    P = [np.abs(np.fft.fft(ba[s:s + nb] * w, 4 * nb)[sel]) ** 2 for s in range(0, len(ba) - nb + 1, max(1, nb // 2))]
+    return rel[sel], np.array(P)
+
+
+def _order_reading(ba, per_cycle, R, block, tol, blades=None, reach=None):
+    """A tone's reading at order R: every block's spectrum over its own median at the null orders (FOLLOW_NULL), their
+    mean, and its highest value within tol of R (or within `reach`, wider) against the highest in each window of +-tol
+    at the null orders (those on a shaft order of a `blades`-bladed rotor left out: its own lines, not chance):
+    {height (over the median), z, rank (null windows as high), windows, off (the peak's offset from R, as a share),
+    blocks, null_max}; None with under two blocks or eight null windows."""
+    rel, P = _order_blocks(ba, per_cycle, R, block, FOLLOW_NULL[1] + 2 * tol)
+    if len(P) < 2:
+        return None
+    nul = (np.abs(rel) >= FOLLOW_NULL[0]) & (np.abs(rel) <= FOLLOW_NULL[1])
+    M = (P / np.median(P[:, nul], axis=1, keepdims=True)).mean(axis=0)
+    sel = np.flatnonzero(np.abs(rel) <= (reach or tol))
+    j = sel[int(np.argmax(M[sel]))]
+    cs = np.arange(FOLLOW_NULL[0] + tol, FOLLOW_NULL[1] - tol + 1e-12, 2 * tol)
+    cs = np.r_[-cs[::-1], cs]
+    if blades:           # R (1 + c) within a window of a multiple of the shaft's turn: the rotor's own order
+        o = R * (1 + cs) * blades
+        keep = np.abs(o - np.round(o)) > 2 * tol * R * blades
+        cs = cs[keep] if keep.sum() >= 8 else cs
+    if len(cs) < 8:
+        return None
+    s0 = np.array([M[np.abs(rel - c) <= tol].max() for c in cs])
+    med = float(np.median(s0))
+    mad = 1.4826 * float(np.median(np.abs(s0 - med))) or 1e-9
+    return dict(height=float(M[j]), z=float((M[j] - med) / mad), rank=int(np.sum(s0 >= M[j])), windows=int(len(s0)),
+                off=float(rel[j]), blocks=int(len(P)), null_max=float(s0.max()))
+
+
+def tone_in_step(x, F, a, fs=FS, rel=FOLLOW_REL, ratio=None):
+    """An airframe's second tone followed through the whole record in step with the blade-pass. `x` the samples, `F` a
+    starting blade-pass (the comb is looked for within `rel` of it and followed: `follow_comb`), `a` the airframe's
+    entry of `PROPELLERS` (`ratio`, where given, in place of its second tone's: another tone geared to the same shaft, as
+    the CH-47's 10.24x and 30.72x beside its 61.44x). The sound about ratio x F is put on the axis of the comb's own
+    phase (`_in_angle`) and read in
+    blocks of FOLLOW_BLOCK_S (`_order_reading`), followed and plain. Returns {found, why (where not), f0_hz (the comb's
+    mean fundamental as followed), tone_hz, ratio_heard, height_db and z and rank (followed), plain_db and plain_z (the
+    same reading without following, anywhere the comb's fundamental went), gain_db (followed over plain), loss_db (what a
+    steady line at the tone's place loses in the same resampling: the test's power), followed, noise_rad (at the tone's
+    order), members, wander, blocks, comb_z, held with held_db and held_z (the tone standing plain, in its own window,
+    on a comb that holds still: said, never used to name)}. Found where the comb as followed lies within MATCH of the airframe's blade-
+    pass and is followed well enough (FOLLOW_SHARE, FOLLOW_NOISE), the test has power (FOLLOW_LOSS_DB), the tone stands
+    FOLLOW_Z over the null orders' windows with FOLLOW_RANK of them as high at most, and stands FOLLOW_GAIN_DB higher
+    followed than plain. A comb that does not wander claims nothing: `why` says so."""
+    from scipy import fft as sfft
+    c = a.get("companion")
+    R = ratio or (c["ratio"] if c else None)
+    out = dict(found=False, why=None, ratio=R)
+    x = np.asarray(x, float)
+    n = len(x)
+    if not R:
+        return dict(out, why="no second tone in the table")
+    if n < FOLLOW_MIN_S * fs:
+        return dict(out, why=f"shorter than {FOLLOW_MIN_S:g} s")
+    nf = sfft.next_fast_len(n, real=True)
+    X = sfft.rfft(x - x.mean(), nf)
+    comb = follow_comb(x, F, rel, fs, _X=(X, nf))
+    if comb is None:
+        return dict(out, why="no member of the comb in the band")
+    Fm = comb["f0_hz"]
+    fc = R * Fm
+    out.update(f0_hz=round(Fm, 4), comb_z=round(comb["z"], 1), members=comb["members"], followed=round(comb["followed"], 2),
+               noise_rad=None if comb["noise_rad"] is None else round(R * comb["noise_rad"], 3),
+               wander=round(comb["wander"], 6))
+    b, rate = _band(X, nf, n, fs, fc, 0.72 * fc)
+    if b is None:
+        return dict(out, why="the tone's place lies outside the band")
+    block = int(round(min(FOLLOW_BLOCK_S, len(b) / rate / 2.0) * rate))
+    tol = max(FOLLOW_TOL, 1.0 / (block / rate * fc))
+    ba, per = _in_angle(b, rate, fc, Fm, comb["t"], comb["phase"])
+    bp, per_p = _in_angle(b, rate, fc, Fm)
+    blades = a.get("blades")
+    # plain, the tone may sit anywhere the comb's fundamental went (a steady line there is read at its full height, and
+    # a followed mean fundamental pulled off by a stretch without the comb does not hide it: on DVIDS 1016616 the mean
+    # sat 0.06 % low and the plain reading, held to the tone's own window, missed a steady tone by 10 dB)
+    wide = tol + min(FOLLOW_REL, comb["range"])
+    got, plain = _order_reading(ba, per, R, block, tol, blades), _order_reading(bp, per_p, R, block, tol, blades, reach=wide)
+    if got is None or plain is None:
+        return dict(out, why="too few blocks")
+    # the test's power: a steady line at the tone's place (one that does not keep step), through the same resampling:
+    # what its peak loses, wherever the resampling leaves it. A line that keeps step gains as much over its plain reading,
+    # one that does not falls as far under it; FOLLOW_GAIN_DB lies between
+    one = np.ones(len(b), complex)
+    peak = lambda q, pc: float(_order_blocks(q, pc, R, block, wide)[1].mean(axis=0).max())
+    loss = 10 * np.log10(peak(_in_angle(one, rate, fc, Fm, comb["t"], comb["phase"])[0], per) / peak(one, per_p))
+    db = lambda v: round(float(10 * np.log10(max(v, 1e-12))), 1)
+    out.update(tone_hz=round(fc * (1 + got["off"]), 2), ratio_heard=round(R * (1 + got["off"]), 4), height_db=db(got["height"]),
+               z=round(got["z"], 1), rank=got["rank"], windows=got["windows"], plain_db=db(plain["height"]),
+               plain_z=round(plain["z"], 1), plain_rank=plain["rank"], plain_ratio=round(R * (1 + plain["off"]), 4),
+               gain_db=round(db(got["height"]) - db(plain["height"]), 1),
+               loss_db=round(float(loss), 1), blocks=got["blocks"], block_s=round(block / rate, 1), tol=round(tol, 6))
+    # held: on a comb that holds still, the tone standing in the long blocks at its ratio, read plain in the tone's own
+    # window. Said, not used to name: a steady comb proves no lock, and a steady line of the track at the place would
+    # read the same. (Read alone on the development spans it would add C-130J 853390 and 628650 and H-60 653963, which
+    # the windows miss, and complete one wrong pair: a CH-47's 7th harmonic as an H-60's tail rotor, DVIDS 115468.)
+    still = _order_reading(bp, per_p, R, block, tol, blades)
+    out.update(held_db=db(still["height"]), held_z=round(still["z"], 1),
+               held=bool(loss > -FOLLOW_LOSS_DB and abs(Fm / (a["blades"] * a["rpm"] / 60) - 1) <= _match(a)
+                         and comb["followed"] >= FOLLOW_SHARE and still["z"] >= FOLLOW_HELD_Z and still["rank"] == 0))
+    # the comb as followed, not as started: a P-3's shaft orders (17.0 Hz x k, x4 its blade-pass) had passed the search as an
+    # MV-22's comb at 16.94 Hz, 1.7 % over 16.65, with a faint 939.0-Hz line 0.03 % from 55.49 x that; followed, the comb's
+    # own fundamental is 16.981 Hz, 2.0 % off, and the line sits at 55.30 x it (held-out 465041 from 300 s)
+    if abs(Fm / (a["blades"] * a["rpm"] / 60) - 1) > _match(a):
+        return dict(out, why="the comb as followed lies outside the airframe's range")
+    if comb["followed"] < FOLLOW_SHARE or comb["noise_rad"] is None or R * comb["noise_rad"] > FOLLOW_NOISE:
+        return dict(out, why="the comb is too weak to follow at the tone's order")
+    if loss > -FOLLOW_LOSS_DB:
+        return dict(out, why="the comb does not wander enough for the lock to tell: a steady line would keep step too")
+    if got["z"] < FOLLOW_Z or got["rank"] > FOLLOW_RANK:
+        return dict(out, why="no tone at the order")
+    if out["gain_db"] < FOLLOW_GAIN_DB:
+        return dict(out, why="the tone stands no higher followed than plain: not in step")
+    return dict(out, found=True)
 
 
 # ---- mains too faint for a line: its comb summed over the record ------------------------------------------------
@@ -2669,10 +3732,60 @@ def mains_coherence(x, fams, fs=FS, nominals=None):
     return best
 
 
-def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
+def _tone_stretch(F, exp, near, peaks, nwin, p0, tol_hz, wander=0.0):
+    """A second tone held through one passage of the record: the contiguous stretch of windows (COMPANION_STRETCH of them
+    or more, half of them holding the tone -- `near`, {window: (hz, dB)}) least likely at the record's own rate `p0`,
+    its chance multiplied by the number of stretches tried. Accepted where that is at most COMPANION_STRETCH_P, the
+    tone's median frequency in the stretch lies within tol_hz of `exp` and spreads as a tone's does, and the comb on F
+    (its lowest member in the band, or two members, among `peaks`) is heard in COMPANION_STRETCH_COMB of its windows:
+    {from_window, windows, held, chance, comb_share, hz, spread_hz}; else None."""
+    from scipy.stats import binom
+    ws = sorted({k for _, _, k in peaks} | set(near))
+    if not ws:
+        return None
+    n = max(max(ws) + 1, nwin)
+    T = np.zeros(n, bool)
+    T[list(near)] = True
+    cs = np.r_[0, np.cumsum(T)]
+    best, tried = (1.0, None), 0
+    for m in range(COMPANION_STRETCH, n + 1):
+        t = cs[m:] - cs[:-m]                          # the tone's windows in each stretch of m
+        tried += len(t)
+        ok = np.flatnonzero(2 * t >= m)
+        if len(ok):
+            p = binom.sf(t[ok] - 1, m, p0)
+            j = int(np.argmin(p))
+            if p[j] < best[0]:
+                best = (float(p[j]), (int(ok[j]), m, int(t[ok[j]])))
+    if best[1] is None or best[0] * tried > COMPANION_STRETCH_P:
+        return None
+    i, m, t = best[1]
+    hzs = np.array([near[k][0] for k in range(i, i + m) if k in near])
+    hz, spread = float(np.median(hzs)), float(np.std(hzs))
+    if abs(hz - exp) > tol_hz or spread > max(COMPANION_SPREAD_HZ, COMPANION_SPREAD * exp, 1.5 * wander * exp):
+        return None
+    # the comb in the same windows: one aircraft's comb and tone are heard at the same times
+    ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
+    has = {k: set() for k in ks}
+    for q, e, w in peaks:
+        if i <= w < i + m:
+            for k in ks:
+                if abs(q - k * F) <= max(0.25, SERIES_TOL * k * F):
+                    has[k].add(w)
+    comb = sum(1 for w in range(i, i + m) if ks and (w in has[ks[0]] or sum(w in has[k] for k in ks) >= 2)) / m
+    if comb < COMPANION_STRETCH_COMB:
+        return None
+    return dict(from_window=i, windows=m, held=t, chance=best[0] * tried, comb_share=round(comb, 2), hz=hz, spread_hz=spread)
+
+
+def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
-    its median frequency within tol of ratio x F. {what, expected_hz, found_hz, ratio_heard, share, measured}."""
+    its median frequency within tol of ratio x F -- or in fewer of them (COMPANION_RARE_SHARE) where so many windows
+    are unlikely enough at the record's own rate (COMPANION_RARE_P), or held through one passage of the record with the
+    comb (`_tone_stretch`); neither for the members of a tone's `family`, whose rule was measured with the share
+    (`doors`). {what, expected_hz, found_hz, ratio_heard, share, chance (of so many windows at the record's own rate),
+    by_chance (found by the second rule alone), stretch (the passage, where found by the third alone), measured}."""
     c = a.get("companion")
     if not c:
         return None
@@ -2688,26 +3801,57 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0):
     # a tone holds its frequency from window to window; noise's peaks in the search band scatter across it (pure noise
     # puts an 8-dB peak in a +-0.4 % band in about a quarter of the windows, centred on average)
     # two windows at least (a short record's one noise peak is a third of its windows), three for the spread to count
-    found = (hz is not None and len(near) >= 2 and share >= COMPANION_SHARE and abs(hz / F - c["ratio"]) <= tol * c["ratio"]
+    shape = (hz is not None and len(near) >= 2 and abs(hz / F - c["ratio"]) <= tol * c["ratio"]
              and (len(near) >= 3 or nwin <= 3)
              and spread <= max(COMPANION_SPREAD_HZ, COMPANION_SPREAD * exp, 1.5 * wander * exp))
     # ... and more often than the record's own peaks fall in a band as wide beside it: the band grows with the tone
     # (+-2.4 Hz at 1,590 Hz, the P-3's), and noise alone then put a peak in it in about a fifth of the windows -- a comb
     # with no tone there had been named a P-3 (round r11's tests). The share against the same at offsets of 5-30 Hz.
-    p0 = None
-    if found and nwin:
+    p0 = chance = None
+    if near and nwin:
         half = max(0.5, COMPANION_TOL * exp)
         offs = [o for o in np.r_[-np.arange(5, 31, 2.5), np.arange(5, 31, 2.5)]]
         null = [len({k for hz_, e, k in peaks if abs(hz_ - (exp + o)) <= half}) / nwin for o in offs]
         p0 = float(np.clip(np.mean(null), 1e-3, 0.999))
-        from scipy.stats import binom
-        if binom.sf(len(near) - 1, nwin, p0) > COMPANION_P:
-            found = False
+        if shape:
+            from scipy.stats import binom
+            chance = float(binom.sf(len(near) - 1, nwin, p0))
+    found = shape and share >= COMPANION_SHARE and (chance is None or chance <= COMPANION_P)
+    # a tone in fewer windows than COMPANION_SHARE is still heard where so many windows are that unlikely at the record's
+    # own rate: the share was set for a tone the whole record holds, and a cabin cut from several takes holds its tone in
+    # some of them (held-out T56 326533 from 330 s: 28 % of the windows, chance 5e-16)
+    rare = (doors and shape and not found and chance is not None and len(near) >= COMPANION_RARE_N
+            and share >= COMPANION_RARE_SHARE and chance <= COMPANION_RARE_P)
+    found = found or rare
+    # ... or held through one passage of the record, with the comb: a cabin cut from several takes carries its tone in
+    # the takes made near the engines (held-out C-130J 853390: every one of 8 windows in a row, 10 of the record's 39)
+    stretch = None
+    if doors and not found and p0 is not None and near:
+        stretch = _tone_stretch(F, exp, near, peaks, nwin, p0, tol * c["ratio"] * F, wander)
+        if stretch:
+            found, hz, spread = True, stretch["hz"], stretch["spread_hz"]
     # a rotor drifts 0.2 % over minutes and its tone with it (a CH-47 hovering with a load: series 0.24 %, tone 0.32 %),
     # so the tone may spread 1.5 times its series' own share (`wander`) where that is more
-    return dict(what=c["what"], expected_hz=round(exp, 2), found_hz=round(hz, 2) if found else None,
-                ratio_heard=round(hz / F, 4) if hz else None, share=round(share, 2), spread_hz=round(spread, 3),
-                noise_share=None if p0 is None else round(p0, 3), measured=c["measured"])
+    out = dict(what=c["what"], expected_hz=round(exp, 2), found_hz=round(hz, 2) if found else None,
+               ratio_heard=round(hz / F, 4) if hz else None, share=round(share, 2), spread_hz=round(spread, 3),
+               noise_share=None if p0 is None else round(p0, 3), chance=chance, by_chance=bool(rare), stretch=stretch,
+               measured=c["measured"])
+    # the tone's family standing in for a tone not heard: every member of `family` found by this same test (a CH-47's
+    # 115.2 and 345.6 Hz, the 1st and 3rd of the family whose 6th is its tone). Reported as the highest member's reading.
+    fam = c.get("family")
+    if not found and fam:
+        mem = [companion(dict(a, companion=dict(ratio=r, what=fam["what"], measured=fam["measured"])), F, peaks, nwin, tol, wander,
+                         doors=False) for r in fam["ratios"]]
+        if all(m_["found_hz"] for m_ in mem):
+            out = dict(mem[-1], by_family=[dict(ratio=r, found_hz=m_["found_hz"], ratio_heard=m_["ratio_heard"], share=m_["share"])
+                                           for r, m_ in zip(fam["ratios"], mem)], not_heard=out)
+    return out
+
+
+def _match(a, match=MATCH):
+    """The share of its blade-pass an airframe's comb is looked for within: MATCH, or the entry's own narrower `match`
+    (the Osprey at 410 rpm: +-0.75 %, to stay clear of a CH-53E's main rotor 1.2 % above it)."""
+    return min(match, a.get("match", match))
 
 
 def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MATCH, wander=0.0, has_first=True):
@@ -2720,7 +3864,7 @@ def propeller(F, peaks=(), nwin=0, blades=BLADES, airframes=PROPELLERS, match=MA
     for a in airframes:
         bpf = a["blades"] * a["rpm"] / 60
         off = (F - bpf) / bpf
-        if abs(off) <= match:
+        if abs(off) <= _match(a, match):
             c = companion(a, F, peaks, nwin, wander=wander)
             # a propeller or rotor heard from its own cabin is loudest at its blade-pass: a comb without it (in band) is
             # not that airframe's, whatever tone sits at the ratio (a CH-47 cabin's 102.14-Hz comb from x2, with a
@@ -3054,6 +4198,9 @@ def finding(fields):
                 txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but it is "
                         f"every {s['denser']['m']}th member of a denser comb on {s['denser']['g']:g} Hz ({s['denser']['lines']} "
                         "lines): something turning slower, not that propeller. Not identified.")
+            elif m.get("tone_on_other_comb"):
+                txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), and a "
+                        "line stands where that airframe's second tone would be" + _other_comb_said(m) + " Not identified.")
             elif m.get("no_fundamental"):
                 txt += (f" It sits at the blade-pass of {m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but its "
                         "fundamental is not heard, as a propeller's is in its own cabin: not identified.")
@@ -3074,6 +4221,11 @@ def finding(fields):
                     "propeller holds as steadily, so this does not say electronic.")
         say.append(txt)
     for m in fam.get("near", []):
+        if m.get("tone_on_other_comb"):
+            say.append(f"A steady line at {m['hz']:.2f} Hz is {100 * m['off']:+.1f}% from the blade-pass in flight of "
+                       f"{m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), and a line stands where that "
+                       "airframe's second tone would be" + _other_comb_said(m) + " No reading.")
+            continue
         say.append(f"A steady line at {m['hz']:.2f} Hz is {100 * m['off']:+.1f}% from the blade-pass in flight of "
                    f"{m['airframe'].split(' with ')[0]} ({m['blade_pass_hz']:g} Hz), but alone, without that airframe's "
                    "second tone: no reading.")
@@ -3097,7 +4249,30 @@ def finding(fields):
     if fields.get("impulses"):
         say.append(impulses_said(fields["impulses"], fields.get("platform")))
     for q in (fam.get("searched") or []):
-        if q["identified"]:
+        if q["identified"] and q.get("evidence") == "in step":
+            st = q["in_step"]
+            say.append(f"{q['airframe'].split(' with ')[0]}, by its second tone followed through the whole record in step "
+                       f"with the blade-pass ({st['f0_hz']:.2f} Hz, from {len(st['members'])} of its harmonics): at "
+                       f"{st['ratio_heard']:.3f} times the blade-pass ({st['tone_hz']:.1f} Hz) it stands {st['height_db']:.0f} dB "
+                       f"over the orders beside it in {st['block_s']:g}-s blocks, {st['gain_db']:.0f} dB higher than read without "
+                       f"following; a tone that did not keep step would have lost {-st['loss_db']:.0f} dB.")
+        elif q["identified"] and q.get("evidence") == "together":
+            tg = q["together"]
+            say.append(f"{q['airframe'].split(' with ')[0]}, by {tg['standing']} of {tg['of']} of its geared tones standing "
+                       f"together at one rotor speed (blade-pass {tg['f0_hz']:.2f} Hz): "
+                       + ", ".join(f"{t['hz']:.1f}" for t in tg["tones"]) + " Hz"
+                       + (f"; its comb summed there stands {tg['comb_z']:.0f} times the record's own spread."
+                          if tg["comb_z"] >= SEARCH_Z else "; its comb is not heard there."))
+        elif q["identified"] and q.get("long_comb") and (q["z"] < SEARCH_Z or (q.get("first_z") is not None
+                                                                           and q["first_z"] < SEARCH_TONE_Z)):
+            # named by its long comb: the six-harmonic sum or the fundamental alone would not have carried it
+            say.append(f"A targeted search finds {q['airframe'].split(' with ')[0]}: {q['long_stand'].replace('/', ' of ')} "
+                       f"harmonics of {q['f0_hz']:.2f} Hz stand, to its {SEARCH_K_LONG}th, as the record's own spectrum beside "
+                       f"them seldom does (chance {q['long_p']:.0e}"
+                       + (", its fundamental not heard" if q.get("first_z") is not None and q["first_z"] < SEARCH_TONE_Z else "")
+                       + f"); its second tone stands {q['tone_z']:.0f} times the spectrum's around it (weaker than a line in "
+                       "each window).")
+        elif q["identified"]:
             say.append(f"A targeted search finds {q['airframe'].split(' with ')[0]}: its comb summed at {q['f0_hz']:.2f} Hz "
                        f"stands {q['z']:.0f} times the record's own spread, its second tone {q['tone_z']:.0f} times the "
                        "spectrum's around it (weaker than a line in each window).")
@@ -3109,6 +4284,12 @@ def finding(fields):
         say.append(f"(Shorter than two {WIN_S:g}-s windows: read in three half-length ones, resolution "
                    f"{fields['resolution_hz']:.2f} Hz.)")
     return " ".join(say)
+
+
+def _whose_hum(airframe):
+    """"the propellers' hum", "the rotor's hum" or "the rotors' hum" (an Osprey's two), for `plainly`."""
+    a = next((a for a in PROPELLERS if a["name"] == airframe), {})
+    return {"rotor": "rotor's hum", "proprotor": "rotors' hum"}.get(a.get("kind"), "propellers' hum")
 
 
 def plain_name(airframe, which=0):
@@ -3159,8 +4340,14 @@ def plainly(fields):
     supply = {"boat": "a boat's inverter or generator", "car": "a vehicle's inverter or charger",
               "hand": "an inverter or charger near the microphone"}.get(
                   platform, "an aircraft's electrical power, or an inverter or generator on a boat or in a vehicle")
+    # the targeted search's namings (round 2: most namings are its own), the lines' first
+    found = [q for q in (fam.get("searched") or []) if q.get("identified") and q["airframe"] not in {n_[0] for n_ in named}]
+    turning = [s for s in turning                       # a series the search named is not "something turning" as well
+               if not any(q["airframe"] == m["airframe"] for q in found for m in s["propeller"].get("matches_in_flight", []))]
     if named:
         head = f"The sound names the aircraft: {plain_name(named[0][0])}, in flight."
+    elif found:
+        head = f"The sound names the aircraft: {plain_name(found[0]['airframe'])}, in flight."
     elif bus and mains and mains.get("grid", True):
         head = ("The sound was recorded on an aircraft, then copied on the ground." if aircraft else
                 f"The sound holds a 400-cycle power hum ({supply}) under mains hum: copied on the ground, or both were near.")
@@ -3204,9 +4391,41 @@ def plainly(fields):
     rest = []
     for airframe, hz, c in named:
         kinds = plain_name(airframe, 1)
-        rest.append(f"Two tones agree: the propellers' hum at {hz:.2f} Hz, and a second tone at {c['ratio_heard']:.3f} "
+        whose = _whose_hum(airframe)
+        by = c.get("by_family")
+        if by and len(by) == 2:
+            rest.append(f"Three tones agree: the {whose} at {hz:.2f} Hz, and two more of this aircraft's tones, at "
+                        f"{by[0]['found_hz']:.1f} and {by[1]['found_hz']:.1f} Hz. No one of them would be enough. So "
+                        f"whatever recorded the sound was aboard such an aircraft, or close to one"
+                        + (f" ({kinds})." if kinds else "."))
+            continue
+        rest.append(f"Two tones agree: the {whose} at {hz:.2f} Hz, and a second tone at {c['ratio_heard']:.3f} "
                     f"times that ({c['found_hz']:.1f} Hz). Either alone would not be enough. So whatever recorded the "
                     f"sound was aboard such an aircraft, or close to one" + (f" ({kinds})." if kinds else "."))
+    for q in found:
+        whose = _whose_hum(q["airframe"])
+        kinds = plain_name(q["airframe"], 1)
+        aboard = ("So whatever recorded the sound was aboard such an aircraft, or close to one"
+                  + (f" ({kinds})." if kinds else "."))
+        if q.get("evidence") == "in step":
+            st = q["in_step"]
+            rest.append(f"The {whose} is heard at {st['f0_hz']:.2f} Hz and its multiples, and its pitch wanders a little. A "
+                        f"second tone wanders with it, staying at {st['ratio_heard']:.2f} times the hum "
+                        f"({st['tone_hz']:.0f} Hz). A tone from another source would not keep step. " + aboard)
+        elif q.get("evidence") == "together":
+            tg = q["together"]
+            count = ("Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")[min(max(tg["standing"], 2), 9) - 2]
+            rest.append(f"{count} tones that this aircraft's shafts and gears make are heard together. Each is at "
+                        f"the pitch that one rotor speed gives (the {whose} at {tg['f0_hz']:.2f} Hz). No one of them would "
+                        "be enough. " + aboard)
+        else:
+            by = q.get("tone_family")
+            second = (f"So are two more of its tones, at {by[0]['hz']:.0f} and {by[1]['hz']:.0f} Hz."
+                      if by and len(by) == 2 and all(m["z"] >= SEARCH_TONE_Z for m in by) and q["tone_z"] < SEARCH_TONE_Z else
+                      f"So is a second tone, at {q['tone_hz'] / q['f0_hz']:.2f} times that ({q['tone_hz']:.0f} Hz).")
+            rest.append(f"The {whose} is too faint for any one tone to stand out. Added up over the whole recording it is "
+                        f"there, at {q['f0_hz']:.2f} Hz and its multiples. {second} Either alone would not be enough. "
+                        + aboard)
     if bus:
         lo, hi = bus["speed_range"]
         rest.append(f"An aircraft's electrical power hums at 400 Hz, and is held between {BUS_RANGE[0]:g} and "
@@ -3276,6 +4495,8 @@ def plainly(fields):
                                                        if q["cylinders"] in (4, 6, 8))
                             + " would all make it (the sound cannot tell how many), or its shaft.")
             for m in s["propeller"].get("matches_in_flight", []) if (aircraft or platform is None) else []:
+                if any(q["airframe"] == m["airframe"] for q in found):      # the search named it: said above
+                    continue
                 rest.append(f"The tone at {s['f0_hz']:.2f} Hz is where {plain_name(m['airframe'])} hums in flight, but "
                             "the second tone that would name it is not heard, and other aircraft hum there too: an MQ-9 "
                             "drone, heard from the ground, hums at 67 to 76 Hz. So no aircraft is named.")
@@ -3333,6 +4554,19 @@ def clock_plainly(c):
     return txt
 
 
+def _ordinal(k):
+    """21 -> '21st'."""
+    return f"{k}{'th' if 10 <= k % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(k % 10, 'th')}"
+
+
+def _other_comb_said(m):
+    """A second tone that is another comb's member, said (after "a line stands where that airframe's second tone would be")."""
+    o, c = m["tone_on_other_comb"], m.get("companion") or {}
+    return (f" ({c.get('found_hz', 0):.2f} Hz), but that line is the {_ordinal(o['k'])} harmonic of the record's own "
+            f"{'series' if o['kind'] == 'series' else 'clock'} on {o['f0_hz']:.2f} Hz, {abs(o['off_hz']):.2f} Hz from its place: "
+            "that comb's, not the airframe's.")
+
+
 def _companion_said(c):
     """The second tone, said."""
     if not c:
@@ -3342,7 +4576,12 @@ def _companion_said(c):
                 + (f" (a peak there in {100 * c['share']:.0f}% of the windows, at {c['ratio_heard']:.3f} x)" if c.get("ratio_heard") else "")
                 + ".")
     return (f" Its second tone is there: {c['found_hz']:.2f} Hz, {c['ratio_heard']:.3f} x the blade-pass "
-            f"(measured {c['measured']}).")
+            f"(measured {c['measured']})"
+            + (f", in {100 * c['share']:.0f}% of the windows only, which the record's own rate of peaks there gives by chance "
+               + ("less than once in a billion" if c["chance"] < 1e-9 else f"once in {1 / c['chance']:,.0f}") if c.get("by_chance") else "")
+            + (f", through one passage of the record ({c['stretch']['held']} of {c['stretch']['windows']} windows in a row from "
+               f"{HOP_S * c['stretch']['from_window']:.0f} s, with the comb)" if c.get("stretch") else "")
+            + ".")
 
 
 MARKS = {"no_low": "its lowest harmonics missing while higher ones stand", "odd_only": "odd harmonics only, a square wave's",

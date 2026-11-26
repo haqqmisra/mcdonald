@@ -2141,8 +2141,26 @@ def test_audio_cases():
             continue
         f = _audio(p, **kw)
         hits = [q["airframe"].split()[0] for q in (f.get("families") or {}).get("searched", []) if q["identified"]]
-        check(not _airframes(f) and hits == [frame], f"{what}: no line names it; the targeted search finds {frame}",
+        # (the same airframe at two of its settings is one airframe: the door gunner's span holds the Osprey's 397 and
+        # its 410 rpm, each an entry of the table since round 2, 2026-11-25)
+        check(not _airframes(f) and set(hits) == {frame}, f"{what}: no line names it; the targeted search finds {frame}",
               f"lines {_airframes(f)}, search {hits}")
+    # round 2 (2026-11-25/26): the Osprey's third rotor setting, and a rotor's comb read member by member
+    for name, kw, lo, hi, long_, what in (
+            ("dvids_749465.m4a", dict(t0=36, seconds=64), 20.35, 20.65, None,
+             "MV-22 door gunner: its rotors' top setting (about 410 rpm) is named beside 397 rpm"),
+            ("dvids_1009490.m4a", dict(t0=30, seconds=70), 20.35, 20.65, None,
+             "MV-22 cabin and ramp, takeoff and landing practice: named at its rotors' top setting, by the search"),
+            ("dvids_967062.m4a", dict(t0=0, seconds=92), 16.40, 16.90, True,
+             "MV-22 ramp gunner, a span cut from two rotor speeds, never named before: an Osprey by its long comb")):
+        p = reference_data.aircraft_audio() / name
+        if not p.exists():
+            SKIP.append(f"audio round 2 {name}")
+            continue
+        f = _audio(p, **kw)
+        s_ = [q for q in (f.get("families") or {}).get("searched", []) if q["identified"] and lo <= q["f0_hz"] <= hi]
+        check(len(s_) == 1 and s_[0]["airframe"].startswith("MV-22/CV-22") and (long_ is None or s_[0].get("long_comb") is True),
+              what, f"{[(q['airframe'][:40], q['f0_hz'], q.get('long_comb'), q.get('tone_z')) for q in (f.get('families') or {}).get('searched', []) if q['identified']]}")
     for rid in ("PR113", "PR166", "PR39", "PR106", "PR111"):
         path, why = have_clip(rid)
         if path is not None:

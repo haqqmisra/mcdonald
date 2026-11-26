@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
+## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-26)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
 ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
@@ -67,6 +67,36 @@ code (docs/method.md §11, "The completion round"):
   the range sits at a bound, or other rest tones fit as well.
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
+**Round 2 (2026-11-25 to 2026-11-26): an aircraft is named more often, and no more often wrongly.** Cabin recordings
+planted in the corpus's sound tracks were named in 41 % of runs. A sealed set of on-board recordings read alone gave 40
+of 72 right. Each change below was set on open recordings only, after a new sealed set was sourced, and was checked on
+recordings no rule was tuned on. The method notes give each rule's numbers (docs/method.md §11, "Round 2").
+
+- *The search reads the comb's pitch where its tones peak.* A strong comb made the search's sum flat over a stretch
+  up to 2 % wide, and the search took the stretch's low end. A CH-47's rotor read 11.188 Hz for 11.243, so its second
+  tone was looked for 4 Hz away. The pitch now comes from the tones' own centers, each weighed by how well it is known.
+- *A rotor's second tone is followed in step with the rotor* (`tone_in_step`). A rotor's speed wanders by a few tenths
+  of a per cent, and a tone geared to it wanders with it, too far for a 4-s window to hold. The tool now follows the
+  rotor's own tones through the recording and reads the second tone at its fixed ratio to them. A steady tone from
+  another source does not keep step, and loses. A comb that holds still proves nothing this way, and names nothing.
+- *A helicopter is named by several of its tones together* (`tones_together`). Every recording was laid on one axis,
+  the multiple of the rotor's hum. On it a CH-47 carries seven tones that recur from unit to unit, and an H-60 five:
+  shafts, the tail rotor, and gears. One of them alone is too easy to meet by chance. Five of a CH-47's seven standing
+  together with its rotor's hum name it, and so do four of an H-60's five.
+- *The Osprey has three rotor speeds, not two.* The table gains its top setting, near 410 turns a minute, used for
+  takeoff, hover, and landing. The earlier note that the second tone was too weak there to say was wrong.
+- *A rotor is heard without its lowest tones.* Many cameras record nothing under 20 Hz, and a phone cuts everything
+  under 150 Hz. A rotor's comb is now read tone by tone up to its 24th, so the missing low tones no longer hide it.
+  Through a phone's recording, planted cabins are named more than twice as often as before.
+- *Guards against chance.* On a recording under 40 seconds the search's second tone must stand above every place beside
+  it. A second tone that belongs to another comb in the recording is that comb's. A propeller's comb and a tone heard
+  at different times are not one aircraft's.
+- *What the window says.* An aircraft the search names now leads the window's sentence, with the evidence that named it.
+- *Not shipped.* Four ideas named something wrongly, or could not be told from chance. They are a propeller comb of
+  only two tones, a second tone looked for over a wider stretch, a steady propeller's tone read in longer windows, and
+  any single tone standing in for the table's. A cabin whose second tone is not there to hear is still not named. Most
+  such recordings are from the flight deck, where a C-130's pump tone does not reach.
 
 ## 0.5.10 (2026-11-23)
 
