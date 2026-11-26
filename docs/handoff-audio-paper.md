@@ -194,6 +194,32 @@ round, and reruns everything on it.
   `comb_ok`, the family's naming takes `comb_ok`, the in-range guard and the follower read an entry's own window). 156
   portable checks pass on r3. Their studies (diag, airframes, real, heldout22, heldout23, dev25) are queued. Still
   out: `wpc` (guards, combs never found), `wpb`'s second pass (the chance door, steady combs, passages, co-modulation).
+- 2026-11-25 night, **r2 and r3 against the code of record** (`python3 round2/cmp.py round2/rounds/rN/out`):
+
+  | study | 50d5c53 | r2 | r3 |
+  |---|---|---|---|
+  | diag (training cabins planted at 24 dB, of 700) | 287 | 352 | 353 |
+  | real, training, 24 dB encoded, of those named alone (of 692): the paper's 41 % | 281 | 342 | 343 (50 %) |
+  | real, training, 24 dB through a phone (of 692) | 124 | 233 | 234 (34 %) |
+  | synthetic plants named (of 2,080) | 1,074 | 1,122 | 1,122 |
+  | heldout23 read alone, table spans right (of 72) / wrong | 40 / 0 | 46 / 0 | 47 / 0 |
+  | **dev25, the validation set, table spans right (of 64) / wrong** | 25 / 0 | 36 / 0 | 37 / 0 |
+  | synthetic decoys named (of 1,050) | 3 | 3 | 3 |
+  | real decoys named (of 1,680) | 12 | 11 | 11 |
+  | cabins named as another airframe, encoded / phone (of 3,048) | 0 / 1 | 0 / 1 | 0 / 1 |
+  | look-alikes named: heldout23 (30), dev25 (41) | 0, 0 | 0, 0 | 0, 0 |
+
+  The gain is the helicopters' (dev25: CH-47 2 -> 6 of 10, H-60 10 -> 17 of 21; the C-130s do not move: 6 of 13 and 5 of
+  8). heldout22: + CH-47 787980 and 547600, - MV-22 389015; its unverified "uh60?" span (1000475 from 0 s) is named an
+  H-60. r3's five "wrong" namings by the harness's old scoring are DVIDS 431732 named at 397 AND at 410 rpm (it holds
+  both): `audio_validate.py` now gives the new entry its own name (`name_of`: " 410") and counts an MV-22 named at
+  another of its settings apart (`other_setting`; uap, uncommitted). Audio golden cases on r3 (a scratch copy of the
+  branch with r3's `audio.py`): 52 pass, 1 fails as it should (the MV-22 door gunner is named at two settings; the check
+  expects one name). **Argyle on r3** (Cannon, `results_r2r3`, job 63775103, 95 % of 8 CPUs): no airframe named in the
+  593 pieces, mains 467, as 50d5c53. **AeroSonicDB's 1,479 TRAINING clips on r3** (`round2/tools/aero_dev.py`; the test
+  fold untouched): one background clip named a C-2A by a lone line (147.468 Hz) whose "second tone" is the 21st
+  harmonic of the clip's own 26.317-Hz series -- **and 50d5c53 names it too**: the claim above that the training folds
+  gave no false naming rested on five check clips. The lines' path has no "tone on another comb" test; `wpb` has it.
 - Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
   span for span, so the gain is a paired comparison on recordings neither code was set on.
 
