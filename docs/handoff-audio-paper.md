@@ -130,7 +130,9 @@ round, and reruns everything on it.
   training recordings are spans cut from several takes, the tone in one part and the comb in another.
 - **THE NEW HELD-OUT SET IS SEALED (2026-11-25 18:45):** `/models/data/mcdonald/aircraft_audio/heldout_2026-11-25/`,
   read-only, 211 spans from 148 DVIDS clips (15,471 s), `sha256sum SHA256SUMS` =
-  136b3be3825d31fc2d6edb312fc167d0517b1a5f0e049a65f7a7fd971c56db7c (653 files). Table airframes 121 spans (112 in flight,
+  e71e3fb1a9d70cd48649ea4acc7dff6b08ec0a9ba70ac99cc54c074aeb0e3c36 (653 files; re-sealed at 19:07 after four lines of
+  its README were corrected: the first sealing's list, 136b3be3..., differs in the README's line alone, checked by the
+  lead against the copy kept in scratch `airframes4/tmp/SHA256SUMS_sealed_first`). Table airframes 121 spans (112 in flight,
   9 on the ground): T56/54H60 C-130 24, C-130J 23, H-60 21, CH-47 20, V-22 33 (4 airplane mode, 7 helicopter mode, 22 not
   seen); C-2A/E-2 none found. Look-alikes and negatives 90 spans of 31 kinds (UH-1Y 12, MQ-9 from the ground 9, A400M,
   C-130H NP2000, C-146, C-295, E-3 and KC-135 4 each, A-29, CH-46, CH-53E, CH-53K, P-8, NH90, T-6 3 each, and others).
