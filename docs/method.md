@@ -1520,6 +1520,28 @@ log").
   named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and propellers); Argyle none in 593 pieces;
   AeroSonicDB's training clips none of 1,479 (the code of record names one).
 
+**Rounds 3 and 4 (2026-11-26/27): the ceiling, the mixing test, and wrong names in noise.** An ideal detector handed
+each planted cabin recording alone heard what a name needs in 63-70 % of the old planted runs at 24 dB, where the
+method named 52 % (the PURSUE analysis, `analysis/corpus/audio_ideal_detector_72e7113`). That planted study set its
+level on one line of the recording, and on a broadband scale its "24 dB" ran from -36 to +24 dB; it was replaced by a
+mixing test (`analysis/tools/audio_mixtest.py`): held-out spans mixed into stretches of the tracks at eleven levels of
+broadband power, through the release's encode and a phone, read beside the ideal detector, with intervals from whole
+clips and tracks. Round 3 (`analysis/corpus/audio_round3_prototype/`): `_few_members` (a C-130's or C-130J's comb of two
+members: blade-pass in the range measured in flight, the tone's own peak within 0.06 % of the ratio, one line, not a
+hump; `SEARCH_FEW_RANGE`, `SEARCH_FEW_BESIDE`), `tones_summed` (each geared source ranked among 202 places 2-8 % off,
+Fisher's method, `SUMMED_P` = 1e-5, at a comb already found; the CH-47's `geared["more"]`), and `SEARCH_OWN_K` (a
+propeller entry's searched tone on a member of another searched comb is that comb's: an MQ-9 heard from the ground had
+passed every test of a T56 C-130 but the sum's z). Round 4 (scratch `audio-paper/round4/`): on open recordings the
+mixing test found 12 wrong readings in 8 pairs, each with its comb outside the range its aircraft fly; `_in_flight`
+(`measured_flight_hz` re-measured on every development span; `FLIGHT_MARGIN` 0.2 %, `FLIGHT_MARGIN_ROTOR` 0.3 %, from
+the scatter of a fitted fundamental, on every naming path), `_slower_comb` and `SEARCH_MOST_UNDER` (a blade-pass that is
+a member of a slower comb that stands names nothing; a comb with no fundamental in the band needs four of five), and the
+UH-1Y entry (named by 34.50 x and its partner 139.5 x; `_contenders`: a comb that holds two overlapping entries' tones
+names neither). Development: 12 -> 0; the open validation set 4 -> 1. The sealed set: read alone 71 of 133, none wrong,
+none of 78 others; in mixes (1,477 pairs) half of those named alone still named at -3.3 dB (-8.5 to +2.8), the ideal
+detector 17.5 dB more sensitive, no table aircraft named as another, 2 false names in 13,104 readings of others.
+Numbers: the PURSUE analysis, `analysis/corpus/audio_paper/round4_numbers.txt`.
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a

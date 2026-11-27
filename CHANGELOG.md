@@ -68,6 +68,27 @@ code (docs/method.md §11, "The completion round"):
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
 
+**Rounds 3 and 4 (2026-11-26 to 2026-11-27): named more often in noise, never as the wrong aircraft, and a seventh
+aircraft.** A test that mixes held-out on-board recordings into the corpus's sound tracks, from 36 dB under the track to
+24 dB over it, now measures how loud an aircraft must be to be named (the PURSUE analysis, `audio_mixtest.py`; its
+protocol was sealed before it was read). Round 3 raised the named share of such mixes; round 4 removed every wrong name
+the test found on open recordings. On the sealed set the final version names half of the aircraft it names alone with
+them 3 dB under the rest of the track; it named no aircraft as another in 22,128 readings, and other aircraft in 2 of
+13,104. Read alone, it names 71 of 133 sealed recordings of its seven aircraft, none wrongly, and none of 78 others.
+
+- *A C-130's comb of two members* (`_few_members`). In noise a C-130 keeps its blade-pass and the double and loses the
+  rest. Two members now name it where the tone lies within 0.06 % of its ratio and is one steady line.
+- *A helicopter's geared tones added up* (`tones_summed`). Each tone is ranked against the same reading at speeds 2-8 %
+  off, and the ranks are combined, so tones too faint to stand alone count together.
+- *A comb names an aircraft only at the speeds it flies* (`_in_flight`). Governed propellers and rotors hold their speed
+  to a few tenths of a per cent. The window was 3 % wide; it is now the range measured in flight, plus 0.2 % for a
+  propeller and 0.3 % for a rotor.
+- *A blade-pass that belongs to a slower machine names nothing* (`_slower_comb`). A CH-47's sixth and ninth rotor tones
+  sit at a C-130's and a C-130J's blade-pass.
+- *The UH-1Y*, the Marines' four-bladed Huey, joins the table. Its rotor beats beside an Osprey's, and it had been
+  named one. It is named only by two of its geared tones together; a comb that holds both aircraft's tones names
+  neither.
+
 **Round 2 (2026-11-25 to 2026-11-26): an aircraft is named more often, and no more often wrongly.** Cabin recordings
 planted in the corpus's sound tracks were named in 41 % of runs. A sealed set of on-board recordings read alone gave 40
 of 72 right. Each change below was set on open recordings only, after a new sealed set was sourced, and was checked on
