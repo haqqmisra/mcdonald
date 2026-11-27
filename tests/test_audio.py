@@ -1203,6 +1203,57 @@ def test_geared_tones_read_together():
     check(A.tones_together(f_, E_, A.PROPELLERS[0]) is None, "an entry with no geared tones listed is not read this way")
 
 
+# ---- improvement round 3 (2026-11-26): an airframe's geared tones summed -----------------------------------------
+def test_geared_tones_summed():
+    """An airframe's geared tones summed (`tones_summed`): a CH-47 none of whose tones stands by the search's thresholds
+    (no source counts for `tones_together`) is named by all of them, each ranked among the places beside it and the ranks
+    added up at its comb's fundamental; the same tones 3 % off their orders (another machine's gearing) are not; three
+    strong tones with nothing else are not; and without the comb nothing is read."""
+    print("an airframe's geared tones summed")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-47"))
+    F = 11.243
+    comb = [(k * F, 0.3 / (1 + 0.15 * (k - 2))) for k in range(2, 9)]
+    src = [s_["ratios"][0] for s_ in a["geared"]["tones"]] + [s_["ratios"][-2 if len(s_["ratios"]) > 2 else 0] for s_ in a["geared"]["more"]]
+    weak = 0.009                                          # about 4 times the spectrum's spread in 60 s: under SEARCH_TONE_Z
+
+    def reading(parts, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=60)
+        ls, fams = read_ac(x)
+        got = A.airframe_search(x, fams)
+        return x, ls, fams, got, [q for q in got if q["identified"] and q["airframe"].startswith("CH-47")]
+    summed = 0
+    for seed in (21, 22, 23):
+        x, ls, fams, got, hits = reading(comb + [(r * F, weak) for r in src], seed)
+        row = next(q for q in got if q["airframe"].startswith("CH-47"))
+        summed += bool(hits and hits[0].get("evidence") == "summed" and hits[0]["summed"]["p"] <= A.SUMMED_P
+                       and row["together"]["standing"] < a["geared"]["need"][0] and abs(hits[0]["f0_hz"] / F - 1) < 1e-3
+                       and not named(fams))
+        if seed == 21:
+            fams["searched"] = got
+            said = A.finding(dict(lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None))
+            check("by its geared tones added up at its comb's rotor speed" in said, "the finding says which evidence named it",
+                  said[-260:])
+            head, rest = A.plainly(dict(audio_streams=[1], lines=ls, families=fams, windows=29, resolution_hz=0.25, fps=None,
+                                        platform="aircraft"))
+            check(head.startswith("The sound names the aircraft: a CH-47 Chinook helicopter") and "Added up, they are there." in " ".join(rest),
+                  "and the window says it in plain words", head + " | " + " ".join(rest)[:200])
+    check(summed == 3, "every source too faint to stand, with the comb: named by its tones summed (3 draws)", f"{summed} of 3")
+    x, ls, fams, got, hits = reading(comb + [(1.03 * r * F, weak) for r in src], 24)
+    row = next(q for q in got if q["airframe"].startswith("CH-47"))
+    check(not hits and row["summed_tried"][0]["p"] > 1e-2, "the same tones 3 % off their orders are another machine's: not named",
+          f"{[(q.get('evidence'), (q.get('summed') or {}).get('p')) for q in hits]}; chance {row.get('summed_tried', [{}])[0].get('p')}")
+    x, ls, fams, got, hits = reading(comb + [(r * F, 0.05) for r in src[3:6]], 25)
+    row = next(q for q in got if q["airframe"].startswith("CH-47"))
+    check(not hits and row["summed_tried"][0]["clear"] >= 3, "three strong tones alone do not name it: one line counts for one rank",
+          f"{[(q.get('evidence'), (q.get('summed') or {}).get('p')) for q in hits]}; {row.get('summed_tried', [{}])[0]}"[:300])
+    x, ls, fams, got, hits = reading([(r * F, weak) for r in src], 26)
+    check(not hits, "without the comb the tones are not read", f"{[(q.get('evidence'), (q.get('summed') or {}).get('p')) for q in hits]}")
+    f_, E_, n_ = A._mean_excess(x)
+    check(A.tones_summed(f_, E_, A.PROPELLERS[0], 68.0) is None, "an entry with no geared tones listed is not read this way")
+
+
 # ---- improvement round 2 (2026-11-25): the targeted search's fundamental (WP-A) ---------------------------------
 def _search_of(x, word):
     ls, fams = read_ac(x)
@@ -1700,6 +1751,97 @@ def test_the_window_says_a_search_naming():
           "a rotor's tone followed in step: named in the headline, said in plain words", head + " | " + said[:300])
 
 
+def test_a_tone_on_another_searched_comb():
+    """A tone the windows hold that is a member of ANOTHER comb the search itself found names nothing (round 3). An MQ-9
+    heard from the ground has its comb on 69.19 Hz, outside a T56's range, and its 8th member falls at 8.129 x 68.05 Hz:
+    a faint second comb there had every test of a T56 C-130's but the sum's z. Both combs here are too faint for the
+    lines, so `on_other`, which knows only the combs the lines read, does not see it."""
+    print("a searched tone on another searched comb (round 3)")
+    global RNG
+    G1 = 68.05
+    G2 = 8.129 * G1 / 8                       # the other comb's 8th member on the tone's place
+    faint = [(k * G1, a) for k, a in zip(range(1, 7), (0.024, 0.022, 0.02, 0.02, 0.02, 0.02))]
+    for seed in (1, 2):
+        RNG = np.random.default_rng(seed)
+        got, fams = searched(tones_(faint + [(k * G2, 0.03) for k in range(1, 9)], seconds=120))
+        q = got.get("C-130")
+        check(q is not None and not q["identified"] and q["comb_ok"] and q["tone_z"] >= A.SEARCH_TONE_Z
+              and q["tone_on_other"] is None and q.get("tone_on_candidate") is not None
+              and abs(q["tone_on_candidate"] - G2) < 0.02 and not fams.get("series") and not _names(fams),
+              f"a comb on 68.05 Hz whose tone is the 8th member of a stronger comb on {G2:.2f} Hz: not named (draw {seed})",
+              f"{None if q is None else {k: q.get(k) for k in ('f0_hz', 'z', 'tone_at_hz', 'tone_z', 'identified', 'tone_on_other', 'tone_on_candidate')}}")
+    RNG = np.random.default_rng(4)
+    got, fams = searched(tones_(faint + [(8.129 * G1, 0.03)], seconds=120))
+    q = got.get("C-130")
+    check(q is not None and q["identified"] and q.get("tone_on_candidate") is None,
+          "the same comb with a tone of its own and no other comb: a C-130",
+          f"{None if q is None else {k: q.get(k) for k in ('f0_hz', 'z', 'tone_at_hz', 'tone_z', 'identified', 'tone_on_candidate')}}")
+
+
+def test_a_propellers_comb_of_two_members():
+    """A C-130's cabin heard faintly keeps its blade-pass and the double. Two members with the tone name it only where
+    the rest is as closely the airframe's as it is measured: the fundamental in the blade-pass range measured in flight,
+    the tone's own peak within the entry's `within` of the ratio, and that peak one line. The source that withdrew
+    round 2's two-member comb (an outdoor microphone beside a machine: 68.75 and 137.5 Hz, and a line near 559.6 Hz that
+    wanders by 1.5 Hz) fails each of the three."""
+    print("a propeller's comb of two members (round 3)")
+    global RNG
+    R = 8.129
+    show = lambda q: None if q is None else (q["f0_hz"], round(float(q["z"]), 1), q["present"], q["tone_z"], q["identified"], q.get("few_members"))
+
+    def one(parts, seed, seconds=60, fams=None):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=seconds)
+        if fams is not None:
+            return next((q for q in A.airframe_search(x, fams) if q["airframe"].startswith("C-130 ")), None), fams
+        got, fams = searched(x)
+        return got.get("C-130"), fams
+    G = 68.1
+    q, fams = one([(G, 0.03), (2 * G, 0.025), (R * G, 0.03)], 1)
+    fm = (q or {}).get("few_members") or {}
+    check(q is not None and q["identified"] and fm.get("found") and q["present"] < A.SEARCH_MOST and not _names(fams),
+          "68.1 and 136.2 Hz with a tone at 8.129 x, too weak for lines: a C-130 by its comb of two members",
+          f"{show(q)}; lines {[n[:6] for n in _names(fams)]}")
+    q, fams = one([(68.75, 0.03), (137.5, 0.025), (R * 68.75, 0.03)], 2)
+    fm = (q or {}).get("few_members") or {}
+    check(q is not None and not q["identified"] and fm.get("in_flight") is False and fm.get("second"),
+          "the same at 68.75 Hz, where no T56 was read in flight: not named", f"{show(q)}")
+    q, fams = one([(G, 0.03), (2 * G, 0.025), (R * G * 1.0013, 0.03)], 3)
+    fm = (q or {}).get("few_members") or {}
+    check(q is not None and not q["identified"] and q["tone_z"] >= A.SEARCH_TONE_Z and abs(fm.get("tone_off") or 0) > 0.0006,
+          "the tone 0.13 % over its place (inside the window of a full comb's tone): not named", f"{show(q)}")
+    # a line that wanders by 1.5 Hz about the tone's place, loud in every window
+    RNG = np.random.default_rng(4)
+    t = np.arange(int(120 * FS)) / FS
+    dev = 1.5 * np.sqrt(2) * np.sin(2 * np.pi * t / 47.0 + 1.0)
+    x = (RNG.normal(0, 1.0, len(t)) + 0.03 * np.sin(2 * np.pi * G * t) + 0.025 * np.sin(2 * np.pi * 2 * G * t + 1.0)
+         + 0.08 * np.sin(2 * np.pi * np.cumsum(R * G + dev) / FS)).astype(np.float32)
+    got, fams = searched(x)
+    q = got.get("C-130")
+    fm = (q or {}).get("few_members") or {}
+    check(q is not None and not q["identified"] and (fm.get("tone_beside") is None or fm["tone_beside"] > A.SEARCH_FEW_BESIDE[2]),
+          "a line that wanders by 1.5 Hz where the tone belongs is no tone: not named", f"{show(q)}")
+    q, fams = one([(G, 0.03), (R * G, 0.03)], 5)
+    check(q is not None and not q["identified"], "one line with a tone at the ratio names nothing", f"{show(q)}")
+    q, fams = one([(G, 0.02), (2 * G, 0.05), (R * G, 0.03)], 6)
+    check(q is not None and not q["identified"], "nor a comb whose double is the higher (a propeller is loudest at its blade-pass)",
+          f"{show(q)}")
+    # a C-130J named by its lines (102.05 Hz and its tone at 550.05 Hz) over two lines at 67.68 and 135.36 Hz: the tone is
+    # 8.129 x 67.67 too, but it is the C-130J's (C-130J 826283 planted in NASA D027, round 2)
+    q, fams = one([(67.68, 0.03), (135.36, 0.025), (102.05, 0.5), (5.39 * 102.05, 0.3)], 7)
+    fm = (q or {}).get("few_members") or {}
+    check([n[:6] for n in _names(fams)] == ["C-130J"] and q is not None and not q["identified"] and fm.get("tone_taken") is not None,
+          "a tone the lines gave to a C-130J is not a T56's as well", f"lines {[n[:6] for n in _names(fams)]}; {show(q)}")
+    # ... and the same two lines read by the lines as a hum's sidebands
+    q, fams = one([(67.68, 0.03), (135.36, 0.025), (R * 67.68, 0.03)], 8,
+                  fams=dict(series=[], clocks=[], single=[], sidebands=[dict(hz=(52.62, 67.68))]))
+    fm = (q or {}).get("few_members") or {}
+    check(q is not None and not q["identified"] and fm.get("sideband") is not None, "nor is a hum's sideband a blade-pass", f"{show(q)}")
+    q, fams = one([(67.68, 0.03), (135.36, 0.025), (R * 67.68, 0.03)], 8, fams=dict(series=[], clocks=[], single=[]))
+    check(q is not None and q["identified"], "(the same sound with no sideband read: named, so the check above has power)", f"{show(q)}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -1717,7 +1859,7 @@ def main():
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
               test_a_clock_heard_through_the_frame_rate, test_the_flyover_checks, test_the_t56_familys_other_tone,
               test_an_np2000_c130h_is_not_named, test_a_mains_track_follows_the_grid,
-              test_a_tone_in_step_with_a_wandering_comb, test_geared_tones_read_together,
+              test_a_tone_in_step_with_a_wandering_comb, test_geared_tones_read_together, test_geared_tones_summed,
               test_the_search_reads_f_where_the_harmonics_peak, test_the_fit_is_not_dragged_by_a_neighbours_line,
               test_a_wandering_rotors_f_and_its_uncertainty, test_a_comb_outside_the_range_is_not_the_airframes,
               test_an_osprey_at_its_third_setting, test_a_comb_on_multiples_is_the_multiples_comb,
@@ -1726,7 +1868,8 @@ def main():
               test_a_guard_spares_the_rotors_own, test_on_a_short_record_the_tone_stands_unrivalled,
               test_a_tone_in_few_windows_but_too_many_for_chance,
               test_a_tone_and_a_comb_at_different_times_are_not_one_aircraft, test_a_tone_held_through_one_passage,
-              test_a_second_tone_on_another_comb_is_that_combs, test_the_window_says_a_search_naming):
+              test_a_second_tone_on_another_comb_is_that_combs, test_the_window_says_a_search_naming,
+              test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

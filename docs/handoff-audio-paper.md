@@ -12,7 +12,28 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## STATE 2026-11-26: ROUND 2 IS DONE (start here)
+## STATE 2026-11-27: ROUND 3 ADOPTED, ROUND 4 (wrong names in mixes) IN PROGRESS (start here)
+
+**Round 3 is on the branch** (Jacob, 2026-11-26: "Adopt it without the passage rule and update the paper"): a C-130's or
+C-130J's comb of two members (`_few_members`), a helicopter's geared tones ranked and summed at a found comb
+(`tones_summed`, the CH-47's `geared["more"]`), and a guard for the propeller entries (a searched tone on a member of
+another searched comb is that comb's: `SEARCH_OWN_K`). The round, its measurements, what was tried and dropped, and what
+was found about 72e7113 itself are in the PURSUE analysis repository, `analysis/corpus/audio_round3_prototype/README.md`
+(and the lead's notes beside it); the ceiling study that started it is `analysis/corpus/audio_ideal_detector_72e7113/`.
+On development data: planted cabins at 24 dB 358 -> 383 of 692 (through a phone 297 -> 319), no false-naming count
+moved, Argyle none of 593. ALL SUITES PASS (job 49985: 4,662 checks, audio 222, golden 307).
+
+**Not yet done for this code, on purpose:** the final studies, the sealed set, the paper. Jacob's decisions of
+2026-11-26/27 (asked as multiple choices): (1) the planted study of cabin recordings is replaced by a new MIXING TEST
+(the PURSUE analysis, `analysis/tools/audio_mixtest.py`; protocol in `analysis/corpus/audio_mixtest_heldout_2026-11-25/`):
+the sealed set's spans mixed into the tracks on a broadband scale, floor to plateau, with the ideal detector beside it
+and intervals from whole clips and tracks; (2) the sealed set is read alone once more by the final code, paired with
+72e7113's reading; (3) **fix first, then test:** the pilot on development recordings found 2 of 143 mixed pairs named as
+the WRONG aircraft at some level (by 72e7113 too), so the mixing test is first run at full scale on development
+recordings, guards are built, and only the final code reads the sealed set. So the code of record for the paper is NOT
+this commit but round 4's result; `main` is untouched; nothing is pushed.
+
+## STATE 2026-11-26: ROUND 2 IS DONE
 
 **Code of record: 72e7113** (branch `audio-paper`; frozen snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-72e7113`;
 ALL SUITES PASS on b6f5a25, the same code: job 42474, 4,643 checks). `main` holds the branch as it was before the round
