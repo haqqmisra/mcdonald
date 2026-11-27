@@ -12,7 +12,21 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## STATE 2026-11-27: ROUND 3 ADOPTED, ROUND 4 (wrong names in mixes) IN PROGRESS (start here)
+## STATE 2026-11-27 (later): ROUND 4 ADOPTED; THE FINAL CODE (start here)
+
+**Round 4 is on the branch** (this commit's parent chain: round 3 e790b2e, then round 4). Three agents removed the wrong
+names the new mixing test found on development recordings (scratch `/hugespace/scratch/mcdonald/audio-paper/round4/`,
+`LEAD.md` there; each agent's report in `agents/<name>/REPORT.md`): a comb names an airframe only inside its blade-pass
+range measured in flight plus a margin (0.2 % propellers, 0.3 % rotors; `_in_flight`, `FLIGHT_MARGIN*`), on every naming
+path; a blade-pass on a slower machine's comb names nothing (`_slower_comb`), and a comb with no fundamental in the band
+needs four of five members (`SEARCH_MOST_UNDER`); and a UH-1Y entry (Jacob: "Add it, cite NAVAIR"), named by two geared
+tones (34.50 x and 139.5 x), with "one comb is one aircraft's" between contending entries (`_contenders`). Development
+mixing study: wrong or false readings 12 (8 pairs) -> 0; the lead's validation set dev_2026-11-25 (never tuned on):
+4 -> 1 (a UH-1Y over AARO PR-017, whose own lines near 1,095 Hz complete an Osprey); UH-1Y named alone on 5 of 9 of its
+spans; nothing else named; named alone and half levels unchanged for the other aircraft. ALL SUITES PASS (job 54264,
+4,701 checks). The section below is the state before round 4.
+
+## STATE 2026-11-27: ROUND 3 ADOPTED, ROUND 4 (wrong names in mixes) IN PROGRESS
 
 **Round 3 is on the branch** (Jacob, 2026-11-26: "Adopt it without the passage rule and update the paper"): a C-130's or
 C-130J's comb of two members (`_few_members`), a helicopter's geared tones ranked and summed at a found comb
