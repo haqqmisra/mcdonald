@@ -487,6 +487,35 @@ PROPELLERS = [
                  "rotor's exact speed is the measurement's, and the tail rotor's is not sourced. Measured on DVIDS 158563, 894384, 539650, 816388, 456976, 991692, 917166, 837905, "
                  "862217, 426492 (cabin and door gunners in flight): blade-pass 19.58-19.91 Hz over whole spans (294-299 "
                  "rpm) and 19.53-19.89 Hz in 55 pieces of 22 s (median 19.71: 295.6 rpm); it wanders 0.2-1.0 % within a span"),
+    # The CH-53E (round 5, 2026-11-27, agent `rotors`): named by its TAIL rotor's comb. In its own cabin the seven-bladed
+    # main rotor's comb (20.9 Hz) is faint -- its long comb stands on none of 12 spans of the sets of 2026-11-22/23 -- while
+    # the four-bladed tail rotor's blade-pass stands 12-30 dB with its harmonics, so the entry's comb is the tail rotor's
+    # and its second tone the main rotor's blade-pass, at the drive's fixed ratio (the main-to-tail ratio as a
+    # helicopter's name, as the H-60 entry reads it the other way round). Measured on 18 in-flight spans of 15 DVIDS
+    # clips of 13 unit-months (2013-2026: the sets of 2026-11-22/23/25 and dev_2026-11-23/25), each read on the tail
+    # rotor's own axis (its line followed through the record from its harmonics, `follow_comb`, and the record put on its
+    # phase): the main rotor's blade-pass at 0.4479 x the tail's (0.4474-0.4485, 14 spans), and the engines' power
+    # turbines at 5.108 x (5.105-5.113, 13 spans); every shaft speed of the drive Roscoe gives (below) sits within 0.07 %
+    # of what the recordings hold (main rotor 0.4481 x, intermediate gearbox input 1.5275 x against 1.5272 measured on
+    # 9 unit-months, nose gearboxes' output 2.2614 x against 2.2620 on 5, power turbines 5.1073 x). The rotor's speed
+    # differs from flight to flight: the tail's blade-pass 45.66-47.36 Hz (98.0-101.6 % of 699 rpm), and it wanders up to
+    # 1.3 % within a span. A CH-53K (tail 48.0-48.1 Hz on 4 spans of 3 clips, its main rotor at 0.448 x too) lies over
+    # the range; it carries none of the CH-53E's gear-mesh tones (14.21, 28.24, 39.60, 61.00 x: on 17 of 19 CH-53E spans).
+    dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm (also the MH-53E)",
+         plain=("a CH-53E Super Stallion helicopter", "the Marine Corps' three-engine heavy-lift helicopter, named by its tail rotor"),
+         blades=4, rpm=699.0, kind="rotor",
+         measured_flight_hz=(45.66, 47.36), measured_ground_hz=None,
+         companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
+                        measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
+                                 "read on the tail rotor's axis")),
+         sources="Roscoe, M. F., 'Performance characteristics evaluation of the CH-53E Super Sea Stallion helicopter', M.S. "
+                 "thesis, University of Tennessee, Knoxville, August 1993 (flight tests at the Naval Air Test Center, 1985): "
+                 "'fully articulated seven-bladed main rotor', 'four-bladed tail rotor'; the drive: power turbines 14,280 rpm "
+                 "(100 % Nf), nose gearboxes 6,323 rpm, '179 rpm for the main rotor (which equates to 100% Nr)', "
+                 "intermediate gearbox 4,271 rpm, tail gearbox 2,628 rpm, '699 rpm which is the rotational speed of the tail "
+                 "rotor at 100% Nr' -- the tail's blade-pass 46.6 Hz, the main's 20.9 Hz (0.4481 x). Measured on DVIDS 869019, "
+                 "888073, 850888, 888080, 302350, 837495, 860434, 715633, 541358, 409265, 849808, 487684, 995381, 534789, "
+                 "860825, 989085 (cabin, ramp, and cockpit in flight): tail blade-pass 45.66-47.36 Hz"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
