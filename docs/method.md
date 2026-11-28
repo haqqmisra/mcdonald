@@ -1428,7 +1428,10 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   places the far side. Its chance: the same search on the record played backwards (a straight pass only falls in
   pitch). An aircraft is called passing where the checks hold (all but the rest tones' trade), at 30-300 m/s, turning
   over (r0 / v) in a second or more, with 1.5 turnovers of tone, and the record 4 dB louder about the closest point
-  than the quietest quarter of the rest; its speed and range are measurements only with no check at all. The kind
+  than the quietest quarter of the rest (cabin spans the search had called stood -3.7 to 1.8 dB); not where its tones
+  are heard in under 40 % of the time they span AND the level's correlation with spherical spreading is under 0.3
+  (voiced fragments of the Apollo 14 debriefing tape, NASA D026, made a "pass" at 0.26 and 0.09); its speed and range
+  are measurements only with no check at all. The kind
   comes from a comb among its rest tones (three members; 8-30 Hz a rotor, 30-300 Hz a propeller), else from its
   rest-frame spectrum; no comb and every tone over 400 Hz, a jet. `measure` reads passes on any record not made on an
   aircraft. RECORD 139's 47 development microphones: measured on 42 (closest range 0.926 of the truth, 16-84 %
