@@ -2345,10 +2345,13 @@ def impulses(x, fs=FS, platform=None):
                                                                                   # grouped, clutter beside a far louder one out
     T = n * IMP_BLOCK
     edges = _edges(x, fs)
-    inner = [q for q in ev if IMP_EDGE_S <= q["t_s"] <= T - IMP_EDGE_S - 0.05]
+    # bursts are read on the blocks the events were found in, as before round 5: the peak's place within its first two
+    # blocks moves a spacing by up to 10 ms, and on NASA D029's speech that alone carried a sixth of its twelve regular
+    # bursts under 210 a minute, so that "most within the GAU-23/A's rate" was newly said of a debriefing tape
+    inner = [q for q in ev if IMP_EDGE_S <= q["block_s"] <= T - IMP_EDGE_S - 0.05]
     bursts, cur = [], []
     for q in inner:
-        if cur and q["t_s"] - cur[-1]["t_s"] > BURST_GAP_S:
+        if cur and q["block_s"] - cur[-1]["block_s"] > BURST_GAP_S:
             bursts.append(cur)
             cur = []
         cur.append(q)
@@ -2358,11 +2361,11 @@ def impulses(x, fs=FS, platform=None):
     for b in bursts:
         if len(b) < BURST_MIN:
             continue
-        sp = np.diff([q["t_s"] for q in b])
+        sp = np.diff([q["block_s"] for q in b])
         med = float(np.median(sp))
         reg = float(np.median(np.abs(sp - med)) / med) if med > 0 else 1.0
         rate = round(60.0 / med, 1) if med > 0 else None
-        out.append(dict(t0_s=b[0]["t_s"], t1_s=b[-1]["t_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
+        out.append(dict(t0_s=b[0]["block_s"], t1_s=b[-1]["block_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
                         regular=reg <= BURST_REGULAR,
                         within=[g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
     reg_b = [b for b in out if b["regular"]]
