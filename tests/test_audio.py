@@ -2082,6 +2082,47 @@ def test_one_comb_is_one_aircrafts():
           f"{[g[:40] for g in got]}")
 
 
+def test_a_t6_texan_by_its_power_turbine():
+    """A T-6 Texan II heard in its cockpit (round 5): the four-bladed propeller at 2,000 rpm (133.4 Hz) and the PT6A-68's
+    power turbine turning at 14.990 times the propeller (FAA E26NE), 3.7476 x the blade-pass (500 Hz). Named with that
+    tone, by the lines and, too weak for lines, by the search; not without it; not for a comb on the propeller's shaft
+    speed whose 4th and 15th members stand where the blade-pass and the tone would (15 / 4 = 3.75 lies inside the tone's
+    window); not outside the range the T-6 was measured at in flight; not with a King Air 200's PT6A-42 tone (15.08 / 4
+    = 3.771 x a four-bladed propeller at 2,000 rpm)."""
+    print("a T-6 Texan II by its power turbine")
+    global RNG
+    RNG = np.random.default_rng(20261128)
+    T6 = next(a for a in A.PROPELLERS if a["name"].startswith("T-6"))
+    R, F = T6["companion"]["ratio"], 133.44
+
+    def cockpit(F, ratio, amp=0.08, seconds=30):
+        parts = [(k * F, 0.3 / k) for k in range(1, 9)] + ([(ratio * F, amp)] if ratio else [])
+        return tones(parts, seconds=seconds, wander=0.0003)
+    got = _names(read_ac(cockpit(F, R), fps=30)[1])
+    check(len(got) == 1 and got[0].startswith("T-6"), "a comb on 133.44 Hz with a tone at 3.7476 x it: a T-6", f"{[g[:40] for g in got]}")
+    x = cockpit(F, None)
+    check(not _names(read_ac(x, fps=30)[1], x), "the same comb without the tone: nothing named (the lines, then the search)")
+    x = tones([(k * F / 4, 0.3 / k ** 0.5) for k in range(1, 40)], seconds=30, wander=0.0003)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(not any(g.startswith("T-6") for g in got), "a comb on 33.36 Hz to its 39th member (x4 and x15 where a T-6's blade-pass and "
+          "tone would be): no T-6", f"{[g[:40] for g in got]}")
+    lo = T6["measured_flight_hz"][0] * (1 - A.FLIGHT_MARGIN)
+    x = cockpit(lo * 0.997, R)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(not any(g.startswith("T-6") for g in got), f"a comb 0.3 % under the range measured in flight ({lo * 0.997:.2f} Hz) with the tone: "
+          "no T-6", f"{[g[:40] for g in got]}")
+    x = cockpit(133.3, 15.083 / 4)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(not any(g.startswith("T-6") for g in got), "a King Air 200's four-bladed propeller at 2,000 rpm with its PT6A-42's tone "
+          "(3.771 x): no T-6", f"{[g[:40] for g in got]}")
+    weak = tones_([(k * F, 0.015) for k in range(1, 7)] + [(R * F, 0.015)], seconds=60)
+    q, fams = searched(weak)
+    check("T-6" in q and q["T-6"]["identified"] and abs(q["T-6"]["f0_hz"] - F) < 0.05, "a T-6 too weak for lines: found by the search",
+          f"{[(q[k]['f0_hz'], q[k]['z'], q[k]['tone_z']) for k in q if k == 'T-6']} {_names(fams)}")
+    check(not any(v["identified"] for k, v in q.items() if not k.startswith("T-6")), "and nothing else",
+          f"{[k for k, v in q.items() if v['identified']]}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2112,7 +2153,7 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_t6_texan_by_its_power_turbine):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

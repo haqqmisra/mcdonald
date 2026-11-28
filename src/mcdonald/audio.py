@@ -487,6 +487,39 @@ PROPELLERS = [
                  "rotor's exact speed is the measurement's, and the tail rotor's is not sourced. Measured on DVIDS 158563, 894384, 539650, 816388, 456976, 991692, 917166, 837905, "
                  "862217, 426492 (cabin and door gunners in flight): blade-pass 19.58-19.91 Hz over whole spans (294-299 "
                  "rpm) and 19.53-19.89 Hz in 55 pieces of 22 s (median 19.71: 295.6 rpm); it wanders 0.2-1.0 % within a span"),
+    # The T-6 Texan II (round 5, 2026-11-27). Its engine is a free turbine, so the second tone is the power turbine's
+    # own turning, geared to the propeller by the reduction gearbox at a ratio the engine's data sheet gives: Np 100 % =
+    # 29,906 rpm at a propeller shaft speed of 1,995 rpm (FAA TCDS E26NE), 14.990 turbine turns a propeller turn, so
+    # 14.990 / 4 = 3.7476 x the four-bladed propeller's blade-pass (500 Hz at 133.4 Hz). Predicted before it was looked
+    # for, then found in the cockpits of 7 of 8 development shoots in flight (2017-2026: Air Force T-6As of two wings,
+    # five shoots; Navy T-6Bs, two): followed in step with the comb at 3.7467-3.7481 x on 14 of 15 spans (median
+    # 3.7475), 7-27 dB over its floor. (DVIDS 791336 is a second edit of 787777's flight, the same sound at 100 s: not
+    # counted.) It lies 0.064 % under the propeller's 15th shaft order (15 / 4 = 3.75), inside the tone's window; read
+    # in step at 3.75 the peak lands at the window's edge toward 3.7476 (3.7481) on 13 of the 14 spans, and on the 14th
+    # stands lower (z 10) than at 3.7475 (z 28): the line is the turbine's, not a shaft order; and a comb on the shaft
+    # speed itself (33.36 Hz) holds the blade-pass and the tone's place as its own members, which the guards give to
+    # that comb (a portable check). The gas generator turns freely and carries nothing at a ratio. The ratio is the
+    # engine's: other PT6As turning a four-bladed propeller at 2,000 rpm (a King Air 200's PT6A-42, 0.0663:1, E4EA; a
+    # TBM's PT6A-64/66D, Np 33,235 rpm at 2,205) put their turbine at 3.771 or 3.768 x, 0.6 % off, outside the window;
+    # the A-29's PT6A-68C turns a five-bladed propeller, putting it at 2.998 x, on its own comb's third member (not an
+    # entry). On 207 development recordings of other fixed-wing propeller aircraft read alone (MQ-9 from the ground,
+    # P-3, A400M, C-146, C-145, C-23, CN-235, A-29, NP2000 C-130H, and AeroSonicDB's PC-12, Dash 8, Saab 340, King Air,
+    # Metro, and pistons) no T-6 is named. On the ground the cockpit holds no tone (DVIDS 787777 from 926 s, 133.95 Hz
+    # while taxiing): not an entry.
+    dict(name="T-6 Texan II with a PT6A-68 engine and a four-bladed propeller at 2,000 rpm (T-6A, T-6B)",
+         plain=("a T-6 Texan II trainer", "the Air Force's and the Navy's turboprop trainer"),
+         blades=4, rpm=2000.0,
+         # (in flight, by the tone's own place over 3.7476 in 4-s windows, the median of each span's windows with the tone:
+         # 133.415-133.512 Hz on 15 spans of 8 shoots, 2,001-2,003 rpm)
+         measured_flight_hz=(133.41, 133.52), measured_ground_hz=None,
+         companion=dict(ratio=3.7476, what="the power turbine's own turning at 3.748 x the blade-pass (500 Hz at 133.4 Hz)",
+                        measured="3.7467-3.7481 followed in step with the comb on 14 spans of 7 DVIDS T-6 cockpit shoots in "
+                                 "flight, 2017-2026 (median 3.7475); 14.990 / 4 = 3.7476 from the engine's data sheet"),
+         sources="FAA TCDS A00009WI Rev. 20 (Beechcraft 3000: military T-6A, and T-6B/C/D): propeller shaft speed 2,000 rpm "
+                 "at take-off and maximum continuous; one Hartzell HC-E4A-2 hub with E9612 blades (four, by Hartzell's "
+                 "designation, FAA TCDS P15EA Note 1, and on the DVIDS frames). FAA TCDS E26NE Rev. 17 (PT6A-68): 'Np100% = "
+                 "29,906 RPM (propeller shaft speed 1,995 RPM)', reduction ratio 0.0667:1. Measured on DVIDS 568694, 791340, "
+                 "787777, 800154, 800816, 880475, 856088, 1013749 (cockpit, in flight): blade-pass 133.41-133.51 Hz"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
