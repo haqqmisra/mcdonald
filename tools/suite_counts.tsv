@@ -5,10 +5,11 @@
 # A change that adds checks raises a count: write the new counts with `python3 tools/suite_counts.py LOGS JOB --update`
 # in the same commit. Recorded at 0.5.10 on arthur (job 22696); test_audio (65 to 114) and test_golden (266 to 304) with
 # the audio-paper branch's checks, on its merge with main (job 29121, 2026-11-25); test_audio 203 and test_golden 307 with
-# round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27).
+# round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27);
+# test_audio 389 with round 5's (job 68996, 2026-11-28, on the integration branch integ5c).
 suite	pass	skip
 test_aspect	10	0
-test_audio	261	0
+test_audio	389	0
 test_batch	74	0
 test_beat	72	0
 test_camera	152	0
