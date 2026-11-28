@@ -1042,6 +1042,34 @@ def test_a_rotor_over_the_records_cut():
     check(A.low_cut(x) == A.BAND[0], "a record with its low end kept has no cut", f"cut {A.low_cut(x)}")
 
 
+def test_one_osprey_one_setting_at_a_time():
+    """An Osprey through a chain that cut its sound under 90 Hz, both settings' combs read over the cut: its 397-rpm comb
+    whole (x1-x24) with its tone, and beside it a 333-rpm comb missing its 6th and 7th members (four of its first six
+    over the cut standing) with its tone. Heard at the same times, the 333-rpm setting yields to the 397 (it stands on
+    fewer members, its fundamental not asked): one setting is named. Heard one after the other (40 s each, an Osprey
+    converting), both are named (`_settings_apart`)."""
+    print("one Osprey, one setting at a time")
+    from scipy.signal import butter, sosfilt
+    F1, F2 = 16.61, 19.80
+    c1 = [(k * F1, 0.03) for k in range(1, 25) if k not in (6, 7)] + [(55.49 * F1, 0.03)]
+    c2 = [(k * F2, 0.03) for k in range(1, 25)] + [(55.49 * F2, 0.03)]
+    chain = lambda x: (sosfilt(butter(8, 90.0, btype="high", fs=FS, output="sos"), x)  # noqa: E731
+                       + RNG.normal(0, 0.05, len(x))).astype(np.float32)
+    key = lambda q: next((r for r in ("333", "397", "410") if r + " rpm" in q["airframe"]), "")  # noqa: E731
+
+    def osprey(x):
+        ls, fams = read_ac(x)
+        rows = {key(q): q for q in A.airframe_search(x, fams) if q["airframe"].startswith("MV-22")}
+        return {k for k, q in rows.items() if q["identified"]}, rows
+    got, rows = osprey(chain(tones_(c1 + c2, seconds=80)))
+    check(got == {"397"} and rows["333"].get("yields_to"), "both combs at once: only the 397-rpm setting is named",
+          f"named {sorted(got)}; 333 yields to {rows['333'].get('yields_to')}, under the cut {rows['333'].get('under_cut')}")
+    x = np.concatenate([tones_(c1, seconds=40), tones_(c2, seconds=40)])
+    got, rows = osprey(chain(x))
+    check(got == {"333", "397"}, "one after the other: both settings are named", f"named {sorted(got)}; "
+          f"333 yields to {rows['333'].get('yields_to')}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -2184,7 +2212,8 @@ def main():
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
               test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut,
-              test_a_rotor_under_the_records_cut, test_a_rotor_over_the_records_cut):
+              test_a_rotor_under_the_records_cut, test_a_rotor_over_the_records_cut,
+              test_one_osprey_one_setting_at_a_time):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
