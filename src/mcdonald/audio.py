@@ -3049,15 +3049,18 @@ def _over_cut_standing(f, E, F, cut):
 
 
 def _settings_apart(x, F1, F2, cut=BAND[0], fs=FS):
-    """Two combs of one machine at two settings (F1, F2) heard at different times: in the windows where the comb on F2
-    is heard, the comb on F1 under APART_MIN of them and APART_GAP more often in the others, APART_N windows of each kind
-    at least, and so few less likely than APART_P by chance (as `_apart` asks of a comb and its tone). A comb is heard in
-    a window where its lowest member over the cut, or two of its first SEARCH_K members over it, stand COMPANION_DB."""
+    """Two combs of one machine at two settings (F1, F2) heard at different times: each heard with the other in under
+    APART_MIN of its own windows, APART_N windows at least of each heard without the other, and so few windows with both
+    less likely than APART_P by chance (the hypergeometric tail, as `_apart` asks of a comb and its tone). A comb is
+    heard in a window where its lowest member over the cut, or two of its first SEARCH_K members over it, stand
+    COMPANION_DB. Both ways, not one: a 397-rpm Osprey's cabin through a phone (held-out 2026-11-22 DVIDS 673626) held a
+    16.61-Hz comb in 18 windows, 9 of them with its own 19.80-Hz comb -- a second comb heard half the time beside the first
+    is no conversion."""
     starts, w = windows(len(x), fs)
     lo = max(BAND[0], cut)
     ks = lambda F: [k for k in range(1, SEARCH_K_LONG + 1) if lo <= k * F <= COMB_TOP][:SEARCH_K]  # noqa: E731
     k1, k2 = ks(F1), ks(F2)
-    n, with1 = {True: 0, False: 0}, {True: 0, False: 0}
+    n1 = n2 = n12 = nw = 0
     for s0 in starts:
         seg = np.asarray(x[s0:s0 + w], float)
         if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
@@ -3065,17 +3068,15 @@ def _settings_apart(x, F1, F2, cut=BAND[0], fs=FS):
         f, L, ex = excess(seg, fs, BAND[1])
         heard = lambda F, kk: (lambda m: bool(m and (m[0] or sum(m) >= 2)))(  # noqa: E731
             [bool(ex[np.abs(f - k * F) <= max(0.25, SERIES_TOL * k * F)].max() >= COMPANION_DB) for k in kk])
-        h2 = heard(F2, k2)
-        n[h2] += 1
-        with1[h2] += heard(F1, k1)
-    if n[True] < APART_N or n[False] < APART_N:
-        return False
-    share_in, share_out = with1[True] / n[True], with1[False] / n[False]
-    if not (share_in < APART_MIN and share_out - share_in >= APART_GAP):
+        h1, h2 = heard(F1, k1), heard(F2, k2)
+        nw += 1
+        n1 += h1
+        n2 += h2
+        n12 += h1 and h2
+    if n1 - n12 < APART_N or n2 - n12 < APART_N or n12 >= APART_MIN * n1 or n12 >= APART_MIN * n2:
         return False
     from scipy.stats import hypergeom
-    a, b = with1[True], with1[False]
-    return bool(hypergeom.cdf(a, n[True] + n[False], a + b, n[True]) <= APART_P)
+    return bool(hypergeom.cdf(n12, nw, n1, n2) <= APART_P)
 
 
 def airframe_search(x, fams, fs=FS):
