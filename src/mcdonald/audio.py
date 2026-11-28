@@ -3526,6 +3526,13 @@ def airframe_search(x, fams, fs=FS):
                         pl = list(F * (1 + d_))
                     ig = integrated(W_cache[0], a, places=pl)
                     found = integrated_places(ig, short=n < SEARCH_SHORT)
+                    if free_first and not ((loud or long) and (fz is None or fz >= SEARCH_TONE_Z or long)):
+                        # a comb asked nothing of its fundamental is named by its own naming tone only, never by the
+                        # geared tones alone: an H-60's geared tones read at 17.2 Hz are a C-130J cabin's own lines
+                        # read at its propellers' 17.0 Hz (the H-60 entry's note), and so named, with the fundamental
+                        # z -1.6 to 1.6, C-130J DVIDS 826391 an H-60 in 5 of 1,410 readings of the 2026-11-25 set
+                        # (round 5, s3); every H-60 that s3 gained by its tail rotor's tone keeps its name
+                        found = [q_ for q_ in found if q_[1]["by"] == "tone"]
                     if not found:
                         zt_ = np.fmax(np.nan_to_num(ig["tone"]["plain"], nan=-99.0), np.nan_to_num(ig["tone"]["lr"], nan=-99.0))
                         why.append(f"tones under their thresholds (tone z {float(np.max(zt_)):.1f})")
