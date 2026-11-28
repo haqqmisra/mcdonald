@@ -2288,6 +2288,26 @@ IMP_EDGE_S = 0.25     # s: an onset this near the record's start or end is where
 BURST_GAP_S = 1.0     # s: onsets closer than this are one burst
 BURST_MIN = 4         # onsets a burst needs for its spacing to be read
 BURST_REGULAR = 0.25  # ... and their spacings' spread (median absolute deviation over the median) under this for a rate
+# One sound event, one count (round 5, 2026-11-27; set on Kabealo et al.'s gunshots, development clips only: the 521
+# one-device clips under 4 s and the 1,301 single array channels, which the benchmark never scored). The onsets
+# above came 1.92 to each labelled shot there (2.5 on the scored clips): a shot's echoes off the range's berms and
+# buildings came after it as onsets of their own, 0.05-0.7 s later (each device at its own delays: P20's at
+# 0.10-0.15 s, P19's at 0.10-0.15 and 0.3-1 s), a median 12.5 dB weaker and short (15 ms over the median, against
+# a shot's 55 ms); and small sounds (wind, handling, the range) stood 10-20 dB over a quiet median but 20-45 dB under
+# the shot beside them. So an onset is first timed at its blast's peak, then grouped with the event it echoes, and an
+# event far under a much louder one near it is not counted.
+IMP_PEAK_S = 0.010    # s: an onset's time is the largest excursion of its first two blocks (its blast's peak), not the
+                      # start of its first block, which leads the shot by up to a block (dev: onset - label -5.0 ms
+                      # median from the block's start)
+ECHO_S = 1.0          # s: an echo arrives within this of its shot (a reflector within 170 m); later sounds stand alone
+ECHO_DB = 6.0         # dB: ... at least this much (half the amplitude) under the shot's loudest block ...
+ECHO_HELD_S = 0.1     # s: ... and stands over the running median for at most this: a shot that follows, weaker
+                      # because a phone's gain control has dropped, holds longer (dev: 95 such shots, held a median
+                      # 135 ms; echoes 15 ms)
+MASK_S, MASK_DB = 2.0, 20.0   # s, dB: an event more than MASK_DB under the loudest onset within MASK_S of it is not
+                              # counted: a click or a gust beside a shot a hundred times as strong (the dev clips'
+                              # small sounds stood a median 33 dB under the shot). A far weaker gun firing within 2 s
+                              # of a much louder one is lost with them.
 GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=200.0,
              source="Northrop Grumman: at most 200 rounds a minute (the PURSUE acoustics survey, 2026-10-16)"),
         dict(name="105-mm howitzer (AC-130)", most_per_min=10.0,
@@ -2295,29 +2315,14 @@ GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=20
 
 
 def impulses(x, fs=FS):
-    """Impulses in a record: {events, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}], within
-    (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s."""
-    from scipy.signal import butter, sosfiltfilt
-    from scipy.ndimage import median_filter
+    """Impulses in a record: {events (sound events: onsets with their echoes grouped and clutter beside a far louder
+    sound left out), onsets, echoes, masked, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}],
+    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s."""
     x = np.asarray(x, float)
     if len(x) < 4 * fs:
         return None
-    y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), x)
-    h = int(round(IMP_BLOCK * fs))
-    n = len(y) // h
-    e = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14)
-    on = e - median_filter(e, size=int(round(IMP_MED_S / IMP_BLOCK)) | 1, mode="reflect")   # mirrored: a loud first
-                                                                                         # block is not its own median
-    ev, i = [], 0
-    while i < n:
-        if on[i] >= IMP_DB:
-            j = i
-            while j < n and on[j] >= IMP_HOLD_DB:
-                j += 1
-            ev.append(dict(t_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3))
-            i = j
-        else:
-            i += 1
+    onsets, n = _impulse_onsets(x, fs)
+    ev = _impulse_events(onsets)          # one a sound event: its echoes grouped, clutter beside a far louder one out
     T = n * IMP_BLOCK
     edges = _edges(x, fs)
     inner = [q for q in ev if IMP_EDGE_S <= q["t_s"] <= T - IMP_EDGE_S - 0.05]
@@ -2342,8 +2347,65 @@ def impulses(x, fs=FS):
                         within=[g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
     reg_b = [b for b in out if b["regular"]]
     within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) >= len(reg_b) / 2]
+    echoes = sum(q["echoes"] for q in ev)
     return dict(events=len(ev), inner=len(inner), edges=edges, bursts=out, within=within, record_s=round(T, 2),
-                note="rapid fire (several shots a second, held) raises the running median and is not counted")
+                onsets=len(onsets), echoes=echoes, masked=len(onsets) - len(ev) - echoes,
+                note="rapid fire (several shots a second, held) raises the running median and is not counted; an echo "
+                     "is counted with its shot, and a sound far under a louder one near it is not counted")
+
+
+def _impulse_onsets(x, fs=FS):
+    """The onsets `impulses` reads, and the number of blocks: [{t_s (the largest excursion in its first IMP_PEAK_S),
+    block_s (its first block's start), db (over the running median), peak_db (its loudest block, dB), ms (held over
+    the median)}]."""
+    from scipy.signal import butter, sosfiltfilt
+    from scipy.ndimage import median_filter
+    y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), np.asarray(x, float))
+    h = int(round(IMP_BLOCK * fs))
+    n = len(y) // h
+    e = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14)
+    on = e - median_filter(e, size=int(round(IMP_MED_S / IMP_BLOCK)) | 1, mode="reflect")   # mirrored: a loud first
+                                                                                         # block is not its own median
+    ev, i, w = [], 0, max(1, int(round(IMP_PEAK_S * fs)))
+    while i < n:
+        if on[i] >= IMP_DB:
+            j = i
+            while j < n and on[j] >= IMP_HOLD_DB:
+                j += 1
+            a = i * h
+            pk = a + int(np.argmax(np.abs(y[a:a + w])))
+            ev.append(dict(t_s=round(pk / fs, 4), block_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1),
+                           peak_db=round(float(e[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3))
+            i = j
+        else:
+            i += 1
+    return ev, n
+
+
+def _impulse_events(onsets):
+    """Onsets grouped into sound events, each the first onset of its group with `echoes`, the number grouped with it.
+    An onset within ECHO_S after an event's first onset, ECHO_DB or more under it, and held over the median for at
+    most ECHO_HELD_S, is its echo (an echo is weaker, so the first onset stays the event's loudest); then an event more
+    than MASK_DB under the loudest onset within MASK_S of it is left out."""
+    groups = []                                         # [first onset, echoes], in time order
+    for q in onsets:
+        echo_of = None
+        for g in reversed(groups):                      # the latest event it can echo first, then earlier ones
+            if q["t_s"] - g[0]["t_s"] > ECHO_S:
+                break
+            if q["peak_db"] <= g[0]["peak_db"] - ECHO_DB and q["ms"] <= ECHO_HELD_S * 1e3:
+                echo_of = g
+                break
+        if echo_of is not None:
+            echo_of[1] += 1
+        else:
+            groups.append([q, 0])
+    out = []
+    for q, k in groups:
+        near = max(o["peak_db"] for o in onsets if abs(o["t_s"] - q["t_s"]) <= MASK_S)
+        if q["peak_db"] >= near - MASK_DB:
+            out.append(dict(q, echoes=k))
+    return out
 
 
 EDGE_RISE_S = 0.01     # s: a record that reaches its usual level this soon after its sound begins (or falls from it this
