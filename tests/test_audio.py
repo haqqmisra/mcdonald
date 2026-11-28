@@ -2082,6 +2082,80 @@ def test_one_comb_is_one_aircrafts():
           f"{[g[:40] for g in got]}")
 
 
+def _drawn_pass(parts, v, r0, cpa, seconds, fs=FS, c=A.SOUND_C, noise=1.0, reverse=False):
+    """Noise plus tones passing on a straight line: parts = [(rest hz, amplitude, (silent from, to) or None)]."""
+    t = np.arange(int(seconds * fs)) / fs
+    x = RNG.normal(0, noise, len(t))
+    for f0, amp, gap in parts:
+        hz = A.doppler(t, f0, v, r0, cpa - r0 / c, c=c)
+        a = np.full(len(t), amp)
+        if gap:
+            a[(t > gap[0]) & (t < gap[1])] = 0.0
+        x += a * np.sin(2 * np.pi * np.cumsum(hz) / fs)
+    return (x[::-1] if reverse else x).astype(np.float32)
+
+
+def test_a_pass_found_without_a_band():
+    """`passes` finds an aircraft passing without being told where to listen (round 5, 2026-11-27). RECORD 139's case:
+    a jet 185 m up at 88 m/s, its fan tones at 1.5-2.4 kHz sweeping 250 Hz/s, each fading about the closest point; a
+    propeller's comb at 110 m/s and 400 m; and what is no pass: noise, a cabin's steady comb, the pass played backwards
+    (every tone rises), a car's pass, and a tone heard on one side only (the closest point never heard)."""
+    print("a pass found without a band")
+    called = lambda ps: [p for p in ps if p["called"]]
+    # the jet: both fan tones fade 2.3-3.5 s (heard closest at 4.0 s), so each is two pieces; 7 s as RECORD 139
+    x = _drawn_pass([(2400.0, 0.4, (2.3, 3.5)), (1480.0, 0.4, (2.3, 3.5))], 88.0, 185.0, 4.0, 7.0)
+    p = called(A.passes(x))
+    check(len(p) == 1 and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08
+          and abs(p[0]["cpa_s"] - 4.0) < 0.2 and p[0]["measured"],
+          "a jet's fan tones broken by the closest point: one pass, its speed, range, and time",
+          f"{[(q['v_ms'], q['r0_m'], q['cpa_s'], q['checks']) for q in p]}")
+    check(bool(p) and p[0].get("kind") == "jet", "... a jet's: tones only, all over 400 Hz", f"{p and p[0].get('kind')}")
+    # the forward tones never come back; a weaker aft tone of another rest frequency is heard after the closest point
+    x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1)), (2300.0, 0.25, (0.0, 3.5))], 88.0, 185.0, 4.0, 7.0)
+    p = called(A.passes(x))
+    check(len(p) == 1 and p[0].get("far_side") and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08,
+          "the approach's tones and an aft tone after the fade: the far side found along the trade",
+          f"{[(q['v_ms'], q['r0_m'], q.get('far_side')) for q in p]}")
+    # the approach alone: a pass is heard, but its closest point is not, so nothing is called
+    x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1))], 88.0, 185.0, 4.0, 7.0)
+    ps = A.passes(x)
+    check(not called(ps), "the approach alone: no pass called (the closest point is not heard)",
+          f"{[(q['v_ms'], q['r0_m'], q['checks']) for q in ps]}")
+    # a propeller: 68 Hz and its harmonics, 110 m/s, 400 m, closest at 12 s of 24
+    parts = [(68.0, 1.0, None), (136.0, 0.6, None), (204.0, 0.4, None), (272.0, 0.3, None)]
+    x = _drawn_pass(parts, 110.0, 400.0, 12.0, 24.0)
+    p = called(A.passes(x))
+    check(len(p) == 1 and abs(p[0]["v_ms"] / 110 - 1) < 0.03 and abs(p[0]["r0_m"] / 400 - 1) < 0.05,
+          "a propeller's comb passing: its speed and range", f"{[(q['v_ms'], q['r0_m']) for q in p]}")
+    check(bool(p) and p[0].get("kind") == "propeller" and abs((p[0].get("comb_hz") or 0) - 68.0) < 0.5,
+          "... a propeller's, by its comb in its own frame", f"{p and (p[0].get('kind'), p[0].get('comb_hz'))}")
+    check("An aircraft passed" in A.passes_said(p), "... and said so", A.passes_said(p)[:80])
+    x = _drawn_pass(parts, 110.0, 400.0, 12.0, 24.0, reverse=True)
+    check(not called(A.passes(x)), "the same pass played backwards (every tone rises): none")
+    # a car: 300 Hz and harmonics, 20 m/s, 12 m
+    x = _drawn_pass([(300.0, 0.8, None), (600.0, 0.5, None)], 20.0, 12.0, 6.0, 12.0)
+    check(not called(A.passes(x)), "a road vehicle's pass (20 m/s, 12 m): no aircraft")
+    # a cabin: a steady comb wandering 0.3 %, and noise alone
+    x = tones([(68.0 * k, 0.3 / k) for k in range(1, 7)], seconds=30.0, wander=0.003)
+    check(not called(A.passes(x)), "a cabin's steady, wandering comb: none")
+    check(not called(A.passes(RNG.normal(0, 1, int(20 * FS)).astype(np.float32))), "noise: none")
+
+
+def test_measure_reads_a_pass_on_the_ground_only():
+    """`measure` reads passes on a record not made on an aircraft (PASS_IN_MEASURE), and says so; on an aircraft it
+    does not read them (its own machinery has no Doppler)."""
+    print("measure reads a pass on the ground only")
+    parts = [(68.0, 1.0, None), (136.0, 0.6, None), (204.0, 0.4, None)]
+    x = _drawn_pass(parts, 110.0, 400.0, 12.0, 24.0, noise=0.5)
+    with tempfile.TemporaryDirectory() as d:
+        _wav(os.path.join(d, "pass.wav"), np.interp(np.arange(int(24 * 48000)) / 48000, np.arange(len(x)) / FS, x))
+        f = A.measure(os.path.join(d, "pass.wav"), fps=30).fields
+        check(any(p["called"] for p in f.get("passes") or []) and "An aircraft passed" in f["finding"],
+              "on the ground: the pass read and said", f"{f.get('passes_error')}")
+        f = A.measure(os.path.join(d, "pass.wav"), fps=30, platform="aircraft").fields
+        check("passes" not in f and "passed" not in f["finding"], "recorded on an aircraft: not read")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2112,7 +2186,8 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_pass_found_without_a_band,
+              test_measure_reads_a_pass_on_the_ground_only):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
