@@ -2447,8 +2447,9 @@ def impulses_said(r, platform="aircraft"):
     if not r:
         return ""
     cut = [w for w, v in (("start", r["edges"]["start"]), ("end", r["edges"]["end"])) if v]
-    txt = (f"Impulses: {r['inner']} inside the record" + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there"
-                                                           if cut else ""))
+    txt = (f"Impulses: {r['inner']} inside the record"
+           + (f" (and {r['echoes']} echoes, counted with their sounds)" if r.get("echoes") else "")
+           + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there" if cut else ""))
     reg = [b for b in r["bursts"] if b["regular"]]
     if reg:
         txt += ("; regular bursts at " + ", ".join(f"{b['per_min']:.0f} a minute ({b['n']} at {b['spacing_s']:.3f} s, from "
@@ -2470,6 +2471,83 @@ def impulses_plainly(r, platform="aircraft"):
                 "seconds), as " + ("a gun or another machine that strikes at a steady rate makes them." if platform == "aircraft"
                                    else "a machine that strikes at a steady rate, or a calling bird or insect, makes them."))
     return None
+
+
+# ---- speech: what was said, read by a speech recognizer (optional; round 5, 2026-11-27) ------------------------------
+# The line readers above treat speech as noise. A transcript needs a speech recognizer: OpenAI's Whisper (Radford et
+# al. 2023) through faster-whisper (CTranslate2), an optional dependency (`pip install "mcdonald[speech]"`); the model's
+# weights are fetched from Hugging Face the first time. Until round 5 the toolkit had none: the PURSUE corpus's
+# transcripts (uap scripts/transcribe_av.py) and the benchmark harness used small.en with Silero's voice-activity gate
+# (VAD), beam 5. The settings below were measured on DEVELOPMENT speech only, which no benchmark protocol scored:
+# ATCOSIM's training shard 0 (simulated controller speech) and UWB-ATCC's test split (real VHF air traffic, Czech
+# airspace; ATCO2's free 1-h set was scored whole, so none of it is development data). SPEECH_NUMBERS holds them.
+SPEECH_MODEL = "large-v3-turbo"   # PLACEHOLDER until the study is done
+SPEECH_FAST = "small.en"          # PLACEHOLDER
+SPEECH_BEAM = 5
+SPEECH_VAD = False                # Silero's gate drops keyed radio speech: it heard 0 s of D009's 114.7 s of air-ground
+                                  # speech (the crew-speech study) and left 78 of 565 UWB-ATCC utterances empty
+SPEECH_PROMPTS = {
+    # Whisper reads its prompt as the text before the recording: a short transcript in the phraseology of air traffic
+    # (callsigns, the NATO alphabet, numbers spoken digit by digit) steers it to write what radio traffic says
+    "radio": ("Air traffic control radio. Alpha, bravo, charlie, delta, echo, foxtrot, golf, hotel, india, juliett, "
+              "kilo, lima, mike, november, oscar, papa, quebec, romeo, sierra, tango, uniform, victor, whiskey, x-ray, "
+              "yankee, zulu. Zero, one, two, three, four, five, six, seven, eight, niner. Lufthansa four two seven, "
+              "descend flight level one two zero, turn left heading two seven zero, contact radar one two seven "
+              "decimal one two five. Roger, wilco, affirm, negative, squawk seven three one five, cleared to land "
+              "runway two four."),
+}
+SPEECH_STOCK = ("thank you", "thanks for watching", "thank you for watching", "you", "bye", "subtitles by",
+                "please subscribe")   # Whisper's stock phrases on noise (the crew-speech study's list): a segment that
+                                      # is only one of these is not taken as speech
+
+
+def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu", threads=0, vad=None, beam=None):
+    """What was said: {model, device, prompt, segments [{t0_s, t1_s, text, no_speech, logprob}], words, seconds,
+    decode_s}, or {available: False, note} where faster-whisper is not installed. `prompt` is a key of SPEECH_PROMPTS
+    or a text of its own; `path_or_x` a file (decoded from t0 for `seconds`) or samples at FS. On a CPU the model runs
+    in int8, on a graphics card ("cuda") in float16."""
+    try:
+        import faster_whisper  # noqa: F401 -- the optional dependency
+    except ImportError:
+        return dict(available=False, note='no speech recognizer installed: pip install "mcdonald[speech]" '
+                                          "(faster-whisper)")
+    import time as _time
+    x = decode(path_or_x, t0, seconds) if isinstance(path_or_x, (str, Path)) else np.asarray(path_or_x, np.float32)
+    name = model or SPEECH_MODEL
+    m = _speech_model(name, device, threads)
+    text = SPEECH_PROMPTS.get(prompt, prompt) if prompt else None
+    t = _time.time()
+    segs, info = m.transcribe(x.astype(np.float32), language="en", beam_size=beam or SPEECH_BEAM,
+                              vad_filter=SPEECH_VAD if vad is None else bool(vad), condition_on_previous_text=False,
+                              initial_prompt=text)
+    out = []
+    for q in segs:
+        s = q.text.strip()
+        if not s or s.lower().strip(" .!?,") in SPEECH_STOCK:
+            continue
+        out.append(dict(t0_s=round(q.start, 2), t1_s=round(q.end, 2), text=s, no_speech=round(q.no_speech_prob, 3),
+                        logprob=round(q.avg_logprob, 3)))
+    return dict(available=True, model=name, device=device, prompt=prompt, segments=out,
+                words=sum(len(q["text"].split()) for q in out), seconds=round(len(x) / FS, 2),
+                decode_s=round(_time.time() - t, 1))
+
+
+@lru_cache(maxsize=2)
+def _speech_model(name, device="cpu", threads=0):
+    from faster_whisper import WhisperModel
+    return WhisperModel(name, device=device, compute_type="int8" if device == "cpu" else "float16", cpu_threads=threads)
+
+
+def speech_said(r):
+    if not r:
+        return ""
+    if not r.get("available"):
+        return f"Speech: not read ({r['note']})."
+    if not r["segments"]:
+        return f"Speech ({r['model']}): none heard."
+    return (f"Speech ({r['model']}{', prompt ' + r['prompt'] if r.get('prompt') and r['prompt'] in SPEECH_PROMPTS else ''}"
+            f"; a guide to what was said, not a record of it): " +
+            " ".join(f"[{q['t0_s']:.1f}-{q['t1_s']:.1f} s] {q['text']}" for q in r["segments"]))
 
 
 # ---- a targeted search: each known airframe's comb summed over the record -------------------------------------
@@ -5783,6 +5861,12 @@ def main():
     ap.add_argument("--rest", type=float, help="with --flyover: the tone's frequency at rest, if known (an identified "
                     "airframe's blade-pass: 68.0 for a T56 C-130 in flight), held instead of fitted")
     ap.add_argument("--temp-c", type=float, help="with --flyover: air temperature, for the speed of sound (default 20 C)")
+    ap.add_argument("--speech", nargs="?", const="default", metavar="MODEL",
+                    help=f"also transcribe what was said (needs faster-whisper: pip install \"mcdonald[speech]\"), with "
+                         f"Whisper MODEL (default {SPEECH_MODEL}; {SPEECH_FAST} is faster on a slow computer)")
+    ap.add_argument("--speech-prompt", metavar="KIND", help="with --speech: steer the transcript to a kind of speech: "
+                    + ", ".join(SPEECH_PROMPTS) + " (air traffic and crew radio phraseology), or a text of your own")
+    ap.add_argument("--speech-device", default="cpu", help="with --speech: cpu (default) or cuda (a graphics card)")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--json", action="store_true",
                     help="print the measurement as JSON on stdout, its numbers as fields (the envelope every command "
@@ -5809,6 +5893,11 @@ def main():
         found = measure(video, args.t0, args.seconds, args.fps, args.rpm, args.max_s, out=out, platform=args.platform)
         print(f"{Path(video).name}")
         print("\n".join(said(found.fields)))
+        if args.speech:
+            found.fields["speech"] = speech(video, args.t0, args.seconds or args.max_s,
+                                            model=None if args.speech == "default" else args.speech,
+                                            prompt=args.speech_prompt, device=args.speech_device)
+            print(speech_said(found.fields["speech"]))
     code = vc.EXIT_NOTHING if found.no_power else 0
     if args.json:
         env = found.envelope("audio", inputs_of(args), None, said=told, exit_code=code, error=None)
