@@ -573,6 +573,48 @@ PROPELLERS = [
                  "tail's 55.4 Hz). FAA Type Certificate Data Sheet H4SW, Revision 37 (2021), Bell 212: rotor limits, power "
                  "on, maximum 324 rpm, minimum 314 rpm; '100% (33,000 rpm) corresponds to 6600 rpm engine output shaft speed'. "
                  "Measured on DVIDS 1020574, 790040, 970636 (cabin and cockpit in flight): main blade-pass 10.64-10.79 Hz"),
+    # The T-6 Texan II (round 5, 2026-11-27). Its engine is a free turbine, so the second tone is the power turbine's
+    # own turning, geared to the propeller by the reduction gearbox at a ratio the engine's data sheet gives: Np 100 % =
+    # 29,906 rpm at a propeller shaft speed of 1,995 rpm (FAA TCDS E26NE), 14.990 turbine turns a propeller turn, so
+    # 14.990 / 4 = 3.7476 x the four-bladed propeller's blade-pass (500 Hz at 133.4 Hz). Predicted before it was looked
+    # for, then found in the cockpits of 7 of 8 development shoots in flight (2017-2026: Air Force T-6As of two wings,
+    # five shoots; Navy T-6Bs, two): followed in step with the comb at 3.7467-3.7481 x on 14 of 15 spans (median
+    # 3.7475), 7-27 dB over its floor. (DVIDS 791336 is a second edit of 787777's flight, the same sound at 100 s: not
+    # counted.) It lies 0.064 % under the propeller's 15th shaft order (15 / 4 = 3.75), inside the tone's window; read
+    # in step at 3.75 the peak lands at the window's edge toward 3.7476 (3.7481) on 13 of the 14 spans, and on the 14th
+    # stands lower (z 10) than at 3.7475 (z 28): the line is the turbine's, not a shaft order; and a comb on the shaft
+    # speed itself (33.36 Hz) holds the blade-pass and the tone's place as its own members, which the guards give to
+    # that comb (a portable check). The gas generator turns freely and carries nothing at a ratio. The ratio is the
+    # engine's: other PT6As turning a four-bladed propeller at 2,000 rpm (a King Air 200's PT6A-42, 0.0663:1, E4EA; a
+    # TBM's PT6A-64/66D, Np 33,235 rpm at 2,205) put their turbine at 3.771 or 3.768 x, 0.6 % off, outside the window;
+    # the A-29's PT6A-68C turns a five-bladed propeller, putting it at 2.998 x, on its own comb's third member (not an
+    # entry). On 207 development recordings of other fixed-wing propeller aircraft read alone (MQ-9 from the ground,
+    # P-3, A400M, C-146, C-145, C-23, CN-235, A-29, NP2000 C-130H, and AeroSonicDB's PC-12, Dash 8, Saab 340, King Air,
+    # Metro, and pistons) no T-6 is named. On the ground the cockpit holds no tone (DVIDS 787777 from 926 s, 133.95 Hz
+    # while taxiing): not an entry.
+    dict(name="T-6 Texan II with a PT6A-68 engine and a four-bladed propeller at 2,000 rpm (T-6A, T-6B)",
+         plain=("a T-6 Texan II trainer", "the Air Force's and the Navy's turboprop trainer"),
+         blades=4, rpm=2000.0,
+         # (in flight, by the tone's own place over 3.7476 in 4-s windows, the median of each span's windows with the tone:
+         # 133.415-133.512 Hz on 15 spans of 8 shoots, 2,001-2,003 rpm)
+         measured_flight_hz=(133.41, 133.52), measured_ground_hz=None,
+         companion=dict(ratio=3.7476, what="the power turbine's own turning at 3.748 x the blade-pass (500 Hz at 133.4 Hz)",
+                        measured="3.7467-3.7481 followed in step with the comb on 14 spans of 7 DVIDS T-6 cockpit shoots in "
+                                 "flight, 2017-2026 (median 3.7475); 14.990 / 4 = 3.7476 from the engine's data sheet",
+                        # `ceiling` (`_tone_ceiling`): the tone is heard only nearer its own ratio than the propeller's 15th
+                        # shaft order, 15 / 4 = 3.75, 0.064 % above it: under halfway, 3.7488. Measured (round 5): the T-6's
+                        # 15 development spans read alone, by the lines 3.7470-3.7488 x, in step 3.7467-3.7481; the false
+                        # naming it ends, an AeroSonicDB background clip with no aircraft (000000_2022-12-11_10-08-08), at
+                        # 3.750 (lone lines at 133.42 and 500.34 Hz). In development mixes (every 10th pair of the
+                        # baseline's plans) the lines heard real T-6 tones at 3.7443-3.7497: 9 of their 61 namings lie over
+                        # the ceiling and are lost; under the ratio the window stays COMPANION_TOL wide, as every entry's,
+                        # for no order of the shaft lies near there (14 / 4 = 3.5)
+                        ceiling=(3.7476 + 15 / 4) / 2),
+         sources="FAA TCDS A00009WI Rev. 20 (Beechcraft 3000: military T-6A, and T-6B/C/D): propeller shaft speed 2,000 rpm "
+                 "at take-off and maximum continuous; one Hartzell HC-E4A-2 hub with E9612 blades (four, by Hartzell's "
+                 "designation, FAA TCDS P15EA Note 1, and on the DVIDS frames). FAA TCDS E26NE Rev. 17 (PT6A-68): 'Np100% = "
+                 "29,906 RPM (propeller shaft speed 1,995 RPM)', reduction ratio 0.0667:1. Measured on DVIDS 568694, 791340, "
+                 "787777, 800154, 800816, 880475, 856088, 1013749 (cockpit, in flight): blade-pass 133.41-133.51 Hz"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
@@ -4508,6 +4550,8 @@ def airframe_search(x, fams, fs=FS):
             frames = _on_codec_frames(F)
             comb_ok = comb_ok and not frames
             tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
+            # ... and, for an entry with a `ceiling` (the T-6's), its peak, read between the bins, not over it (`_tone_over`)
+            tone_ok = tone_ok and not _tone_over(a, F, _tone_place(f, E, c, ctol))
             # on a short record the tone must stand unrivalled beside it (SEARCH_SHORT)
             rivals = None
             if tone_ok and n < SEARCH_SHORT:
@@ -5683,6 +5727,10 @@ def tone_in_step(x, F, a, fs=FS, rel=FOLLOW_REL, ratio=None):
         return dict(out, why="the comb does not wander enough for the lock to tell: a steady line would keep step too")
     if got["z"] < FOLLOW_Z or got["rank"] > FOLLOW_RANK:
         return dict(out, why="no tone at the order")
+    # ... and not over the entry's `ceiling`, where it has one (`_tone_over`: the T-6's lies halfway to its propeller's
+    # 15th shaft order); only for the entry's own second tone
+    if ratio is None and _tone_over(a, 1.0, R * (1 + got["off"])):
+        return dict(out, why="the tone lies over the entry's ceiling, nearer an order of its own shaft")
     if out["gain_db"] < FOLLOW_GAIN_DB:
         return dict(out, why="the tone stands no higher followed than plain: not in step")
     return dict(out, found=True)
@@ -6107,6 +6155,32 @@ def _tone_stretch(F, exp, near, peaks, nwin, p0, tol_hz, wander=0.0):
     return dict(from_window=i, windows=m, held=t, chance=best[0] * tried, comb_share=round(comb, 2), hz=hz, spread_hz=spread)
 
 
+def _tone_over(a, F, hz):
+    """Does a second tone heard at `hz` on the comb on F lie over its entry's `companion["ceiling"]` (a ratio), where the
+    entry has one? The T-6's power turbine turns at 3.7476 x the blade-pass, 0.064 % under its propeller's 15th shaft
+    order (3.75 x), inside the tone's window; lines at 4 and 15 times one spacing -- an AeroSonicDB background clip with
+    no aircraft, its lone lines at 133.42 and 500.34 Hz, 3.750 x -- stand where a T-6's blade-pass and tone would (round
+    5). Its ceiling lies halfway to that order: a tone nearer the shaft's order than the turbine's ratio is not its."""
+    cl = (a.get("companion") or {}).get("ceiling")
+    return bool(cl and hz and F and hz / F > cl)
+
+
+def _tone_place(f, E, hz, tol):
+    """Where E's highest bin within tol of hz peaks, read between the bins (a parabola on the log of the excess: a 4-s
+    window's bins are 0.05 % wide at 500 Hz). None where no bin lies within tol."""
+    idx = np.flatnonzero(np.abs(f - hz) <= tol)
+    if not len(idx):
+        return None
+    j = int(idx[int(np.argmax(E[idx]))])
+    place = float(f[j])
+    if 0 < j < len(E) - 1:
+        y0, y1, y2 = (np.log(max(float(E[i]), 1e-12)) for i in (j - 1, j, j + 1))
+        den = y0 - 2 * y1 + y2
+        if den < 0:
+            place += float(np.clip(0.5 * (y0 - y2) / den, -0.5, 0.5)) * float(f[1] - f[0])
+    return place
+
+
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
@@ -6159,12 +6233,15 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
         stretch = _tone_stretch(F, exp, near, peaks, nwin, p0, tol * c["ratio"] * F, wander)
         if stretch:
             found, hz, spread = True, stretch["hz"], stretch["spread_hz"]
+    # ... and, for an entry with a `ceiling` (the T-6's), not over it (`_tone_over`)
+    over = bool(found and _tone_over(a, F, hz))
+    found = found and not over
     # a rotor drifts 0.2 % over minutes and its tone with it (a CH-47 hovering with a load: series 0.24 %, tone 0.32 %),
     # so the tone may spread 1.5 times its series' own share (`wander`) where that is more
     out = dict(what=c["what"], expected_hz=round(exp, 2), found_hz=round(hz, 2) if found else None,
                ratio_heard=round(hz / F, 4) if hz else None, share=round(share, 2), spread_hz=round(spread, 3),
                noise_share=None if p0 is None else round(p0, 3), chance=chance, by_chance=bool(rare), stretch=stretch,
-               measured=c["measured"])
+               measured=c["measured"], **({"over_ceiling": round(hz / F, 4)} if over else {}))
     # the tone's family standing in for a tone not heard: every member of `family` found by this same test (a CH-47's
     # 115.2 and 345.6 Hz, the 1st and 3rd of the family whose 6th is its tone). Reported as the highest member's reading.
     # an entry's `partner`: a second geared tone the name needs too, by the share's rule (as a family's members). Where it
