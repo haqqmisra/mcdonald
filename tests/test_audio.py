@@ -708,6 +708,100 @@ def test_a_clocks_phase_finds_the_joins():
           "the joins among the mutes: the same five, each read within 0.02 ms of the record without them", f"{a} / {b}")
 
 
+def test_a_steps_instant_is_placed_on_the_lines():
+    """IDEAS Ac12: the scan knows a step's instant only to about +-0.2 s (PR113's eight joins gave it a period of
+    19.986 s); placed on the carriers' own phase in 10-ms blocks, each join lands within a few milliseconds and the
+    period within a millisecond of the 20 s drawn."""
+    print("a step's instant placed on the clock lines (Ac12)")
+    T, every = 130.0, 20.0
+    t = np.arange(int(T * FS)) / FS
+    marks = np.arange(every, T, every)
+    warp = sum(np.where(t >= m, 0.74e-3, 0.0) for m in marks)
+    x = RNG.normal(0, 1.0, len(t))
+    for f0, ks, a in ((60.011, (1, 3, 5, 7, 9), 0.3), (399.6, (1, 2, 3, 4, 5), 0.3)):
+        for k in ks:
+            x += a * np.sin(2 * np.pi * k * f0 * (t + warp) + RNG.uniform(0, 6.3))
+    ls, used, res, peaks = A.lines(x)
+    fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+    A.refine(x, fams)
+    A.refine_combs(x, fams, ls)
+    r = A.timing(x, fams, ls) or {}
+    st = [q for q in r.get("steps", []) if q["timing"]]
+    off = [min(abs(q["t_s"] - m) for m in marks) for q in st]
+    check(len(st) == len(marks) and all(q["placed"] for q in st) and max(off, default=1) < 0.01,
+          f"{len(marks)} joins, each placed within 10 ms of where it was drawn (the scan alone: +-0.2 s)",
+          f"{[(q['t_scan_s'], q['t_s']) for q in st]}")
+    pr = r.get("period") or {}
+    check(pr.get("p_err_s") is not None and abs(pr["p_s"] - every) < max(1e-3, 3 * pr["p_err_s"]) and pr["p_err_s"] < 2e-3
+          and abs(pr["offset_s"]) < 0.01,
+          "the period from the placed instants within a millisecond of 20 s, its marks from the record's start",
+          f"{pr}")
+    check("+-" in A.timing_said(r) and "its marks at" in A.timing_said(r), "said with its error", A.timing_said(r)[-260:])
+
+
+def _wav2(path, left, right, fs=48000):
+    """A two-channel 16-bit WAV of left and right (each already within +-1)."""
+    y = np.column_stack([left, right])
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(fs)
+        w.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def test_chunk_marks_found_blind():
+    """IDEAS Ac11: PR36, PR44, PR113 and AARO's PR-002 carry a mark every 19.99929 s: the sound was processed in pieces
+    of 20.000 s, each starting with a fade-in from nought, and 34 samples (0.71 ms at 48 kHz) were lost at each join.
+    Drawn: a quiet channel so processed, beside a busy channel (sound that comes and goes many times a second). The
+    quiet one gives the period to a few microseconds and its marks to the sample, with a small chance; the busy one is
+    not read; the quiet channel unprocessed, or with as many drops at random instants, gives no period."""
+    print("chunk marks found blind (Ac11)")
+    fs, T, piece, lost = 48000, 130.0, 20.0, 34
+    rng = np.random.default_rng(1127)
+    n = int(T * fs) + 10 * lost
+    quiet = rng.normal(0, 0.003, n)
+    out, k, pos = [], 0, 0
+    while pos < n:                                  # each 20-s piece loses its first 34 samples and fades in
+        seg = quiet[pos + lost:pos + int(piece * fs)].copy()
+        if k:
+            ramp = int((0.0025 if k % 2 else 0.013) * fs)
+            seg[:ramp] *= np.linspace(0, 1, ramp)
+        out.append(seg)
+        pos += int(piece * fs)
+        k += 1
+    left = np.concatenate(out)[:int(T * fs)]
+    gate = np.repeat(rng.random(int(T * 30)) < 0.5, int(fs / 30) + 1)[:int(T * fs)]
+    busy = rng.normal(0, 0.1, int(T * fs)) * np.where(gate, 1.0, 0.01)
+    joins = np.arange(1, 7) * (piece - lost / fs)
+    with tempfile.TemporaryDirectory() as d:
+        _wav2(os.path.join(d, "joined.wav"), left, busy)
+        r = A.chunk_marks(os.path.join(d, "joined.wav")) or {}
+        pr = r.get("period") or {}
+        ch = {c["channel"]: c for c in r.get("channels", [])}
+        check(pr.get("channel") == "left" and abs(pr.get("p_s", 0) - (piece - lost / fs)) < 2e-5 and pr.get("hits") == 6
+              and pr.get("chance", 1) < 1e-3,
+              "the quiet channel: 6 of 6 marks on 19.99929 s (20 s less 34 samples), found blind, a small chance",
+              f"{ {k_: pr.get(k_) for k_ in ('channel', 'p_s', 'p_err_s', 'hits', 'marks', 'chance', 'rms_ms')} }")
+        check(pr.get("samples") and max(abs(s_ - j * fs) for s_, j in zip(pr["samples"], joins)) <= 3,
+              "each mark placed within 3 samples of its join", f"{pr.get('samples')} vs {[int(round(j * fs)) for j in joins]}")
+        check(not ch.get("right", {}).get("read", True), "the busy channel is not read (its own drops many a second)",
+              f"{ch.get('right')}")
+        check("Chunk marks" in A.marks_said(r) and A.marks_plainly(r), "said, and in plain words", A.marks_said(r)[:160])
+        plain = quiet[:int(T * fs)].copy()
+        _wav2(os.path.join(d, "plain.wav"), plain, busy)
+        r0 = A.chunk_marks(os.path.join(d, "plain.wav")) or {}
+        check(r0.get("period") is None, "the quiet channel unprocessed: no period", f"{r0.get('period')}")
+        hit = plain.copy()
+        for t_ in rng.uniform(1, T - 1, 12):            # as many notches, at random instants
+            i = int(t_ * fs)
+            ramp = int(0.01 * fs)
+            hit[i:i + ramp] *= np.linspace(0, 1, ramp)
+        _wav2(os.path.join(d, "random.wav"), hit, busy)
+        r1 = A.chunk_marks(os.path.join(d, "random.wav")) or {}
+        check(r1.get("period") is None, "twelve such notches at random instants: no period",
+              f"{[(c['channel'], c.get('drops'), (c.get('period') or {}).get('chance')) for c in r1.get('channels', [])]}")
+
+
 def test_rotorcraft_combs_are_not_mains():
     """The rotorcraft added 2026-11-22: a CH-47's blade-pass (11.25 Hz) lies under the band, so its comb is heard from x2
     and must still be read on 11.25 Hz; an MV-22's 16.6-Hz comb puts its x3 at 49.8 Hz, which had been read as an
@@ -2092,7 +2186,8 @@ def main():
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
               test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
-              test_a_clocks_phase_finds_the_joins,
+              test_a_clocks_phase_finds_the_joins, test_a_steps_instant_is_placed_on_the_lines,
+              test_chunk_marks_found_blind,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,

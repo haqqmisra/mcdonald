@@ -1948,6 +1948,20 @@ STEP_MAX_HZ = 1200.0  # Hz: carriers over this know dt only within their short p
                       # FLIR and Puerto Rico)
 STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
+# A step's instant placed on the clock lines themselves (IDEAS Ac12, 2026-11-27): the scan reads the phase every 0.05 s
+# through a 1-Hz low-pass and fits 0.4 s away from the instant, so it knows a step's time only to about +-0.2 s, and
+# PR113's eight joins gave a period of 19.986 s from it. Each carrier's phase in 10-ms blocks, fitted with a cubic (its
+# wander) plus a jump at every block edge near the scan's instant, places the step where the carriers' summed
+# chi-square is least (the PURSUE analysis's audio_vs_picture.md: PR113's joins at 20.00, 40.01, ... 160.01 s, a period
+# of 20.0005 +- 0.0009 s; D009's at 19.98825 +- 0.00029 s)
+PLACE_BLK = 0.01      # s: the blocks the phase is read in (a 60-Hz line turns 0.6 of a cycle in one)
+PLACE_HALF = 0.8      # s: the jump is tried at every block edge within this of the scan's instant (its reach, +-0.2 s,
+                      # four times over)
+PLACE_SPAN = 1.2      # s: and the phase is fitted this far beyond them on each side (one window for every trial)
+PLACE_DEG = 3         # the wander's polynomial: a cubic over the 4-s window (a supply drifts 0.035 Hz in two minutes)
+PLACE_NOISE = 0.7     # rad: a carrier noisier than this a block (second differences) cannot place a jump
+PERIOD_SIGMAS = 4.0   # a placed step lies within this many of its errors (and PERIOD_TOL) of the fitted period's mark
+STEP_SCAN_ERR = 0.2   # s: the error of an instant the scan alone gives (one that could not be placed)
 
 
 MUTE_DB = 30.0        # dB: a 10-ms block this far under the record's running level is a gap in the sound (a mute)
@@ -2075,6 +2089,81 @@ def _carriers(fams, ls):
     return [(hz, f) for hz, f in out if sum(abs(o - hz) < 2 * STEP_BW for o in others) <= 2]
 
 
+def _phase_blocks(x, fs, hz, lo, hi, blk=PLACE_BLK, mute=None):
+    """A carrier's phase in blocks of blk s over [lo, hi): (block centres, unwrapped phase, its noise a block -- the
+    robust spread of second differences over sqrt 6, which a step or a slow wander barely moves -- and the blocks with
+    sound). Unwrapped against its own 50-ms running mean, so that one noisy block cannot slip the rest a whole turn."""
+    a, b = max(0, int(round(lo * fs))), min(len(x), int(round(hi * fs)))
+    h = max(1, int(round(blk * fs)))
+    nb = (b - a) // h
+    if nb < 8:
+        return None
+    t = np.arange(a, a + nb * h, dtype=np.float64) / fs
+    c = (np.asarray(x[a:a + nb * h], float) * np.exp(-2j * np.pi * ((hz * t) % 1.0))).reshape(nb, h).mean(axis=1)
+    tb = (a + (np.arange(nb) + 0.5) * h) / fs
+    ref = np.unwrap(np.angle(np.convolve(c, np.ones(5) / 5, "same")))
+    ph = ref + (np.angle(c) - ref + np.pi) % (2 * np.pi) - np.pi
+    d2 = np.diff(ph, 2)
+    noise = float(1.4826 * np.median(np.abs(d2 - np.median(d2)))) / np.sqrt(6)
+    ok = np.ones(nb, bool)
+    if mute is not None and len(mute):                # a gap's blocks (10-ms blocks of `_mutes`) carry no phase
+        mb = (tb * 100).astype(int)
+        ok = ~np.asarray(mute)[np.clip(mb, 0, len(mute) - 1)]
+    return tb, ph, noise, ok
+
+
+def _place_step(x, fs, hzs, t_s, mute=None, half=PLACE_HALF, span=PLACE_SPAN, blk=PLACE_BLK, deg=PLACE_DEG):
+    """A step's instant from the carriers `hzs` (IDEAS Ac12): each carrier's phase in blk-s blocks over t_s +- (half +
+    span), fitted with a polynomial (its wander) plus a jump at a trial instant (every block edge within `half` of t_s);
+    the carriers' residuals, each over its own variance at its best instant, summed (a chi-square). The instant is where
+    that sum is least, refined between block edges by the parabola through its three lowest points; its error is
+    where the sum rises by 1 (at least a block over sqrt 12). {t_s, t_err_s, chi_drop (the jump against none there),
+    used (carriers placing it), at_edge} or None where no carrier is steady enough at these blocks."""
+    lo, hi = t_s - half - span, t_s + half + span
+    use = []
+    for hz in hzs:
+        r = _phase_blocks(x, fs, hz, lo, hi, blk, mute)
+        if r is not None and r[2] <= PLACE_NOISE and r[3].sum() >= 4 * (deg + 2):
+            use.append(r)
+    if not use:
+        return None
+    n = min(len(u[0]) for u in use)
+    tb = use[0][0][:n]
+    edges = tb[(tb >= t_s - half) & (tb <= t_s + half)] - blk / 2
+    if len(edges) < 3:
+        return None
+    rss = np.zeros((len(use), len(edges)))
+    rss0 = np.zeros(len(use))
+    dof = np.zeros(len(use))
+    for k, (tbk, ph, _, ok) in enumerate(use):
+        tt, ph, ok = (tbk[:n] - t_s) / (half + span), ph[:n], ok[:n]
+        P = np.column_stack([tt ** p for p in range(deg + 1)])[ok]
+        y = ph[ok]
+        Q, _ = np.linalg.qr(P)
+        r0 = y - Q @ (Q.T @ y)
+        rss0[k] = float(r0 @ r0)
+        H = (tbk[:n][ok][:, None] > edges[None, :]).astype(float)      # the jump at each trial edge ...
+        Hr = H - Q @ (Q.T @ H)                                          # ... less what the polynomial explains
+        hh = (Hr * Hr).sum(axis=0)
+        proj = (Hr * r0[:, None]).sum(axis=0)
+        rss[k] = rss0[k] - np.where(hh > 1e-12, proj ** 2 / np.maximum(hh, 1e-12), 0.0)
+        dof[k] = max(1, int(ok.sum()) - deg - 2)
+    var = np.maximum(rss.min(axis=1), 1e-12) / dof
+    chi = (rss / var[:, None]).sum(axis=0)
+    chi0 = float((rss0 / var).sum())
+    i = int(np.argmin(chi))
+    t0 = float(edges[i])
+    if 0 < i < len(edges) - 1:                       # between edges: the parabola's vertex, within half a block
+        a_, b_, c_ = chi[i - 1], chi[i], chi[i + 1]
+        den = a_ - 2 * b_ + c_
+        if den > 0:
+            t0 += float(np.clip(0.5 * (a_ - c_) / den, -0.5, 0.5)) * blk
+    within = edges[chi <= chi[i] + 1.0]
+    err = max(blk / np.sqrt(12), 0.5 * float(within.max() - within.min()) if len(within) else blk)
+    return dict(t_s=float(t0), t_err_s=float(err), chi_drop=round(chi0 - float(chi[i]), 1), used=len(use),
+                at_edge=bool(i in (0, len(edges) - 1)))
+
+
 def timing(x, fams, ls=(), fs=FS):
     """Timing steps in the sound, from the phase of its steady lines: {carriers, families, clear_share, sigma_ms,
     floor_ms, steps, period, record_s}. Each carrier's jumps are scaled by its own spread over the record (median
@@ -2170,7 +2259,16 @@ def timing(x, fams, ls=(), fs=FS):
         fams_ag = sorted({keep[q]["family"] for q in agree if q in witness})
         against = sorted({keep[q]["family"] for q in witness if q not in set(agree)})
         lowest = min((keep[q]["hz"] for q in agree), default=None)
-        steps.append(dict(t_s=round(float(t[i]), 2), dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
+        # the instant placed on the agreeing carriers' own phase (Ac12); the scan's instant where they cannot place it
+        try:
+            pl = _place_step(x, fs, [keep[q]["hz"] for q in agree], float(t[i]), mute)
+        except Exception:                            # the scan's instant stands without it
+            pl = None
+        placed = pl is not None and not pl["at_edge"]
+        steps.append(dict(t_s=round(pl["t_s"], 4) if placed else round(float(t[i]), 2),
+                          t_err_s=round(float(pl["t_err_s"]), 4) if placed else STEP_SCAN_ERR,
+                          t_scan_s=round(float(t[i]), 2), placed=placed,
+                          dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
                           ambiguity_ms=None if not lowest else round(1e3 / lowest, 3),   # dt is known modulo this: the
                           # period of the lowest carrier that agrees (a 3.3-ms cut on PR113's 176.6-Hz lines read -2.7)
                           z=round(float(np.sqrt(lr0)), 1),
@@ -2219,9 +2317,44 @@ def _period(steps, t=None, dt=None, clear=None):
     off = float(np.polyfit(k, ts[on], 1)[1]) % P
     lo, hi = (t[0], t[-1]) if t is not None and len(t) else (ts.min(), ts.max())
     marks = [m for m in np.arange(off, hi + PERIOD_TOL, P) if m >= lo - PERIOD_TOL]
-    return dict(p_s=round(P, 3), offset_s=round(off, 2), steps_on=int(on.sum()), marks=len(marks),
-                missing=len(marks) - int(on.sum()),
-                dt_ms_median=round(float(np.median([q["dt_ms"] for q, o in zip(steps, on) if o])), 4))
+    out = dict(p_s=round(P, 3), offset_s=round(off, 2), steps_on=int(on.sum()), marks=len(marks),
+               missing=len(marks) - int(on.sum()),
+               dt_ms_median=round(float(np.median([q["dt_ms"] for q, o in zip(steps, on) if o])), 4))
+    fit = _period_fit(steps, on, P, t0)
+    if fit:
+        out.update(fit)
+    return out
+
+
+def _period_fit(steps, on, P, t0):
+    """The period refitted on the steps' placed instants, each weighed by its error (Ac12): {p_s, p_err_s, offset_s,
+    offset_err_s, rms_ms, placed} -- the errors scaled by the scatter where it is wider than they say, and a step
+    further than PERIOD_SIGMAS of its errors from its mark left out once. None where under three of the steps on the
+    period were placed."""
+    idx = [i for i, o in enumerate(on) if o and steps[i].get("placed")]
+    if len(idx) < 3:
+        return None
+    ts = np.array([steps[i]["t_s"] for i in idx])
+    es = np.array([max(1e-4, steps[i].get("t_err_s") or STEP_SCAN_ERR) for i in idx])
+    k = np.round((ts - t0) / P)
+    for left_out in (False, True):
+        if len(set(k)) < 3:
+            return None
+        A = np.column_stack([np.ones_like(k), k]) / es[:, None]
+        cov = np.linalg.inv(A.T @ A)
+        c = cov @ (A.T @ (ts / es))
+        r = ts - (c[0] + c[1] * k)
+        scale = max(1.0, float(np.sqrt(np.sum((r / es) ** 2) / max(1, len(ts) - 2))))
+        keep = np.abs(r) <= PERIOD_SIGMAS * scale * es
+        if keep.all() or left_out:
+            break
+        ts, es, k = ts[keep], es[keep], k[keep]
+    # the mark nearest the record's start (it may lie before it): k0 periods from mark 0 of the fit
+    k0 = -np.round(c[0] / c[1])
+    v = np.array([1.0, k0])
+    return dict(p_s=round(float(c[1]), 6), p_err_s=round(float(scale * np.sqrt(cov[1, 1])), 6),
+                offset_s=round(float(c[0] + k0 * c[1]), 4), offset_err_s=round(float(scale * np.sqrt(v @ cov @ v)), 4),
+                rms_ms=round(1e3 * float(np.sqrt(np.mean(r ** 2))), 2), placed=int(len(ts)))
 
 
 def timing_said(r):
@@ -2251,7 +2384,12 @@ def timing_said(r):
                 f"(dt {dts} ms at {ats} s; each known only modulo the period of its lowest line, here {amb:.2f} ms or more)")
     else:
         txt += " but each on one source's lines only (a timing step, or that source's own jump: one source cannot tell)"
-    if pr:
+    if pr and pr.get("p_err_s") is not None:
+        txt += (f"; on a period of {pr['p_s']:.4f} +- {pr['p_err_s']:.4f} s, its marks at {pr['offset_s']:+.3f} +- "
+                f"{pr['offset_err_s']:.3f} s and every period after ({pr['steps_on']} of its {pr['marks']} marks called, "
+                f"placed on the lines to {pr['rms_ms']:.1f} ms rms; median step {pr['dt_ms_median']:+.3f} ms): the sound "
+                "was processed in pieces that long and joined")
+    elif pr:
         txt += (f"; on a period of {pr['p_s']:.3f} s from {pr['offset_s']:.2f} s ({pr['steps_on']} of its {pr['marks']} marks "
                 f"called, median step {pr['dt_ms_median']:+.3f} ms): the sound was processed in pieces that long and joined")
     return txt + "." + gaps
@@ -2272,6 +2410,340 @@ def timing_plainly(r):
     ats = ", ".join(format(q["t_s"], ".1f") for q in t[:6])
     return (f"The sound skips at {ats} seconds: every steady tone jumps there by the "
             "same small time, as when sound is cut out or joined.")
+
+
+# ---- chunk marks: the joins seen in the level, placed to the sample (IDEAS Ac11, 2026-11-27) ------------------
+# A sound processed in pieces and joined again can leave a mark at each join in the level itself: on PURSUE's PR36,
+# PR44 and PR113 and AARO's PR-002 (the PURSUE analysis's audio_crew_speech.md) the level falls 12-36 dB within a
+# quarter of a millisecond every 19.99929 s, exactly, and comes back over 2-20 ms (a fade-in from nought, as a
+# decoder's first frame of a piece encoded on its own makes; on PR44's left channel a steady offset falls to nought and
+# ramps back). Pieces of 20.000 s that each lose 0.71 ms (34 samples at 48 kHz) join 19.99929 s apart: PR113's clock
+# lines step by +0.74 ms at the same joins. The marks show only where the background is steady: on the quiet channel of
+# a two-channel file whose other channel carries speech (PR44, PR-002) they are lost in the mix, so each channel is read
+# on its own at the file's own rate; speech, music, or loud sound brings drops of its own many times a second (3-60 a
+# second on the NASA tapes, PR072, PR117-PR119, AARO's Satellite and Gimbal), and such a channel is not read. The marks
+# are found blind: every drop's instant, then the period on which the most of them fall, with the chance of so many
+# from the channel's own rate of drops, counted over every period tried.
+MARK_BLK = 0.00025    # s: the level is read in blocks this long (12 samples at 48 kHz)
+MARK_REF_S = 0.020    # s: a drop is measured against the median level of this much before it
+MARK_DB = 12.0        # dB: the mean level over the next MARK_AFTER_S this far under that median is a drop (the marks:
+MARK_AFTER_S = 0.001  # s   12-36 dB)
+MARK_ABRUPT_DB = 6.0  # dB: ... and the block before it still within this of the median (a fall within one block)
+MARK_BACK_S = 0.040   # s: ... and the level back within MARK_BACK_DB of the median within this (a notch: the marks come
+MARK_BACK_DB = 3.0    # back in 2-20 ms; the end of a sound, or a mute, does not)
+MARK_FLOOR_DBFS = -120.0  # a channel whose level before a drop is under this is digital silence there
+MARK_MERGE_S = 0.005  # s: drops closer than this are one
+MARK_PLACE_S = 0.0005  # s: a drop's sample: where the energy over this before it most exceeds the energy over this after
+MARK_RATE_MAX = 2.0   # drops a second: a channel with more (speech, music, loud sound) cannot show marks; not read. The
+                      # channels with marks hold 0.04-0.12 a second (PR36, PR44, PR113, PR-002's quiet one)
+MARK_P_MIN = 1.0      # s: a period this long at least (a codec's or a video's frames are other readings)
+MARK_M = 3            # a period is tried at each drop-to-drop gap over 1, 2 and 3 (marks missing between them)
+MARK_TOL = 0.0003     # s: a drop on the period lies within this of its mark (the marks of PR36, PR44, PR113 and
+                      # PR-002 scatter 0.03-0.09 ms rms about their period)
+MARK_MIN = 3          # drops a period needs
+MARK_P = 1e-3         # the chance of so many drops on one period from the channel's own rate, over all periods tried
+MARK_TOP = 200        # candidate periods followed (those that the most drop-to-drop gaps vote for)
+MARK_ANCHORS = 8      # ... each grown out from at most this many of its voters' drops
+MARK_SUB_DB = 4.0     # dB: a mark between the deep ones (PR113's odd joins fall 4-8 dB over 1 ms) ...
+MARK_SUB_NULL = 2000  # ... counted against the same fall at this many of the record's own instants
+MARK_SUB_Q = 0.99     # ... a mark stands where its fall exceeds this quantile of theirs
+
+
+def _decode_channel(path, ch, fs, t0=0.0, seconds=None):
+    """One channel of the first audio stream at fs (the file's own rate), from t0 for at most `seconds`: float32."""
+    cmd = ["ffmpeg", "-nostdin", "-v", "error"]
+    if t0:
+        cmd += ["-ss", f"{t0:.3f}"]
+    cmd += ["-i", str(path)]
+    if seconds:
+        cmd += ["-t", f"{seconds:.3f}"]
+    cmd += ["-map", "0:a:0", "-af", f"pan=mono|c0=c{int(ch)}", "-ar", str(int(fs)), "-f", "f32le", "-"]
+    p = subprocess.run(cmd, capture_output=True)
+    if p.returncode:
+        raise FileNotFoundError(f"{Path(path).name}: ffmpeg could not decode channel {ch}")
+    return np.frombuffer(p.stdout, dtype="<f4")
+
+
+def _block_levels(x, fs):
+    """(dB levels of MARK_BLK blocks, block length in samples)."""
+    B = max(1, int(round(fs * MARK_BLK)))
+    n = len(x) // B
+    return 10 * np.log10(np.mean(np.asarray(x[:n * B], np.float64).reshape(n, B) ** 2, axis=1) + 1e-30), B
+
+
+def _mark_drops(x, fs):
+    """The channel's drops: [(sample, depth_db)], each a fall of MARK_DB within one block under the median of the
+    MARK_REF_S before it, back within MARK_BACK_DB of it within MARK_BACK_S, its instant placed to the sample."""
+    from scipy.ndimage import median_filter
+    lev, B = _block_levels(x, fs)
+    n = len(lev)
+    nr = 2 * int(round(MARK_REF_S / MARK_BLK / 2))
+    na = max(1, int(round(MARK_AFTER_S / MARK_BLK)))
+    nb = int(round(MARK_BACK_S / MARK_BLK))
+    if n < 2 * (nr + nb):
+        return []
+    med = median_filter(lev, size=nr + 1, mode="nearest")      # med[j]: the median of blocks j - nr/2 .. j + nr/2
+    ref = np.full(n, -np.inf)
+    ref[nr + 1:] = med[nr // 2:n - nr // 2 - 1]                # ref[i]: the median of blocks i - nr - 1 .. i - 1
+    after = np.full(n, np.inf)
+    after[:n - na + 1] = np.convolve(lev, np.ones(na) / na, mode="valid")
+    prev = np.r_[np.inf, lev[:-1]]
+    cand = np.flatnonzero((ref - after >= MARK_DB) & (prev >= ref - MARK_ABRUPT_DB) & (ref > MARK_FLOOR_DBFS))
+    cand = cand[(cand > nr) & (cand < n - nb)]
+    out, last = [], -10 ** 12
+    w = max(2, int(round(MARK_PLACE_S * fs)))
+    for i in cand:
+        if i - last < MARK_MERGE_S / MARK_BLK or not np.any(lev[i + 1:i + nb] >= ref[i] - MARK_BACK_DB):
+            continue
+        last = i
+        a, b = max(w, (i - 1) * B), min(len(x) - w, (i + 2) * B)
+        if b <= a:
+            continue
+        seg = np.asarray(x[a - w:b + w], np.float64) ** 2
+        c = np.cumsum(np.r_[0.0, seg])
+        nn = np.arange(w, w + b - a)                 # positions in seg
+        ratio = (c[nn] - c[nn - w] + 1e-30) / (c[nn + w] - c[nn] + 1e-30)
+        out.append((int(a + int(np.argmax(ratio))), float(ref[i] - after[i])))
+    return out
+
+
+def _mark_period(ts, T):
+    """The period on which the most drops (times ts, s) fall: each drop-to-drop gap over m = 1..MARK_M votes for a
+    period; the MARK_TOP periods most voted for are grown out from their voters' drops, refitted on the drops they gather
+    (within MARK_TOL of a mark). The chance: given the two drops that set it, each other mark inside the record holds a
+    drop by accident at the channel's own rate of drops (a binomial), times the number of (gap, m) periods there were to
+    try. {p_s, p_err_s, offset_s (the mark nearest the record's start), offset_err_s, hits, marks, rms_ms, chance, times,
+    ks, trials, rate_per_s} or None."""
+    from scipy.stats import binom
+    ts = np.sort(np.asarray(ts, float))
+    N = len(ts)
+    pmax = T / (MARK_MIN - 1)
+    if N < MARK_MIN or pmax < MARK_P_MIN:
+        return None
+    lam = N / T
+    p = 1 - np.exp(-lam * 2 * MARK_TOL)
+    ii, jj = np.triu_indices(N, 1)
+    d = ts[jj] - ts[ii]
+    votes, voters = [], []
+    for m in range(1, MARK_M + 1):
+        ok = (d / m >= MARK_P_MIN) & (d / m <= pmax)
+        votes.append(d[ok] / m)
+        voters.append(ii[ok])
+    votes, voters = np.concatenate(votes), np.concatenate(voters)
+    trials = len(votes)
+    if not trials:
+        return None
+    _, inv, cnt = np.unique(np.round(votes / (2 * MARK_TOL)).astype(np.int64), return_inverse=True, return_counts=True)
+    best = None
+    for u in np.argsort(-cnt, kind="stable")[:MARK_TOP]:
+        if cnt[u] < MARK_MIN - 1:
+            break
+        sel = np.flatnonzero(inv == u)
+        P0 = float(np.mean(votes[sel]))
+        for a in np.unique(voters[sel])[:MARK_ANCHORS]:
+            o, P, got = ts[a], P0, {0: ts[a]}
+            while True:                              # gather the drop nearest each mark, refit, and again
+                grew = False
+                for k in range(int(np.floor((ts[0] - o) / P)) - 1, int(np.ceil((ts[-1] - o) / P)) + 2):
+                    if k in got:
+                        continue
+                    m_t = o + k * P
+                    j = int(np.searchsorted(ts, m_t))
+                    near = min((ts[q] for q in (j - 1, j) if 0 <= q < N), key=lambda v: abs(v - m_t))
+                    if abs(near - m_t) <= MARK_TOL:
+                        got[k], grew = near, True
+                if len(got) >= 2:
+                    kk = np.array(sorted(got), float)
+                    P, o = (float(v) for v in np.polyfit(kk, [got[k] for k in sorted(got)], 1))
+                if not grew:
+                    break
+            h = len(got)
+            if h < MARK_MIN:
+                continue
+            # the marks inside the span a drop can be read in (one at the record's very start has no level before it)
+            K = max(h, int(np.floor((T - MARK_BACK_S - o) / P)) - int(np.ceil((MARK_REF_S - o) / P)) + 1)
+            chance = min(1.0, trials * float(binom.sf(h - 3, K - 2, p)))
+            if best is None or (chance, -h) < (best["chance"], -best["hits"]):
+                kk = np.array(sorted(got), float)
+                tt = np.array([got[k] for k in sorted(got)])
+                r = tt - (o + kk * P)
+                A = np.column_stack([np.ones_like(kk), kk])
+                s2 = max(float(np.sum(r ** 2)) / max(1, h - 2), (MARK_TOL / 10) ** 2) if h > 2 else MARK_TOL ** 2
+                cov = s2 * np.linalg.inv(A.T @ A)
+                k0 = -np.round(o / P)
+                v = np.array([1.0, k0])
+                best = dict(p_s=P, p_err_s=float(np.sqrt(cov[1, 1])), offset_s=float(o + k0 * P),
+                            offset_err_s=float(np.sqrt(v @ cov @ v)), hits=int(h), marks=int(K),
+                            rms_ms=round(float(1e3 * np.sqrt(np.mean(r ** 2))), 3), chance=chance,
+                            times=[round(float(q), 6) for q in tt], ks=[int(q - kk[0]) for q in kk])
+    if best is not None:
+        best.update(trials=int(trials), rate_per_s=round(float(lam), 4))
+    return best
+
+
+def _sub_marks(x, fs, lattice, m, T, rng=None):
+    """Marks between the deep ones: at offset + (k + j / m) P, j = 1..m-1, the fall of the 1-ms level under the median
+    of the 20 ms before, against the same fall at MARK_SUB_NULL of the record's own instants: each fall's share of
+    theirs as high (its chance), the shares combined by Fisher's method. {m, between, stand (falls over the null's
+    MARK_SUB_Q quantile and MARK_SUB_DB), threshold_db, chance (Fisher's), falls_db}."""
+    from scipy.stats import chi2
+    lev, B = _block_levels(x, fs)
+    n = len(lev)
+    nr = int(round(MARK_REF_S / MARK_BLK))
+    na = max(1, int(round(MARK_AFTER_S / MARK_BLK)))
+    if n < 4 * nr:
+        return None
+
+    def fall(t_s):
+        i = int(round(t_s * fs / B))
+        if i - nr - 1 < 0 or i + na >= n:
+            return None
+        return float(np.median(lev[i - nr - 1:i - 1]) - np.mean(lev[i:i + na]))
+    P, o = lattice["p_s"] / m, lattice["offset_s"]
+    between = [o + q * P for q in range(int(np.ceil(-o / P)), int(T / P) + 1)
+               if q % m and MARK_REF_S < o + q * P < T - MARK_BACK_S]
+    if not between:
+        return None
+    rng = rng or np.random.default_rng(0)
+    null = [v for v in (fall(t) for t in rng.uniform(MARK_REF_S + 0.002, T - 0.01, MARK_SUB_NULL)) if v is not None]
+    if len(null) < 100:
+        return None
+    null = np.sort(np.asarray(null))
+    thr = max(MARK_SUB_DB, float(np.quantile(null, MARK_SUB_Q)))
+    falls = [fall(t) for t in between]
+    got = [v for v in falls if v is not None]
+    if not got:
+        return None
+    ps = [(1 + len(null) - np.searchsorted(null, v, side="left")) / (1 + len(null)) for v in got]
+    return dict(m=m, between=len(between), stand=int(sum(v >= thr for v in got)), threshold_db=round(thr, 1),
+                chance=float(chi2.sf(-2 * np.sum(np.log(ps)), 2 * len(ps))),
+                falls_db=[None if v is None else round(v, 1) for v in falls])
+
+
+def chunk_marks(path, info=None, t0=0.0, seconds=None, timing_r=None):
+    """The joins seen in the level (IDEAS Ac11): each channel read on its own at the file's own rate (two that carry the
+    same sound, once), its drops found and placed to the sample, and the period most of them fall on, with its chance
+    from the channel's own rate of drops. Where the deep marks fall on m times a shorter period (PR113's every other
+    join is shallow), the marks between them are looked for at their instants. Where the clock lines (`timing_r`) found
+    joins on a period, the two are compared, and the lines' step (the sound lost at each join) added to the marks'
+    period gives the pieces' length. {channels: [{channel, drops, rate_per_s, read, why, period}], sample_rate, period
+    (the channel's with the least chance, where it is under MARK_P), lines, piece} or None where there is no sound."""
+    info = info or probe(path)
+    a = (info.get("audio") or [{}])[0]
+    if not a:
+        return None
+    fs = int(a.get("sample_rate") or 48000)
+    nch = max(1, min(2, int(a.get("channels") or 1)))
+    chans, xs = [], []
+    for ch in range(nch):
+        x = _decode_channel(path, ch, fs, t0, seconds)
+        if ch == 1 and len(xs) and len(xs[0]) == len(x) and len(x):
+            x0 = np.asarray(xs[0], np.float64)
+            x1 = np.asarray(x, np.float64)
+            e0, e1 = float(x0 @ x0), float(x1 @ x1)
+            if e0 > 0 and e1 > 0 and abs(10 * np.log10(e1 / e0)) < 0.5 and float(x0 @ x1) / np.sqrt(e0 * e1) > 0.999:
+                chans[0]["channel"] = "both"         # the same sound on both: read once
+                break
+        xs.append(x)
+        chans.append(dict(channel=("left", "right")[ch] if nch == 2 else "mono"))
+    best = None
+    for c, x in zip(chans, xs):
+        T = len(x) / fs
+        if T < 2 * MARK_P_MIN or not len(x) or np.max(np.abs(x)) < 10 ** (SILENT_DBFS / 20):
+            c.update(drops=0, rate_per_s=0.0, read=False, why="silent or short")
+            continue
+        drops = _mark_drops(x, fs)
+        rate = len(drops) / T
+        c.update(drops=len(drops), rate_per_s=round(rate, 3))
+        if rate > MARK_RATE_MAX:
+            c.update(read=False, why=f"{rate:.1f} drops a second (speech or loud sound): marks cannot be told from them")
+            continue
+        c["read"] = True
+        pr = _mark_period([s / fs for s, _ in drops], T)
+        if pr is None:
+            continue
+        on = {round(q, 6) for q in pr["times"]}
+        pr["depth_db"] = [round(dd, 1) for s, dd in drops if round(s / fs, 6) in on]
+        pr["samples"] = [int(round(q * fs)) for q in pr["times"]]
+        if pr["chance"] <= MARK_P:
+            for m in (2, 3):                         # every m-th join deep, the others shallow (PR113)
+                sub = _sub_marks(x, fs, pr, m, T)
+                if sub and sub["chance"] * 2 <= MARK_P:      # two divisions tried
+                    pr.update(deep_every=m, between=sub, p_s=pr["p_s"] / m, p_err_s=pr["p_err_s"] / m)
+                    pr["offset_s"] = float(pr["offset_s"] - np.round(pr["offset_s"] * m / (pr["p_s"] * m)) * pr["p_s"])
+                    break
+        for k in ("p_s", "p_err_s", "offset_s", "offset_err_s"):
+            pr[k] = round(float(pr[k]), 7)
+        pr["chance"] = float(f"{pr['chance']:.3g}")
+        c["period"] = pr
+        if pr["chance"] <= MARK_P and (best is None or pr["chance"] < best["chance"]):
+            best = dict(pr, channel=c["channel"])
+    out = dict(channels=chans, sample_rate=fs, period=best, lines=None, piece=None)
+    tp = (timing_r or {}).get("period") or {}
+    if best and tp.get("p_err_s") is not None:
+        P = best["p_s"]
+        m = int(round(P / tp["p_s"])) if tp["p_s"] < P else 1     # the deep marks every m-th of the lines' joins
+        err = float(np.hypot(m * tp["p_err_s"], best["p_err_s"]))
+        agree = bool(m >= 1 and abs(m * tp["p_s"] - P) <= 3 * err)
+        if agree and m > 1 and tp.get("offset_s") is not None:
+            q = P / m                                # the lines' marks must fall on the marks' grid at P / m
+            d = (tp["offset_s"] - best["offset_s"]) / q
+            agree = bool(abs(d - round(d)) * q <= 3 * np.hypot(tp.get("offset_err_s") or 0.0, best["offset_err_s"]) + MARK_TOL)
+            if agree:
+                best = dict(best, deep_every=m, p_s=round(P / m, 7), p_err_s=round(best["p_err_s"] / m, 7),
+                            by_lines=True)
+                P = best["p_s"]
+                best["offset_s"] = round(float(best["offset_s"] - np.round(best["offset_s"] / P) * P), 7)
+        out["period"] = best
+        out["lines"] = dict(p_s=tp["p_s"], p_err_s=tp["p_err_s"], every=m, agree=agree, dt_ms=tp.get("dt_ms_median"))
+        if agree and tp.get("dt_ms_median") is not None:
+            on = [q for q in timing_r.get("steps", []) if q.get("consistent")]
+            dts = np.array([q["dt_ms"] for q in on]) if on else np.array([tp["dt_ms_median"]])
+            dt_err = float(1.2533 * np.std(dts, ddof=1) / np.sqrt(len(dts))) if len(dts) > 2 else abs(float(dts[0]))
+            lost = float(np.median(dts))
+            out["piece"] = dict(s=round(P + 1e-3 * lost, 6), err_s=round(float(np.hypot(best["p_err_s"], 1e-3 * dt_err)), 6),
+                                lost_ms=round(lost, 3), lost_err_ms=round(dt_err, 3), lost_samples=round(lost * fs / 1e3, 1))
+    return out
+
+
+def marks_said(r):
+    """The chunk marks, said (for `finding`); "" where none were found."""
+    pr = (r or {}).get("period")
+    if not pr:
+        return ""
+    fs = r.get("sample_rate") or 48000
+    ch = {"both": "both channels (the same sound)", "mono": "the sound"}.get(pr["channel"], f"the {pr['channel']} channel")
+    deep = (f" (every {_ordinal(pr['deep_every'])} deep; " + ("the clock lines' steps show the joins between them)"
+                                                              if pr.get("by_lines") else
+                                                              f"the {pr['between']['between']} between fall at their instants "
+                                                              f"too, chance {pr['between']['chance']:.1g})")) if pr.get("deep_every") else ""
+    txt = (f"Chunk marks: on {ch} the level falls {min(pr['depth_db']):.0f}-{max(pr['depth_db']):.0f} dB within a quarter of a "
+           f"millisecond and comes back, at {pr['hits']} of {pr['marks']} marks of one period{deep}: "
+           f"{pr['p_s']:.6f} s +- {max(1.0, pr['p_err_s'] * 1e6):.0f} us, the marks at {pr['offset_s'] * 1e3:+.3f} +- "
+           f"{pr['offset_err_s'] * 1e3:.3f} ms and every period after (sample {int(round(pr['offset_s'] * fs))} at "
+           f"{fs / 1000:g} kHz), {pr['rms_ms']:.2f} ms rms about them; so many by accident at this channel's "
+           f"{pr['rate_per_s']:.2f} drops a second: {pr['chance']:.1g}. The sound was processed in pieces and joined.")
+    li = r.get("lines")
+    if li:
+        txt += (f" The clock lines' steps fall on the same joins ({li['p_s']:.4f} +- {li['p_err_s']:.4f} s)." if li["agree"]
+                else f" The clock lines' steps fall on another period ({li['p_s']:.4f} +- {li['p_err_s']:.4f} s).")
+    pc = r.get("piece")
+    if pc:
+        txt += (f" With the lines' step at each join ({pc['lost_ms']:+.3f} +- {pc['lost_err_ms']:.3f} ms, "
+                f"{pc['lost_samples']:.0f} samples) the pieces were {pc['s']:.5f} +- {pc['err_s']:.5f} s long.")
+    return txt
+
+
+def marks_plainly(r):
+    """The chunk marks in plain words; None where none were found."""
+    pr = (r or {}).get("period")
+    if not pr:
+        return None
+    pc = r.get("piece")
+    return (f"The sound was handled in pieces and put back together: every {pr['p_s']:.4f} seconds, exactly, its level "
+            "dips for a moment where one piece ends and the next begins."
+            + (f" Each piece was {pc['s']:.3f} seconds long, and a little of the sound, about {abs(pc['lost_ms']):.2f} "
+               "thousandths of a second, was lost at each join." if pc else ""))
 
 
 # ---- impulses: cut edges, and shots in bursts ----------------------------------------------------------------
@@ -4728,6 +5200,10 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fields["edge"] = band_edge(path, info, t0, min(span, EDGE_S))
     except Exception as e:                          # the lines stand without it
         fields["edge"], fields["edge_error"] = None, str(e)
+    try:
+        fields["marks"] = chunk_marks(path, info, t0, span, fields.get("timing"))
+    except Exception as e:                          # the lines stand without it
+        fields["marks"], fields["marks_error"] = None, str(e)
     if rate is None:
         needs.append("the video's frame rate (--fps) to fold the heard rhythms into the beat band")
     if used and res and res > 1.0 / WIN_S + 1e-6:
@@ -4746,8 +5222,10 @@ def finding(fields):
     fam = fields.get("families") or {}
     ls = fields.get("lines") or []
     if not ls:
+        ms = marks_said(fields.get("marks"))
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
-                f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else ""))
+                f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else "")
+                + (" " + ms if ms else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
         say.append(f"{len(c['members'])} are the codec's ({c['what']}, multiples of {c['frame_hz']:g} Hz)"
@@ -4942,6 +5420,9 @@ def finding(fields):
             say.append(e)
     if fields.get("timing"):
         say.append(timing_said(fields["timing"]))
+    ms = marks_said(fields.get("marks"))
+    if ms:
+        say.append(ms)
     if fields.get("impulses"):
         say.append(impulses_said(fields["impulses"], fields.get("platform")))
     for q in (fam.get("searched") or []):
@@ -5090,7 +5571,7 @@ def plainly(fields):
     elif not ls:
         return ("There is sound, but no steady tone in it.",
                 ["What is heard, such as voices, wind or noise, does not name a machine or a power supply."]
-                + [q for q in [edge_plainly(fields.get("edge"))] if q])
+                + [q for q in [edge_plainly(fields.get("edge")), marks_plainly(fields.get("marks"))] if q])
     else:
         head, nothing = "There is sound, with steady tones in it, but they name nothing known.", True
     rest = []
@@ -5185,6 +5666,9 @@ def plainly(fields):
     tp = timing_plainly(fields.get("timing"))
     if tp:
         rest.append(tp)
+    mp = marks_plainly(fields.get("marks"))
+    if mp:
+        rest.append(mp)
     ip = impulses_plainly(fields.get("impulses"), fields.get("platform"))
     if ip:
         rest.append(ip)
