@@ -501,7 +501,8 @@ PROPELLERS = [
     # differs from flight to flight: the tail's blade-pass 45.66-47.36 Hz (98.0-101.6 % of 699 rpm), and it wanders up to
     # 1.3 % within a span. A CH-53K (tail 48.0-48.1 Hz on 4 spans of 3 clips, its main rotor at 0.448 x too) lies over
     # the range; it carries none of the CH-53E's gear-mesh tones (14.21, 28.24, 39.60, 61.00 x: on 17 of 19 CH-53E spans).
-    dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm (also the MH-53E)",
+    # The Navy's MH-53E Sea Dragon has the same rotors; no recording of one was measured.
+    dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm",
          plain=("a CH-53E Super Stallion helicopter", "the Marine Corps' three-engine heavy-lift helicopter, named by its tail rotor"),
          blades=4, rpm=699.0, kind="rotor",
          measured_flight_hz=(45.66, 47.36), measured_ground_hz=None,
