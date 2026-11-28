@@ -1044,6 +1044,43 @@ def _on(hz, g):
     return j >= 1 and abs(hz - j * g) <= max(DENSE_TOL[0], DENSE_TOL[1] * hz)
 
 
+BUS_COMB_P = 1e-3     # a "400-Hz supply" whose lines sit on a denser comb holding so many more of the record's lines that
+                      # accident gives it this seldom (counted over the spacings tried) is that comb's members, not a
+                      # supply: a T-6 cockpit's propeller (DVIDS 568694: 133.4 Hz, its shaft orders on 33.36 Hz) put x3
+                      # (400.26 Hz) and x6 where a bus's x1 and x2 would be, read as "an aircraft's 400-Hz power" ...
+BUS_COMB_HELD = 0.5   # ... unless that comb's members over CRYSTAL_HZ are held as a crystal holds them (at least this share):
+                      # then it is the supply's own family (FLIR's quarter of its bus, PR106's and PR111's half)
+
+
+def _bus_comb(f0, members_hz, free, mmax=16, gmin=2.5):
+    """The denser comb a possible 400-Hz supply's lines are members of (`free`: the record's lines not yet claimed, the
+    supply's among them): a spacing f0 / m (m = 2..mmax) on which DENSE_MORE more lines than the supply's sit (DENSE_TOL),
+    two of them under f0, so many that the record's own lines fall there by accident under BUS_COMB_P (each other line
+    within its tolerance of some multiple, 2 tol / g, Poisson, times the spacings tried), and not held as a crystal
+    (BUS_COMB_HELD). {g, m, lines, under, chance} or None. `_denser_comb` (the mains') also asks half the comb's places
+    under f0 to be filled; a propeller's shaft orders fill few (568694: x1, x2, x4, x8 of twelve), so the chance stands
+    in for that."""
+    tried = [m for m in range(2, mmax + 1) if f0 / m >= gmin]
+    best = None
+    for m in tried:
+        g = f0 / m
+        on = [L for L in free if _on(L["hz"], g)]
+        if not all(any(abs(L["hz"] - h) <= 1e-6 for L in on) for h in members_hz):
+            continue
+        others = [L for L in free if not any(abs(L["hz"] - h) <= 1e-6 for h in members_hz)]
+        k = sum(1 for L in others if _on(L["hz"], g))
+        under = {round(L["hz"] / g) for L in on if L["hz"] < f0 - g / 2}
+        if len(on) < len(members_hz) + DENSE_MORE or len(under) < 2:
+            continue
+        lam = sum(min(1.0, 2 * max(DENSE_TOL[0], DENSE_TOL[1] * L["hz"]) / g) for L in others)
+        chance = min(1.0, len(tried) * _poisson_tail(k, lam))
+        hi = [L for L in on if L["hz"] >= CRYSTAL_HZ and L.get("hz_sd") is not None]
+        held = bool(hi) and sum(_crystal(L) for L in hi) >= BUS_COMB_HELD * len(hi)
+        if chance <= BUS_COMB_P and not held and (best is None or chance < best["chance"]):
+            best = dict(g=round(g, 4), m=m, lines=len(on), under=len(under), chance=float(f"{chance:.3g}"))
+    return best
+
+
 def _denser_comb(f0, n_members, ls, mmax=16, gmin=2.5, free=None):
     """A comb of spacing f0 / m (m = 2..mmax) that explains DENSE_MORE more of the free lines than a supply on f0 does,
     with half its places under f0 (in the band, two at least) filled, where a supply makes no line: {g, m, lines, under,
@@ -1622,6 +1659,12 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
     bus_ok = lambda got: got and (len(got[1]) >= 2 or (got[1][0][0] == 1 and got[1][0][1]["excess_db"] >= 20))
     got = _supply(free, nominal, kmax, *BUS_RANGE)
     fams["bus_possible"] = None
+    fams["not_bus"] = None
+    if bus_ok(got):
+        comb_ = _bus_comb(got[0], [L["hz"] for _, L in got[1]], free)
+        if comb_:                                   # a propeller's or rotor's comb, not a supply
+            fams["not_bus"] = dict(f0_hz=round(got[0], 3), members=[dict(k=k, hz=L["hz"]) for k, L in got[1]], comb=comb_)
+            got = None
     if bus_ok(got):
         f0, mem = got
         fams["bus"] = dict(f0_hz=round(f0, 3), members=[dict(k=k, hz=L["hz"]) for k, L in mem],
@@ -1629,7 +1672,7 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                            speed_range=(round(f0 / BUS_RANGE[1], 4), round(f0 / BUS_RANGE[0], 4)))
         for _, L in mem:
             claim(L, supply)
-    elif fams["frame"]:
+    elif fams["frame"] and not fams["not_bus"]:
         # a line on two combs is evidence for neither (sonar's harmonic line association): 3 x 400/1.001 = 20 x 59.94,
         # so where the video's field comb is heard a bus's 3rd, 6th and 9th harmonics are its lines too (PR113, FLIR).
         # A bus that stands only with them is possible, not shown.
@@ -7258,6 +7301,12 @@ def finding(fields):
         if others:
             txt += (f" On the ground it could also be {others[0]['airframe'].split(' with ')[0]}: a phase of flight decides.")
         say.append(txt)
+    nb = fam.get("not_bus")
+    if nb:
+        at_ = ", ".join("%.2f" % m_["hz"] for m_ in nb["members"])
+        say.append(f"The lines at {at_} Hz would make a 400-Hz supply on "
+                   f"{nb['f0_hz']:.2f} Hz, but they are members of a denser comb on {nb['comb']['g']:.3f} Hz holding "
+                   f"{nb['comb']['lines']} of the lines (by accident {nb['comb']['chance']:.1g}): that comb's, not a supply.")
     other = [L for L in ls if L["is"] is None]
     if other:
         say.append("Unexplained: " + ", ".join(f"{L['hz']:.2f} Hz" for L in other[:6]) + (" ..." if len(other) > 6 else "") + ".")
