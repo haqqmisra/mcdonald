@@ -2314,12 +2314,13 @@ ECHO_DB = 6.0         # dB: ... at least this much (half the amplitude) under th
 ECHO_HELD_S = 0.1     # s: ... and stands over the running median for at most this: a shot that follows, weaker
                       # because a phone's gain control has dropped, holds longer (dev: 95 such shots, held a median
                       # 135 ms; echoes 15 ms)
-IMP_SHARP_DB = 12.0   # dB: an impulse -- a shot, a slam -- rises this much within two blocks; only such a sound leaves
-                      # echoes of its own and masks the small sounds near it. Kabealo's labelled shots (development)
-                      # rose a median 26 dB (5 % under 8.5); the speech of the PURSUE and AARO tracks a median 4-9 dB,
-                      # 6-19 % of its onsets 12 dB or more: grouping and masking after every onset had made speech's
-                      # syllables look like regular bursts (D029: 12 -> 28 regular bursts, one said within the
-                      # GAU-23/A's rate; AARO's Satellite Flaring narration 1 -> 4)
+IMP_SHARP_DB = 20.0   # dB: an impulse -- a shot, a slam -- rises this much (a hundredfold in power) within two blocks;
+                      # only such a sound leaves echoes of its own and masks the small sounds near it. Kabealo's
+                      # labelled shots (development) rose a median 30.5 dB, 84.5 % of them 20 dB or more; the speech of
+                      # the PURSUE and AARO tracks a median 4.8-9.8 dB, 0-5 % of its onsets 20 dB or more (12 dB or
+                      # more: 6-45 %). Grouping and masking after every onset had made speech's syllables look like
+                      # regular bursts (D029: 12 -> 28 regular bursts, one said within the GAU-23/A's rate; AARO's
+                      # Satellite Flaring narration 1 -> 4)
 MASK_S, MASK_DB = 2.0, 20.0   # s, dB: an event more than MASK_DB under the loudest onset within MASK_S of it is not
                               # counted: a click or a gust beside a shot a hundred times as strong (the dev clips'
                               # small sounds stood a median 33 dB under the shot). A far weaker gun firing within 2 s
