@@ -512,7 +512,9 @@ PROPELLERS = [
     dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm",
          plain=("a CH-53E Super Stallion helicopter", "the Marine Corps' three-engine heavy-lift helicopter, named by its tail rotor"),
          blades=4, rpm=699.0, kind="rotor", hum="tail rotor's hum",
-         measured_flight_hz=(45.66, 47.36), measured_ground_hz=None,
+         # (the part of the measured 45.66-47.36 Hz that MATCH's window about 46.6 Hz holds: the search looks for the comb
+         # only there, so two spans that flew at 98.0 % and 101.6 % are not found)
+         measured_flight_hz=(45.91, 47.29), measured_ground_hz=None,
          companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
                         measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
                                  "read on the tail rotor's axis"),
@@ -559,7 +561,7 @@ PROPELLERS = [
     dict(name="UH-1N Twin Huey helicopter with a two-bladed main rotor at 324 rpm (the Bell 212)",
          plain=("a UH-1N Huey helicopter", "the twin-engine Huey, with a two-bladed rotor"),
          blades=2, rpm=324.0, kind="rotor",
-         measured_flight_hz=(10.63, 10.80), measured_ground_hz=None,
+         measured_flight_hz=(10.64, 10.80), measured_ground_hz=None,
          companion=dict(ratio=5.1296, what="the tail rotor's blade-pass at 5.13 x the main rotor's (55.4 Hz at 10.8 Hz)",
                         measured="5.1292 and 5.1298 on two DVIDS UH-1N cabin spans in flight (2021, 2026); 5.128 and 5.132 "
                                  "heard from the ground at the hover (two more clips, 2022)",
