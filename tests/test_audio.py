@@ -1417,6 +1417,50 @@ def test_one_osprey_one_setting_at_a_time():
           f"333 yields to {rows['333'].get('yields_to')}")
 
 
+def test_a_propeller_in_the_window_of_a_comb_read_over_the_cut():
+    """A rotor's comb read over the record's own low cut (its fundamental not asked) is asked whether a propeller turns
+    inside the rotor's window (`shaft_in_window`, SEARCH_SHAFT_FREED): a C-130J's shaft orders (17.0 Hz, its 102-Hz
+    blade-pass far over the rest) under a 30-Hz cut, with an H-60's x3, x4, x5, and x7 on 17.27 Hz and its tone, its x2
+    and x6 given by the flanks of the propeller's 34.0 and 102.0 Hz (as a C-130J cabin over NASA D024 gave them, held-out
+    2026-11-25 DVIDS 826391): not named, and named without the guard. The same comb whole, with no propeller: named."""
+    print("a propeller in the window of a comb read over the cut")
+    from scipy.signal import butter, sosfilt
+    rng = np.random.default_rng(3)
+    n = int(40 * FS)
+    t = np.arange(n) / FS
+
+    def wander(hz, amp, rel=0.004, tau=2.0):
+        k = int(tau * FS)
+        ker = np.hanning(k)
+        w = np.convolve(rng.normal(0, 1, n + k), ker / ker.sum(), mode="valid")[:n]
+        return amp * np.sin(2 * np.pi * np.cumsum(hz * (1 + rel * w / (w.std() + 1e-12))) / FS + rng.uniform(0, 6.3))
+
+    def record(own, lean):
+        x = sosfilt(butter(8, 30.0, btype="high", fs=FS, output="sos"), rng.normal(0, 1, n))
+        for k in own:
+            x += 0.05 * np.sin(2 * np.pi * k * 17.27 * t + rng.uniform(0, 6.3))
+        x += 0.06 * np.sin(2 * np.pi * 4.611 * 17.27 * t)
+        for hz, amp in lean:
+            x += wander(hz, amp)
+        return x.astype(np.float32)
+
+    def h60(x, guard=True):
+        ls, fams = read_ac(x)
+        A.SEARCH_SHAFT_FREED = guard
+        try:
+            return next(q for q in A.airframe_search(x, fams) if q["airframe"].startswith("H-60"))
+        finally:
+            A.SEARCH_SHAFT_FREED = True
+    x = record((3, 4, 5, 7), ((34.0, 0.5), (102.0, 3.0)))
+    q, q0 = h60(x), h60(x, guard=False)
+    check(not q["identified"] and q.get("shaft_of") == "C-130J" and q0["identified"],
+          "a C-130J's shaft orders in the window: the comb over the cut is not an H-60's",
+          f"named {q['identified']} (shaft of {q.get('shaft_of')}, under the cut {q.get('under_cut')}); without the guard {q0['identified']}")
+    q = h60(record((2, 3, 4, 5, 6, 7), ()))
+    check(q["identified"] and q.get("under_cut"), "the same comb whole, no propeller: named",
+          f"named {q['identified']}, under the cut {q.get('under_cut')}, shaft of {q.get('shaft_of')}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -3043,6 +3087,7 @@ def main():
               test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
+              test_a_propeller_in_the_window_of_a_comb_read_over_the_cut,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine):
         t()
     if traffic.WARNS:

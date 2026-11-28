@@ -3631,6 +3631,14 @@ SEARCH_BLADE_DB = 6.0  # a rotor entry's comb on a propeller entry's shaft speed
                       # comb of four near-equal members had its x4 the highest by 2.5 dB (PR160)
 
 
+SEARCH_SHAFT_FREED = True  # a rotor's comb read over the record's own low cut (`freed`: its fundamental not asked) is
+                       # asked whether a propeller turns inside the rotor's window (`shaft_in_window`, round 5, agent
+                       # `phone`): the fundamental was the one test that told a rotor's comb from a propeller's shaft
+                       # orders there (a C-130's, a C-130J's, or a P-3's 17.0 Hz in an H-60's window), and `shaft_of`
+                       # asks only at the comb's own F. A C-130J cabin (held-out 2026-11-25, DVIDS 826391 from 78 s) mixed
+                       # 18 dB over NASA D024 read a 25-Hz cut; its shaft orders on 17.007 Hz, the blade-pass 17.7 dB over
+                       # every other order, gave an H-60 comb on 17.30 Hz (1.7 % off, out of `shaft_of`'s reach) its x2
+                       # and x6 from their flanks, and a line at 80.0 Hz stood for its tone
 SEARCH_MOST_UNDER = 0.8   # a comb whose fundamental lies under the band (a CH-47's 11.25 Hz, heard from its 2nd member)
                        # and that does not stand as a long comb needs this share of its members in the band: four of
                        # its five. Every other entry's comb is asked two things of its fundamental (the loudest of the
@@ -4347,6 +4355,37 @@ def airframe_search(x, fams, fs=FS):
                 return b["name"].split()[0]
         return None
 
+    def shaft_in_window(a):
+        """The propeller entry that turns inside rotor entry `a`'s window, read at its own shaft speed: the highest peak
+        of the record (a local maximum: not the flank of a line beyond the stretch) at its blade count times the window,
+        where that propeller's MATCH reaches into it, is its blade-pass, and it stands SEARCH_BLADE_DB over every other
+        order of that shaft (to SEARCH_K_LONG), another of which stands too -- `shaft_of`'s test, at the propeller's
+        place rather than the comb's fitted F. Asked of a comb whose fundamental is not asked (`freed`;
+        SEARCH_SHAFT_FREED). (Its highest bin alone took a T56's 68.0 Hz, beyond an Osprey's window at 333 rpm, from the
+        flank it lays on the window's edge, and three Osprey cabins planted in AC-130 tracks were lost so.)"""
+        bp_a = a["blades"] * a["rpm"] / 60
+        lo, hi = bp_a * (1 - _match(a)), bp_a * (1 + _match(a))
+        for b in PROPELLERS:
+            if b.get("kind") in ("rotor", "proprotor"):
+                continue
+            n_b, bp = b["blades"], b["blades"] * b["rpm"] / 60
+            s_lo, s_hi = max(lo, bp / n_b * (1 - MATCH)), min(hi, bp / n_b * (1 + MATCH))
+            sel = [j for j in np.flatnonzero((f >= n_b * s_lo) & (f <= n_b * s_hi))
+                   if 0 < j < len(E) - 1 and E[j] >= E[j - 1] and E[j] >= E[j + 1]]
+            if s_lo >= s_hi or not sel:
+                continue
+            G = float(f[max(sel, key=lambda j: E[j])]) / n_b
+            hk = {k: _peak_near(f, E, k * G, max(res / 2, 0.003 * k * G)) for k in range(1, SEARCH_K_LONG + 1)
+                  if BAND[0] <= k * G <= COMB_TOP}
+            rest = [v for k, v in hk.items() if k != n_b]
+            # (a shaft's orders: another of them stands too -- a lone line there is no propeller's: an Osprey at 333 rpm
+            # through a phone, planted in DOD_111689030, held-out 2026-11-23 DVIDS 872282, beside the track's own line at
+            # 101.25 Hz, every other order of 16.875 Hz at the floor)
+            if hk.get(n_b, 0.0) >= SEARCH_PRESENT and rest and max(rest) >= SEARCH_PRESENT and \
+                    10 * np.log10(hk[n_b]) - 10 * np.log10(max(rest)) >= SEARCH_BLADE_DB:
+                return b["name"].split()[0]
+        return None
+
     # the combs the lines have named, by airframe (for `contended`)
     named_at = {}
     for s_ in fams.get("series", []):
@@ -4540,6 +4579,9 @@ def airframe_search(x, fams, fs=FS):
             # and left x4, 68.9 Hz, 6 dB the highest; round 2, the official `airframes` study on 56d4dbc)
             carried = long and not (z >= SEARCH_Z and loud and (fz is None or fz >= SEARCH_TONE_Z))
             shaft = shaft_of(F) if carried else None
+            # ... and where the chain took the comb's bottom, whether a propeller turns in the window (`shaft_in_window`)
+            if shaft is None and freed and SEARCH_SHAFT_FREED:
+                shaft = shaft_in_window(a)
             # a comb with no fundamental in the band shows more of itself: four of its five members, or the long comb
             # (SEARCH_MOST_UNDER)
             under = bool(F < low_f and not long and most < SEARCH_MOST_UNDER)
