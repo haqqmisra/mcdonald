@@ -1851,12 +1851,14 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
     `shaft_of`'s reach) its x2 and x6 from their flanks, with a line at 80.0 Hz for its tone. A freed comb is now asked
     whether a fixed-wing propeller of the table turns in the rotor's window: the record's highest local maximum at its
     blade count times the window, where that propeller's MATCH reaches into it, standing SEARCH_BLADE_DB (6 dB) over
-    every other order of that shaft, another of which stands (a lone line there is no propeller's). In 11,688 mixed
+    every other order of that shaft, and the propeller heard as that propeller: its own second tone standing by the tone's
+    own test (`stands`, the entry's companion ratio times that blade-pass). In 11,688 mixed
     readings (K = 1) no name changed, and in the 682 pairs on the tracks that carry a cut (16,320 readings) one: that
-    pair, H-60 -> nothing. It costs the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333
-    rpm on PR36's track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's
-    blade-pass, its other orders standing by chance); a version that asks the propeller's own second tone instead was
-    measured after r9c and is not in this code.
+    pair, H-60 -> nothing (the C-130J's own 550-Hz tone stands at z 493). A first form asked only that "another order
+    stands"; it cost the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333 rpm on PR36's
+    track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's blade-pass, its other
+    orders standing by chance at 2.6-3.4), so the propeller's own second tone is asked instead (agent phone, 9e4222b;
+    in the code since r9d).
   - Tried and withdrawn: the long comb read over the cut only (a cut read at 72 Hz dropped x1-x4 though x2-x4 stood); a
     comb under the cut read from above whether or not its bottom was taken (it named a 333-rpm Osprey beside the 397); a
     comb freed only where no member under the cut stands (it gave up a third to a half of the gains); a comb freed only
