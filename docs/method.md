@@ -1288,52 +1288,52 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
 *A step's instant on the lines, and the period with its error* (`_place_step`, `_period_fit`; IDEAS Ac12, round 5,
 2026-11-27, agent `history`). The scan reads the phase every 0.05 s through a 1-Hz low-pass with fits 0.4 s away, so it
 knows a step's instant to about +-0.2 s, and PR113's eight joins gave it a period of 19.986 s. Each step is now placed
-on its agreeing carriers' own phase: blocks of PLACE_BLK (10 ms) over +-2 s (PLACE_HALF 0.8 s plus PLACE_SPAN 1.2 s;
-20- and 40-ms blocks, PLACE_BLKS, where no carrier is steady enough in 10), a cubic for the wander (PLACE_DEG) plus a
-jump at every block edge within PLACE_HALF of the scan's instant, the carriers' residuals summed as a chi-square, the
-least sum refined between edges by a parabola, its error where the sum rises by 1 (at least a block over the root of
-12). A placement more than PLACE_REACH (0.4 s) from the scan's instant is not taken (planted cuts on D026 and FLIR were
-placed 0.3-0.5 s off on a wandering carrier); a step that cannot be placed keeps the scan's instant, known to
-STEP_SCAN_ERR (0.2 s). The period is refitted on the placed instants by weighted least squares (errors scaled by the
-scatter where it is wider), its mark nearest the record's start given with its error, and its chance: given the two
-steps that set it, each other mark holding one of the record's steps within the window a step had to fall in, at the
-record's own rate of steps, over every period tried (under `PERIOD_P`, 0.001, it is said as "pieces joined"). Where the
-period plus the step (plus up to PIECE_N = 2 periods of the lowest agreeing line) lands within PIECE_SIGMAS (two) errors
-of a whole number of PIECE_UNIT (1 s), the period known to PIECE_MAX_ERR (2 ms), the pieces' length is said with the
-chance of so close a fit. PR113: 20.0000 +- 0.0010 s (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009:
-19.98786 +- 0.00022 s (was 19.981), marks at -0.700 s, so its pieces were cut on a longer recording's timeline; period
-and step fit pieces of 19.99993 +- 0.00024 s that each lost 12.07 ms (the step read -4.60 ms plus one 60-Hz period; a
-fit that close to 20 s by accident 0.005), as the PURSUE analysis found by hand (11.75 +- 0.29 ms). Placed, a step's
-instant is known to a median 5.3 ms on planted joins through the release encode (7.2 through the phone, 3.9 on
-ENF-WHU's), against 45-84 ms for the scan. The steps called are those of 9c3653c; only their instants, their dt and the
-period's reading move. A placed step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on
-the branch nearest the scan's: planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091)
-where the scan read +0.197 (+0.098 to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms
-(median 0.688 +- 0.013). Tried and dropped: a wider dt search on two-source steps (25 ms; the 237 planted events were
-hit alike, unwrapped dt within 0.2 ms 39 % against 38 %).
+on its agreeing carriers' own phase: blocks of PLACE_BLK (10 ms) over +-2 s (PLACE_HALF 0.8 s plus PLACE_SPAN 1.2 s; 20-
+and 40-ms blocks, PLACE_BLKS, where no carrier is steady enough in 10), a cubic for the wander (PLACE_DEG) plus a jump
+at every block edge within PLACE_HALF of the scan's instant, the carriers' residuals summed as a chi-square, the least
+sum refined between edges by a parabola, its error where the sum rises by 1 (at least a block over the root of 12). A
+placement more than PLACE_REACH (0.4 s) from the scan's instant is not taken (planted cuts on D026 and FLIR were placed
+0.3-0.5 s off on a wandering carrier); a step that cannot be placed keeps the scan's instant, known to STEP_SCAN_ERR
+(0.2 s). The period is refitted on the placed instants by weighted least squares (errors scaled by the scatter where it
+is wider), its mark nearest the record's start given with its error, and its chance: given the two steps that set it,
+each other mark holding one of the record's steps within the window a step had to fall in, at the record's own rate of
+steps, over every period tried (under `PERIOD_P`, 0.001, it is said as "pieces joined"). Where the period plus the step
+(plus up to PIECE_N = 2 periods of the lowest agreeing line) lands within PIECE_SIGMAS (two) errors of a whole number of
+PIECE_UNIT (1 s), the period known to PIECE_MAX_ERR (2 ms), the pieces' length is said with the chance of so close a
+fit. PR113: 20.0000 +- 0.0010 s (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was
+19.981), marks at -0.700 s, so its pieces were cut on a longer recording's timeline; period and step fit pieces of
+19.99993 +- 0.00024 s that each lost 12.07 ms (the step read -4.60 ms plus one 60-Hz period; a fit that close to 20 s by
+accident 0.005), as the PURSUE analysis found by hand (11.75 +- 0.29 ms). Placed, a step's instant is known to a median
+5.3 ms on planted joins through the release encode (7.2 through the phone, 3.9 on ENF-WHU's), against 45-84 ms for the
+scan. The steps called are those of 9c3653c; only their instants, their dt, and the period's reading move. A placed
+step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on the branch nearest the scan's:
+planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091) where the scan read +0.197 (+0.098
+to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688 +- 0.013). Tried and
+dropped: a wider dt search on two-source steps (25 ms; the 237 planted events were hit alike, unwrapped dt within 0.2 ms
+39 % against 38 %).
 
 *Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5, agent `history`). A sound
-processed in pieces and joined can mark each join in its level: on PR36, PR44, PR113 and AARO's PR-002 the level falls
-12-36 dB within a quarter of a millisecond and comes back over 2-20 ms (a fade-in from nought, as a decoder makes at
-the first frame of a piece encoded on its own; on PR44's left channel a steady offset falls to nought and ramps back).
-Each channel is read on its own at the file's own rate (two carrying the same sound, once): block levels of MARK_BLK
-(0.25 ms); a drop where the next MARK_AFTER_S (1 ms) stands MARK_DB (12 dB) under the median of the MARK_REF_S (20 ms)
-before and the block before is still within MARK_ABRUPT_DB (6 dB) of it, back within MARK_BACK_DB (3 dB) in MARK_BACK_S
-(40 ms); its sample where the energy over MARK_PLACE_S (0.5 ms) before most exceeds that after. A channel with more
-than MARK_RATE_MAX (two) drops a second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072,
-PR117-PR119, AARO's Satellite, Gimbal and Go Fast) is not read. A block holds MARK_MIN_B (six) samples at least and a
-fall must hold over MARK_AFTER_N (24) samples (at 8 kHz, ENF-WHU's phone recordings, two-sample blocks fell 12 dB by
-chance 11-18 times a second; with these, 0.01-0.6 a second, and a 13-ms fade-in is still seen, a 2.5-ms one not); at
-44.1 and 48 kHz nothing changes. Every drop-to-drop gap over 1, 2 and 3 (MARK_M) votes for a period of a second or
-more (MARK_P_MIN); the MARK_TOP (200) most voted are grown out from their drops (a drop within MARK_TOL, 0.3 ms, of
-each mark, the period refitted each round); the chance, given the two drops that set it, of so many of the other marks
-holding a drop at the channel's own rate, times the number of periods there were to try, must be under MARK_P (0.001),
-and no more than MARK_SIMS_P (1 %) of MARK_SIMS (199) records of as many drops at random instants may do as well (the
-bound alone called 1 of 200 random records of one drop a second over 60 s). Where the deep marks fall on twice the
-period of the clock lines' steps (PR113's every other join is shallow), or the marks between them stand at their
-instants (each fall against the same fall at MARK_SUB_NULL, 2,000, of the record's own instants, over MARK_SUB_DB and
-the null's MARK_SUB_Q quantile, the chances combined by Fisher's method), the period is the shorter one; where the
-lines' steps fall on the same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
+processed in pieces and joined can mark each join in its level: on PR36, PR44, PR113, and AARO's PR-002 the level falls
+12-36 dB within a quarter of a millisecond and comes back over 2-20 ms (a fade-in from nought, as a decoder makes at the
+first frame of a piece encoded on its own; on PR44's left channel a steady offset falls to nought and ramps back). Each
+channel is read on its own at the file's own rate (two carrying the same sound, once): block levels of MARK_BLK (0.25
+ms); a drop where the next MARK_AFTER_S (1 ms) stands MARK_DB (12 dB) under the median of the MARK_REF_S (20 ms) before
+and the block before is still within MARK_ABRUPT_DB (6 dB) of it, back within MARK_BACK_DB (3 dB) in MARK_BACK_S (40
+ms); its sample where the energy over MARK_PLACE_S (0.5 ms) before most exceeds that after. A channel with more than
+MARK_RATE_MAX (two) drops a second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117-PR119,
+AARO's Satellite, Gimbal, and Go Fast) is not read. A block holds MARK_MIN_B (six) samples at least and a fall must hold
+over MARK_AFTER_N (24) samples (at 8 kHz, ENF-WHU's phone recordings, two-sample blocks fell 12 dB by chance 11-18 times
+a second; with these, 0.01-0.6 a second, and a 13-ms fade-in is still seen, a 2.5-ms one not); at 44.1 and 48 kHz
+nothing changes. Every drop-to-drop gap over 1, 2, and 3 (MARK_M) votes for a period of a second or more (MARK_P_MIN);
+the MARK_TOP (200) most voted are grown out from their drops (a drop within MARK_TOL, 0.3 ms, of each mark, the period
+refitted each round); the chance, given the two drops that set it, of so many of the other marks holding a drop at the
+channel's own rate, times the number of periods there were to try, must be under MARK_P (0.001), and no more than
+MARK_SIMS_P (1 %) of MARK_SIMS (199) records of as many drops at random instants may do as well (the bound alone called
+1 of 200 random records of one drop a second over 60 s). Where the deep marks fall on twice the period of the clock
+lines' steps (PR113's every other join is shallow), or the marks between them stand at their instants (each fall against
+the same fall at MARK_SUB_NULL, 2,000, of the record's own instants, over MARK_SUB_DB and the null's MARK_SUB_Q
+quantile, the chances combined by Fisher's method), the period is the shorter one; where the lines' steps fall on the
+same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
 - *PURSUE and AARO* (rerun of the corpus, round 5): PR36 left 19.9992958 +- 0.0000087 s (6 of 6, chance 2e-17); PR44
   left 19.9992915 +- 0.0000032 s (15 of 15, 2e-56; right 11 of 15); PR113 both 19.999298 +- 0.000011 s (4 of 4 deep, on
   every other of the lines' eight joins; chance 5e-8); PR-002 left 19.999292 +- 0.000072 s (3 of 3, 5e-4). Their marks
@@ -1796,15 +1796,16 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
   shaft order, so a C-2A heard only through those two lines is refused by design (a limit).
 - *A comb on a codec's frame rate names nothing* (`_on_codec_frames`, `CODEC_COMB_HZ`, `CODEC_COMB_SIGMAS`; agent
   `rotors`). An AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window: a CH-47 cabin planted
-  at 12 dB in PURSUE's 8-s track DOD_111689057 (the `real` study) was named a CH-53E on a searched comb fitted at 46.875
-  Hz with a chance peak of z 6.6 at 21.0 Hz. A comb within CODEC_COMB_HZ (0.003 Hz) of an AAC or MP3 frame rate at any
-  of CODEC_RATES is the encoder's frame lines, which hold their frequency exactly, and names nothing: in the search's
-  `comb_ok`, the geared tones' comb, the lone line, and the integrated reading (at the candidate's place and at the
-  followed one). Where the record's own lines read that codec's frame family, the tolerance is CODEC_COMB_SIGMAS (two)
-  of the comb's own fitted uncertainty (`_search_f0`'s sd) if that is wider: on a record of a few windows the fit places
-  a comb only so closely (r9b: a V-22 and a C-130J cabin named CH-53E on DOD_111689057's 3 windows at 46.878 and 46.879
-  Hz, sd 0.0061 and 0.0066, and an MQ-9 decoy from a candidate at 46.875 followed to 46.853). Of the 857 CH-53E namings
-  of the development mixes, 2 lie within 0.003 Hz of 46.875 (its tail rotor really turns there: 614 within 0.3 Hz).
+  at 12 dB in PURSUE's PR39 (DOD_111689057, 5.8 s, three windows, its lines holding the AAC frame family; the `real`
+  study) was named a CH-53E on a searched comb fitted at 46.875 Hz with a chance peak of z 6.6 at 21.0 Hz. A comb within
+  CODEC_COMB_HZ (0.003 Hz) of an AAC or MP3 frame rate at any of CODEC_RATES is the encoder's frame lines, which hold
+  their frequency exactly, and names nothing: in the search's `comb_ok`, the geared tones' comb, the lone line, and the
+  integrated reading (at the candidate's place and at the followed one). Where the record's own lines read that codec's
+  frame family, the tolerance is CODEC_COMB_SIGMAS (two) of the comb's own fitted uncertainty (`_search_f0`'s sd) if
+  that is wider: on a record of a few windows the fit places a comb only so closely (r9b: a V-22 and a C-130J cabin
+  named CH-53E on PR39 at 46.878 and 46.879 Hz, sd 0.0061 and 0.0066, and an MQ-9 decoy from a candidate at 46.875
+  followed to 46.853). Of the 857 CH-53E namings of the development mixes, 2 lie within 0.003 Hz of 46.875 (its tail
+  rotor really turns there: 614 within 0.3 Hz).
 - *The record's own low cut* (`low_cut`, `LOW_CUT_EDGES`, `LOW_CUT_REF`, `LOW_CUT_PCT`, `LOW_CUT_DB`; agent `phone`).
   The harness's phone arm (a 150 Hz-7 kHz band-pass run forward and back, a +-15 dB gain rider, AAC at 128 kb/s) is a
   voice band's worst case; the phones measured (PURSUE's PR117/PR118, an iPhone 13, AARO's "Flyby", an editing app's
@@ -1853,9 +1854,9 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
     every other order of that shaft, another of which stands (a lone line there is no propeller's). In 11,688 mixed
     readings (K = 1) no name changed, and in the 682 pairs on the tracks that carry a cut (16,320 readings) one: that
     pair, H-60 -> nothing. It costs the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333
-    rpm on DOD_111689030 at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's blade-pass, its other
-    orders standing by chance); a version that asks the propeller's own second tone instead was measured after r9c and
-    is not in this code.
+    rpm on PR36's track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's
+    blade-pass, its other orders standing by chance); a version that asks the propeller's own second tone instead was
+    measured after r9c and is not in this code.
   - Tried and withdrawn: the long comb read over the cut only (a cut read at 72 Hz dropped x1-x4 though x2-x4 stood); a
     comb under the cut read from above whether or not its bottom was taken (it named a 333-rpm Osprey beside the 397); a
     comb freed only where no member under the cut stands (it gave up a third to a half of the gains); a comb freed only
@@ -1944,9 +1945,9 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
 
 **Passes found without a band** (`passes`, `PASS_*`; round 5, 2026-11-27, agent `flyover`). RECORD 139's flyovers
 measured nothing (the completion round's flyover checks, above). Why, on 47 of its microphones set aside as development
-data before any was read (every fifth): below 1.5 kHz the channel holds no tone at all, only the jet's, the gear's and
+data before any was read (every fifth): below 1.5 kHz the channel holds no tone at all, only the jet's, the gear's, and
 the airframe's broadband sound, and `flyover` followed noise there. The A320's tones are its fan tones, heard at 1.9-4.0
-kHz on the approach and 2.0-2.6 kHz after it (rest 1,478, 2,180, 2,372 and 3,050 Hz forward; about 2,300 Hz aft): above
+kHz on the approach and 2.0-2.6 kHz after it (rest 1,478, 2,180, 2,372, and 3,050 Hz forward; about 2,300 Hz aft): above
 FLY_FS / 2, sweeping up to 250 Hz/s (eight times what the follower's step allows; a 0.5-s window smears them over 60-120
 Hz), and fading for 1-2 s about the closest point (the fan's directivity), so that no tone spans it. Not units,
 harmonics, or bounds: the protocol's band held no tone, and the tool could neither reach nor follow the tones there
@@ -1956,7 +1957,7 @@ test reading is not independent of this development.
   sweep needs (PASS_WINS: 0.5, 0.25 or 0.125 s, hop a tenth, at most PASS_STEP / W Hz a hop, 0.75 Hz s), in a
   spectrogram first set against each bin's own median in time (what holds still is no pass's). Pieces and pairs of
   pieces (one tone either side of a fade) suggest passes; the pass that explains the most tone-seconds is fitted to all
-  of them, each tone with its own rest frequency and one speed, range and time (`_fly_fit_multi`, residuals in each
+  of them, each tone with its own rest frequency and one speed, range, and time (`_fly_fit_multi`, residuals in each
   tone's own resolution). Where the tones lie on one side of the closest point, the trade is walked (PASS_TRADE, Mach
   0.04-0.7) and the rest of the record read in the source's own frame at each step (`_pass_rest`); the step whose
   rest-frame spectrum holds a tone highest over its own spread (PASS_REST_Z = 7; drawn one-sided passes with nothing on
@@ -2055,10 +2056,10 @@ gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are 
 tape dub with mains, the bus and its NTSC clock, and the NASA, Ruppelt and IIR records are ground recordings: mains
 hum (four as clocks, five through a transport), sidebands, and one possibly retimed transfer (D008). Round 5 (r9c, the
 152 PURSUE and 34 AARO records read whole): no naming changed, and no pass or multirotor is called. What moved: the
-joins' period on PR113 and NASA D009, and their steps placed (on D027 and AARO's DOD_110692805 too); chunk marks on PR36,
-PR44, PR113, and AARO's PR-002; PR106's two supplies; the band edges compared on Gimbal, D010, and PR-017 (one filter)
-and PR111 (two stages); and the impulses: no record is said to be within a gun's rate any more (the eight NASA tapes and
-Ruppelt's lecture were), 171 of the PURSUE records' 191 regular bursts are now syllables, and PR119 is read.
+joins' period on PR113 and NASA D009, and their steps placed (on D027 and AARO's DOD_110692805 too); chunk marks on
+PR36, PR44, PR113, and AARO's PR-002; PR106's two supplies; the band edges compared on Gimbal, D010, and PR-017 (one
+filter) and PR111 (two stages); and the impulses: no record is said to be within a gun's rate any more (the eight NASA
+tapes and Ruppelt's lecture were), 171 of the PURSUE records' 191 regular bursts are now syllables, and PR119 is read.
 
 ## 12. Frequencies with their errors, and the codec's slice, in `mcdonald flicker` (added 2026-10-17)
 
