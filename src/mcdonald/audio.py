@@ -5715,6 +5715,13 @@ PASS_SPAN = 1.5              # a pass called explains this many times its turnov
 PASS_THETA = 1.0             # s: an aircraft's curve turns over (r0 / v) in a second or more: a road vehicle passing within
                              # 30 m at 20 m/s turns it in under two; AeroSonicDB's training aircraft 4.6-51 s (5-95 %)
                              # where measured, its background clips' three fits that passed the checks 0.28, 0.42, 3.7 s
+PASS_LEVEL_DB = 4.0          # dB: an aircraft passing is louder about its closest point: within max(r0 / v, 1 s) of it
+                             # the record (50 Hz-4 kHz) stands this far over the quietest quarter of the rest
+                             # (`_pass_level`). AeroSonicDB's training aircraft called: 5th percentile 5.6 dB (198 of 204
+                             # kept); RECORD 139's 7-s records 4.8-5.0 dB (the record barely reaches past r0 / v);
+                             # cabin recordings the search had called a pass (UH-1Y, P-8A, C-130H flight deck) -3.7 to
+                             # 1.8 dB; AeroSonicDB background clips 1.0-8.7 dB (6 called, 2 kept); the MQ-9 heard from
+                             # the ground 9.1 and 10.2 dB
 PASS_IN_MEASURE = True       # `measure` reads passes on every record not made on an aircraft
 PASS_BAND = (16.0, 6000.0)   # Hz: tones looked for here (jets' fan tones reach 4 kHz on RECORD 139's approach)
 PASS_WINS = (0.5, 0.25, 0.125)   # s: windows a tone is followed at; hop a tenth of each. 0.5 s is `flyover`'s own;
@@ -6137,6 +6144,26 @@ def _pass_extend(fit, specs, c, t_end):
     return dict(z=float(z), f0=f0, prm=prm, tone=(W, q)) if len(q) >= 10 else None
 
 
+def _pass_level(x, fs, cpa, theta):
+    """(dL, rho): how much louder the record is (50 Hz-4 kHz, 0.25-s blocks) within max(r0 / v, 1 s) of the heard
+    closest time than the quietest quarter of the rest (dB), and the correlation of its level with spherical spreading's
+    shape, -10 log10(1 + ((t - cpa) / (r0 / v))^2). (None, None) where either side is under a second."""
+    from scipy.signal import butter, sosfiltfilt
+    y = sosfiltfilt(butter(4, [50.0, min(4000.0, 0.45 * fs)], btype="band", fs=fs, output="sos"), np.asarray(x, float))
+    n = int(0.25 * fs)
+    m = len(y) // n
+    if m < 8:
+        return None, None
+    L = 10 * np.log10(np.mean(y[:m * n].reshape(m, n) ** 2, axis=1) + 1e-20)
+    t = (np.arange(m) + 0.5) * 0.25
+    near = np.abs(t - cpa) <= max(theta, 1.0)
+    if near.sum() < 4 or (~near).sum() < 4:
+        return None, None
+    shape = -10 * np.log10(1 + ((t - cpa) / max(theta, 1e-3)) ** 2)
+    return (round(float(np.median(L[near]) - np.percentile(L[~near], 25)), 1),
+            round(float(np.corrcoef(L, shape)[0, 1]), 2) if np.std(L) > 0 else None)
+
+
 def passes(x, fs=FS, temp_c=None):
     """An aircraft heard passing, found in the record without being told where to look: sweeping tones anywhere in
     PASS_BAND, followed at the window each one's sweep needs (PASS_WINS); the straight, constant-speed pass that
@@ -6166,6 +6193,11 @@ def passes(x, fs=FS, temp_c=None):
         if best is None or best["explained_s"] < PASS_MIN_S:
             continue
         out = _pass_out(best, r, c)
+        th = out["r0_m"] / max(out["v_ms"], 1e-9)
+        out["level_db"], out["level_rho"] = _pass_level(x[s0:s0 + n_piece], fs, out["cpa_s"] - r["t_off"], th)
+        if out["called"] and (out["level_db"] is None or out["level_db"] < PASS_LEVEL_DB):
+            out["called"] = out["measured"] = False
+            out["not_called"] = "the record is not louder about the closest point"
         if not any(abs(out["cpa_s"] - q["cpa_s"]) < 2 * max(1.0, out["r0_m"] / max(out["v_ms"], 1.0)) for q in found):
             found.append(out)
     return sorted(found, key=lambda q: -q["explained_s"])

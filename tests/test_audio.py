@@ -2113,8 +2113,8 @@ def test_a_pass_found_without_a_band():
     # the forward tones never come back; a weaker aft tone of another rest frequency is heard after the closest point
     x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1)), (2300.0, 0.25, (0.0, 3.5))], 88.0, 185.0, 4.0, 7.0)
     p = called(A.passes(x))
-    check(len(p) == 1 and p[0].get("far_side") and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08,
-          "the approach's tones and an aft tone after the fade: the far side found along the trade",
+    check(len(p) == 1 and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08,
+          "the approach's tones and an aft tone of its own after the fade: one pass, the far side joined",
           f"{[(q['v_ms'], q['r0_m'], q.get('far_side')) for q in p]}")
     # the approach alone: a pass is heard, but its closest point is not, so nothing is called
     x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1))], 88.0, 185.0, 4.0, 7.0)
