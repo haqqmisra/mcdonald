@@ -2532,6 +2532,52 @@ SEARCH_OWN_K = 24      # a tone the windows hold that lies on a member (the 2nd 
                        # strong as so faint a rotor's has a member within it by chance
 
 
+# ---- the record's own low cut (round 5, agent `phone`) ---------------------------------------------------------
+# A phone's video sound, or a camera's, is cut under some frequency: measured on the phones we hold (the floor of the
+# mean spectrum by band against camcorders' cabins of the same aircraft, or against a flat source), 35-100 Hz: a phone
+# in an AC-130 (PURSUE PR117/PR118) -10 dB at 55 Hz and -24 at 30; an iPhone 13 (2026, iOS 26.5), AARO's "Flyby", and an
+# editing app's copy of a phone clip -9 to -12 dB at 40-45 Hz and -21 to -26 at 28-32. (The harness's phone, a voice
+# band from 150 Hz, cuts harder.) A rotor's lowest members lie there (an H-60's 17.2 Hz, a CH-47's 22.5 and 33.75, an
+# Osprey's 16.6-20.5), and what the chain did not keep is no evidence either way. The cut is read from the record itself,
+# from the floor of its mean spectrum (lines left out: each band's LOW_CUT_PCT-th percentile), as the top of the run of
+# bands from the bottom of the spectrum up whose floors all lie LOW_CUT_DB or more under the floor at LOW_CUT_REF;
+# BAND[0] where the lowest does not. It is a reading of the chain, not of any comb, so a comb read from above it keeps its chance.
+LOW_CUT_EDGES = (8, 12, 16, 20, 25, 30, 36, 42, 50, 60, 72, 85, 100, 120, 150)   # Hz: the bands the floor is read in
+LOW_CUT_REF = (200.0, 500.0)   # Hz: the floor the low bands are held against
+LOW_CUT_PCT = 20.0             # the percentile of a band's bins that is its floor
+LOW_CUT_DB = 20.0              # dB under the reference: a band the chain did not keep
+
+
+def low_cut(x, fs=FS):
+    """The record's own low cut (Hz): the top of the run of LOW_CUT_EDGES' bands, from the lowest up, whose floors in the
+    mean power spectrum of the 4-s windows all lie LOW_CUT_DB or more under the floor at LOW_CUT_REF; BAND[0] where the
+    lowest band's does not."""
+    starts, w = windows(len(x), fs)
+    acc, n = None, 0
+    for s0 in starts:
+        seg = np.asarray(x[s0:s0 + w], float)
+        if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
+            continue
+        P = np.abs(np.fft.rfft((seg - seg.mean()) * np.hanning(len(seg)))) ** 2
+        acc = P if acc is None else acc + P
+        n += 1
+    if not n:
+        return BAND[0]
+    f = np.fft.rfftfreq(w, 1 / fs)
+    L = 10 * np.log10(acc / n + 1e-30)
+    sel = (f >= LOW_CUT_REF[0]) & (f < LOW_CUT_REF[1])
+    if not sel.any():
+        return BAND[0]
+    ref = float(np.percentile(L[sel], LOW_CUT_PCT))
+    cut = BAND[0]
+    for a, b in zip(LOW_CUT_EDGES[:-1], LOW_CUT_EDGES[1:]):     # from the bottom up, while the bands lie under
+        band = (f >= a) & (f < b)
+        if band.sum() < 4 or float(np.percentile(L[band], LOW_CUT_PCT)) > ref - LOW_CUT_DB:
+            break
+        cut = float(b)
+    return max(cut, BAND[0])
+
+
 def _mean_excess(x, fs=FS, top=BAND[1]):
     """(frequencies, the mean over the windows of each bin's power over its running median (linear), windows read)."""
     starts, w = windows(len(x), fs)
@@ -2685,7 +2731,7 @@ def _given(fams):
     return out + [c["frame_hz"] for c in fams.get("codec", [])] + [c["f0_hz"] for c in fams.get("clocks", [])]
 
 
-def _long_comb(f, E, F, given=(), kmax=SEARCH_K_LONG, _cache=None):
+def _long_comb(f, E, F, given=(), kmax=SEARCH_K_LONG, _cache=None, low=None):
     """A long comb read member by member against the record's own spectrum: {stands, p_all, p_off, members, stand}.
     Each harmonic k F (k <= kmax, in the band, not on a multiple of a family already read: `given`) is ranked among the
     record's own places beside it: the share of the windows as wide as its own (+-0.3 %, half a bin at least), within
@@ -2698,14 +2744,16 @@ def _long_comb(f, E, F, given=(), kmax=SEARCH_K_LONG, _cache=None):
     stands on F only where p_all reaches SEARCH_COMB_P AND its members off every second, third, fifth, and seventh each
     reach SEARCH_OFF_P without the rest. That is also what the fundamental is asked for (a comb heard from x2 is not told
     from a comb on 2 F), so a comb that stands needs no fundamental: a camera's microphone that cut the rotor's 17 to
-    20 Hz kept its x3, x5, and x7. Three members at least in each set, else that set says nothing (p 1)."""
+    20 Hz kept its x3, x5, and x7. Three members at least in each set, else that set says nothing (p 1).
+    With `low` (the record's own low cut, `low_cut`), members under it are not read: the chain that recorded the sound
+    did not keep them, so their ranks are noise that only dilutes the members it did keep (round 5)."""
     from scipy.stats import chi2
     res = f[1] - f[0]
     cache = {} if _cache is None else _cache
     ranks = []
     for k in range(1, kmax + 1):
         h = k * F
-        if not BAND[0] <= h <= COMB_TOP:
+        if not max(BAND[0], low or 0.0) <= h <= COMB_TOP:
             continue
         if any(round(h / G) >= 1 and abs(h - round(h / G) * G) <= max(0.3, 5e-4 * h) for G in given):
             continue
@@ -2737,14 +2785,14 @@ def _long_comb(f, E, F, given=(), kmax=SEARCH_K_LONG, _cache=None):
                 members=len(ranks), stand=sum(v >= SEARCH_PRESENT for _, v, _ in ranks))
 
 
-def _long_comb_place(f, E, bpf, given=(), match=MATCH):
+def _long_comb_place(f, E, bpf, given=(), match=MATCH, low=None):
     """Where within `match` of a blade-pass the long comb stands, and stands best (smallest p_all): that fundamental, on
     the search's own grid (the search then reads it from the comb's humps: `_search_f0`), or None where it stands
     nowhere."""
     res = f[1] - f[0]
     cache, best = {}, None
     for F in np.arange(bpf * (1 - match), bpf * (1 + match), min(res / 4, 5e-4 * bpf)):
-        q = _long_comb(f, E, float(F), given, _cache=cache)
+        q = _long_comb(f, E, float(F), given, _cache=cache, low=low)
         if q["stands"] and (best is None or q["p_all"] < best[1]):
             best = (float(F), q["p_all"])
     return None if best is None else best[0]
@@ -3165,6 +3213,8 @@ def airframe_search(x, fams, fs=FS):
         return None
 
     given = _given(fams)
+    # the record's own low cut (a phone's, or a camera's): a rotor's comb is read member by member from above it
+    cut = low_cut(x, fs)
     combs_found = []          # every comb the search scores SEARCH_Z or more, at any entry: (fitted F, z) (`SEARCH_OWN_K`)
     null = np.array([comb(F)[0] for F in np.geomspace(9.0, 400.0, 2500)])
     med = float(np.median(null))
@@ -3186,7 +3236,7 @@ def airframe_search(x, fams, fs=FS):
         # a rotor's comb read member by member to SEARCH_K_LONG: where it stands, that place is tried too (last, and
         # whatever the six-harmonic sum makes of it)
         rotor = a.get("kind") in ("rotor", "proprotor")
-        FL = _long_comb_place(f, E, bpf, given, _match(a)) if rotor else None
+        FL = _long_comb_place(f, E, bpf, given, _match(a), low=cut) if rotor else None
         if FL is not None:
             grid, vals = np.append(grid, FL), np.append(vals, comb(FL)[0])
         tried, seen = [], []
@@ -3213,7 +3263,16 @@ def airframe_search(x, fams, fs=FS):
             if z >= SEARCH_Z:
                 combs_found.append((F, float(z)))
             h = comb(F)[1]
-            most = float(np.mean([v >= SEARCH_PRESENT for v in h])) if h else 0.0
+            # a rotor's first SEARCH_K members over the record's own low cut (`low_cut`, round 5): what SEARCH_MOST,
+            # SEARCH_MOST_UNDER, and the multiples' rule below ask of its comb. Under the cut the chain kept nothing, and a
+            # CH-47 heard through a phone from its 4th member up stood at none of x2 and x3. A record cut at BAND[0] or
+            # lower (the released tracks but a few) is read as before
+            if rotor and cut > BAND[0]:
+                kh = [(k, _peak_near(f, E, k * F, max(res / 2, 0.003 * k * F))) for k in range(1, SEARCH_K_LONG + 1)
+                      if cut <= k * F <= COMB_TOP][:SEARCH_K]
+            else:
+                kh = [(k, v) for k, v in zip([k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP], h)]
+            most = float(np.mean([v >= SEARCH_PRESENT for _, v in kh])) if kh else 0.0
             c = a["companion"]["ratio"] * F
             # the tone's window is not widened by F's uncertainty (widened by 3 sigma of the tone's place, an HC-130's
             # cabin, held-out 718954, was named a CH-47: one weak harmonic at 44.66 Hz gave F to 0.07 %, and a cabin line
@@ -3236,7 +3295,7 @@ def airframe_search(x, fams, fs=FS):
             # so: widened to a bin either side it took a line 0.10 Hz off for the fundamental, and an MV-22 at 333 rpm
             # planted in PR44 was named at 397 rpm too, on PR44's own 60-Hz and 1,105-Hz lines, round 2)
             fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= BAND[0] else None
-            lc = _long_comb(f, E, F, given) if rotor else None
+            lc = _long_comb(f, E, F, given, low=cut) if rotor else None
             long = bool(lc and lc["stands"])
             dense = denser(F, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
             ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
@@ -3259,7 +3318,7 @@ def airframe_search(x, fams, fs=FS):
             # CH-47, DVIDS 971765, at 6 and 12 dB on PURSUE track DOD_111721747; with the exception, none.)
             # (Round 4: such a comb, three of its five members and no long comb, is no longer taken at all:
             # SEARCH_MOST_UNDER. The exception still keeps a long comb whose first six stand only at x2, x4, and x6.)
-            on_multiples = int(np.gcd.reduce([k for k, v in zip(ks, h) if v >= SEARCH_PRESENT] or [0]))
+            on_multiples = int(np.gcd.reduce([k for k, v in kh if v >= SEARCH_PRESENT] or [0]))
             multiple = round(on_multiples * F, 3) if on_multiples >= 2 and not (on_multiples == 2 and F < BAND[0]) else None
             # loudest at its blade-pass, as in its own cabin: a comb heard from x2 is no propeller's (PR107's own ~100-Hz
             # lines had stood in for a planted comb's missing fundamental)
