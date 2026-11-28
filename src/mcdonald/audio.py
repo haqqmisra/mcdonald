@@ -4652,6 +4652,10 @@ DRONE_STEP = 0.003       # the followed fundamental moves at least this share fr
                          # drones 0.4-1.5 % (5-95 %), governed propellers, rotors, clocks and supplies 0.0-0.6 %
 DRONE_WANDER = 0.007     # ... and over the piece by this share (sd of ln F): drones 0.7-5.4 % (5-95 %), the others
                          # 0.0-4.9 % (the high tail: speech and flyovers' Doppler, which DRONE_STEP refuses)
+DRONE_LEVEL_DB = 25.0    # dB: the piece's half-second levels spread at most this (90th less 10th percentile): a rotor
+                         # in flight is heard all through it. Development pieces with a drone: median 6.9 dB, at most 22.1
+                         # (a flyover at 10 m); a UH-60 cabin clip gated on and off by its recorder 43.8 (DVIDS 985073,
+                         # where speech bursts and the silence between them made two "combs"), speech 24-28
 DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
                          # comb read on its shaft rate in one piece and its blade-pass in another
 DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of a family the lines already explain
@@ -4659,11 +4663,11 @@ DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of
 
 
 def _drone_frames(x, fs=FS, chunk=400):
-    """Frame times and each frame's excess (dB over the running median of MEDIAN_HZ either side) on the log grid from
-    DRONE_LO to DRONE_TOP (float32), computed a chunk of frames at a time."""
+    """Frame times, each frame's excess (dB over the running median of MEDIAN_HZ either side) on the log grid from
+    DRONE_LO to DRONE_TOP (float32), computed a chunk of frames at a time, and each frame's level (dB)."""
     n, h = int(DRONE_WIN_S * fs), int(DRONE_HOP_S * fs)
     if len(x) < n:
-        return None, None, None
+        return None, None, None, None
     idx = np.arange(0, len(x) - n + 1, h)
     w = np.hanning(n)
     f = np.fft.rfftfreq(n * DRONE_PAD, 1 / fs)
@@ -4675,13 +4679,14 @@ def _drone_frames(x, fs=FS, chunk=400):
     pos = (g - f[0]) / df
     i0 = np.clip(np.floor(pos).astype(int), 0, len(f) - 2)
     wt = (pos - i0).astype(np.float32)
-    out = []
+    out, lev = [], []
     for c0 in range(0, len(idx), chunk):
-        X = np.stack([np.asarray(x[i:i + n], float) * w for i in idx[c0:c0 + chunk]])
-        L = 10 * np.log10(np.abs(np.fft.rfft(X, n * DRONE_PAD, axis=1))[:, keep] ** 2 + 1e-20)
+        X = np.stack([np.asarray(x[i:i + n], float) for i in idx[c0:c0 + chunk]])
+        lev.append(10 * np.log10(np.mean(X ** 2, axis=1) + 1e-20))
+        L = 10 * np.log10(np.abs(np.fft.rfft(X * w, n * DRONE_PAD, axis=1))[:, keep] ** 2 + 1e-20)
         E = (L - ndimage.median_filter(L, size=(1, size), mode="nearest")).astype(np.float32)
         out.append(E[:, i0] * (1 - wt) + E[:, i0 + 1] * wt)
-    return (idx + n / 2) / fs, g, np.concatenate(out, axis=0)
+    return (idx + n / 2) / fs, g, np.concatenate(out, axis=0), np.concatenate(lev)
 
 
 def _drone_shifts(eps=None, k=DRONE_K):
@@ -4774,11 +4779,11 @@ def drones(x, fams=None, fs=FS, seed=0):
     """A small electric multirotor in the sound: in pieces of DRONE_SEG_S, the strongest comb whose pitch may wander
     (followed frame by frame), its chance against combs moved off their harmonic places, and a second comb 3-30 % from
     it (another rotor). A piece names a multirotor where both combs stand (DRONE_Z, DRONE_Z2), are held through most of
-    it (DRONE_PRESENT, DRONE_PRESENT2), the first wanders as a controlled rotor does (DRONE_STEP, DRONE_WANDER), and no
-    family the lines explain holds it. Returns None for a record too short for a frame, else a dict: `pieces` (those
+    it (DRONE_PRESENT, DRONE_PRESENT2), the first wanders as a controlled rotor does (DRONE_STEP, DRONE_WANDER), the
+    sound holds its level through the piece (DRONE_LEVEL_DB), and no family the lines explain holds it. Returns None for a record too short for a frame, else a dict: `pieces` (those
     that name it), `best` (the piece whose first comb stands highest, named or not), `multirotor`, and where named the
     combs' median fundamentals."""
-    t, g, G = _drone_frames(x, fs)
+    t, g, G, lev = _drone_frames(x, fs)
     if t is None:
         return None
     Gc = ndimage.maximum_filter1d(np.clip(G, 0, DRONE_CAP), 2 * DRONE_TOL_CELLS + 1, axis=1)
@@ -4801,7 +4806,8 @@ def drones(x, fams=None, fs=FS, seed=0):
     lF = np.log(Fg)
     nseg, nhop = max(2, int(round(DRONE_SEG_S / DRONE_HOP_S))), max(1, int(round(DRONE_SEG_HOP_S / DRONE_HOP_S)))
     pieces, best, cands = [], None, []
-    gates = dict(pieces=0, comb=0, wanders=0, known=0, second=0)    # pieces passing each step (how far a record got)
+    gates = dict(pieces=0, comb=0, wanders=0, known=0, second=0)    # pieces passing each step (how far a record got;
+                                                                    # `wanders` includes the level's hold)
     for a in range(0, max(1, len(t) - nseg + 1), nhop):
         b = min(len(t), a + nseg)
         if b - a < 2:
@@ -4815,6 +4821,7 @@ def drones(x, fams=None, fs=FS, seed=0):
                  f0_hz=round(float(np.median(F)), 2), f0_range_hz=(round(float(F.min()), 2), round(float(F.max()), 2)),
                  z=round(float(z), 1), present=round(float(np.mean(Z[a:b][np.arange(b - a), p] >= DRONE_FRAME_Z)), 2),
                  step=round(float(np.median(np.abs(np.diff(lw)))), 4), wander=round(float(np.std(lw)), 4),
+                 level_db=round(float(np.percentile(lev[a:b], 90) - np.percentile(lev[a:b], 10)), 1),
                  known=_drone_known(float(np.median(F)), fams))
         if best is None or q["z"] > best["z"]:
             best = q
@@ -4822,7 +4829,7 @@ def drones(x, fams=None, fs=FS, seed=0):
         if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT):
             continue
         gates["comb"] += 1
-        if not (q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER):
+        if not (q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER and q["level_db"] <= DRONE_LEVEL_DB):
             continue
         gates["wanders"] += 1
         if q["known"]:
