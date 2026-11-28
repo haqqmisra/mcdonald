@@ -2682,6 +2682,9 @@ MARK_MIN = 3          # drops a period needs
 MARK_P = 1e-3         # the chance of so many drops on one period from the channel's own rate, over all periods tried
 MARK_TOP = 200        # candidate periods followed (those that the most drop-to-drop gaps vote for)
 MARK_ANCHORS = 8      # ... each grown out from at most this many of its voters' drops
+MARK_SIMS = 199       # a period called is held to the channel's own rate once more, by simulation: this many records
+MARK_SIMS_P = 0.01    # of as many drops at random instants, of which at most this share may do as well (the binomial
+                      # bound alone called 1 of 200 random records of 1 drop a second over 60 s)
 MARK_SUB_DB = 4.0     # dB: a mark between the deep ones (PR113's odd joins fall 4-8 dB over 1 ms) ...
 MARK_SUB_NULL = 2000  # ... counted against the same fall at this many of the record's own instants
 MARK_SUB_Q = 0.99     # ... a mark stands where its fall exceeds this quantile of theirs
@@ -2706,7 +2709,8 @@ def _block_levels(x, fs):
     """(dB levels of MARK_BLK blocks, block length in samples)."""
     B = max(1, int(round(fs * MARK_BLK)))
     n = len(x) // B
-    return 10 * np.log10(np.mean(np.asarray(x[:n * B], np.float64).reshape(n, B) ** 2, axis=1) + 1e-30), B
+    xr = np.asarray(x[:n * B], np.float32).reshape(n, B)
+    return 10 * np.log10(np.einsum("ij,ij->i", xr, xr, dtype=np.float64) / B + 1e-30), B
 
 
 def _mark_drops(x, fs):
@@ -2819,6 +2823,22 @@ def _mark_period(ts, T):
     return best
 
 
+def _mark_sims(N, T, chance, sims=MARK_SIMS, rng=None):
+    """The share of `sims` records of N drops at random instants over T s whose best period has a chance as small as
+    `chance` or smaller, counted with the record itself ((1 + k) / (1 + sims)): the binomial bound checked against the
+    channel's own rate, where the search's own freedom (each period refitted as it grows) could make it optimistic."""
+    rng = rng or np.random.default_rng(N)
+    k = 0
+    for _ in range(sims):
+        ts = np.sort(rng.uniform(MARK_REF_S, T - MARK_BACK_S, N))
+        q = _mark_period(ts, T)
+        if q is not None and q["chance"] <= chance:
+            k += 1
+            if (1 + k) / (1 + sims) > MARK_SIMS_P:
+                break
+    return (1 + k) / (1 + sims)
+
+
 def _sub_marks(x, fs, lattice, m, T, rng=None):
     """Marks between the deep ones: at offset + (k + j / m) P, j = 1..m-1, the fall of the 1-ms level under the median
     of the 20 ms before, against the same fall at MARK_SUB_NULL of the record's own instants: each fall's share of
@@ -2876,10 +2896,11 @@ def chunk_marks(path, info=None, t0=0.0, seconds=None, timing_r=None):
     for ch in range(nch):
         x = _decode_channel(path, ch, fs, t0, seconds)
         if ch == 1 and len(xs) and len(xs[0]) == len(x) and len(x):
-            x0 = np.asarray(xs[0], np.float64)
-            x1 = np.asarray(x, np.float64)
-            e0, e1 = float(x0 @ x0), float(x1 @ x1)
-            if e0 > 0 and e1 > 0 and abs(10 * np.log10(e1 / e0)) < 0.5 and float(x0 @ x1) / np.sqrt(e0 * e1) > 0.999:
+            e0 = e1 = e01 = 0.0                       # in pieces, in double precision, without whole copies
+            for a in range(0, len(x), 1 << 20):
+                u, v = np.asarray(xs[0][a:a + (1 << 20)], np.float64), np.asarray(x[a:a + (1 << 20)], np.float64)
+                e0, e1, e01 = e0 + float(u @ u), e1 + float(v @ v), e01 + float(u @ v)
+            if e0 > 0 and e1 > 0 and abs(10 * np.log10(e1 / e0)) < 0.5 and e01 / np.sqrt(e0 * e1) > 0.999:
                 chans[0]["channel"] = "both"         # the same sound on both: read once
                 break
         xs.append(x)
@@ -2900,6 +2921,10 @@ def chunk_marks(path, info=None, t0=0.0, seconds=None, timing_r=None):
         pr = _mark_period([s / fs for s, _ in drops], T)
         if pr is None:
             continue
+        if pr["chance"] <= MARK_P:
+            pr["sims_p"] = round(_mark_sims(len(drops), T, pr["chance"]), 4)
+            if pr["sims_p"] > MARK_SIMS_P:
+                pr["chance_bound"], pr["chance"] = pr["chance"], max(pr["chance"], pr["sims_p"])
         on = {round(q, 6) for q in pr["times"]}
         pr["depth_db"] = [round(dd, 1) for s, dd in drops if round(s / fs, 6) in on]
         pr["samples"] = [int(round(q * fs)) for q in pr["times"]]
@@ -2962,7 +2987,9 @@ def marks_said(r):
            f"{pr['p_s']:.6f} s +- {max(1.0, pr['p_err_s'] * 1e6):.0f} us, the marks at {pr['offset_s'] * 1e3:+.3f} +- "
            f"{pr['offset_err_s'] * 1e3:.3f} ms and every period after (sample {int(round(pr['offset_s'] * fs))} at "
            f"{fs / 1000:g} kHz), {pr['rms_ms']:.2f} ms rms about them; so many by accident at this channel's "
-           f"{pr['rate_per_s']:.2f} drops a second: {pr['chance']:.1g}. The sound was processed in pieces and joined.")
+           f"{pr['rate_per_s']:.2f} drops a second: {pr['chance']:.1g}"
+           + (f" (and {pr['sims_p']:.2g} of records of as many drops at random instants do as well)" if pr.get("sims_p") else "")
+           + ". The sound was processed in pieces and joined.")
     li = r.get("lines")
     if li:
         txt += (f" The clock lines' steps fall on the same joins ({li['p_s']:.4f} +- {li['p_err_s']:.4f} s)." if li["agree"]
