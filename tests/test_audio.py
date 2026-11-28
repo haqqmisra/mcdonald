@@ -644,6 +644,58 @@ def test_a_backgrounds_wall_the_loud_passages_pass():
           f"{after and (after['edge_hz'], after['kind'])}, {b}")
     check(through and not through.get("background"), "the same mix all through that encode: one wall, nothing apart",
           f"{through and (through['edge_hz'], through['kind'], through.get('background'))}")
+    c = (after or {}).get("edges_compared") or {}
+    check(c.get("verdict") == "two stages" and c.get("rise_db", 0) >= A.EDGE_PART_DB,
+          "Ac15: the loud passages' spectrum rises over the background's just past its wall: two stages", f"{c}")
+
+
+def test_one_filter_at_two_loudnesses():
+    """IDEAS Ac15, Gimbal's case: one steep filter, heard through quiet background and loud passages alike, puts the
+    quieter one's -30-dB mark lower (Gimbal: 13.80 against 14.07 kHz). Drawn: noise falling gently with frequency,
+    quiet with loud bursts, through one 10th-order low-pass at 13 kHz, a fixed floor added after; the two edges differ,
+    and the reading says one filter at two loudnesses, not two stages."""
+    print("one filter at two loudnesses (Ac15)")
+    n = 48000 * 12
+    f = np.fft.rfftfreq(n, 1 / 48000)
+    shaped = lambda x, db: np.fft.irfft(np.fft.rfft(x) * 10 ** (db / 20), n)
+    tilt = -7.0 * np.clip((f - 4000) / 4000, 0, 1)          # the background 7 dB duller over 8 kHz than the bursts
+    x = shaped(RNG.normal(0, 0.01, n), tilt)
+    for s0 in (1, 5, 9):
+        x[s0 * 48000:(s0 + 1) * 48000] += RNG.normal(0, 0.15, 48000)
+    steep = -np.clip((f - 12500) * 0.02, 0, 70)             # one filter: flat to 12.5 kHz, then 20 dB a kHz
+    y = shaped(x, steep) + RNG.normal(0, 1e-5, n)
+    with tempfile.TemporaryDirectory() as tmp:
+        _wav(os.path.join(tmp, "one.wav"), y)
+        e = A.band_edge(os.path.join(tmp, "one.wav"))
+    c = (e or {}).get("edges_compared") or {}
+    check(e and not e.get("background") and c.get("verdict") == "one filter" and c["loud_edge_hz"] - c["bg_edge_hz"] >= 200,
+          "one filter: the quieter seconds' edge lower by 200 Hz or more, not said apart, and said to be one filter",
+          f"{e and (e['edge_hz'], e['kind'])}, {c}")
+
+
+def test_two_supplies_in_one_short_piece():
+    """IDEAS Ac13, PR106's case: 5 s holding two 400-Hz supplies 0.22 Hz apart (399.82 and 399.60, PR107's and PR111's),
+    about one bin of the one 5-s piece, which the full-resolution step blends into one near 399.75. From the 3rd
+    harmonic up they stand apart, and each is read from the harmonics that part them."""
+    print("two supplies in one short piece (Ac13)")
+    x = tones([(k * 399.82, a) for k, a in ((3, 0.3), (5, 0.15), (6, 0.15), (9, 0.15))]
+              + [(k * 399.60, 0.2) for k in (5, 6, 7, 8, 9, 10)], seconds=4.5, noise=0.5)
+    ls, used, res, peaks = A.lines(x)
+    fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+    A.refine(x, fams)
+    blend = (fams.get("bus") or {}).get("f0_hz")
+    check(not ((fams.get("bus") or {}).get("refined") or {}).get("second"),
+          "in 4.5 s (bins 0.22 Hz) the full-resolution step finds one supply, blending x3 of the other in", f"{blend}")
+    pt = A.part_supplies(x, fams) or {}
+    got = sorted(q["f0_hz"] for q in pt.get("supplies", []))
+    check(len(got) == 2 and abs(got[0] - 399.60) < 0.03 and abs(got[1] - 399.82) < 0.03,
+          "the two supplies read apart, each within 0.03 Hz", f"blend {blend}, parted {got}")
+    x1 = tones([(k * 399.82, 0.3) for k in range(1, 11)], seconds=4.5, noise=0.5)
+    ls, used, res, peaks = A.lines(x1)
+    f1, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
+    A.refine(x1, f1)
+    check(f1.get("bus") and A.part_supplies(x1, f1) is None, "one supply alone is not parted",
+          f"{(f1.get('bus') or {}).get('f0_hz')}")
 
 
 def test_a_clocks_phase_finds_the_joins():
@@ -2186,6 +2238,7 @@ def main():
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
               test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
+              test_one_filter_at_two_loudnesses, test_two_supplies_in_one_short_piece,
               test_a_clocks_phase_finds_the_joins, test_a_steps_instant_is_placed_on_the_lines,
               test_chunk_marks_found_blind,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,

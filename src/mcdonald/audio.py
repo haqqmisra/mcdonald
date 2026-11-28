@@ -548,6 +548,17 @@ EDGE_WALL, EDGE_STEEP = 20.0, 10.0   # dB fallen from 200-600 Hz under the edge 
 EDGE_UNDER = 0.05       # a wall more than this share under the file's own encoder's is an earlier, narrower encode's
 EDGE_BG_GAP = 1000.0    # Hz: the loud passages must run this far past the background's brick wall to show they did
                         # not pass it (a louder sound through one filter reads its edge higher, by up to the slope's width)
+# One filter heard at two loudnesses, or two stages (IDEAS Ac15, 2026-11-27): Gimbal's loud passages end at 14.07 kHz and
+# its background at 13.80, both steep; NASA D010's at 5.26 (gradual) and 4.64 kHz (steep). Through one filter the two
+# spectra keep one shape through its fall (their difference stays as it was below it), and the quieter one only crosses
+# the -30-dB mark sooner; where the background went through a stage the loud passages did not, their difference rises
+# by the depth of its wall just above it (PR111: about 40 dB at its 11.22-kHz wall).
+EDGE_TWO_HZ = 200.0     # Hz: two edges this far apart (or more) are compared
+EDGE_BELOW = (2000.0, 500.0)   # Hz under the lower edge: the two spectra's difference measured here, as it was ...
+EDGE_ABOVE = 600.0      # Hz: ... and its rise over that within this above the lower edge,
+EDGE_FLOOR_DB = 10.0    # ... where the loud passages stand this far over their own floor (the level past the final wall)
+EDGE_PART_DB = 10.0     # dB: a rise of this much: two stages; of under EDGE_ONE_DB: one filter at two loudnesses
+EDGE_ONE_DB = 5.0
 # Encoders recognised by their tags, with where their low-pass falls as measured (kb/s per channel -> Hz). A file
 # re-wrapped without re-encoding (`ffmpeg -c copy`) loses its encoder's tag, so only a tag that comes with the encoder
 # itself gives an expectation: AWS Elemental's handler, on every PURSUE and AARO file.
@@ -581,6 +592,7 @@ def band_edge(path, info=None, t0=0.0, seconds=EDGE_S, average="mean", _x=None):
     L = 10 * np.log10(P + 1e-30)
     ref = float(np.median(L[(f >= 1000) & (f <= 4000)]))
     Ls = np.convolve(L, np.ones(100) / 100, mode="same")
+    spectrum = (f, Ls - ref)
     top = fs / 2 - 300
     up = np.flatnonzero((f > 3000) & (f < top) & (Ls > ref - EDGE_DOWN))
     if not len(up):
@@ -615,9 +627,41 @@ def band_edge(path, info=None, t0=0.0, seconds=EDGE_S, average="mean", _x=None):
     # clipped, reaches 13.1 kHz over its background's 11.22-kHz brick wall)
     if average == "mean":
         bg = band_edge(path, info, t0, seconds, average="median", _x=x)
+        cmp_ = _two_loudnesses(out, bg, spectrum, fs)
+        if cmp_:
+            out["edges_compared"] = cmp_
         if _background_apart(out, bg):
             out["background"] = {k: bg.get(k) for k in ("edge_hz", "kind", "drop_db", "reading", "expected_hz", "encoder", "rates")}
+        bg and bg.pop("_spectrum", None)
+    elif _x is not None:                             # the call from the loud passages' reading: its spectrum, to compare
+        out["_spectrum"] = spectrum
     return out
+
+
+def _two_loudnesses(loud, bg, spectrum, fs):
+    """The loud passages' edge against the background's (Ac15): where the background (the median over 1-s segments)
+    ends EDGE_TWO_HZ or more under the loud passages (the mean) at a steep edge or a wall, how far the two spectra's
+    difference rises just above the lower edge over what it was below it, counted where the loud passages still stand
+    EDGE_FLOOR_DB over their floor. {bg_edge_hz, loud_edge_hz, below_db, rise_db, verdict: 'one filter' | 'two stages' |
+    None} or None."""
+    if not (bg and loud and bg.get("edge_hz") and loud.get("edge_hz") and bg.get("kind") in ("brick wall", "steep")
+            and loud["edge_hz"] - bg["edge_hz"] >= EDGE_TWO_HZ and bg.get("_spectrum") is not None):
+        return None
+    f, Lm = spectrum
+    _, Ld = bg["_spectrum"]
+    fb = bg["edge_hz"]
+    D = Lm - Ld
+    below = (f >= fb - EDGE_BELOW[0]) & (f <= fb - EDGE_BELOW[1])
+    past = f >= min(fs / 2 - 300, loud["edge_hz"] + 600)
+    floor = float(np.median(Lm[past])) if past.any() else -np.inf
+    above = (f >= fb) & (f <= fb + EDGE_ABOVE) & (Lm >= floor + EDGE_FLOOR_DB)
+    if below.sum() < 100 or above.sum() < 50:
+        return None
+    d0 = float(np.median(D[below]))
+    rise = float(np.percentile(D[above], 90)) - d0
+    verdict = "two stages" if rise >= EDGE_PART_DB else "one filter" if rise < EDGE_ONE_DB else None
+    return dict(bg_edge_hz=fb, loud_edge_hz=loud["edge_hz"], bg_kind=bg["kind"], below_db=round(d0, 1),
+                rise_db=round(rise, 1), verdict=verdict)
 
 
 def _background_apart(loud, bg):
@@ -627,8 +671,10 @@ def _background_apart(loud, bg):
     two readings either side of the earlier-encode threshold are not two stages (round r17, 2026-11-24, on the corpus:
     Gimbal's 14.07 kHz over its background's 13.80, both steep, on one always-open path by its speech; NASA D010's
     5.26-kHz gradual edge over a steep 4.64; PR111's 13.11 kHz over its background's 11.22-kHz wall, 63 dB down, kept)."""
+    cmp_ = (loud or {}).get("edges_compared")
     return bool(bg and loud and bg.get("edge_hz") and loud.get("edge_hz") and bg.get("kind") == "brick wall"
-                and bg.get("reading") in ("earlier", "unknown") and loud["edge_hz"] >= bg["edge_hz"] + EDGE_BG_GAP)
+                and bg.get("reading") in ("earlier", "unknown") and loud["edge_hz"] >= bg["edge_hz"] + EDGE_BG_GAP
+                and (cmp_ is None or cmp_.get("verdict") != "one filter"))
 
 
 def edge_said(e):
@@ -658,6 +704,14 @@ def edge_said(e):
         txt = f"{head}: the sound itself runs out (a microphone or a channel), so no encode's wall can be read."
     if e.get("rates") and r in ("earlier", "unknown"):
         txt += f" It also sits just under half of {', '.join(f'{q / 1000:g}' for q in e['rates'])} kHz: an earlier stage at that sample rate would cut there."
+    c = e.get("edges_compared")
+    if c and c.get("verdict") == "one filter" and not e.get("background"):
+        txt += (f" The background (the record's quieter seconds) ends lower, at {c['bg_edge_hz'] / 1000:.2f} kHz ({c['bg_kind']}), "
+                f"but the two spectra keep one shape through the fall (their difference rises {c['rise_db']:.0f} dB past "
+                "it): one filter heard at two loudnesses, not two stages.")
+    elif c and c.get("verdict") is None and not e.get("background"):
+        txt += (f" The background ends lower, at {c['bg_edge_hz'] / 1000:.2f} kHz ({c['bg_kind']}); whether that is one filter "
+                f"at two loudnesses or a stage of its own is not decided (their difference rises {c['rise_db']:.0f} dB past it).")
     b = e.get("background")
     if b:
         what = {"earlier": "an earlier, narrower stage's wall", "final": "this file's own encoder's wall",
@@ -1849,6 +1903,118 @@ def refine(x, fams, fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
     return fams
 
 
+# ---- two supplies in one short piece (IDEAS Ac13, 2026-11-27) ------------------------------------------------
+# PR106 (5 s) carries both of the supplies PR107 and PR111 carry, 399.82 and 399.60 Hz: 0.22 Hz apart, about one bin of
+# its one 5-s piece, so the full-resolution step's one fit over every harmonic blends them into 399.75, its x5 at
+# 1997.9 Hz is read as a sideband of the bus, and its 199.80-Hz family is not seen as half of a supply. From the 3rd
+# harmonic up the two stand apart (k x 0.22 Hz over two bins), so each is read from the harmonics that part them.
+# Run after the namings (`measure`), so the targeted search reads the record exactly as before.
+PART_SPAN = 0.4       # Hz: per harmonic, peaks within this of k times the bus read in 4-s windows are looked at
+PART_LOBES = 2.0      # bins: two supplies part at the harmonics where they lie this far apart (a Hann window's half lobe)
+PART_MIN_K = 3        # harmonics each supply needs where they part ...
+PART_BOTH = 2         # ... and harmonics holding both, apart, at least this many
+
+
+def _part(est, res):
+    """Two supplies among per-harmonic estimates [(f0 = hz / k, k, dB)], where the harmonics part them: [(f0, ks,
+    parted_ks), (f0, ks, parted_ks)] (the lower first) or None."""
+    if len(est) < 2 * PART_MIN_K:
+        return None
+    vals = np.array(sorted(v for v, _, _ in est))
+    best = None
+    for i in range(1, len(vals)):
+        ma, mb = float(np.median(vals[:i])), float(np.median(vals[i:]))
+        for _ in range(3):                           # two means, by the estimates nearest each
+            a = [v for v in vals if abs(v - ma) <= abs(v - mb)]
+            b = [v for v in vals if abs(v - ma) > abs(v - mb)]
+            if not a or not b:
+                break
+            ma, mb = float(np.median(a)), float(np.median(b))
+        d = mb - ma
+        if d < max(REFINE_SAME, 2 * res / BUS[1]):
+            continue
+        kp = int(np.ceil(PART_LOBES * res / d))
+        groups = []
+        for m in (ma, mb):
+            on = [(v, k, db) for v, k, db in est if k >= kp and abs(v - m) <= max(REFINE_SAME, res / k)
+                  and abs(v - m) < 0.5 * d]
+            byk = {}
+            for v, k, db in on:
+                if k not in byk or db > byk[k][1]:
+                    byk[k] = (v, db)
+            groups.append(byk)
+        if any(len(g) < PART_MIN_K for g in groups):
+            continue
+        both = sorted(set(groups[0]) & set(groups[1]))
+        if len(both) < PART_BOTH:
+            continue
+        score = sum(len(g) for g in groups)
+        if best is None or score > best[0]:
+            out = []
+            for g in groups:
+                w = np.array([k * k * 10 ** (db / 10) for k, (_, db) in g.items()])
+                v = np.array([v for v, _ in g.values()])
+                out.append((float(np.sum(w * v) / np.sum(w)), sorted(g), both))
+            best = (score, out)
+    return best[1] if best else None
+
+
+def part_supplies(x, fams, fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
+    """Two 400-Hz supplies a fraction of a hertz apart, read apart (IDEAS Ac13) where the full-resolution step found one:
+    in each piece, every harmonic's peaks near k times the bus, divided by k, split into the two groups that the most
+    harmonics hold, each read from the harmonics at which the two stand PART_LOBES bins apart. Where most pieces part
+    them, the bus becomes the one nearer the 4-s reading, the other its second supply; lines on the second supply's
+    harmonics are said to be it, and a clock family at a small fraction of either is locked to it. Returns the parting
+    {supplies: [{f0_hz, ks}], parted_ks, blend_hz, resolution_hz} or None (fams unchanged)."""
+    b = fams.get("bus")
+    if not b or (b.get("refined") or {}).get("second"):
+        return None
+    pieces = _pieces(np.asarray(x, float), fs, piece_s, n_pieces)
+    if not pieces:
+        return None
+    f4 = b.get("f0_hz_4s") or b["f0_hz"]
+    got = []
+    for xw, T in pieces:
+        res = 1.0 / T
+        est = []
+        for k in range(1, BUS[1] + 1):
+            pad = max(1.0, 10 * res)
+            f, L = _zoom(xw, fs, k * (f4 - PART_SPAN) - pad, k * (f4 + PART_SPAN) + pad, res / 4)
+            for hz, db in _zoom_peaks(f, L, sep=2 * res):
+                if abs(hz / k - f4) <= PART_SPAN and BUS_RANGE[0] <= hz / k <= BUS_RANGE[1]:
+                    est.append((hz / k, k, db))
+        pt = _part(est, res)
+        if pt:
+            got.append((pt, res))
+    if len(got) < max(1, (len(pieces) + 1) // 2):
+        return None
+    lo = float(np.median([g[0][0][0] for g in got]))
+    hi = float(np.median([g[0][1][0] for g in got]))
+    pt = got[0][0]
+    main, other = ((hi, pt[1][1]), (lo, pt[0][1])) if abs(hi - f4) <= abs(lo - f4) else ((lo, pt[0][1]), (hi, pt[1][1]))
+    out = dict(supplies=[dict(f0_hz=round(main[0], 4), ks=main[1]), dict(f0_hz=round(other[0], 4), ks=other[1])],
+               parted_ks=pt[0][2], blend_hz=b["f0_hz"], resolution_hz=round(got[0][1], 4), pieces=len(got))
+    b["parted"] = out
+    b["f0_hz"] = out["supplies"][0]["f0_hz"]
+    b["speed"] = round(b["f0_hz"] / BUS[0], 5)
+    b["speed_range"] = (round(b["f0_hz"] / BUS_RANGE[1], 4), round(b["f0_hz"] / BUS_RANGE[0], 4))
+    r = b.setdefault("refined", {})
+    r.update(f0_hz=b["f0_hz"], ks=main[1], ppm_from_400=round((b["f0_hz"] / BUS[0] - 1) * 1e6),
+             ppm_from_pulldown=round((b["f0_hz"] / PULLDOWN - 1) * 1e6),
+             pulldown_if=abs((b["f0_hz"] / PULLDOWN - 1) * 1e6) <= PULLDOWN_PPM,
+             second=dict(f0_hz=round(other[0], 4), ks=other[1], parted=True))
+    f2 = other[0]
+    for c in fams.get("clocks", []):
+        rel = clock_related(c["f0_hz"], c.get("sigma_hz") or 0.0, [("the 400-Hz power", f2), ("the 400-Hz power", b["f0_hz"])])
+        if rel and not any(q["of"] == "the 400-Hz power" for q in c.get("related", [])):
+            c["label_was"] = c.get("label")
+            c["related"] = list(c.get("related", [])) + rel[:1]
+            c["signs"] = sorted(set(c.get("signs", [])) | {"locked"})
+            c["kind"] = clock_kind(c["signs"], c["related"])
+            c["label"] = clock_label(c)
+    return out
+
+
 def refine_combs(x, fams, ls=(), fs=FS, piece_s=REFINE_S, n_pieces=REFINE_PIECES):
     """Every clock family and every steady harmonic series followed at full resolution (`comb`). A clock family gets
     its fundamental to a few parts in a million there, and so its name (`clock_named`). A series whose members over
@@ -1962,6 +2128,11 @@ PLACE_DEG = 3         # the wander's polynomial: a cubic over the 4-s window (a 
 PLACE_NOISE = 0.7     # rad: a carrier noisier than this a block (second differences) cannot place a jump
 PERIOD_SIGMAS = 4.0   # a placed step lies within this many of its errors (and PERIOD_TOL) of the fitted period's mark
 STEP_SCAN_ERR = 0.2   # s: the error of an instant the scan alone gives (one that could not be placed)
+PERIOD_P = 1e-3       # a period of steps is said to be pieces joined where so many on it come by accident this seldom
+PIECE_UNIT = 1.0      # s: pieces are tried as a whole number of these long (PR113's and D009's: 20.000 s) ...
+PIECE_N = 2           # ... with the step's dt taken up to this many of its lowest carrier's periods either way ...
+PIECE_SIGMAS = 2.0    # ... the period plus the lost time within this many errors of a whole number ...
+PIECE_MAX_ERR = 0.002  # s: ... where it is known to this (a period read to a few milliseconds says nothing of it)
 
 
 MUTE_DB = 30.0        # dB: a 10-ms block this far under the record's running level is a gap in the sound (a mute)
@@ -2124,7 +2295,7 @@ def _place_step(x, fs, hzs, t_s, mute=None, half=PLACE_HALF, span=PLACE_SPAN, bl
     for hz in hzs:
         r = _phase_blocks(x, fs, hz, lo, hi, blk, mute)
         if r is not None and r[2] <= PLACE_NOISE and r[3].sum() >= 4 * (deg + 2):
-            use.append(r)
+            use.append(r + (hz,))
     if not use:
         return None
     n = min(len(u[0]) for u in use)
@@ -2135,7 +2306,9 @@ def _place_step(x, fs, hzs, t_s, mute=None, half=PLACE_HALF, span=PLACE_SPAN, bl
     rss = np.zeros((len(use), len(edges)))
     rss0 = np.zeros(len(use))
     dof = np.zeros(len(use))
-    for k, (tbk, ph, _, ok) in enumerate(use):
+    beta = np.zeros((len(use), len(edges)))         # each carrier's jump at each trial edge, and its variance factor
+    hhs = np.ones((len(use), len(edges)))
+    for k, (tbk, ph, _, ok, _hz) in enumerate(use):
         tt, ph, ok = (tbk[:n] - t_s) / (half + span), ph[:n], ok[:n]
         P = np.column_stack([tt ** p for p in range(deg + 1)])[ok]
         y = ph[ok]
@@ -2147,6 +2320,8 @@ def _place_step(x, fs, hzs, t_s, mute=None, half=PLACE_HALF, span=PLACE_SPAN, bl
         hh = (Hr * Hr).sum(axis=0)
         proj = (Hr * r0[:, None]).sum(axis=0)
         rss[k] = rss0[k] - np.where(hh > 1e-12, proj ** 2 / np.maximum(hh, 1e-12), 0.0)
+        beta[k] = proj / np.maximum(hh, 1e-12)
+        hhs[k] = np.maximum(hh, 1e-12)
         dof[k] = max(1, int(ok.sum()) - deg - 2)
     var = np.maximum(rss.min(axis=1), 1e-12) / dof
     chi = (rss / var[:, None]).sum(axis=0)
@@ -2161,7 +2336,8 @@ def _place_step(x, fs, hzs, t_s, mute=None, half=PLACE_HALF, span=PLACE_SPAN, bl
     within = edges[chi <= chi[i] + 1.0]
     err = max(blk / np.sqrt(12), 0.5 * float(within.max() - within.min()) if len(within) else blk)
     return dict(t_s=float(t0), t_err_s=float(err), chi_drop=round(chi0 - float(chi[i]), 1), used=len(use),
-                at_edge=bool(i in (0, len(edges) - 1)))
+                at_edge=bool(i in (0, len(edges) - 1)), hz=[float(u[4]) for u in use],
+                jump_rad=[float(b) for b in beta[:, i]], jump_err_rad=[float(np.sqrt(v / h)) for v, h in zip(var, hhs[:, i])])
 
 
 def timing(x, fams, ls=(), fs=FS):
@@ -2265,10 +2441,19 @@ def timing(x, fams, ls=(), fs=FS):
         except Exception:                            # the scan's instant stands without it
             pl = None
         placed = pl is not None and not pl["at_edge"]
+        dt_pl = None
+        if placed:                                   # dt from the jumps at the placed instant, each on the branch nearest
+            w_, v_ = [], []                          # the scan's dt (a carrier knows dt only modulo its own period)
+            for hz, jr, je in zip(pl["hz"], pl["jump_rad"], pl["jump_err_rad"]):
+                o_ = 2 * np.pi * hz
+                v_.append((jr + 2 * np.pi * np.round((o_ * dt - jr) / (2 * np.pi))) / o_)
+                w_.append((o_ / max(je, 1e-6)) ** 2)
+            dt_pl = float(np.sum(np.array(w_) * np.array(v_)) / np.sum(w_))
         steps.append(dict(t_s=round(pl["t_s"], 4) if placed else round(float(t[i]), 2),
                           t_err_s=round(float(pl["t_err_s"]), 4) if placed else STEP_SCAN_ERR,
                           t_scan_s=round(float(t[i]), 2), placed=placed,
                           dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
+                          dt_placed_ms=None if dt_pl is None else round(1e3 * dt_pl, 4),
                           ambiguity_ms=None if not lowest else round(1e3 / lowest, 3),   # dt is known modulo this: the
                           # period of the lowest carrier that agrees (a 3.3-ms cut on PR113's 176.6-Hz lines read -2.7)
                           z=round(float(np.sqrt(lr0)), 1),
@@ -2323,6 +2508,33 @@ def _period(steps, t=None, dt=None, clear=None):
     fit = _period_fit(steps, on, P, t0)
     if fit:
         out.update(fit)
+    # the chance of so many steps on one period by accident (Ac11's test, on the steps): given the two that set it, each
+    # other mark holds one of the record's steps within the window a step had to fall in, at the record's own rate of
+    # steps, over every (gap, m) period and anchor `_period` tries
+    from scipy.stats import binom
+    T = max(1e-6, float(hi - lo))
+    tol = fit["tol_s"] if fit else PERIOD_TOL
+    h = fit["placed"] if fit else int(on.sum())
+    pp = 1 - np.exp(-2 * tol * len(steps) / T)
+    trials = 3 * len(steps) * (len(steps) - 1)
+    out["chance"] = float(f"{min(1.0, trials * float(binom.sf(h - 3, max(1, len(marks) - 2), pp))):.3g}") if h >= 3 else 1.0
+    # pieces of a whole number of seconds that each lost the step: P + dt (+ n times the lowest carrier's period, which
+    # dt is known only modulo) -- D009's 19.98825 s and -4.715 ms on its 60-Hz mains give 20.000 s with n = 1 (the
+    # PURSUE analysis's audio_vs_picture.md), so the period ties the step's size to its spacing, as one source's own
+    # phase jumps would not
+    amb = [q.get("ambiguity_ms") for q, o in zip(steps, on) if o and q.get("ambiguity_ms")]
+    if fit and amb:
+        A_ = float(np.median(amb)) * 1e-3
+        dts = np.array([q["dt_ms"] for q, o in zip(steps, on) if o]) * 1e-3
+        dt_err = 1.2533 * float(np.std(dts, ddof=1)) / np.sqrt(len(dts)) if len(dts) > 2 else A_
+        err = float(np.hypot(fit["p_err_s"], dt_err))
+        cands = [(n_, fit["p_s"] + float(np.median(dts)) + n_ * A_) for n_ in range(-PIECE_N, PIECE_N + 1)]
+        n_, L = min(cands, key=lambda c: abs(c[1] - round(c[1] / PIECE_UNIT) * PIECE_UNIT))
+        if round(L / PIECE_UNIT) >= 1 and abs(L - round(L / PIECE_UNIT) * PIECE_UNIT) <= PIECE_SIGMAS * err \
+                and err <= PIECE_MAX_ERR:
+            out["piece"] = dict(s=round(L, 6), err_s=round(err, 6), whole_s=round(L / PIECE_UNIT) * PIECE_UNIT,
+                                lost_ms=round(1e3 * (float(np.median(dts)) + n_ * A_), 3), periods_added=n_,
+                                chance=round(min(1.0, (2 * PIECE_N + 1) * 2 * PIECE_SIGMAS * err / PIECE_UNIT), 4))
     return out
 
 
@@ -2354,7 +2566,8 @@ def _period_fit(steps, on, P, t0):
     v = np.array([1.0, k0])
     return dict(p_s=round(float(c[1]), 6), p_err_s=round(float(scale * np.sqrt(cov[1, 1])), 6),
                 offset_s=round(float(c[0] + k0 * c[1]), 4), offset_err_s=round(float(scale * np.sqrt(v @ cov @ v)), 4),
-                rms_ms=round(1e3 * float(np.sqrt(np.mean(r ** 2))), 2), placed=int(len(ts)))
+                rms_ms=round(1e3 * float(np.sqrt(np.mean(r ** 2))), 2), placed=int(len(ts)),
+                tol_s=round(float(PERIOD_SIGMAS * scale * np.median(es)), 4))
 
 
 def timing_said(r):
@@ -2387,8 +2600,16 @@ def timing_said(r):
     if pr and pr.get("p_err_s") is not None:
         txt += (f"; on a period of {pr['p_s']:.4f} +- {pr['p_err_s']:.4f} s, its marks at {pr['offset_s']:+.3f} +- "
                 f"{pr['offset_err_s']:.3f} s and every period after ({pr['steps_on']} of its {pr['marks']} marks called, "
-                f"placed on the lines to {pr['rms_ms']:.1f} ms rms; median step {pr['dt_ms_median']:+.3f} ms): the sound "
-                "was processed in pieces that long and joined")
+                f"placed on the lines to {pr['rms_ms']:.1f} ms rms; median step {pr['dt_ms_median']:+.3f} ms; so many on "
+                f"one period by accident: {pr['chance']:.1g})")
+        if pr["chance"] <= PERIOD_P:
+            txt += ": the sound was processed in pieces that long and joined"
+        pc = pr.get("piece")
+        if pc:
+            txt += (f". Period and step together fit pieces of {pc['whole_s']:g} s that each lost "
+                    f"{pc['lost_ms']:+.3f} ms ({pc['s']:.4f} +- {pc['err_s']:.4f} s"
+                    + (f", the step taken {pc['periods_added']:+d} of its lowest line's periods" if pc["periods_added"] else "")
+                    + f"; a fit this close to a whole second by accident: {pc['chance']:.2g})")
     elif pr:
         txt += (f"; on a period of {pr['p_s']:.3f} s from {pr['offset_s']:.2f} s ({pr['steps_on']} of its {pr['marks']} marks "
                 f"called, median step {pr['dt_ms_median']:+.3f} ms): the sound was processed in pieces that long and joined")
@@ -2403,10 +2624,12 @@ def timing_plainly(r):
     pr = r.get("period")
     if not t and not pr:
         return None
-    if pr:
+    if pr and pr.get("chance", 0.0) <= PERIOD_P:
         return (f"The sound was cut into pieces {pr['p_s']:.1f} seconds long and joined again: at every join each steady "
                 f"tone skips forward by the same small time, about {abs(pr['dt_ms_median'] or 0):.2f} thousandths of a "
                 "second, as when a little of the sound is lost at each join.")
+    if not t:
+        return None
     ats = ", ".join(format(q["t_s"], ".1f") for q in t[:6])
     return (f"The sound skips at {ats} seconds: every steady tone jumps there by the "
             "same small time, as when sound is cut out or joined.")
@@ -2713,12 +2936,14 @@ def marks_said(r):
         return ""
     fs = r.get("sample_rate") or 48000
     ch = {"both": "both channels (the same sound)", "mono": "the sound"}.get(pr["channel"], f"the {pr['channel']} channel")
-    deep = (f" (every {_ordinal(pr['deep_every'])} deep; " + ("the clock lines' steps show the joins between them)"
-                                                              if pr.get("by_lines") else
-                                                              f"the {pr['between']['between']} between fall at their instants "
-                                                              f"too, chance {pr['between']['chance']:.1g})")) if pr.get("deep_every") else ""
+    deep = (" (" + ("the clock lines' steps show the joins between them)" if pr.get("by_lines") else
+                    f"the {pr['between']['between']} between fall at their instants too, chance "
+                    f"{pr['between']['chance']:.1g})")) if pr.get("deep_every") else ""
+    at = (f"at {pr['hits']} of the {pr['marks']} deep marks, on every {_ordinal(pr['deep_every'])} join{deep}; the joins every"
+          if pr.get("deep_every") else f"at {pr['hits']} of {pr['marks']} marks of one period:")
+    deep = ""
     txt = (f"Chunk marks: on {ch} the level falls {min(pr['depth_db']):.0f}-{max(pr['depth_db']):.0f} dB within a quarter of a "
-           f"millisecond and comes back, at {pr['hits']} of {pr['marks']} marks of one period{deep}: "
+           f"millisecond and comes back, {at}{deep} "
            f"{pr['p_s']:.6f} s +- {max(1.0, pr['p_err_s'] * 1e6):.0f} us, the marks at {pr['offset_s'] * 1e3:+.3f} +- "
            f"{pr['offset_err_s'] * 1e3:.3f} ms and every period after (sample {int(round(pr['offset_s'] * fs))} at "
            f"{fs / 1000:g} kHz), {pr['rms_ms']:.2f} ms rms about them; so many by accident at this channel's "
@@ -5189,6 +5414,23 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fams["searched"] = airframe_search(x, fams) if (platform or "aircraft") == "aircraft" else []
     except Exception as e:
         fams["searched"], fams["search_error"] = [], str(e)
+    try:                                            # after the namings: they read the record as before
+        pt = part_supplies(x, fams)
+        if pt:
+            f2 = pt["supplies"][1]["f0_hz"]
+            for L in ls:                            # the second supply's own lines (PR106's x5, read as a sideband)
+                k = round(L["hz"] / f2)
+                if 1 <= k <= BUS[1] and abs(L["hz"] - k * f2) <= max(SUPPLY_FLOOR, SUPPLY_TOL * L["hz"]) \
+                        and (L.get("is") is None or "sideband" in str(L.get("is"))):
+                    L["is"] = "the second 400-Hz supply"
+            for c in fams.get("clocks", []):        # a clock family now locked to a supply: its lines say so
+                for L in ls:
+                    if c.get("label_was") and L.get("is") == c["label_was"]:
+                        L["is"] = c["label"]
+            on2 = lambda hz: abs(hz - round(hz / f2) * f2) <= max(SUPPLY_FLOOR, SUPPLY_TOL * hz)
+            fams["sidebands"] = [sb for sb in fams.get("sidebands", []) if not any(on2(h) for h in sb.get("hz", ()))]
+    except Exception as e:
+        fams["part_error"] = str(e)
     try:
         fields["impulses"] = impulses(x)
     except Exception as e:
