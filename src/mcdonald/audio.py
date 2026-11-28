@@ -3638,6 +3638,14 @@ SEARCH_BLADE_DB = 6.0  # a rotor entry's comb on a propeller entry's shaft speed
                       # comb of four near-equal members had its x4 the highest by 2.5 dB (PR160)
 
 
+SEARCH_SHAFT_FREED = True  # a rotor's comb read over the record's own low cut (`freed`: its fundamental not asked) is
+                       # asked whether a propeller turns inside the rotor's window (`shaft_in_window`, round 5, agent
+                       # `phone`): the fundamental was the one test that told a rotor's comb from a propeller's shaft
+                       # orders there (a C-130's, a C-130J's, or a P-3's 17.0 Hz in an H-60's window), and `shaft_of`
+                       # asks only at the comb's own F. A C-130J cabin (held-out 2026-11-25, DVIDS 826391 from 78 s) mixed
+                       # 18 dB over NASA D024 read a 25-Hz cut; its shaft orders on 17.007 Hz, the blade-pass 17.7 dB over
+                       # every other order, gave an H-60 comb on 17.30 Hz (1.7 % off, out of `shaft_of`'s reach) its x2
+                       # and x6 from their flanks, and a line at 80.0 Hz stood for its tone
 SEARCH_MOST_UNDER = 0.8   # a comb whose fundamental lies under the band (a CH-47's 11.25 Hz, heard from its 2nd member)
                        # and that does not stand as a long comb needs this share of its members in the band: four of
                        # its five. Every other entry's comb is asked two things of its fundamental (the loudest of the
@@ -3691,6 +3699,68 @@ LOW_CUT_PCT = 20.0             # the percentile of a band's bins that is its flo
 LOW_CUT_DB = 20.0              # dB under the reference: a band the chain did not keep
 TONE_UNDER_CUT = True          # a naming tone under the record's own low cut names only where the windows' own test hears it
                                # (`stands`): the integrated reading and the tone in step are not asked there (round 5, r9b)
+LOW_CUT_PHONES = (35, 100)     # Hz: the low cuts of the phones measured (above); a cut over the top of this range is
+LOW_CUT_CALL = 120.0           # ... more than a phone's own microphone makes: a call's, a voice memo's, or a messaging
+                               # app's copy (they cut under 150-300 Hz; the harness's phone, a voice band, reads 42-150)
+
+
+def _rotors_under(cut):
+    """The table's rotors and proprotors whose blade-pass lies under the record's low cut (as `airframe_search`'s `up`)."""
+    return [a for a in PROPELLERS if a.get("kind") in ("rotor", "proprotor")
+            and a["blades"] * a["rpm"] / 60 * (1 + _match(a)) < cut]
+
+
+def _short_name(airframe):
+    return airframe.split(" with ")[0].split(" in airplane mode")[0].split(" helicopter")[0].split(",")[0]
+
+
+def _serial(v):
+    """a, b, and c (the serial comma)."""
+    v = list(v)
+    return v[0] if len(v) == 1 else f"{v[0]} and {v[1]}" if len(v) == 2 else ", ".join(v[:-1]) + ", and " + v[-1]
+
+
+def low_cut_said(cut):
+    """The record's low cut, said (for `finding`); "" where nothing is cut (BAND[0])."""
+    if cut is None or cut <= BAND[0]:
+        return ""
+    txt = (f"Under {cut:.0f} Hz the record's floor lies {LOW_CUT_DB:g} dB or more under its floor at {LOW_CUT_REF[0]:g}-"
+           f"{LOW_CUT_REF[1]:g} Hz: a low cut (a microphone's, a phone's, or an earlier copy's), which moves no frequency.")
+    rot = _rotors_under(cut)
+    if rot:
+        bp = [a["blades"] * a["rpm"] / 60 for a in rot]
+        names = list(dict.fromkeys(_short_name(a["name"]) for a in rot))
+        txt += (f" The blade-pass of {_serial(names)} ({min(bp):.1f}-{max(bp):.1f} Hz) lies under it: their combs are read "
+                "from their members over the cut, and a fundamental not heard there is no evidence either way.")
+    if cut >= LOW_CUT_CALL:
+        txt += (f" A cut this high is over the {LOW_CUT_PHONES[0]}-{LOW_CUT_PHONES[1]} Hz of the phones measured: a call's, "
+                "a voice memo's, or a messaging app's copy.")
+    return txt
+
+
+def low_cut_plainly(cut):
+    """The record's low cut in plain words, where something is cut; else None (written to `sciencespeak`)."""
+    if cut is None or cut <= BAND[0]:
+        return None
+    txt = (f"The lowest pitches are missing, under about {cut:.0f} Hz. The microphone, the phone's or camera's own "
+           "processing, or a later copy took them out. That moves no pitch, so a tone that is heard is as exact as in any "
+           "recording.")
+    rot = _rotors_under(cut)
+    if rot:
+        bp = [a["blades"] * a["rpm"] / 60 for a in rot]
+        every = len(rot) == len([a for a in PROPELLERS if a.get("kind") in ("rotor", "proprotor")])
+        osprey = any(a.get("kind") == "proprotor" for a in rot)
+        at = f"at {min(bp):.0f} Hz" if round(min(bp)) == round(max(bp)) else f"at {min(bp):.0f} to {max(bp):.0f} Hz"
+        txt += (f" Every helicopter the tool knows, and the Osprey, makes its lowest rotor tone under that, {at}." if every
+                else f" The rotors of some helicopters{', and the Osprey' + chr(39) + 's,' if osprey else ''} make their "
+                     f"lowest tone under that, {at}.")
+        txt += (" That tone is the rate at which the blades pass. Here it cannot be heard, and that it is not heard says "
+                "nothing. The tool reads such a rotor from its higher tones.")
+    if cut >= LOW_CUT_CALL:
+        txt += (f" A cut this high is more than a phone's own microphone makes: the phones measured cut under "
+                f"{LOW_CUT_PHONES[0]} to {LOW_CUT_PHONES[1]} Hz. A phone call, a voice memo, or a messaging app's copy cuts "
+                "this high. The original file from the phone may keep more.")
+    return txt
 
 
 def low_cut(x, fs=FS):
@@ -4356,6 +4426,37 @@ def airframe_search(x, fams, fs=FS):
                 return b["name"].split()[0]
         return None
 
+    def shaft_in_window(a):
+        """The propeller entry that turns inside rotor entry `a`'s window, read at its own shaft speed: the highest peak
+        of the record (a local maximum: not the flank of a line beyond the stretch) at its blade count times the window,
+        where that propeller's MATCH reaches into it, is its blade-pass, and it stands SEARCH_BLADE_DB over every other
+        order of that shaft (to SEARCH_K_LONG), another of which stands too -- `shaft_of`'s test, at the propeller's
+        place rather than the comb's fitted F. Asked of a comb whose fundamental is not asked (`freed`;
+        SEARCH_SHAFT_FREED). (Its highest bin alone took a T56's 68.0 Hz, beyond an Osprey's window at 333 rpm, from the
+        flank it lays on the window's edge, and three Osprey cabins planted in AC-130 tracks were lost so.)"""
+        bp_a = a["blades"] * a["rpm"] / 60
+        lo, hi = bp_a * (1 - _match(a)), bp_a * (1 + _match(a))
+        for b in PROPELLERS:
+            if b.get("kind") in ("rotor", "proprotor"):
+                continue
+            n_b, bp = b["blades"], b["blades"] * b["rpm"] / 60
+            s_lo, s_hi = max(lo, bp / n_b * (1 - MATCH)), min(hi, bp / n_b * (1 + MATCH))
+            sel = [j for j in np.flatnonzero((f >= n_b * s_lo) & (f <= n_b * s_hi))
+                   if 0 < j < len(E) - 1 and E[j] >= E[j - 1] and E[j] >= E[j + 1]]
+            if s_lo >= s_hi or not sel:
+                continue
+            G = float(f[max(sel, key=lambda j: E[j])]) / n_b
+            hk = {k: _peak_near(f, E, k * G, max(res / 2, 0.003 * k * G)) for k in range(1, SEARCH_K_LONG + 1)
+                  if BAND[0] <= k * G <= COMB_TOP}
+            rest = [v for k, v in hk.items() if k != n_b]
+            # (a shaft's orders: another of them stands too -- a lone line there is no propeller's: an Osprey at 333 rpm
+            # through a phone, planted in DOD_111689030, held-out 2026-11-23 DVIDS 872282, beside the track's own line at
+            # 101.25 Hz, every other order of 16.875 Hz at the floor)
+            if hk.get(n_b, 0.0) >= SEARCH_PRESENT and rest and max(rest) >= SEARCH_PRESENT and \
+                    10 * np.log10(hk[n_b]) - 10 * np.log10(max(rest)) >= SEARCH_BLADE_DB:
+                return b["name"].split()[0]
+        return None
+
     # the combs the lines have named, by airframe (for `contended`)
     named_at = {}
     for s_ in fams.get("series", []):
@@ -4551,6 +4652,9 @@ def airframe_search(x, fams, fs=FS):
             # and left x4, 68.9 Hz, 6 dB the highest; round 2, the official `airframes` study on 56d4dbc)
             carried = long and not (z >= SEARCH_Z and loud and (fz is None or fz >= SEARCH_TONE_Z))
             shaft = shaft_of(F) if carried else None
+            # ... and where the chain took the comb's bottom, whether a propeller turns in the window (`shaft_in_window`)
+            if shaft is None and freed and SEARCH_SHAFT_FREED:
+                shaft = shaft_in_window(a)
             # a comb with no fundamental in the band shows more of itself: four of its five members, or the long comb
             # (SEARCH_MOST_UNDER)
             under = bool(F < low_f and not long and most < SEARCH_MOST_UNDER)
@@ -7079,6 +7183,11 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fields["edge"] = band_edge(path, info, t0, min(span, EDGE_S))
     except Exception as e:                          # the lines stand without it
         fields["edge"], fields["edge_error"] = None, str(e)
+    try:                                            # the bottom of the band, as `edge` is its top (round 5, `phone`)
+        if not light:
+            fields["low_cut_hz"] = round(float(low_cut(x)), 1)
+    except Exception as e:                          # the lines stand without it
+        fields["low_cut_hz"], fields["low_cut_error"] = None, str(e)
     try:
         if not light:
             fields["marks"] = chunk_marks(path, info, t0, span, fields.get("timing"))
@@ -7108,6 +7217,7 @@ def finding(fields):
         ds = drones_said(fields.get("drones"))       # a multirotor's tones wander: it is heard with no steady line
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
                 f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else "")
+                + (" " + low_cut_said(fields.get("low_cut_hz")) if low_cut_said(fields.get("low_cut_hz")) else "")
                 + (" " + ms if ms else "") + (" " + ds if ds else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
@@ -7301,6 +7411,9 @@ def finding(fields):
         e = edge_said(fields["edge"])
         if e:
             say.append(e)
+    lc = low_cut_said(fields.get("low_cut_hz"))
+    if lc:
+        say.append(lc)
     if fields.get("timing"):
         say.append(timing_said(fields["timing"]))
     ms = marks_said(fields.get("marks"))
@@ -7461,7 +7574,8 @@ def plainly(fields):
     elif not ls:
         return ("There is sound, but no steady tone in it.",
                 ["What is heard, such as voices, wind or noise, does not name a machine or a power supply."]
-                + [q for q in [edge_plainly(fields.get("edge")), marks_plainly(fields.get("marks"))] if q])
+                + [q for q in [edge_plainly(fields.get("edge")), low_cut_plainly(fields.get("low_cut_hz")),
+                               marks_plainly(fields.get("marks"))] if q])
     else:
         head, nothing = "There is sound, with steady tones in it, but they name nothing known.", True
     rest = []
@@ -7556,6 +7670,9 @@ def plainly(fields):
     ep = edge_plainly(fields.get("edge"))
     if ep:
         rest.append(ep)
+    lp = low_cut_plainly(fields.get("low_cut_hz"))
+    if lp:
+        rest.append(lp)
     tp = timing_plainly(fields.get("timing"))
     if tp:
         rest.append(tp)

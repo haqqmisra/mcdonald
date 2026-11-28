@@ -1417,6 +1417,77 @@ def test_one_osprey_one_setting_at_a_time():
           f"333 yields to {rows['333'].get('yields_to')}")
 
 
+def test_a_propeller_in_the_window_of_a_comb_read_over_the_cut():
+    """A rotor's comb read over the record's own low cut (its fundamental not asked) is asked whether a propeller turns
+    inside the rotor's window (`shaft_in_window`, SEARCH_SHAFT_FREED): a C-130J's shaft orders (17.0 Hz, its 102-Hz
+    blade-pass far over the rest) under a 30-Hz cut, with an H-60's x3, x4, x5, and x7 on 17.27 Hz and its tone, its x2
+    and x6 given by the flanks of the propeller's 34.0 and 102.0 Hz (as a C-130J cabin over NASA D024 gave them, held-out
+    2026-11-25 DVIDS 826391): not named, and named without the guard. The same comb whole, with no propeller: named."""
+    print("a propeller in the window of a comb read over the cut")
+    from scipy.signal import butter, sosfilt
+    rng = np.random.default_rng(3)
+    n = int(40 * FS)
+    t = np.arange(n) / FS
+
+    def wander(hz, amp, rel=0.004, tau=2.0):
+        k = int(tau * FS)
+        ker = np.hanning(k)
+        w = np.convolve(rng.normal(0, 1, n + k), ker / ker.sum(), mode="valid")[:n]
+        return amp * np.sin(2 * np.pi * np.cumsum(hz * (1 + rel * w / (w.std() + 1e-12))) / FS + rng.uniform(0, 6.3))
+
+    def record(own, lean):
+        x = sosfilt(butter(8, 30.0, btype="high", fs=FS, output="sos"), rng.normal(0, 1, n))
+        for k in own:
+            x += 0.05 * np.sin(2 * np.pi * k * 17.27 * t + rng.uniform(0, 6.3))
+        x += 0.06 * np.sin(2 * np.pi * 4.611 * 17.27 * t)
+        for hz, amp in lean:
+            x += wander(hz, amp)
+        return x.astype(np.float32)
+
+    def h60(x, guard=True):
+        ls, fams = read_ac(x)
+        A.SEARCH_SHAFT_FREED = guard
+        try:
+            return next(q for q in A.airframe_search(x, fams) if q["airframe"].startswith("H-60"))
+        finally:
+            A.SEARCH_SHAFT_FREED = True
+    x = record((3, 4, 5, 7), ((34.0, 0.5), (102.0, 3.0)))
+    q, q0 = h60(x), h60(x, guard=False)
+    check(not q["identified"] and q.get("shaft_of") == "C-130J" and q0["identified"],
+          "a C-130J's shaft orders in the window: the comb over the cut is not an H-60's",
+          f"named {q['identified']} (shaft of {q.get('shaft_of')}, under the cut {q.get('under_cut')}); without the guard {q0['identified']}")
+    q = h60(record((2, 3, 4, 5, 6, 7), ()))
+    check(q["identified"] and q.get("under_cut"), "the same comb whole, no propeller: named",
+          f"named {q['identified']}, under the cut {q.get('under_cut')}, shaft of {q.get('shaft_of')}")
+
+
+def test_the_low_cut_is_said():
+    """The record's low cut (`low_cut`) is said in the finding and in plain words (`low_cut_said`, `low_cut_plainly`):
+    nothing where the record is not cut; where it is, that it moves no pitch, and which rotors' lowest tone lies under it
+    (so that an absent rotor fundamental says nothing); over the phones' own cuts, that a call or an app's copy cuts so.
+    `measure` reads it: a record cut under 60 Hz by an 8th-order high-pass reads a cut there, white noise none."""
+    print("the low cut is said")
+    check(A.low_cut_said(A.BAND[0]) == "" and A.low_cut_plainly(A.BAND[0]) is None, "no cut: nothing said")
+    p = A.low_cut_plainly(42.0)
+    check("42 Hz" in p and "moves no pitch" in p and "Osprey" in p and "says nothing" in p and "call" not in p,
+          "a 42-Hz cut, in plain words: no pitch moved; the rotors' lowest tones under it", p)
+    check("call" in A.low_cut_plainly(150.0) and "call" in A.low_cut_said(150.0), "a 150-Hz cut: a call's or an app's copy")
+    check("H-60" in A.low_cut_said(25.0) and "CH-53E" not in A.low_cut_said(25.0) and "CH-53E" in A.low_cut_said(72.0),
+          "the rotors named are those whose blade-pass lies under the cut", A.low_cut_said(25.0))
+    fields = dict(audio_streams=[{}], silent=False, lines=[], families={}, windows=10, peak_dbfs=-3.0, low_cut_hz=42.0)
+    head, rest = A.plainly(fields)
+    check(any("under about 42 Hz" in q for q in rest) and "Under 42 Hz" in A.finding(fields),
+          "the finding and the plain words say it", f"{head} {rest}")
+    from scipy.signal import butter, sosfilt
+    x = RNG.normal(0, 1, int(30 * 48000))
+    with tempfile.TemporaryDirectory() as d:
+        _wav(os.path.join(d, "cut.wav"), sosfilt(butter(8, 60.0, btype="high", fs=48000, output="sos"), x))
+        _wav(os.path.join(d, "flat.wav"), x)
+        cut = A.measure(os.path.join(d, "cut.wav"), fps=30, platform="hand").fields.get("low_cut_hz")
+        flat = A.measure(os.path.join(d, "flat.wav"), fps=30, platform="hand").fields.get("low_cut_hz")
+    check(cut is not None and 36 <= cut <= 60 and flat == A.BAND[0], "measure reads the cut", f"cut {cut}, flat {flat}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -3086,6 +3157,7 @@ def main():
               test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
+              test_a_propeller_in_the_window_of_a_comb_read_over_the_cut, test_the_low_cut_is_said,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine):
         t()
     if traffic.WARNS:
