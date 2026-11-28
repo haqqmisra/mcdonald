@@ -2503,11 +2503,14 @@ def impulses_plainly(r, platform="aircraft"):
 # the nearest free corpus to ATCO2, whose free hour was scored whole). Normalized word error (van Doorn et al.'s
 # normalizer), with the gate, beam 5, no prompt -> with the radio prompt: small.en 25.2 / 70.1 % -> 22.1 / 54.3 %;
 # large-v3-turbo 19.4 / 60.8 % -> 17.6 / 52.0 %; large-v3 16.3 / 56.6 % -> 16.1 / 49.9 % (ATCOSIM / UWB-ATCC).
-SPEECH_MODEL = "large-v3-turbo"   # the default: two-thirds of small.en's word error left over on ATCOSIM, and 10 points
-                                  # off UWB-ATCC's, at about [K] times small.en's time on a processor (int8, 4 threads)
+SPEECH_MODEL = "large-v3-turbo"   # the default: 6 points off small.en's word error on ATCOSIM and 9 off UWB-ATCC's,
+                                  # at 1.7-2.7 times its time on a processor (int8, 4 threads, NASA D012's 211 s of crew
+                                  # and air-ground speech: 4.1-11.4 s a minute of sound, against small.en's 2.4-4.3;
+                                  # the lower figure with arthur's AMX units, the higher held to AVX2 as on most PCs)
 SPEECH_FAST = "small.en"          # the fast choice (as before round 5)
-SPEECH_BEST = "large-v3"          # the most accurate measured; [C] the time of the default. distil-large-v3 and v3.5
-                                  # read air traffic worse than small.en (ATCOSIM 27.0 and 23.5 %) and take no prompt
+SPEECH_BEST = "large-v3"          # the most accurate measured, at 1.8-3 times the default's time (12.4-20.8 s a minute);
+                                  # distil-large-v3 and v3.5 read air traffic no better than small.en (ATCOSIM 27.0 and
+                                  # 23.2 %) and take no prompt; medium.en ran as the default does at a slower decoder
 SPEECH_BEAM = 5                   # beam 1 cost 0.8-2.6 points on ATCOSIM for every model
 SPEECH_VAD = True                 # Silero's gate stays on: without it every model wrote words on noise -- on 16-21 of
                                   # the 22 PURSUE/AARO channels with no speech (by the crew-speech study's reading) and on

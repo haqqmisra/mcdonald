@@ -1364,7 +1364,8 @@ UWB-ATCC, with the gate and beam 5:
   16.3 / 56.6 %; distil-large-v3 27.0 / 67.1 % and distil-large-v3.5 23.2 / 67.3 % (no better than small.en, and a
   prompt does not help them).
 - *The radio prompt* (`SPEECH_PROMPTS["radio"]`: a short transcript in air-traffic phraseology, the NATO alphabet, and
-  numbers spoken digit by digit, passed as the text before the recording) helps every large model most on real radio:
+  numbers spoken digit by digit, passed as the text before the recording) helps every model but the distilled ones,
+  most on real radio:
   small.en 22.1 / 54.3 %, large-v3-turbo 17.6 / 52.0 %, large-v3 16.1 / 49.9 %.
 - *The gate stays on* (`SPEECH_VAD`). Without it every model wrote words on noise: on 15-21 of the 22 PURSUE and AARO
   channels that hold no speech (by the crew-speech study's reading) and on 22-120 of 120 AeroSonicDB background
@@ -1376,6 +1377,14 @@ UWB-ATCC, with the gate and beam 5:
   of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
 - *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
 - int8 on a processor reads as float16 on a graphics card (small.en: 27.1 against 27.6 % on the same 48 utterances).
+  Not bit for bit across processors: held to AVX2, large-v3 read 9 words of Go Fast where it read 47 with arthur's AMX
+  units (its decoding fell back to higher temperatures), so a hard record's reading can differ from computer to
+  computer.
+- *Cost* (int8, 4 threads; NASA D012, 211 s of crew and air-ground speech; arthur's Xeon with its AMX units, and held to
+  AVX2 as on most desktop and laptop processors): small.en 2.4 and 4.3 s a minute of sound, large-v3-turbo 4.1 and
+  11.4, large-v3 12.4 and 20.8. Hence the defaults (`SPEECH_MODEL` large-v3-turbo; `SPEECH_FAST` small.en,
+  `SPEECH_BEST` large-v3), the gate on, beam 5, and no prompt unless asked: no reference text says what the radio
+  prompt does to speech that is not air traffic.
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
