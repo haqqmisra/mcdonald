@@ -2616,6 +2616,8 @@ def test_measure_reads_a_pass_on_the_ground_only():
               "on the ground: the pass read and said", f"{f.get('passes_error')}")
         f = A.measure(os.path.join(d, "pass.wav"), fps=30, platform="aircraft").fields
         check("passes" not in f and "passed" not in f["finding"], "recorded on an aircraft: not read")
+
+
 def _walk(n, rng, rel, tau=1.5):
     """A smooth random wander of relative size `rel` (sd) and correlation time `tau` s, n samples at FS."""
     k = int(tau * FS)
@@ -2733,6 +2735,8 @@ def test_the_window_says_a_multirotor():
     g = dict(f, lines=[], families={})                # a multirotor heard with no steady line at all (its tones wander)
     check("small multirotor" in A.finding(g) and A.plainly(g)[0].startswith("The sound holds a small multirotor drone"),
           "and so do both where no tone holds still for a 4-s window")
+
+
 # ---- round 5 (2026-11-27, agent rotors): helicopters named by their tail rotor's comb --------------------------------
 def test_a_ch53e_by_its_tail_rotor():
     """A CH-53E's cabin: its four-bladed tail rotor's comb (46.6 Hz and harmonics) with the seven-bladed main rotor's
@@ -2815,6 +2819,8 @@ def test_a_uh1n_by_its_two_tones():
     check(not any(g.startswith("UH-1N") for g in got), "with the tail rotor alone: no UH-1N", f"{got}")
     got = reading(comb + [(1.03 * 5.1296 * F, 0.5), (71.35 * F, 0.3)], 63)
     check(not any(g.startswith("UH-1N") for g in got), "with the tail line 3 % off its ratio: no UH-1N", f"{got}")
+
+
 # ---- round 5 (2026-11-27, agent `match`): a comb and its tones integrated over every window ---------------------------
 def _integrated_of(x, word):
     """The `integrated` reading of the first entry whose name starts with `word`, on record x, with the search's own
@@ -2904,15 +2910,12 @@ def main():
               test_the_field_rate_is_not_the_mains, test_two_supplies_and_the_pulldown,
               test_a_bus_on_the_field_comb_is_only_possible, test_a_pass_gives_speed_and_range,
               test_what_the_window_says, test_the_platform_names_the_engine, test_the_command,
-              test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
-              test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
-              test_one_filter_at_two_loudnesses, test_two_supplies_in_one_short_piece,
-              test_a_clocks_phase_finds_the_joins, test_a_steps_instant_is_placed_on_the_lines,
-              test_chunk_marks_found_blind,
+              test_the_clips_own_sound_is_among_flickers_lookalikes,
+              test_an_electronic_clock_is_not_something_turning, test_the_band_edge_records_an_earlier_encode,
+              test_a_backgrounds_wall_the_loud_passages_pass, test_one_filter_at_two_loudnesses,
+              test_two_supplies_in_one_short_piece, test_a_clocks_phase_finds_the_joins,
+              test_a_steps_instant_is_placed_on_the_lines, test_chunk_marks_found_blind,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
-              test_a_clocks_phase_finds_the_joins,
-              test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts, test_a_shots_echo_is_counted_with_it,
-              test_syllables_are_not_shots, test_speech_is_optional_and_said_plainly,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
@@ -2922,25 +2925,22 @@ def main():
               test_the_search_reads_f_where_the_harmonics_peak, test_the_fit_is_not_dragged_by_a_neighbours_line,
               test_a_wandering_rotors_f_and_its_uncertainty, test_a_comb_outside_the_range_is_not_the_airframes,
               test_an_osprey_at_its_third_setting, test_a_comb_on_multiples_is_the_multiples_comb,
-              test_a_chinooks_tone_is_a_family,
-              test_a_long_comb_stands_member_by_member, test_a_propellers_shaft_orders_are_no_rotor,
-              test_a_guard_spares_the_rotors_own, test_on_a_short_record_the_tone_stands_unrivalled,
-              test_a_tone_in_few_windows_but_too_many_for_chance,
+              test_a_chinooks_tone_is_a_family, test_a_long_comb_stands_member_by_member,
+              test_a_propellers_shaft_orders_are_no_rotor, test_a_guard_spares_the_rotors_own,
+              test_on_a_short_record_the_tone_stands_unrivalled, test_a_tone_in_few_windows_but_too_many_for_chance,
               test_a_tone_and_a_comb_at_different_times_are_not_one_aircraft, test_a_tone_held_through_one_passage,
               test_a_second_tone_on_another_comb_is_that_combs, test_the_window_says_a_search_naming,
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
-              test_a_comb_names_only_where_the_airframe_flies,
-              test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts, test_a_pass_found_without_a_band,
-              test_measure_reads_a_pass_on_the_ground_only):
-              test_one_comb_is_one_aircrafts, test_a_multirotor_is_heard,
-              test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor):
-              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate,
-              test_a_uh1n_by_its_two_tones):
-              test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut,
-              test_a_rotor_under_the_records_cut, test_a_rotor_over_the_records_cut,
-              test_one_osprey_one_setting_at_a_time):
-              test_one_comb_is_one_aircrafts, test_a_comb_and_its_tones_integrated_over_the_windows):
+              test_a_comb_names_only_where_the_airframe_flies, test_a_blade_pass_on_a_slower_comb,
+              test_a_comb_with_no_fundamental_shows_more_of_itself, test_one_comb_is_one_aircrafts,
+              test_a_pass_found_without_a_band, test_measure_reads_a_pass_on_the_ground_only,
+              test_a_shots_echo_is_counted_with_it, test_syllables_are_not_shots,
+              test_speech_is_optional_and_said_plainly, test_a_multirotor_is_heard,
+              test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
+              test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
+              test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
+              test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
+              test_a_comb_and_its_tones_integrated_over_the_windows):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
