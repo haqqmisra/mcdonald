@@ -2285,6 +2285,10 @@ IMP_BLOCK = 0.005     # s: energy read in blocks this long
 IMP_MED_S = 2.0       # s: the running median the onsets stand over
 IMP_DB, IMP_HOLD_DB = 10.0, 4.0   # dB over it: an onset, and the level it lasts while over
 IMP_EDGE_S = 0.25     # s: an onset this near the record's start or end is where it was cut
+IMP_MIN_S = 2.0       # s: a record this long holds the running median's own window, and is read (it was 4 s until
+                      # round 5, which left PR119's 2.78 s and 522 of Kabealo's 847 one-device clips unread; on the 521
+                      # development clips of 2.3-4 s the events score as the longer ones do: within 10 ms precision
+                      # 0.61, recall 0.90)
 BURST_GAP_S = 1.0     # s: onsets closer than this are one burst
 BURST_MIN = 4         # onsets a burst needs for its spacing to be read
 BURST_REGULAR = 0.25  # ... and their spacings' spread (median absolute deviation over the median) under this for a rate
@@ -2323,10 +2327,11 @@ GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=20
 def impulses(x, fs=FS, platform=None):
     """Impulses in a record: {events (sound events: onsets with their echoes grouped and clutter beside a far louder
     sound left out), onsets, echoes, masked, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}],
-    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s.
+    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under
+    IMP_MIN_S.
     `platform` (PLATFORMS): inside a cabin (CABINS) an echo is looked for within ECHO_CABIN_S, else within ECHO_S."""
     x = np.asarray(x, float)
-    if len(x) < 4 * fs:
+    if len(x) < IMP_MIN_S * fs:
         return None
     onsets, n = _impulse_onsets(x, fs)
     ev = _impulse_events(onsets, ECHO_CABIN_S if platform in CABINS else ECHO_S)   # one a sound event: its echoes
