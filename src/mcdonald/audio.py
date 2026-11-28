@@ -5064,8 +5064,10 @@ def finding(fields):
     fam = fields.get("families") or {}
     ls = fields.get("lines") or []
     if not ls:
+        ds = drones_said(fields.get("drones"))       # a multirotor's tones wander: it is heard with no steady line
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
-                f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else ""))
+                f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else "")
+                + (" " + ds if ds else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
         say.append(f"{len(c['members'])} are the codec's ({c['what']}, multiples of {c['frame_hz']:g} Hz)"

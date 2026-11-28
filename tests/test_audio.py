@@ -2185,6 +2185,9 @@ def test_the_window_says_a_multirotor():
     bad = [w for w in TRADE if w in (head + " " + txt).lower()]
     check(not bad, "in words without the trade's", f"{bad}")
     check("small multirotor" in (A.finding(f) or ""), "the finding says it too")
+    g = dict(f, lines=[], families={})                # a multirotor heard with no steady line at all (its tones wander)
+    check("small multirotor" in A.finding(g) and A.plainly(g)[0].startswith("The sound holds a small multirotor drone"),
+          "and so do both where no tone holds still for a 4-s window")
 
 
 def main():
