@@ -1318,6 +1318,105 @@ def test_a_mains_track_follows_the_grid():
           f"{None if not r else (r['ks'], r['how'][:40], round(rms, 4))}")
 
 
+def test_a_rotor_heard_from_above_its_low_cut():
+    """A CH-47 through a phone whose low cut took x1 and x2: the lines read its even members as a series on 2 F (and
+    nothing on F, for want of a member at x1 or x2), while its whole comb stands member by member from x3. The search
+    names it: a series on 2 F, 3 F, or 4 F is F's own comb heard from above where F's long comb stands (`read_high`,
+    round 5). A comb on 2 F alone (nothing between its members) is still nobody's CH-47."""
+    print("a rotor heard from above its low cut")
+    F = 11.25
+    x = tones_([(k * F, 0.25 if k % 2 == 0 else 0.035) for k in range(3, 25)] + [(61.44 * F, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    q = {s.split()[0]: v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}["CH-47"]
+    series = [round(s["f0_hz"], 2) for s in fams.get("series", [])]
+    check(any(abs(G - 2 * F) < 0.1 for G in series) and q["identified"] and q["long_comb"],
+          "a CH-47 heard from x3, its even members a series on 2 F, is named",
+          f"series {series}; named {q['identified']}, long comb {q['long_comb']} (p {q['long_p']}), on other {q['on_other']}")
+    x = tones_([(k * F, 0.25) for k in range(4, 25, 2)] + [(61.44 * F, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    q = {s.split()[0]: v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}["CH-47"]
+    check(not q["identified"] and not q["long_comb"], "a comb on 2 F alone, with the same tone, is not",
+          f"named {q['identified']}, long comb {q['long_comb']}, on other {q['on_other']}")
+
+
+def test_a_rotor_under_the_records_cut():
+    """An H-60 through a phone that cut its sound under 60 Hz: the rotor's 17.24 and 34.5 Hz are gone, x3-x8 and the
+    tail rotor's 79.5 Hz are kept. The record's own cut is read from its floor (`low_cut`), and a rotor whose blade-pass
+    lies under it is read as one under the band is: from its members over the cut, five of its first six standing.
+    Named. A comb on 2 F with the same tone (its even members only over the cut) is not."""
+    print("a rotor under the record's own cut")
+    from scipy.signal import butter, sosfilt
+    F = 17.24
+    hp = lambda x: sosfilt(butter(4, 60.0, btype="high", fs=FS, output="sos"), x).astype(np.float32)
+    x = hp(tones_([(k * F, 0.08) for k in range(1, 9)] + [(4.611 * F, 0.08)], seconds=60))
+    cut = A.low_cut(x)
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(36 <= cut <= 60 and any("H-60" in n for n in got), "an H-60 heard from x3 over a 60-Hz cut is named",
+          f"cut {cut} Hz; named {got}; series {[round(s['f0_hz'], 2) for s in fams.get('series', [])]}")
+    x = hp(tones_([(k * F, 0.08) for k in range(2, 9, 2)] + [(4.611 * F, 0.08)], seconds=60))
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(not any("H-60" in n for n in got), "a comb on 2 F with the same tone is not", f"named {got}")
+    x = tones_([(k * F, 0.08) for k in range(1, 9)] + [(4.611 * F, 0.08)], seconds=60)
+    check(A.low_cut(x) == A.BAND[0], "a record with its low end kept has no cut", f"cut {A.low_cut(x)}")
+
+
+def test_a_rotor_over_the_records_cut():
+    """An Osprey at 333 rpm through a chain that cut its sound under 90 Hz (steeply), as a phone's chain does: the cut
+    taken before the chain's own floor is added (its codec's, 26 dB down), so the proprotors' 16.6, 33.2, and 49.8 Hz
+    are gone under that floor. The record's own cut is read from its floor (`low_cut`), and the rotor's comb is read over it: its long comb
+    from the cut up, and SEARCH_MOST of its first six members over the cut (x4-x9), not of x1-x6, three of which the
+    chain did not keep. Named. A comb on 2 F with the same tone is not; a record with its low end kept has no cut."""
+    print("a rotor read over the record's own cut")
+    from scipy.signal import butter, sosfilt
+    F = 16.61
+    def phone(parts):
+        x = sosfilt(butter(8, 90.0, btype="high", fs=FS, output="sos"), tones_(parts, seconds=60))
+        return (x + RNG.normal(0, 0.05, len(x))).astype(np.float32)
+    x = phone([(k * F, 0.03) for k in range(1, 25)] + [(55.49 * F, 0.03)])
+    cut = A.low_cut(x)
+    ls, fams = read_ac(x)
+    q = {s.split()[0] + (" 333" if "333" in s else ""): v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}
+    q = q.get("MV-22/CV-22 333") or {}
+    check(42 <= cut <= 85 and q.get("identified") and q.get("long_comb"), "an Osprey heard from x4 over a 90-Hz cut is named",
+          f"cut {cut} Hz; named {q.get('identified')}, present {q.get('present')}, long comb {q.get('long_comb')} (p {q.get('long_p')})")
+    x = phone([(k * F, 0.03) for k in range(2, 25, 2)] + [(55.49 * F, 0.03)])
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(not any("MV-22" in n for n in got), "a comb on 2 F with the same tone is not", f"named {got}")
+    x = tones_([(k * F, 0.03) for k in range(1, 25)], seconds=60)
+    check(A.low_cut(x) == A.BAND[0], "a record with its low end kept has no cut", f"cut {A.low_cut(x)}")
+
+
+def test_one_osprey_one_setting_at_a_time():
+    """An Osprey through a chain that cut its sound under 90 Hz, both settings' combs read over the cut: its 397-rpm comb
+    whole (x1-x24) with its tone, and beside it a 333-rpm comb missing its 6th and 7th members (four of its first six
+    over the cut standing) with its tone. Heard at the same times, the 333-rpm setting yields to the 397 (it stands on
+    fewer members, its fundamental not asked): one setting is named. Heard one after the other (40 s each, an Osprey
+    converting), both are named (`_settings_apart`)."""
+    print("one Osprey, one setting at a time")
+    from scipy.signal import butter, sosfilt
+    F1, F2 = 16.61, 19.80
+    c1 = [(k * F1, 0.03) for k in range(1, 25) if k not in (6, 7)] + [(55.49 * F1, 0.03)]
+    c2 = [(k * F2, 0.03) for k in range(1, 25)] + [(55.49 * F2, 0.03)]
+    chain = lambda x: (sosfilt(butter(8, 90.0, btype="high", fs=FS, output="sos"), x)  # noqa: E731
+                       + RNG.normal(0, 0.05, len(x))).astype(np.float32)
+    key = lambda q: next((r for r in ("333", "397", "410") if r + " rpm" in q["airframe"]), "")  # noqa: E731
+
+    def osprey(x):
+        ls, fams = read_ac(x)
+        rows = {key(q): q for q in A.airframe_search(x, fams) if q["airframe"].startswith("MV-22")}
+        return {k for k, q in rows.items() if q["identified"]}, rows
+    got, rows = osprey(chain(tones_(c1 + c2, seconds=80)))
+    check(got == {"397"} and rows["333"].get("yields_to"), "both combs at once: only the 397-rpm setting is named",
+          f"named {sorted(got)}; 333 yields to {rows['333'].get('yields_to')}, under the cut {rows['333'].get('under_cut')}")
+    x = np.concatenate([tones_(c1, seconds=40), tones_(c2, seconds=40)])
+    got, rows = osprey(chain(x))
+    check(got == {"333", "397"}, "one after the other: both settings are named", f"named {sorted(got)}; "
+          f"333 yields to {rows['333'].get('yields_to')}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -2759,6 +2858,9 @@ def main():
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor):
               test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate,
               test_a_uh1n_by_its_two_tones):
+              test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut,
+              test_a_rotor_under_the_records_cut, test_a_rotor_over_the_records_cut,
+              test_one_osprey_one_setting_at_a_time):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
