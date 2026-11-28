@@ -3429,8 +3429,22 @@ def airframe_search(x, fams, fs=FS):
             for F0, how in ([(q["f0_hz"], "search") for q in tried] + [q for q in _step_candidates(fams, a, tried) if q[1] == "series"]):
                 if all(abs(F0 / G - 1) > 0.002 for G, _ in cands):
                     cands.append((float(F0), how))
+            cands = cands[:FOLLOW_TRY + 1]
+            if INTEGRATED_SCAN and W_cache[0]:
+                # (the realistic ceiling's reading, `match` round 5: the entry's whole range in flight scanned, the
+                # places whose comb stands and whose tones pass, best first, each then held to every test below)
+                from scipy.stats import norm
+
+                def comb_z_scan(F_, rotor_=rotor):
+                    z_ = (comb(F_)[0] - med) / mad
+                    if rotor_:
+                        z_ = max(z_, float(norm.isf(max(_long_comb(f, E, F_, given)["p_all"], 1e-300))))
+                    return float(z_)
+                for F0, _ in integrated_places(integrated(W_cache[0], a, comb_z_scan), short=n < SEARCH_SHORT)[:INTEGRATED_SCAN_TRY]:
+                    if all(abs(F0 / G - 1) > 0.002 for G, _ in cands):
+                        cands.append((float(F0), "scan"))
             tried_ig = []
-            for F0, how in (cands if W_cache[0] else [])[:FOLLOW_TRY + 1]:
+            for F0, how in (cands if W_cache[0] else []):
                 # the comb's own tests at F0, as in the candidates' loop (`comb_ok`), the sum's z at INTEGRATED_COMB_Z
                 F = F0
                 h = comb(F)[1]
@@ -3759,6 +3773,8 @@ def tones_summed(f, E, a, F):
 # another comb or another searched comb, apart, a sideband, a tone the lines gave to another airframe, contended --
 # by the contender's tone in the windows or integrated).
 INTEGRATED = True
+INTEGRATED_SCAN = False      # the range in flight scanned for places as well (the ceiling study's reading; not adopted)
+INTEGRATED_SCAN_TRY = 3      # ... its best places tried
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
 INTEGRATED_CAP_TONE = 20.0   # a tone's window power over the noise counts at most this (13 dB): one loud instant of
