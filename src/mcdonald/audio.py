@@ -5482,6 +5482,12 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fields["impulses"] = impulses(x)
     except Exception as e:
         fields["impulses"], fields["impulses_error"] = None, str(e)
+    if PASS_IN_MEASURE and platform != "aircraft":
+        # a microphone that rides with an aircraft hears its own machinery without Doppler: no pass is read there
+        try:
+            fields["passes"] = passes(x)
+        except Exception as e:                      # the rest stands without it
+            fields["passes"], fields["passes_error"] = None, str(e)
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
     fields["lookalikes"] = lookalike_entries(fields, rate)
@@ -5498,6 +5504,8 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     if used and res and res > 1.0 / WIN_S + 1e-6:
         fields["short"] = True
     fields["finding"] = finding(fields)
+    if passes_said(fields.get("passes")):
+        fields["finding"] += " " + passes_said(fields["passes"])
     if out is not None and ls:
         try:
             files.append(figure(x, fields, f"{out}_audio.png"))
@@ -6461,6 +6469,752 @@ def flyover_said(r):
                     f"and r0 from {min(p['r0_m'] for p in ok):.0f} to {max(p['r0_m'] for p in ok):.0f} m: hold the rest tone "
                     "(--rest, from an identified airframe) to pin them.")
     return txt
+
+
+# ---- an aircraft heard passing, found without being told where (round 5, 2026-11-27) ------------------------
+# `flyover` fits a pass in a band the user names, read at FLY_FS with one 0.5-s window. On RECORD 139 (DLR's A320
+# 186 m over a ground array at 88 m/s) that found nothing to fit: the jet's tones (fan tones, 1.5-4 kHz) lie above
+# FLY_FS / 2, sweep at up to 250 Hz/s (f0 v^2 / (c r0)) past FLY_STEP / FLY_HOP = 30 Hz/s, and fade for 1-2 s about
+# the closest point (the fan's 90-degree directivity null), so each tone is two pieces, one either side. `passes`
+# looks for the pass itself: sweeping tones anywhere in PASS_BAND, each followed at the window its sweep needs, the
+# pieces that one straight pass explains fitted together (one rest tone each, one speed, range and time), and the
+# same search run on the record played backwards as its chance: a straight pass only ever falls in pitch.
+PASS_PROFILE = 0.1           # the rest tones' profile spans this share either side of the fit's
+PASS_TRADE_SAID = "other rest tones fit as well"
+PASS_SPAN = 1.5              # a pass called explains this many times its turnover (r0 / v) of tone at least: its curve's
+                             # shape, not a fragment of it. AeroSonicDB's training background clips: the one pass that
+                             # passed every other test held 4.4 s of tone for a 4.4-s turnover; its aircraft 1 of 52
+                             # lost; RECORD 139's development microphones none (5.3-10.1 s against 1.9 s)
+PASS_THETA = 1.0             # s: an aircraft's curve turns over (r0 / v) in a second or more: a road vehicle passing within
+                             # 30 m at 20 m/s turns it in under two; AeroSonicDB's training aircraft 4.6-51 s (5-95 %)
+                             # where measured, its background clips' three fits that passed the checks 0.28, 0.42, 3.7 s
+PASS_LEVEL_DB = 4.0          # dB: an aircraft passing is louder about its closest point: within max(r0 / v, 1 s) of it
+                             # the record (50 Hz-4 kHz) stands this far over the quietest quarter of the rest
+                             # (`_pass_level`). AeroSonicDB's training aircraft called: 5th percentile 5.6 dB (198 of 204
+                             # kept); RECORD 139's 7-s records 4.8-5.0 dB (the record barely reaches past r0 / v);
+                             # cabin recordings the search had called a pass (UH-1Y, P-8A, C-130H flight deck) -3.7 to
+                             # 1.8 dB; AeroSonicDB background clips 1.0-8.7 dB (6 called, 2 kept); the MQ-9 heard from
+                             # the ground 9.1 and 10.2 dB
+PASS_COVER = 0.4             # a pass whose tones are heard in under this share of the time they span (`_pass_coverage`)
+PASS_RHO = 0.3               # ... AND whose record's level correlates with spherical spreading's shape under this
+                             # (`_pass_level`) is pieces of something that comes and goes, and is not called. Speech:
+                             # the Apollo 14 debriefing tape (NASA D026, PURSUE) made a "pass" of voiced fragments,
+                             # 0.26 and 0.09; AeroSonicDB's training aircraft called: coverage 5th percentile 0.40,
+                             # level correlation 0.39, none under both; RECORD 139 0.73-0.92 and 0.94-0.95
+PASS_IN_MEASURE = True       # `measure` reads passes on every record not made on an aircraft
+PASS_BAND = (16.0, 6000.0)   # Hz: tones looked for here (jets' fan tones reach 4 kHz on RECORD 139's approach)
+PASS_WINS = (0.5, 0.25, 0.125)   # s: windows a tone is followed at; hop a tenth of each. 0.5 s is `flyover`'s own;
+                             # 0.125 s keeps a 2.4-kHz fan tone sweeping 250 Hz/s within one resolution (RECORD 139,
+                             # development microphones)
+PASS_LO_HZ = 8.0             # Hz x s: a window W follows no tone under PASS_LO_HZ / W (four of its resolutions)
+PASS_STEP = 0.75             # Hz x s: a tone moves at most PASS_STEP / W Hz a hop (W = 0.5 s: FLY_STEP's 1.5 Hz in
+                             # FLY_HOP, 30 Hz/s; a quarter-length window follows 16 times the sweep, 480 Hz/s)
+PASS_START_DB = 12.0         # dB over the local median: a piece starts at a point this strong (EXCESS_DB) ...
+PASS_SEG_S = 1.0             # s: ... and is kept when it is followed this long
+PASS_TRACKS = 16             # pieces taken a window, strongest first
+PASS_PIECE_S = 120.0         # s: a long record is read in pieces this long, half of one apart (a pass heard over a
+                             # minute, AeroSonicDB's 60-s clips, fits in one)
+PASS_REL = 0.003             # a piece is explained by a pass where its frequency over the pass's Doppler factor holds
+                             # (robust spread) to this share of its rest tone plus FLY_SCALE at the piece's resolution
+                             # (0.3 Hz at 0.5 s: a real pass's track scatters 0.3-0.5 Hz at 68 Hz, Argyle)
+PASS_SWEEP = 0.01            # ... and the factor falls at least this share over the piece (a steady line is no
+                             # evidence for a pass, and any slow curve "explains" it)
+PASS_MIN_S = 4.0             # s: a pass explains at least this much of its tones' time ...
+PASS_OVER = 2.0              # ... and this many times what the best pass explains in the record played backwards,
+                             # where every falling piece rises (its chance: the record's own sweeps)
+PASS_V = (30.0, 300.0)       # m/s: an aircraft passing is called at these speeds: over a road's traffic (30 m/s,
+                             # 108 km/h; PASS_V_SAY says "or a road vehicle" under 40) and under Mach 0.9
+PASS_V_SAY = 40.0            # m/s: a source passing slower than this may be a road vehicle; said so
+PASS_PIECES_MAX = 40         # pieces a stretch's search weighs at most (the longest)
+PASS_PAIRS = 12              # ... and the longest this many are paired (one rest tone across a fade)
+PASS_BRIDGE_S = 1.0          # s: a tone is looked for again this far beyond its piece, about the fitted curve
+PASS_SEED_PTS = 60           # points of a piece a seed's fit takes (evenly spread): seeds only start the fits
+PASS_SEED_NFEV = 60          # evaluations a seed's fit may take
+PASS_SEEDS = 4               # passes suggested by the pieces that are fitted through (the most explained first): a
+                             # one-sided set of tones fits anywhere along the trade, so the far side decides
+
+
+def _pass_spectrogram(x, fs, W):
+    """(T, f, E): Hann windows W s long, a tenth of one apart, zero-padded twice; E is each bin's level in dB over its
+    own median in time, then over the local median in frequency (`_pass_excess`, blocks of max(40 Hz, PASS_LO_HZ / W))."""
+    n = int(W * fs)
+    N = 1 << int(np.ceil(np.log2(2 * n)))
+    hop = max(1, int(round(W * fs / 10)))
+    w = np.hanning(n)
+    f = np.fft.rfftfreq(N, 1 / fs)
+    keep = f <= min(PASS_BAND[1] + 200.0, fs / 2)
+    f = f[keep]
+    starts = np.arange(0, len(x) - n + 1, hop)
+    T = (starts + n / 2) / fs
+    S = np.empty((len(starts), len(f)))
+    for i0 in range(0, len(starts), 256):
+        idx = starts[i0:i0 + 256, None] + np.arange(n)[None, :]
+        S[i0:i0 + 256] = 10 * np.log10(np.abs(np.fft.rfft(x[idx] * w, N, axis=1)[:, keep]) ** 2 + 1e-20)
+    S -= np.median(S, axis=0, keepdims=True)         # what holds still all through (a steady line, the noise's
+                                                     # slope, under which the band's foot stood as "tones": RECORD 139's
+                                                     # 30-37 Hz) is no pass's: each bin over its own median in time
+    return T, f, _pass_excess(f, S, max(40.0, PASS_LO_HZ / W))
+
+
+def _pass_excess(f, S, ctx):
+    """Each bin's level over the local median (float32): medians of blocks ctx Hz wide, interpolated between their
+    centres (a running median over a spectrogram this long would cost a hundred times as much)."""
+    B = max(3, int(round(ctx / (f[1] - f[0]))))
+    nb = int(np.ceil(S.shape[1] / B))
+    P = np.pad(S, ((0, 0), (0, nb * B - S.shape[1])), mode="edge").reshape(S.shape[0], nb, B)
+    med = np.median(P, axis=2)
+    cen = (np.arange(nb) * B + (B - 1) / 2.0)
+    j = np.arange(S.shape[1])
+    k = np.clip(np.searchsorted(cen, j) - 1, 0, max(nb - 2, 0))
+    if nb > 1:
+        a = np.clip((j - cen[k]) / (cen[k + 1] - cen[k]), 0.0, 1.0)
+        M = med[:, k] * (1 - a) + med[:, k + 1] * a
+    else:
+        M = np.repeat(med[:, :1], S.shape[1], axis=1)
+    return (S - M).astype(np.float32)
+
+
+def _pass_pieces(T, f, E, W):
+    """The record's tones in window W as pieces followed by continuity (strongest start first): from a point
+    PASS_START_DB over its surroundings, frame by frame either way, the strongest peak within PASS_STEP / W Hz of the
+    last that stands FLY_DB, over fades of up to FLY_GAP_S; each piece's points masked before the next is looked for.
+    [dict(t, hz, db, W)] for pieces followed PASS_SEG_S or longer."""
+    lo, hi = max(PASS_BAND[0], PASS_LO_HZ / W), PASS_BAND[1]
+    sel = (f >= lo) & (f <= hi)
+    if not sel.any() or len(T) < 3:
+        return []
+    Em = np.where(sel[None, :], E, -99.0)
+    step = PASS_STEP / W
+    gap = max(1, int(round(FLY_GAP_S / (T[1] - T[0]))))
+    bw = max(2, int(round(step / (f[1] - f[0]))))
+    out = []
+    for _ in range(PASS_TRACKS * 3):
+        i0, j0 = np.unravel_index(np.argmax(Em), Em.shape)
+        if Em[i0, j0] < PASS_START_DB or len(out) >= PASS_TRACKS:
+            break
+        pts = {i0: j0}
+        for d in (1, -1):
+            j, miss, i = j0, 0, i0 + d
+            while 0 <= i < len(T) and miss < gap:
+                w = np.flatnonzero(np.abs(f - f[j]) <= step)
+                jj = w[np.argmax(Em[i, w])]
+                if Em[i, jj] >= FLY_DB:
+                    pts[i], j, miss = jj, jj, 0
+                else:
+                    miss += 1
+                i += d
+        for i, j in pts.items():
+            Em[i, max(0, j - bw):j + bw + 1] = -99.0
+        ii = sorted(pts)
+        if T[ii[-1]] - T[ii[0]] >= PASS_SEG_S and len(ii) >= 10:
+            hz = np.array([_refined(E, f, i, pts[i]) if 0 < pts[i] < len(f) - 1 else f[pts[i]] for i in ii])
+            out.append(dict(t=T[ii], hz=hz, db=np.array([E[i, pts[i]] for i in ii]), W=W))
+    return out
+
+
+def _pass_same(a, b):
+    """Two pieces (at different windows) that are one tone: they overlap in time over half the shorter, and agree to
+    PASS_REL x 2 there."""
+    lo, hi = max(a["t"][0], b["t"][0]), min(a["t"][-1], b["t"][-1])
+    if hi - lo < 0.5 * min(a["t"][-1] - a["t"][0], b["t"][-1] - b["t"][0]):
+        return False
+    tt = np.linspace(lo, hi, 20)
+    fa, fb = np.interp(tt, a["t"], a["hz"]), np.interp(tt, b["t"], b["hz"])
+    return float(np.median(np.abs(fa / fb - 1))) <= 2 * PASS_REL
+
+
+def _pass_factor(t, prm, c):
+    """The pass's Doppler factor (the curve of a 1-Hz tone) at times t, for prm = (v, r0, tau0)."""
+    return doppler(t, 1.0, prm[0], prm[1], prm[2], c=c)
+
+
+def _pass_explains(p, prm, c):
+    """(rest tone, spread, tolerance, fall) of piece p under the pass prm: its frequency over the Doppler factor, that
+    ratio's robust spread (1.4826 MAD, Hz), the spread allowed (PASS_REL of the rest tone plus FLY_SCALE at the piece's
+    resolution), and how far the factor falls across the piece (a share)."""
+    D = _pass_factor(p["t"], prm, c)
+    y = p["hz"] / D
+    f0 = float(np.median(y))
+    return (f0, float(1.4826 * np.median(np.abs(y - f0))), PASS_REL * f0 + FLY_SCALE * FLY_WIN / p["W"],
+            float(D.max() / D.min() - 1))
+
+
+def _pass_support(pieces, prm, c):
+    """The pieces a pass explains (spread within PASS_REL, fall at least PASS_SWEEP) and the seconds they cover."""
+    got = []
+    for k, p in enumerate(pieces):
+        f0, spread, tol, fall = _pass_explains(p, prm, c)
+        if spread <= tol and fall >= PASS_SWEEP:
+            got.append(k)
+    return got, float(sum(pieces[k]["t"][-1] - pieces[k]["t"][0] for k in got))
+
+
+def _fly_fit_multi(tones, c, start, v_held=None, f0s_held=None):
+    """Robust least squares of one straight pass to several tones, each with its own rest tone: tones = [(W, [(t, hz)])],
+    start = (v, r0, tau0). The residual is in each tone's window's resolutions (1/W Hz), so a tone followed in a short
+    window weighs as its coarser frequencies deserve; the loss's scale is FLY_SCALE at FLY_WIN. (v, r0, tau0, [f0], rms
+    in Hz at FLY_WIN's scale, rms as a share, points)."""
+    from scipy.optimize import least_squares
+    t = np.concatenate([[q[0] for q in pts] for _, pts in tones])
+    y = np.concatenate([[q[1] for q in pts] for _, pts in tones])
+    wgt = np.concatenate([[W] * len(pts) for W, pts in tones])
+    idx = np.concatenate([[i] * len(pts) for i, (_, pts) in enumerate(tones)]).astype(int)
+    D0 = _pass_factor(t, start, c)
+    f0s = [float(np.median(y[idx == i] / D0[idx == i])) for i in range(len(tones))]
+    p0 = list(start) + f0s
+    lb = [1.0, FLY_BOUNDS[0], t.min() - 30] + [0.5 * v for v in f0s]
+    ub = [0.8 * c, FLY_BOUNDS[1], t.max() + 30] + [2.0 * v for v in f0s]
+    p0 = [min(max(v, l + 1e-6), u - 1e-6) for v, l, u in zip(p0, lb, ub)]
+
+    if f0s_held is not None:                         # the rest tones held (the rest tones' profile): fit the pass
+        F = np.asarray(f0s_held, float)
+
+        def res_f(q):
+            return (doppler(t, 1.0, q[0], q[1], q[2], c=c) * F[idx] - y) * wgt
+        r = least_squares(res_f, p0[:3], bounds=(lb[:3], ub[:3]), loss="soft_l1", f_scale=FLY_SCALE * FLY_WIN)
+        r.x = np.r_[r.x, F]
+    elif v_held is not None:                         # the speed held (the trade's profile): fit the rest
+        def res_h(q):
+            return (doppler(t, 1.0, v_held, q[0], q[1], c=c) * np.asarray(q[2:])[idx] - y) * wgt
+        r = least_squares(res_h, p0[1:], bounds=(lb[1:], ub[1:]), loss="soft_l1", f_scale=FLY_SCALE * FLY_WIN)
+        r.x = np.r_[v_held, r.x]
+    else:
+        r = None
+
+    def res(p):
+        return (doppler(t, 1.0, p[0], p[1], p[2], c=c) * np.asarray(p[3:])[idx] - y) * wgt
+    if r is None:
+        r = least_squares(res, p0, bounds=(lb, ub), loss="soft_l1", f_scale=FLY_SCALE * FLY_WIN)
+    e = res(r.x)
+    rel = (doppler(t, 1.0, r.x[0], r.x[1], r.x[2], c=c) * np.asarray(r.x[3:])[idx] - y) / y
+    try:
+        cov = np.linalg.inv(r.jac.T @ r.jac) * float(1.4826 * np.median(np.abs(e))) ** 2
+        err = list(np.sqrt(np.abs(np.diag(cov))))
+        if f0s_held is not None:
+            err = err + [0.0] * len(F)
+        elif v_held is not None:
+            err = [0.0] + err
+    except np.linalg.LinAlgError:
+        err = [float("nan")] * len(r.x)
+    return dict(prm=(float(r.x[0]), float(r.x[1]), float(r.x[2])), f0s=[float(v) for v in r.x[3:]], err=err,
+                rms_res=float(1.4826 * np.median(np.abs(e))) / FLY_WIN, rel=float(1.4826 * np.median(np.abs(rel))),
+                points=int(len(t)), t=t)
+
+
+def _pass_seed(pts, c):
+    """A seed's pass from one tone's points [(t, hz)]: `_fly_fit`'s model and loss, started from the curve's asymptotes
+    at three ranges and stopped after PASS_SEED_NFEV evaluations (a seed only starts the fits that follow). (v, r0, tau0)."""
+    from scipy.optimize import least_squares
+    t = np.array([q[0] for q in pts])
+    y = np.array([q[1] for q in pts])
+    hi, lo = np.percentile(y, 95), np.percentile(y, 5)
+    lb, ub = [1.0, 1.0, FLY_BOUNDS[0], t.min() - 30], [1e4, 0.8 * c, FLY_BOUNDS[1], t.max() + 30]
+    best = None
+    for r0 in (150.0, 600.0, 2000.0):
+        p0 = [2 * hi * lo / (hi + lo), max(5.0, c * (hi - lo) / (hi + lo)), r0, t[np.argmin(np.abs(y - (hi + lo) / 2))]]
+        p0 = [min(max(v, l + 1e-6), u - 1e-6) for v, l, u in zip(p0, lb, ub)]
+        r = least_squares(lambda p: doppler(t, *p, c=c) - y, p0, bounds=(lb, ub), loss="soft_l1", f_scale=FLY_SCALE,
+                          max_nfev=PASS_SEED_NFEV, x_scale="jac")
+        if best is None or r.cost < best.cost:
+            best = r
+    return tuple(float(v) for v in best.x[1:])
+
+
+def _pass_hypotheses(pieces, c):
+    """Straight passes the pieces suggest: each piece alone (rest tone free) and each pair of pieces, the one ending
+    before the other starts and higher, with ONE rest tone (a tone that fades about the closest point and comes back:
+    RECORD 139's fan tones)."""
+    def pts(p):                                       # a seed is fitted to PASS_SEED_PTS of a piece's points
+        i = np.unique(np.linspace(0, len(p["t"]) - 1, min(len(p["t"]), PASS_SEED_PTS)).astype(int))
+        return list(zip(p["t"][i], p["hz"][i]))
+    hyps = []
+
+    def known(*ps):                                   # a piece an earlier seed already explains needs no seed of its
+        for h in hyps:                                # own (a harmonic of a tone fitted, the same tone in another window)
+            if all(sp <= tol and fall >= PASS_SWEEP for _, sp, tol, fall in (_pass_explains(p, h, c) for p in ps)):
+                return True
+        return False
+    for k in sorted(range(len(pieces)), key=lambda k: -(pieces[k]["t"][-1] - pieces[k]["t"][0])):
+        p = pieces[k]
+        if p["hz"][0] <= p["hz"][-1] * (1 + PASS_SWEEP / 2) or known(p):
+            continue                                  # no fall across it: it starts no pass
+        try:
+            hyps.append(_pass_seed(pts(p), c))
+        except Exception:                             # noqa: BLE001 -- a fit that fails suggests nothing
+            pass
+    longest = sorted(range(len(pieces)), key=lambda k: -(pieces[k]["t"][-1] - pieces[k]["t"][0]))[:PASS_PAIRS]
+    order = sorted(longest, key=lambda k: pieces[k]["t"][0])
+    for a in order:
+        for b in order:
+            pa, pb = pieces[a], pieces[b]
+            if pb["t"][0] < pa["t"][-1] - 0.25 or pb["hz"][0] >= pa["hz"][-1] or pb["hz"][0] < 0.5 * pa["hz"][-1]:
+                continue
+            if known(pa, pb):
+                continue
+            try:
+                hyps.append(_pass_seed(pts(pa) + pts(pb), c))
+            except Exception:                         # noqa: BLE001
+                pass
+    return hyps
+
+
+def _pass_best(pieces, c, top=1):
+    """The straight passes that explain the most of the pieces' time, one per set of pieces explained, best first:
+    [(seconds, [piece indexes], prm)] (at most `top`)."""
+    seen = {}
+    for prm in _pass_hypotheses(pieces, c):
+        if not PASS_V[0] / 2 <= prm[0] <= PASS_V[1]:
+            continue                                  # no aircraft (the trade may still put the fit here: seeds only)
+        got, secs = _pass_support(pieces, prm, c)
+        if got and (tuple(got) not in seen or secs > seen[tuple(got)][0]):
+            seen[tuple(got)] = (secs, got, prm)
+    return sorted(seen.values(), key=lambda s: -s[0])[:top]
+
+
+def _pass_reversed(pieces, t_end):
+    """The pieces as the record played backwards gives them."""
+    return [dict(p, t=(t_end - p["t"])[::-1], hz=p["hz"][::-1], db=p["db"][::-1]) for p in pieces]
+
+
+def _pass_in_piece(x, fs, c, t_off):
+    """The best pass in one stretch of the record (times from the record's start), its time-reversed rival's support,
+    and the pieces. None where no tone sweeps."""
+    specs, pieces = {}, []
+    for W in PASS_WINS:
+        if len(x) < 4 * W * fs:
+            continue
+        T, f, E = _pass_spectrogram(x, fs, W)
+        specs[W] = (T, f, E)
+        for p in _pass_pieces(T, f, E, W):
+            if not any(_pass_same(p, q) and (q["t"][-1] - q["t"][0]) >= (p["t"][-1] - p["t"][0]) for q in pieces):
+                pieces = [q for q in pieces if not (_pass_same(p, q))] + [p]
+    if not pieces:
+        return None
+    pieces = sorted(pieces, key=lambda p: -(p["t"][-1] - p["t"][0]))[:PASS_PIECES_MAX]
+    seeds = _pass_best(pieces, c, top=PASS_SEEDS)
+    t_end = len(x) / fs
+    rev = _pass_best(_pass_reversed(pieces, t_end), c)
+    return dict(seeds=seeds, rev_s=rev[0][0] if rev else 0.0, pieces=pieces, specs=specs, t_off=t_off, t_end=t_end)
+
+
+def _pass_tol(W, f0):
+    """The share of a tone's frequency within which it is looked for again about a fitted curve: PASS_REL plus one
+    resolution of its window."""
+    return PASS_REL + 1.0 / (W * max(f0, 1.0))
+
+
+def _pass_refit(got, pieces, specs, prm, c, iters=2):
+    """The pass fitted to every piece it explains, each its own tone; then each tone looked for again about its fitted
+    curve (`_near`, within `_pass_tol`) over its own piece and PASS_BRIDGE_S either side, across the fades that broke
+    it; refitted."""
+    tones = [(pieces[k]["W"], list(zip(pieces[k]["t"], pieces[k]["hz"]))) for k in got]
+    spans = [(pieces[k]["t"][0] - PASS_BRIDGE_S, pieces[k]["t"][-1] + PASS_BRIDGE_S) for k in got]
+    fit = _fly_fit_multi(tones, c, prm)
+    for _ in range(iters):
+        new = []
+        for (W, _), f0, span in zip(tones, fit["f0s"], spans):
+            T, f, E = specs[W]
+            q = _near(T, f, E, lambda t, f0=f0, p=fit["prm"]: f0 * float(_pass_factor(np.array([t]), p, c)[0]),
+                      rel=_pass_tol(W, f0), ctx=max(40.0, PASS_LO_HZ / W), span=span)
+            new.append((W, q) if len(q) >= 10 else None)
+        if any(q is None for q in new):
+            break
+        tones = new
+        fit = _fly_fit_multi(tones, c, fit["prm"])
+    fit["tones"] = tones
+    return fit
+
+
+PASS_REST_REL = 0.0005       # the rest-frame spectrum's step, a share of the frequency
+PASS_REST_Z = 7.0            # a tone the rest-frame spectrum holds this far over its own median (in median absolute
+                             # deviations) is the pass's: drawn one-sided passes with no far side gave the walk's best
+                             # 4.2-5.2 (10 draws); RECORD 139's development microphones' far-side tones 7.8-11.2
+PASS_REST_FRAMES = 300       # frames (evenly spread) a rest-frame spectrum averages at most
+PASS_TRADE = (0.04, 0.7)     # Mach numbers the trade's profile is walked over (14 to 240 m/s at 343 m/s)
+
+
+def _pass_rest(T, f, E, prm, c, frames, lo, hi):
+    """The record's spectrum in the source's own frame: each frame's excess read at f0 x the pass's Doppler factor,
+    averaged over `frames` (clipped to -10 to 20 dB, so one loud frame does not make a tone). (f0 grid, mean excess)."""
+    f0 = np.exp(np.arange(np.log(lo), np.log(hi), PASS_REST_REL))
+    D = _pass_factor(T[frames], prm, c)
+    q = (f0[None, :] * D[:, None] - f[0]) / (f[1] - f[0])
+    j = np.clip(q.astype(int), 0, len(f) - 2)
+    a = np.clip(q - j, 0.0, 1.0)
+    Ef = np.clip(E[frames], -10.0, 20.0)
+    rows = np.arange(len(frames))[:, None]
+    R = Ef[rows, j] * (1 - a) + Ef[rows, j + 1] * a
+    R[(q < 0) | (q > len(f) - 1)] = np.nan
+    return f0, np.nanmean(R, axis=0)
+
+
+def _pass_held(tones, c, fit, M, prev=None):
+    """The pass fitted with its speed held at Mach M, started from the closest-approach time and the r0 / v of the free
+    fit (which the trade keeps nearly fixed) and from the previous step's fit, the better kept: one-sided tones let the
+    free fit run along the trade to a bound (RECORD 139: 272 m/s), from where a held fit alone does not come back."""
+    v = M * c
+    starts = [(v, max(FLY_BOUNDS[0] * 2, v * fit["prm"][1] / max(fit["prm"][0], 1.0)), fit["prm"][2])]
+    if prev is not None:
+        starts.append(prev)
+    best = None
+    for s in starts:
+        g = _fly_fit_multi(tones, c, s, v_held=v)
+        if best is None or g["rms_res"] < best["rms_res"]:
+            best = g
+    return best
+
+
+def _pass_extend(fit, specs, c, t_end):
+    """Where the tones followed lie on one side of the closest point only (RECORD 139's fan tones fade before it), their
+    fit trades speed against range (the `profile`): walk the trade over PASS_TRADE, and for each pass on it read the
+    rest of the stretch in the source's frame (`_pass_rest`); the pass whose rest-frame spectrum holds a tone highest
+    over its own spread places the tones on the far side. Returns that tone's (W, curve points), or None."""
+    W = min(specs)
+    T, f, E = specs[W]
+    t_fit = fit["t"]
+    out = (T < t_fit.min() - 0.5) | (T > t_fit.max() + 0.5)
+    frames = np.flatnonzero(out)
+    if len(frames) < int(1.0 / (T[1] - T[0])):
+        return None
+    frames = frames[np.unique(np.linspace(0, len(frames) - 1, min(len(frames), PASS_REST_FRAMES)).astype(int))]
+    lo, hi = max(PASS_BAND[0], PASS_LO_HZ / W), min(PASS_BAND[1], f[-1])   # rest tones anywhere the band reaches
+    best = None
+    prev = None
+    for M in np.geomspace(*PASS_TRADE, 40):
+        try:
+            g = _pass_held(fit["tones"], c, fit, M, prev)
+            prev = g["prm"]
+        except Exception:                             # noqa: BLE001 -- a held fit that fails is no pass
+            continue
+        if g["rms_res"] > FLY_RMS:
+            continue
+        f0, R = _pass_rest(T, f, E, g["prm"], c, frames, lo, hi)
+        ok = np.isfinite(R)
+        if ok.sum() < 50:
+            continue
+        med = np.median(R[ok])
+        mad = 1.4826 * np.median(np.abs(R[ok] - med)) or 1e-9
+        k = int(np.nanargmax(R))
+        z = (R[k] - med) / mad
+        if best is None or z > best[0]:
+            best = (z, g["prm"], float(f0[k]), M)
+    if best is None:
+        return None
+    for M in best[3] * np.linspace(0.92, 1.08, 17):  # the coarse step is 7.6 %: walk it again in 1 % steps
+        try:
+            g = _pass_held(fit["tones"], c, fit, M, best[1])
+        except Exception:                             # noqa: BLE001
+            continue
+        f0, R = _pass_rest(T, f, E, g["prm"], c, frames, lo, hi)
+        ok = np.isfinite(R)
+        if g["rms_res"] > FLY_RMS or ok.sum() < 50:
+            continue
+        med = np.median(R[ok])
+        mad = 1.4826 * np.median(np.abs(R[ok] - med)) or 1e-9
+        k = int(np.nanargmax(R))
+        if (R[k] - med) / mad > best[0]:
+            best = ((R[k] - med) / mad, g["prm"], float(f0[k]), M)
+    if best[0] < PASS_REST_Z:
+        return None
+    z, prm, f0, _ = best
+    q = _near(T, f, E, lambda t: f0 * float(_pass_factor(np.array([t]), prm, c)[0]), rel=_pass_tol(W, f0),
+              ctx=max(40.0, PASS_LO_HZ / W), span=(0.0, t_end))
+    q = [p for p in q if not t_fit.min() - 0.5 <= p[0] <= t_fit.max() + 0.5]
+    return dict(z=float(z), f0=f0, prm=prm, tone=(W, q)) if len(q) >= 10 else None
+
+
+def _pass_level(x, fs, cpa, theta):
+    """(dL, rho): how much louder the record is (50 Hz-4 kHz, 0.25-s blocks) within max(r0 / v, 1 s) of the heard
+    closest time than the quietest quarter of the rest (dB), and the correlation of its level with spherical spreading's
+    shape, -10 log10(1 + ((t - cpa) / (r0 / v))^2). (None, None) where either side is under a second."""
+    from scipy.signal import butter, sosfiltfilt
+    y = sosfiltfilt(butter(4, [50.0, min(4000.0, 0.45 * fs)], btype="band", fs=fs, output="sos"), np.asarray(x, float))
+    n = int(0.25 * fs)
+    m = len(y) // n
+    if m < 8:
+        return None, None
+    L = 10 * np.log10(np.mean(y[:m * n].reshape(m, n) ** 2, axis=1) + 1e-20)
+    t = (np.arange(m) + 0.5) * 0.25
+    near = np.abs(t - cpa) <= max(theta, 1.0)
+    if near.sum() < 4 or (~near).sum() < 4:
+        return None, None
+    shape = -10 * np.log10(1 + ((t - cpa) / max(theta, 1e-3)) ** 2)
+    return (round(float(np.median(L[near]) - np.percentile(L[~near], 25)), 1),
+            round(float(np.corrcoef(L, shape)[0, 1]), 2) if np.std(L) > 0 else None)
+
+
+def passes(x, fs=FS, temp_c=None):
+    """An aircraft heard passing, found in the record without being told where to look: sweeping tones anywhere in
+    PASS_BAND, followed at the window each one's sweep needs (PASS_WINS); the straight, constant-speed pass that
+    explains most of their time (`doppler`, Ferguson 1992), each tone with its own rest frequency; and its chance: the
+    same search on the record played backwards, where a straight pass's falling tones all rise. Read in stretches of
+    PASS_PIECE_S. [dict] per pass found (most tone explained first): v_ms, r0_m, cpa_s (heard closest), tones_hz (rest),
+    explained_s (tone-seconds) and backward_s (the reversed record's best), checks (`pass_checks`), profile, far_side,
+    level_db and level_rho (`_pass_level`), kind (`pass_kind`); `called` -- an aircraft passed: every check but the
+    rest tones' trade, v in PASS_V, r0 / v at least PASS_THETA, PASS_SPAN turnovers of tone, the record PASS_LEVEL_DB
+    louder about the closest point, and not both intermittent and unfollowed by the level (PASS_COVER, PASS_RHO);
+    `measured` -- called, and no check at all (speed and range are measurements)."""
+    c = SOUND_C if temp_c is None else 331.3 + 0.606 * temp_c
+    x = np.asarray(x, float)
+    n_piece = int(PASS_PIECE_S * fs)
+    starts = [0] if len(x) <= n_piece else list(range(0, len(x) - n_piece // 2, n_piece // 2))
+    found = []
+    for s0 in starts:
+        r = _pass_in_piece(x[s0:s0 + n_piece], fs, c, s0 / fs)
+        if r is None or not r["seeds"] or r["seeds"][0][0] < PASS_OVER * r["rev_s"]:
+            continue
+        best = None
+        for secs, got, prm in r["seeds"]:
+            if secs < PASS_OVER * r["rev_s"]:
+                continue
+            try:
+                fit = _pass_through(got, r, prm, c)
+            except Exception:                         # noqa: BLE001 -- a seed that will not fit is no pass
+                continue
+            if fit is not None and (best is None or (fit["explained_s"], -fit["rms_res"]) > (best["explained_s"], -best["rms_res"])):
+                best = fit
+        if best is None or best["explained_s"] < PASS_MIN_S:
+            continue
+        out = _pass_out(best, r, c)
+        th = out["r0_m"] / max(out["v_ms"], 1e-9)
+        out["level_db"], out["level_rho"] = _pass_level(x[s0:s0 + n_piece], fs, out["cpa_s"] - r["t_off"], th)
+        if out["called"] and (out["level_db"] is None or out["level_db"] < PASS_LEVEL_DB):
+            out["called"] = out["measured"] = False
+            out["not_called"] = "the record is not louder about the closest point"
+        elif out["called"] and (out["coverage"] or 0.0) < PASS_COVER and (out["level_rho"] is None
+                                                                             or out["level_rho"] < PASS_RHO):
+            out["called"] = out["measured"] = False
+            out["not_called"] = "its tones come and go, and the record's level does not follow a pass"
+        if not any(abs(out["cpa_s"] - q["cpa_s"]) < 2 * max(1.0, out["r0_m"] / max(out["v_ms"], 1.0)) for q in found):
+            found.append(out)
+    return sorted(found, key=lambda q: -q["explained_s"])
+
+
+def _pass_profile(fit, c):
+    """The rest tones' profile: every rest tone scaled by one factor (PASS_PROFILE either side of the fit's), the pass
+    refitted with them held; [dict(scale, v_ms, r0_m, rms)]. Where the pass's tones lie on one side of the closest
+    point, a range of scales fits as well and v and r0 trade along it (`flyover`'s profile, for many tones)."""
+    out = []
+    for g in np.linspace(1 - PASS_PROFILE, 1 + PASS_PROFILE, 11):
+        try:
+            q = _fly_fit_multi(fit["tones"], c, fit["prm"], f0s_held=[g * f for f in fit["f0s"]])
+        except Exception:                             # noqa: BLE001
+            continue
+        out.append(dict(scale=round(float(g), 3), v_ms=round(q["prm"][0], 1), r0_m=round(q["prm"][1], 0),
+                        rms=round(q["rms_res"], 3)))
+    return out
+
+
+def _pass_through(got, r, prm, c):
+    """A seed fitted through: the pieces it explains refitted and re-tracked (`_pass_refit`), then, where the closest
+    point lies outside them, the far side looked for along the trade (`_pass_extend`). The fit with explained_s, the
+    seconds its tones cover, and `ext`."""
+    fit = _pass_refit(got, r["pieces"], r["specs"], prm, c)
+    ext = None
+    if not (fit["t"].min() < fit["prm"][2] + fit["prm"][1] / c < fit["t"].max()):
+        ext = _pass_extend(fit, r["specs"], c, r["t_end"])
+        if ext is not None:
+            tones = fit["tones"] + [ext["tone"]]
+            fit = _fly_fit_multi(tones, c, ext["prm"])
+            fit["tones"] = tones
+    fit["ext"] = ext
+    fit["profile"] = _pass_profile(fit, c)
+    fit["seed_s"] = float(sum(r["pieces"][k]["t"][-1] - r["pieces"][k]["t"][0] for k in got))
+    fit["explained_s"], fit["rest_tones"] = _pass_cover(fit)
+    fit["coverage"] = _pass_coverage(fit)
+    return fit
+
+
+def _pass_coverage(fit):
+    """The share of the stretch its tones span (first to last point) in which at least one of them is heard: each tone's
+    points joined into runs across gaps of FLY_GAP_S or less. A pass's tones run through it (with a fade of a second
+    or two about the closest point at most); harmonics of speech, which come and go word by word, do not."""
+    runs = []
+    for W, pts in fit["tones"]:
+        t = np.sort(np.array([q[0] for q in pts]))
+        if not len(t):
+            continue
+        cut = np.flatnonzero(np.diff(t) > FLY_GAP_S + W / 10) + 1
+        for seg in np.split(t, cut):
+            runs.append((seg[0] - W / 20, seg[-1] + W / 20))
+    if not runs:
+        return 0.0
+    lo, hi = min(r[0] for r in runs), max(r[1] for r in runs)
+    secs, end = 0.0, -np.inf
+    for a_, b_ in sorted(runs):
+        secs += max(0.0, b_ - max(a_, end))
+        end = max(end, b_)
+    return round(float(secs / max(hi - lo, 1e-9)), 3)
+
+
+def _pass_cover(fit):
+    """(seconds of tone the pass explains, its rest tones): tones within two tolerances of one another are one (the
+    same tone found in two windows, or in pieces either side of a fade); each tone's time is the union of its pieces'."""
+    groups = []
+    for (W, pts), f0 in sorted(zip(fit["tones"], fit["f0s"]), key=lambda q: q[1]):
+        t = [q[0] for q in pts]
+        if groups and f0 <= groups[-1]["f0"] * (1 + 2 * _pass_tol(W, f0)):
+            groups[-1]["spans"].append((min(t), max(t)))
+            groups[-1]["n"] += len(t)
+        else:
+            groups.append(dict(f0=f0, spans=[(min(t), max(t))], n=len(t)))
+    secs = 0.0
+    for g in groups:
+        end = -np.inf
+        for a, b in sorted(g["spans"]):
+            secs += max(0.0, b - max(a, end))
+            end = max(end, b)
+    return float(secs), [round(g["f0"], 2) for g in groups]
+
+
+def _pass_out(fit, r, c):
+    """The reading of a pass from its fit."""
+    v, r0, tau0 = fit["prm"]
+    cpa = tau0 + r0 / c
+    t = fit["t"]
+    ext = fit["ext"]
+    out = dict(v_ms=round(v, 1), v_kn=round(v * 1.94384, 0), r0_m=round(r0, 0), r0_ft=round(r0 / 0.3048, 0),
+               cpa_s=round(cpa + r["t_off"], 2), tones_hz=fit["rest_tones"],
+               err=dict(v_ms=round(float(fit["err"][0]), 1), r0_m=round(float(fit["err"][1]), 0)),
+               rms_hz=round(fit["rms_res"], 3), rel=round(fit["rel"], 5), points=fit["points"],
+               explained_s=round(fit["explained_s"], 1), seed_s=round(fit["seed_s"], 1), backward_s=round(r["rev_s"], 1),
+               cpa_inside=bool(t.min() < cpa < t.max()), span_s=(round(float(t.min()) + r["t_off"], 2),
+                                                                 round(float(t.max()) + r["t_off"], 2)),
+               windows=sorted({W for W, _ in fit["tones"]}), c=round(c, 1), held=False,
+               far_side=None if ext is None else dict(z=round(ext["z"], 1), f0_hz=round(ext["f0"], 2)),
+               coverage=fit.get("coverage"))
+    out["profile"] = fit.get("profile") or []
+    out["checks"] = pass_checks(out)
+    # called (an aircraft passed): every check but the rest tones' trade (which leaves the pass, and blurs only its
+    # speed and range: on AeroSonicDB's training aircraft the passes it marked were as often within 25 % of the
+    # altitude as the others, 0.55 and 0.55), at an aircraft's speed and turnover; measured: no check at all
+    out["called"] = (not [w for w in out["checks"] if w != PASS_TRADE_SAID] and PASS_V[0] <= v <= PASS_V[1]
+                     and r0 / max(v, 1e-9) >= PASS_THETA and out["explained_s"] >= PASS_SPAN * r0 / max(v, 1e-9))
+    out["measured"] = out["called"] and not out["checks"]
+    try:
+        out["kind"], out["comb_hz"], out["comb_members"] = pass_kind(r, fit, c)
+    except Exception as e:                            # noqa: BLE001 -- the pass stands without its kind
+        out["kind"], out["kind_error"] = None, str(e)
+    return out
+
+
+PASS_KIND_COMB = ((8.0, 30.0, "rotor"), (30.0, 300.0, "propeller"))   # Hz: a comb's spacing in the source's frame
+                             # names its kind: a main rotor's blade-pass 10-27 Hz (H-60 17.2, CH-47 11.25, EC135 26.5,
+                             # Bell 412 21.6, AW139 24.4), a propeller's 55-145 Hz (Dash 8-300 60.6, Saab 340 ~83,
+                             # PC-12/47E 142, C-130 68, two-bladed light aircraft 80-90) or a piston engine's shaft rate
+                             # 38-45 Hz (2,300-2,700 rpm; AeroSonicDB's DA42 39.5 Hz, read as a rotor at 40 Hz)
+PASS_KIND_MEMBERS = 3        # members a comb needs among its first six harmonics, standing PASS_KIND_DB ...
+PASS_KIND_DB = 3.0           # dB: ... in the rest-frame spectrum (each frame's excess at f0 x the factor, averaged)
+PASS_KIND_TOL = 0.005        # a pass's rest tone sits within this share of a multiple of its comb (each tone's rest
+                             # frequency is fitted on its own, to about 0.1-0.3 %)
+PASS_KIND_FAN = 400.0        # Hz: a pass with no comb whose tones all lie over this is a jet's (fan and turbine tones)
+
+
+def _tones_comb(tones):
+    """A comb among a pass's own rest tones: the spacing F in PASS_KIND_COMB on which most of them sit within
+    PASS_KIND_TOL of a multiple (to the 8th), one of them its 1st or 2nd; PASS_KIND_MEMBERS at least (with two, 19 of
+    AeroSonicDB's 107 training jets called were read as propellers, by their shaft orders and stray tones; with three,
+    2). (kind, F, members) or None.
+    Followed tones come first: the rest-frame comb, summed over a broad peak, can settle on a third of a turboprop's
+    blade-pass (a PC-12's 113.6 Hz read as a 37.7-Hz rotor)."""
+    best = None
+    for t in tones:
+        for k0 in (1, 2):
+            F = t / k0
+            name = next((nm for lo, hi, nm in PASS_KIND_COMB if lo <= F < hi), None)
+            if name is None:
+                continue
+            ks = {round(u / F) for u in tones if 1 <= round(u / F) <= 8 and abs(u / (round(u / F) * F) - 1) <= PASS_KIND_TOL}
+            if len(ks) >= PASS_KIND_MEMBERS and min(ks) <= 2 and (best is None or (len(ks), F) > (best[2], best[1])):
+                best = (name, round(F, 2), len(ks))
+    return best
+
+
+def pass_kind(r, fit, c):
+    """What propels a found pass: a comb among its own rest tones (`_tones_comb`), else one in its spectrum in the
+    source's own frame (`_pass_rest`, at the longest window, over the stretch its tones cover) of PASS_KIND_MEMBERS or
+    more of its first six harmonics; the comb's spacing in PASS_KIND_COMB names a rotor or a propeller; no comb and
+    every tone over PASS_KIND_FAN, a jet. (kind, comb spacing Hz, members) or (None, None, 0) where neither is said."""
+    got = _tones_comb(fit["rest_tones"])
+    if got:
+        return got
+    W = max(r["specs"])
+    T, f, E = r["specs"][W]
+    lo_t, hi_t = float(fit["t"].min()), float(fit["t"].max())
+    frames = np.flatnonzero((T >= lo_t) & (T <= hi_t))
+    if len(frames) < 10:
+        return None, None, 0
+    frames = frames[np.unique(np.linspace(0, len(frames) - 1, min(len(frames), PASS_REST_FRAMES)).astype(int))]
+    f0, R = _pass_rest(T, f, E, fit["prm"], c, frames, max(PASS_BAND[0], PASS_LO_HZ / W), 2400.0)
+    R = np.nan_to_num(R, nan=-10.0)
+    tol = max(1.0 / W, 1.0) / 2                       # half a resolution, Hz
+    best = (0, None, None, -np.inf)
+    for lo, hi, name in PASS_KIND_COMB:
+        for F in np.exp(np.arange(np.log(lo), np.log(hi), PASS_REST_REL * 4)):
+            n, height = 0, 0.0
+            for k in range(1, 7):
+                s = np.abs(f0 - k * F) <= max(tol, PASS_REST_REL * k * F)
+                if s.any() and R[s].max() >= PASS_KIND_DB:
+                    n, height = n + 1, height + float(R[s].max())
+            if (n, round(height, 1)) >= (best[0], round(best[3], 1)):   # the most members, then the loudest (a broad
+                best = (n, F, name, height)           # rest-frame peak holds members over a range of spacings, its centre
+                                                      # the loudest), then the higher spacing (F, not F / 2, on a tie)
+    if best[0] >= PASS_KIND_MEMBERS:
+        return best[2], round(float(best[1]), 2), best[0]
+    if fit["rest_tones"] and min(fit["rest_tones"]) >= PASS_KIND_FAN:
+        return "jet", None, 0
+    return None, None, 0
+
+
+PASS_KIND_SAID = {"rotor": "a rotor's comb", "propeller": "a propeller's comb", "jet": "no comb, tones only over "
+                  f"{PASS_KIND_FAN:g} Hz: a jet's"}
+
+
+def passes_said(ps):
+    """A sentence for each pass called (`passes`), or "" where none is."""
+    say = []
+    for p in ps or []:
+        if not p.get("called"):
+            continue
+        who = "An aircraft passed" if p["v_ms"] >= PASS_V_SAY else "A source passed (slow enough to be a road vehicle)"
+        txt = (f"{who}: {len(p['tones_hz'])} tone{'s' if len(p['tones_hz']) != 1 else ''} fall in pitch as one straight "
+               f"pass makes them (at rest {', '.join(f'{f:.1f}' for f in p['tones_hz'][:4])}"
+               f"{' ...' if len(p['tones_hz']) > 4 else ''} Hz), closest at {p['cpa_s']:.1f} s, moving at {p['v_ms']:.0f} m/s "
+               f"({p['v_kn']:.0f} kn), {p['r0_m']:.0f} m ({p['r0_ft']:.0f} ft) away at its closest; {p['explained_s']:.0f} s of "
+               f"tone fit it, and played backwards the record gives a pass {p['backward_s']:.0f} s at most.")
+        if p.get("kind"):
+            txt += (f" Its spectrum in its own frame holds {PASS_KIND_SAID[p['kind']]}"
+                    + (f" on {p['comb_hz']:.1f} Hz ({p['comb_members']} harmonics)." if p.get("comb_hz") else "."))
+        txt += (" Speed and closest range are measurements." if not p["checks"] else
+                " Speed and closest range are NOT measurements here: " + "; ".join(p["checks"]) + ".")
+        ok = [q for q in p.get("profile") or [] if q["rms"] <= 1.2 * p["rms_hz"] + 0.05]
+        if PASS_TRADE_SAID in p["checks"] and ok:
+            txt += (f" (Its rest tones scaled together, v from {min(q['v_ms'] for q in ok):.0f} to "
+                    f"{max(q['v_ms'] for q in ok):.0f} m/s and r0 from {min(q['r0_m'] for q in ok):.0f} to "
+                    f"{max(q['r0_m'] for q in ok):.0f} m fit about as well.)")
+        say.append(txt)
+    return " ".join(say)
+
+
+def pass_checks(r):
+    """Why a found pass's speed and closest range are not measurements ([] when they are): as `fly_checks` (closest
+    point outside the stretch heard, a range at the fit's bound, a turnover faster than its windows resolve), with the
+    residual in the tones' own resolutions."""
+    why = []
+    if not r["cpa_inside"]:
+        why.append("closest point outside the stretch heard")
+    if r["rms_hz"] > FLY_RMS:
+        why.append(f"residual {r['rms_hz']:.2f} (at a 0.5-s window's resolution, Hz)")
+    if r["r0_m"] <= 1.01 * FLY_BOUNDS[0] or r["r0_m"] >= 0.99 * FLY_BOUNDS[1]:
+        why.append("range at the fit's bound")
+    elif r["v_ms"] >= 0.99 * 0.8 * r["c"]:
+        why.append("speed at the fit's bound")       # the fit ran along the trade to 0.8 c (AeroSonicDB: 3 aircraft)
+    elif r["v_ms"] > 0 and r["r0_m"] / r["v_ms"] < FLY_TURN_S * min(r["windows"]) / FLY_WIN:
+        why.append(f"the tone turns over in {r['r0_m'] / r['v_ms']:.2f} s, faster than the window resolves")
+    ok = [p for p in r.get("profile") or [] if p["rms"] <= 1.2 * r["rms_hz"] + 0.05]
+    if len(ok) > 1 and max(p["v_ms"] for p in ok) > 1.1 * min(p["v_ms"] for p in ok):
+        why.append(PASS_TRADE_SAID)
+    return why
 
 
 def main():

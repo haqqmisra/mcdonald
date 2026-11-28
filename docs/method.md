@@ -1481,6 +1481,33 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   straight-path test (residual structure in time, or approach and recession fitted apart) did not separate turning passes.
   Test set: RECORD 139 (DLR's A320 flyover with its trajectory), read once on 4a5422c: 138 of 231 channels held no
   line to follow; the 93 fits made were all wrong (median an eighth of the true range and speed) and all refused.
+  Why (round 5, 2026-11-27, on 47 of its microphones set aside as development data): below 1.5 kHz the channel holds
+  no tone at all, only the jet's, the gear's and the airframe's broadband sound, and `flyover` followed noise there.
+  The A320's tones are its fan tones, heard at 1.9-4.0 kHz on the approach and 2.0-2.6 kHz after it (rest 1,478,
+  2,180, 2,372 and 3,050 Hz forward; about 2,300 Hz aft): above FLY_FS / 2, sweeping up to 250 Hz/s (eight times what
+  the follower's step allows; a 0.5-s window smears them over 60-120 Hz), and fading for 1-2 s about the closest
+  point, so that no tone spans it. Not units, harmonics, or bounds: the protocol's band held no tone, and the tool
+  could neither reach nor follow the tones there were.
+- *A pass found without a band* (`passes`; round 5). Sweeping tones are looked for anywhere in 16-6,000 Hz, each
+  followed at the window its sweep needs (0.5, 0.25 or 0.125 s, hop a tenth, step 0.75 / W Hz a hop), in a spectrogram
+  first set against each bin's own median in time (what holds still is no pass's). Pieces and pairs of pieces (one
+  tone either side of a fade) suggest passes; the pass that explains the most tone-seconds is fitted to all of them,
+  each tone with its own rest frequency and one speed, range and time (`_fly_fit_multi`, residuals in each tone's own
+  resolution). Where the tones lie on one side of the closest point, the trade is walked (Mach 0.04-0.7) and the rest
+  of the record read in the source's own frame at each step (`_pass_rest`); the step whose rest-frame spectrum holds
+  a tone highest over its own spread (PASS_REST_Z = 7; drawn one-sided passes with nothing on the far side gave 4.2-5.2)
+  places the far side. Its chance: the same search on the record played backwards (a straight pass only falls in
+  pitch). An aircraft is called passing where the checks hold (all but the rest tones' trade), at 30-300 m/s, turning
+  over (r0 / v) in a second or more, with 1.5 turnovers of tone, and the record 4 dB louder about the closest point
+  than the quietest quarter of the rest (cabin spans the search had called stood -3.7 to 1.8 dB); not where its tones
+  are heard in under 40 % of the time they span AND the level's correlation with spherical spreading is under 0.3
+  (voiced fragments of the Apollo 14 debriefing tape, NASA D026, made a "pass" at 0.26 and 0.09); its speed and range
+  are measurements only with no check at all. The kind
+  comes from a comb among its rest tones (three members; 8-30 Hz a rotor, 30-300 Hz a propeller), else from its
+  rest-frame spectrum; no comb and every tone over 400 Hz, a jet. `measure` reads passes on any record not made on an
+  aircraft. RECORD 139's 47 development microphones: measured on 42 (closest range 0.926 of the truth, 16-84 %
+  0.913-0.939; speed 1.013, 1.009-1.022; closest time 0.08 s early; none wrong; all 42 "a jet's"); the drawn
+  self-test of the harness 88.0 m/s and 185 m (`flyover` there: 83.3 m/s, 164 m).
 - *The mains frame by frame* (`mains_track`): each harmonic's own track (16-s frames stepped 1 s, rectangular window),
   and the mean of the two that wander together best (correlation >= 0.5) -- a grid moves every harmonic alike, a device's
   line near k x the nominal holds still, noise jumps; else the 2nd harmonic (a transformer's acoustic hum). On ENF-WHU
