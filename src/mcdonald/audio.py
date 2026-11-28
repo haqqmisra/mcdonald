@@ -4843,6 +4843,14 @@ def airframe_search(x, fams, fs=FS):
                                 why.append("a steady line beside the followed tone's place")
                         if not _in_flight(a, F):
                             why.append("not in flight")
+                        # the guards the round's other agents put on every other naming path, asked here too (the
+                        # lead's merge, round 5): a comb on the codec's own frame rate is the encoder's, not a machine's
+                        # (agent `rotors`: a CH-47 cabin named a CH-53E on 46.875 Hz), and a tone over its entry's
+                        # `ceiling` is the propeller's shaft order, not the engine's (agent `props`: the T-6)
+                        if _on_codec_frames(F):
+                            why.append("a comb on the codec's frame rate")
+                        if _tone_over(a, F, _tone_place(f, E, c, max(res, COMPANION_TOL * c))):
+                            why.append("a tone over the entry's ceiling")
                         if on_other_ig(c, F) is not None:
                             why.append("tone on another comb")
                         if fixed_ and _apart(x, F, c, fs) is not None:
