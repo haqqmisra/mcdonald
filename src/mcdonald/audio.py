@@ -5722,6 +5722,12 @@ PASS_LEVEL_DB = 4.0          # dB: an aircraft passing is louder about its close
                              # cabin recordings the search had called a pass (UH-1Y, P-8A, C-130H flight deck) -3.7 to
                              # 1.8 dB; AeroSonicDB background clips 1.0-8.7 dB (6 called, 2 kept); the MQ-9 heard from
                              # the ground 9.1 and 10.2 dB
+PASS_COVER = 0.4             # a pass whose tones are heard in under this share of the time they span (`_pass_coverage`)
+PASS_RHO = 0.3               # ... AND whose record's level correlates with spherical spreading's shape under this
+                             # (`_pass_level`) is pieces of something that comes and goes, and is not called. Speech:
+                             # the Apollo 14 debriefing tape (NASA D026, PURSUE) made a "pass" of voiced fragments,
+                             # 0.26 and 0.09; AeroSonicDB's training aircraft called: coverage 5th percentile 0.40,
+                             # level correlation 0.39, none under both; RECORD 139 0.73-0.92 and 0.94-0.95
 PASS_IN_MEASURE = True       # `measure` reads passes on every record not made on an aircraft
 PASS_BAND = (16.0, 6000.0)   # Hz: tones looked for here (jets' fan tones reach 4 kHz on RECORD 139's approach)
 PASS_WINS = (0.5, 0.25, 0.125)   # s: windows a tone is followed at; hop a tenth of each. 0.5 s is `flyover`'s own;
@@ -6173,7 +6179,8 @@ def passes(x, fs=FS, temp_c=None):
     explained_s (tone-seconds) and backward_s (the reversed record's best), checks (`pass_checks`), profile, far_side,
     level_db and level_rho (`_pass_level`), kind (`pass_kind`); `called` -- an aircraft passed: every check but the
     rest tones' trade, v in PASS_V, r0 / v at least PASS_THETA, PASS_SPAN turnovers of tone, the record PASS_LEVEL_DB
-    louder about the closest point; `measured` -- called, and no check at all (speed and range are measurements)."""
+    louder about the closest point, and not both intermittent and unfollowed by the level (PASS_COVER, PASS_RHO);
+    `measured` -- called, and no check at all (speed and range are measurements)."""
     c = SOUND_C if temp_c is None else 331.3 + 0.606 * temp_c
     x = np.asarray(x, float)
     n_piece = int(PASS_PIECE_S * fs)
@@ -6201,6 +6208,10 @@ def passes(x, fs=FS, temp_c=None):
         if out["called"] and (out["level_db"] is None or out["level_db"] < PASS_LEVEL_DB):
             out["called"] = out["measured"] = False
             out["not_called"] = "the record is not louder about the closest point"
+        elif out["called"] and (out["coverage"] or 0.0) < PASS_COVER and (out["level_rho"] is None
+                                                                             or out["level_rho"] < PASS_RHO):
+            out["called"] = out["measured"] = False
+            out["not_called"] = "its tones come and go, and the record's level does not follow a pass"
         if not any(abs(out["cpa_s"] - q["cpa_s"]) < 2 * max(1.0, out["r0_m"] / max(out["v_ms"], 1.0)) for q in found):
             found.append(out)
     return sorted(found, key=lambda q: -q["explained_s"])
@@ -6237,7 +6248,30 @@ def _pass_through(got, r, prm, c):
     fit["profile"] = _pass_profile(fit, c)
     fit["seed_s"] = float(sum(r["pieces"][k]["t"][-1] - r["pieces"][k]["t"][0] for k in got))
     fit["explained_s"], fit["rest_tones"] = _pass_cover(fit)
+    fit["coverage"] = _pass_coverage(fit)
     return fit
+
+
+def _pass_coverage(fit):
+    """The share of the stretch its tones span (first to last point) in which at least one of them is heard: each tone's
+    points joined into runs across gaps of FLY_GAP_S or less. A pass's tones run through it (with a fade of a second
+    or two about the closest point at most); harmonics of speech, which come and go word by word, do not."""
+    runs = []
+    for W, pts in fit["tones"]:
+        t = np.sort(np.array([q[0] for q in pts]))
+        if not len(t):
+            continue
+        cut = np.flatnonzero(np.diff(t) > FLY_GAP_S + W / 10) + 1
+        for seg in np.split(t, cut):
+            runs.append((seg[0] - W / 20, seg[-1] + W / 20))
+    if not runs:
+        return 0.0
+    lo, hi = min(r[0] for r in runs), max(r[1] for r in runs)
+    secs, end = 0.0, -np.inf
+    for a_, b_ in sorted(runs):
+        secs += max(0.0, b_ - max(a_, end))
+        end = max(end, b_)
+    return round(float(secs / max(hi - lo, 1e-9)), 3)
 
 
 def _pass_cover(fit):
@@ -6274,7 +6308,8 @@ def _pass_out(fit, r, c):
                cpa_inside=bool(t.min() < cpa < t.max()), span_s=(round(float(t.min()) + r["t_off"], 2),
                                                                  round(float(t.max()) + r["t_off"], 2)),
                windows=sorted({W for W, _ in fit["tones"]}), c=round(c, 1), held=False,
-               far_side=None if ext is None else dict(z=round(ext["z"], 1), f0_hz=round(ext["f0"], 2)))
+               far_side=None if ext is None else dict(z=round(ext["z"], 1), f0_hz=round(ext["f0"], 2)),
+               coverage=fit.get("coverage"))
     out["profile"] = fit.get("profile") or []
     out["checks"] = pass_checks(out)
     # called (an aircraft passed): every check but the rest tones' trade (which leaves the pass, and blurs only its

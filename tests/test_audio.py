@@ -2138,6 +2138,19 @@ def test_a_pass_found_without_a_band():
     # a car: 300 Hz and harmonics, 20 m/s, 12 m
     x = _drawn_pass([(300.0, 0.8, None), (600.0, 0.5, None)], 20.0, 12.0, 6.0, 12.0)
     check(not called(A.passes(x)), "a road vehicle's pass (20 m/s, 12 m): no aircraft")
+    # speech-like: the same propeller's tones heard only in bursts (0.3-0.6 s on, as long off, as voiced syllables
+    # come and go) at one level: the tones fall as a pass would, but come and go, and the level does not follow
+    t = np.arange(int(24 * FS)) / FS
+    on = np.zeros(len(t), bool)
+    s = 0.0
+    while s < 24:
+        d = RNG.uniform(0.3, 0.6)
+        on[(t >= s) & (t < s + d)] = True
+        s += d + RNG.uniform(0.6, 1.2)
+    x = RNG.normal(0, 0.5, len(t))
+    for k, amp in ((1, 1.0), (2, 0.6), (3, 0.4)):
+        x += on * amp * np.sin(2 * np.pi * np.cumsum(k * A.doppler(t, 68.0, 110.0, 400.0, 12.0 - 400.0 / A.SOUND_C)) / FS)
+    check(not called(A.passes(x.astype(np.float32))), "falling tones in bursts at one level (speech-like): none")
     # a cabin: a steady comb wandering 0.3 %, and noise alone
     x = tones([(68.0 * k, 0.3 / k) for k in range(1, 7)], seconds=30.0, wander=0.003)
     check(not called(A.passes(x)), "a cabin's steady, wandering comb: none")
