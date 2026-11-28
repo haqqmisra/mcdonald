@@ -76,6 +76,13 @@ STEADY_SD = 0.002     # its frequency's spread across windows is at most this sh
 CODEC_TOL = 0.3       # Hz: a codec's frame products are exact
 CODEC_FRAMES = (("AAC", 1024), ("MP3", 1152))
 CODEC_RATES = (48000, 44100, 32000, 24000, 22050, 16000)
+CODEC_COMB_HZ = 0.003  # Hz: a comb whose fundamental lies this close to a codec's frame rate (rate / frame) is that
+                       # encoder's frames, not a machine's, and names nothing (`_on_codec_frames`). Round 5 (agent rotors):
+                       # an AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window; a CH-47 cabin
+                       # planted at 12 dB in an 8-s PURSUE track (DOD_111689057, the `real` study) was named a CH-53E on a
+                       # searched comb fitted at 46.875 Hz with a chance 6.6-z peak at 21.0 Hz. Of the 857 CH-53E namings
+                       # of the development mixes (all on CH-53E spans; its tail rotor really turns there: 614 within
+                       # 0.3 Hz), 2 lie within 0.003 Hz of 46.875 and 32 within 0.02
 CODEC_K = 64          # up to this multiple of a frame rate
 CODEC_CHANCE = 0.01   # a family not at the file's own rate must be this unlikely from the lines' density (over all tried)
 CODEC_MIN = 3         # members a codec family needs, CODEC_LOW_N of them at k <= CODEC_LOW (chance coincidences on a
@@ -1726,6 +1733,9 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
         finer = _finer_comb_above(L["hz"], a["blades"], ls, peaks, nwin)
         if finer:
             entry["on_finer_comb"] = finer
+        framed = _on_codec_frames(L["hz"])      # a codec's frame line (CODEC_COMB_HZ), not a blade-pass
+        if framed:
+            entry["on_codec_frames"] = True
         theirs = (_tone_on_other_comb(a, L["hz"], comp["found_hz"], fams)
                   if comp and comp["found_hz"] and not comp.get("by_family") else None)
         if theirs:
@@ -1736,7 +1746,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 if comp and comp["found_hz"] else [])
         if also:
             entry["contended_by"] = also
-        if abs(entry["off"]) <= _match(a, SINGLE_MATCH) and comp and comp["found_hz"] and not finer and not theirs and flight and not also:
+        if (abs(entry["off"]) <= _match(a, SINGLE_MATCH) and comp and comp["found_hz"] and not finer and not theirs and flight
+                and not also and not framed):
             fams["single"].append(entry)
             claim(L, f"the blade-pass of {short}")
             for M in ls:                            # its harmonics, too few or too weak to have made a series
@@ -3352,6 +3363,9 @@ def airframe_search(x, fams, fs=FS):
             comb_ok = ((z >= SEARCH_Z or long) and most >= SEARCH_MOST and dense is None and not theirs and (loud or long)
                        and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
                        and in_range and multiple is None and shaft is None and not under)
+            # ... and no comb on a codec's frame rate (CODEC_COMB_HZ: the encoder's own lines)
+            frames = _on_codec_frames(F)
+            comb_ok = comb_ok and not frames
             tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
             # on a short record the tone must stand unrivalled beside it (SEARCH_SHORT)
             rivals = None
@@ -3412,6 +3426,7 @@ def airframe_search(x, fams, fs=FS):
                               long_stand=None if lc is None else f"{lc['stand']}/{lc['members']}", shaft_of=shaft,
                               identified=bool(ok), comb_ok=bool(comb_ok), tone_apart=apart, few_members=few,
                               on_slower_comb=slower, few_under_band=under, windows=n,
+                              **({} if not frames else dict(on_codec_frames=True)),
                               **({} if with_ is None else dict(partner=with_)),
                               **({} if rival_z is None else dict(contender_z=rival_z)),
                               **({} if also is None else dict(contended_by=also))))
@@ -3460,7 +3475,9 @@ def airframe_search(x, fams, fs=FS):
             tg = tones_together(f, E, a)
             tg["comb_z"] = round(float((comb(tg["f0_hz"])[0] - med) / mad), 1)
             need = a["geared"]["need"]
-            tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
+            # (a comb on a codec's frame rate is the encoder's, and does not stand for the airframe's: CODEC_COMB_HZ)
+            framed = _on_codec_frames(tg["f0_hz"])
+            tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z and not framed))
             if tg["found"] and contended(a, tg["f0_hz"]) is not None:           # one comb is one aircraft's
                 tg["found"], tg["contended_by"] = False, contended(a, tg["f0_hz"])
             if tg["found"]:
@@ -4535,6 +4552,12 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
             out = dict(mem[-1], by_family=[dict(ratio=r, found_hz=m_["found_hz"], ratio_heard=m_["ratio_heard"], share=m_["share"])
                                            for r, m_ in zip(fam["ratios"], mem)], not_heard=out)
     return out
+
+
+def _on_codec_frames(F):
+    """Does F lie on a codec's frame rate (an AAC or MP3 frame at any of CODEC_RATES) within CODEC_COMB_HZ? A comb there
+    is the encoder's own frame lines, which hold their frequency exactly; a rotor's wanders over far more than that."""
+    return any(abs(F - rate / n) <= CODEC_COMB_HZ for _, n in CODEC_FRAMES for rate in CODEC_RATES)
 
 
 def _in_flight(a, F):

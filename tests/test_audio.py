@@ -2122,6 +2122,28 @@ def test_a_ch53e_by_its_tail_rotor():
           f"{[(q['airframe'][:12], q.get('together')) for q in hits]}")
 
 
+def test_a_comb_on_the_codecs_frame_rate():
+    """An AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window. A comb exactly there, with a
+    line at 0.4479 x it, is the encoder's frames and names nothing (CODEC_COMB_HZ); the same comb 0.1 Hz off is a
+    CH-53E's."""
+    print("a comb on the codec's frame rate")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    R = a["companion"]["ratio"]
+
+    def reading(T, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_([(k * T, 1.0 / k) for k in range(1, 7)] + [(R * T, 0.5)], seconds=60)
+        ls, fams = read_ac(x)
+        return sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    got = reading(48000 / 1024, 71)
+    check(not any(g.startswith("CH-53E") for g in got), "a comb at 46.875 Hz with a line at 0.448 x it: no CH-53E", f"{got}")
+    check(A._on_codec_frames(46.875) and not A._on_codec_frames(46.87) and not A._on_codec_frames(46.6),
+          "the frame rate within 0.003 Hz only")
+    got = reading(46.775, 72)
+    check(got == ["CH-53E"], "the same comb 0.1 Hz lower: a CH-53E", f"{got}")
+
+
 def test_a_uh1n_by_its_two_tones():
     """A UH-1N's cabin: its two-bladed rotor's comb on 10.75 Hz (under the band, heard from x2), the tail rotor at
     5.1296 x and the 771-Hz tone at 71.35 x: a UH-1N; without the 771-Hz tone (as heard from the ground), nothing; with
@@ -2174,7 +2196,8 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_uh1n_by_its_two_tones):
+              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate,
+              test_a_uh1n_by_its_two_tones):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
