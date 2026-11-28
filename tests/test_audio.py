@@ -2850,6 +2850,47 @@ def test_a_comb_on_the_codecs_frame_rate():
     check(got == ["CH-53E"], "the same comb 0.1 Hz lower: a CH-53E", f"{got}")
 
 
+def test_a_codec_comb_read_off_its_rate_on_a_short_record():
+    """(r9b) On a record of a few windows the search's fit places a comb only to its own uncertainty, and the codec's frame
+    family is read a few thousandths of a hertz off its rate: where the record's lines read that family, a comb within
+    CODEC_COMB_SIGMAS of the fit's uncertainty of the frame rate is the encoder's; where they do not, only CODEC_COMB_HZ."""
+    print("a codec's comb read off its rate on a short record")
+    fr = 48000 / 1024
+    check(A._on_codec_frames(fr + 0.004, 0.0066, [fr]) and not A._on_codec_frames(fr + 0.004, 0.0066, [])
+          and not A._on_codec_frames(fr + 0.004, None, [fr]) and not A._on_codec_frames(fr + 0.02, 0.0066, [fr]),
+          "46.879 Hz with sd 0.0066 and the family read: the codec's; without the family, or 0.02 Hz off: not")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    global RNG
+    RNG = np.random.default_rng(81)
+    x = tones_([(k * fr, 0.6) for k in range(1, 9)] + [(a["companion"]["ratio"] * fr, 0.6)], seconds=6, noise=1.0)
+    ls, fams = read_ac(x)
+    got = sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    check(not any(g.startswith("CH-53E") for g in got), "a 6-s record of the frame family with a line at 0.448 x it: no CH-53E",
+          f"{got}; codec {[c['frame_hz'] for c in fams.get('codec', [])]}")
+
+
+def test_a_naming_tone_under_the_records_cut():
+    """(r9b) Under the record's own low cut a naming tone names only where the windows' own test hears it: a CH-53E's
+    tail-rotor comb high-passed at 120 Hz with a faint 21-Hz main-rotor tone is not named by any path; the same comb
+    and tone unfiltered, the tone standing, are."""
+    print("a naming tone under the record's own low cut")
+    from scipy.signal import butter, sosfiltfilt
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    T, R = 46.6, a["companion"]["ratio"]
+    global RNG
+    RNG = np.random.default_rng(82)
+    x = tones_([(k * T, 1.5 / k ** 0.5) for k in range(1, 13)] + [(R * T, 0.4)], seconds=60)
+    sos = butter(6, 120.0, "highpass", fs=FS, output="sos")
+    y = sosfiltfilt(sos, x).astype(np.float32) + RNG.normal(0, 0.02, len(x)).astype(np.float32)
+    ls, fams = read_ac(y)
+    got = sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, y)})
+    check(A.low_cut(y) >= 60 and not any(g.startswith("CH-53E") for g in got),
+          "high-passed at 120 Hz (cut read over 60 Hz): no CH-53E", f"cut {A.low_cut(y)}, {got}")
+    ls, fams = read_ac(x)
+    got = sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    check(got == ["CH-53E"], "unfiltered: a CH-53E", f"{got}")
+
+
 def test_a_uh1n_by_its_two_tones():
     """A UH-1N's cabin: its two-bladed rotor's comb on 10.75 Hz (under the band, heard from x2), the tail rotor at
     5.1296 x and the 771-Hz tone at 71.35 x: a UH-1N; without the 771-Hz tone (as heard from the ground), nothing; with
@@ -3040,7 +3081,9 @@ def main():
               test_speech_is_optional_and_said_plainly, test_a_multirotor_is_heard,
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
               test_a_multirotor_that_is_a_passing_aircraft,
-              test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
+              test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate,
+              test_a_codec_comb_read_off_its_rate_on_a_short_record, test_a_naming_tone_under_the_records_cut,
+              test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine):
