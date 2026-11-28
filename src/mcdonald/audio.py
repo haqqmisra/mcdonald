@@ -4697,7 +4697,7 @@ def airframe_search(x, fams, fs=FS):
                 # every m-th stand too, is F's comb read from its m-th member, not another comb (a CH-47 cabin's comb
                 # read by the lines on 22.47 Hz, its x2, and on 33.70, its x3: round 5, 2026-11-25 set, 8 of 45
                 # readings the integrated tone names refused for it) -- `read_low`'s case the other way up
-                def read_high(G, F=F):
+                def read_high_ig(G, F=F):         # not `read_high`: that name is the search's own closure (agent `phone`)
                     m_ = int(round(G / F))
                     if m_ < 2 or abs(G - m_ * F) > 0.01 * G or not lines_of.get(G) or not INTEGRATED_READ_HIGH:
                         return False
@@ -4709,7 +4709,7 @@ def airframe_search(x, fams, fs=FS):
 
                 def on_other_ig(hz, F=F):
                     return next((G for G in others if abs(G - F) > 0.01 * F and abs(hz - round(hz / G) * G) <= max(0.3, 5e-4 * hz)
-                                 and round(hz / G) >= 1 and not read_low(G, F) and not read_high(G, F)), None)
+                                 and round(hz / G) >= 1 and not read_low(G, F) and not read_high_ig(G, F)), None)
                 there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
                 taken = [hz for hz in there if on_other_ig(hz)]
                 gm = int(np.gcd.reduce([k for k, v in zip(ks, h) if v >= SEARCH_PRESENT] or [0]))
