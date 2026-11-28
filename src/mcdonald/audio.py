@@ -2300,6 +2300,12 @@ IMP_PEAK_S = 0.010    # s: an onset's time is the largest excursion of its first
                       # start of its first block, which leads the shot by up to a block (dev: onset - label -5.0 ms
                       # median from the block's start)
 ECHO_S = 1.0          # s: an echo arrives within this of its shot (a reflector within 170 m); later sounds stand alone
+ECHO_CABIN_S = 0.15   # s: ... but inside an aircraft's or a vehicle's cabin every reflection arrives within the cabin's
+                      # own round trip (a C-130's 12-m hold 70 ms, a C-17's 27 m 160 ms), and the ground's echo, seconds
+                      # later from altitude, is far too weak to count. Found on the AC-130J's live fire (DVIDS 826283,
+                      # development): with 1 s, six sounds 0.35-0.96 s after a shot and 6.4-8.5 dB under it were grouped
+                      # as its echoes, where the gun fires every 0.29-0.31 s
+CABINS = ("aircraft", "car")   # the platforms (PLATFORMS) recorded inside a cabin
 ECHO_DB = 6.0         # dB: ... at least this much (half the amplitude) under the shot's loudest block ...
 ECHO_HELD_S = 0.1     # s: ... and stands over the running median for at most this: a shot that follows, weaker
                       # because a phone's gain control has dropped, holds longer (dev: 95 such shots, held a median
@@ -2314,15 +2320,17 @@ GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=20
              source="Air Force Technology: up to 10 rounds a minute (the PURSUE acoustics survey)")]
 
 
-def impulses(x, fs=FS):
+def impulses(x, fs=FS, platform=None):
     """Impulses in a record: {events (sound events: onsets with their echoes grouped and clutter beside a far louder
     sound left out), onsets, echoes, masked, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}],
-    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s."""
+    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s.
+    `platform` (PLATFORMS): inside a cabin (CABINS) an echo is looked for within ECHO_CABIN_S, else within ECHO_S."""
     x = np.asarray(x, float)
     if len(x) < 4 * fs:
         return None
     onsets, n = _impulse_onsets(x, fs)
-    ev = _impulse_events(onsets)          # one a sound event: its echoes grouped, clutter beside a far louder one out
+    ev = _impulse_events(onsets, ECHO_CABIN_S if platform in CABINS else ECHO_S)   # one a sound event: its echoes
+                                                                                  # grouped, clutter beside a far louder one out
     T = n * IMP_BLOCK
     edges = _edges(x, fs)
     inner = [q for q in ev if IMP_EDGE_S <= q["t_s"] <= T - IMP_EDGE_S - 0.05]
@@ -2382,16 +2390,16 @@ def _impulse_onsets(x, fs=FS):
     return ev, n
 
 
-def _impulse_events(onsets):
+def _impulse_events(onsets, echo_s=ECHO_S):
     """Onsets grouped into sound events, each the first onset of its group with `echoes`, the number grouped with it.
-    An onset within ECHO_S after an event's first onset, ECHO_DB or more under it, and held over the median for at
+    An onset within echo_s after an event's first onset, ECHO_DB or more under it, and held over the median for at
     most ECHO_HELD_S, is its echo (an echo is weaker, so the first onset stays the event's loudest); then an event more
     than MASK_DB under the loudest onset within MASK_S of it is left out."""
     groups = []                                         # [first onset, echoes], in time order
     for q in onsets:
         echo_of = None
         for g in reversed(groups):                      # the latest event it can echo first, then earlier ones
-            if q["t_s"] - g[0]["t_s"] > ECHO_S:
+            if q["t_s"] - g[0]["t_s"] > echo_s:
                 break
             if q["peak_db"] <= g[0]["peak_db"] - ECHO_DB and q["ms"] <= ECHO_HELD_S * 1e3:
                 echo_of = g
@@ -4780,7 +4788,7 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     except Exception as e:
         fams["searched"], fams["search_error"] = [], str(e)
     try:
-        fields["impulses"] = impulses(x)
+        fields["impulses"] = impulses(x, platform=platform)
     except Exception as e:
         fields["impulses"], fields["impulses_error"] = None, str(e)
     if rpm:
