@@ -83,6 +83,13 @@ CODEC_COMB_HZ = 0.003  # Hz: a comb whose fundamental lies this close to a codec
                        # searched comb fitted at 46.875 Hz with a chance 6.6-z peak at 21.0 Hz. Of the 857 CH-53E namings
                        # of the development mixes (all on CH-53E spans; its tail rotor really turns there: 614 within
                        # 0.3 Hz), 2 lie within 0.003 Hz of 46.875 and 32 within 0.02
+CODEC_COMB_SIGMAS = 2.0  # ... and, where the record's own lines read that codec's frame family (`families`' codec), within
+                       # this many of the comb's own fitted uncertainty (`_search_f0`'s sd): on a record of a few windows
+                       # the fit places a comb only so closely, and the frame family's comb is read off its rate by that
+                       # much. Integration round r9b (the full development mixes): on PURSUE's 6-s NASA track
+                       # DOD_111689057 (3 windows, the codec's family read) a V-22 and a C-130J cabin were named CH-53E on
+                       # combs fitted at 46.878 and 46.879 Hz (sd 0.0061, 0.0066), and an MQ-9 decoy (`airframes`) from a
+                       # candidate at 46.875
 CODEC_K = 64          # up to this multiple of a frame rate
 CODEC_CHANCE = 0.01   # a family not at the file's own rate must be this unlikely from the lines' density (over all tried)
 CODEC_MIN = 3         # members a codec family needs, CODEC_LOW_N of them at k <= CODEC_LOW (chance coincidences on a
@@ -4388,6 +4395,8 @@ def airframe_search(x, fams, fs=FS):
     given = _given(fams)
     # the record's own low cut (a phone's, or a camera's): a rotor's comb is read member by member from above it
     cut = low_cut(x, fs)
+    # the codec frame families the lines read in this record (`_on_codec_frames`, CODEC_COMB_SIGMAS)
+    framed_rates = [c_["frame_hz"] for c_ in fams.get("codec", []) if c_.get("frame_hz")]
     combs_found = []          # every comb the search scores SEARCH_Z or more, at any entry: (fitted F, z) (`SEARCH_OWN_K`)
     null = np.array([comb(F)[0] for F in np.geomspace(9.0, 400.0, 2500)])
     med = float(np.median(null))
@@ -4547,7 +4556,7 @@ def airframe_search(x, fams, fs=FS):
                        and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
                        and in_range and multiple is None and shaft is None and not under)
             # ... and no comb on a codec's frame rate (CODEC_COMB_HZ: the encoder's own lines)
-            frames = _on_codec_frames(F)
+            frames = _on_codec_frames(F, sd, framed_rates)
             comb_ok = comb_ok and not frames
             tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
             # ... and, for an entry with a `ceiling` (the T-6's), its peak, read between the bins, not over it (`_tone_over`)
@@ -4727,6 +4736,7 @@ def airframe_search(x, fams, fs=FS):
                     if all(abs(F0 / G - 1) > 0.002 for G, _ in cands):
                         cands.append((float(F0), "scan"))
             tried_ig = []
+            sd_of = {q["f0_hz"]: q.get("f0_sd_hz") for q in tried}
             for F0, how in (cands if W_cache[0] else []):
                 # the comb's own tests at F0, as in the candidates' loop (`comb_ok`), the sum's z at INTEGRATED_COMB_Z
                 F = F0
@@ -4847,7 +4857,9 @@ def airframe_search(x, fams, fs=FS):
                         # lead's merge, round 5): a comb on the codec's own frame rate is the encoder's, not a machine's
                         # (agent `rotors`: a CH-47 cabin named a CH-53E on 46.875 Hz), and a tone over its entry's
                         # `ceiling` is the propeller's shaft order, not the engine's (agent `props`: the T-6)
-                        if _on_codec_frames(F):
+                        # (asked of the candidate's own place and of the followed one, with the candidate's fitted
+                        # uncertainty: an MQ-9 decoy's comb found at 46.875 Hz and followed to 46.853 had been named, r9b)
+                        if _on_codec_frames(F, sd_of.get(F0), framed_rates) or _on_codec_frames(F0, sd_of.get(F0), framed_rates):
                             why.append("a comb on the codec's frame rate")
                         if _tone_over(a, F, _tone_place(f, E, c, max(res, COMPANION_TOL * c))):
                             why.append("a tone over the entry's ceiling")
@@ -6272,10 +6284,20 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
     return out
 
 
-def _on_codec_frames(F):
-    """Does F lie on a codec's frame rate (an AAC or MP3 frame at any of CODEC_RATES) within CODEC_COMB_HZ? A comb there
-    is the encoder's own frame lines, which hold their frequency exactly; a rotor's wanders over far more than that."""
-    return any(abs(F - rate / n) <= CODEC_COMB_HZ for _, n in CODEC_FRAMES for rate in CODEC_RATES)
+def _on_codec_frames(F, sd=None, framed=()):
+    """Does F lie on a codec's frame rate (an AAC or MP3 frame at any of CODEC_RATES) within CODEC_COMB_HZ -- or, where
+    the record's own lines read that frame family (`framed`: their frame rates), within CODEC_COMB_SIGMAS of the comb's
+    own fitted uncertainty `sd`? A comb there is the encoder's own frame lines, which hold their frequency exactly; a
+    rotor's wanders over far more than that."""
+    for _, n in CODEC_FRAMES:
+        for rate in CODEC_RATES:
+            fr = rate / n
+            tol = CODEC_COMB_HZ
+            if sd and any(abs(fr - g) <= 1e-3 for g in framed):
+                tol = max(tol, CODEC_COMB_SIGMAS * sd)
+            if abs(F - fr) <= tol:
+                return True
+    return False
 
 
 def _in_flight(a, F):
