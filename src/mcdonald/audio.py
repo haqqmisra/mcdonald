@@ -3040,6 +3040,44 @@ def _few_members(a, f, E, F, fit, h, c, ctol, fams):
     return out
 
 
+def _over_cut_standing(f, E, F, cut):
+    """How many of a comb's first SEARCH_K members from max(BAND[0], cut) up stand (SEARCH_PRESENT) in the mean excess
+    spectrum (round 5)."""
+    res = f[1] - f[0]
+    hs = [k * F for k in range(1, SEARCH_K_LONG + 1) if max(BAND[0], cut) <= k * F <= COMB_TOP][:SEARCH_K]
+    return sum(_peak_near(f, E, h, max(res / 2, 0.003 * h)) >= SEARCH_PRESENT for h in hs)
+
+
+def _settings_apart(x, F1, F2, cut=BAND[0], fs=FS):
+    """Two combs of one machine at two settings (F1, F2) heard at different times: in the windows where the comb on F2
+    is heard, the comb on F1 under APART_MIN of them and APART_GAP more often in the others, APART_N windows of each kind
+    at least, and so few less likely than APART_P by chance (as `_apart` asks of a comb and its tone). A comb is heard in
+    a window where its lowest member over the cut, or two of its first SEARCH_K members over it, stand COMPANION_DB."""
+    starts, w = windows(len(x), fs)
+    lo = max(BAND[0], cut)
+    ks = lambda F: [k for k in range(1, SEARCH_K_LONG + 1) if lo <= k * F <= COMB_TOP][:SEARCH_K]  # noqa: E731
+    k1, k2 = ks(F1), ks(F2)
+    n, with1 = {True: 0, False: 0}, {True: 0, False: 0}
+    for s0 in starts:
+        seg = np.asarray(x[s0:s0 + w], float)
+        if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
+            continue
+        f, L, ex = excess(seg, fs, BAND[1])
+        heard = lambda F, kk: (lambda m: bool(m and (m[0] or sum(m) >= 2)))(  # noqa: E731
+            [bool(ex[np.abs(f - k * F) <= max(0.25, SERIES_TOL * k * F)].max() >= COMPANION_DB) for k in kk])
+        h2 = heard(F2, k2)
+        n[h2] += 1
+        with1[h2] += heard(F1, k1)
+    if n[True] < APART_N or n[False] < APART_N:
+        return False
+    share_in, share_out = with1[True] / n[True], with1[False] / n[False]
+    if not (share_in < APART_MIN and share_out - share_in >= APART_GAP):
+        return False
+    from scipy.stats import hypergeom
+    a, b = with1[True], with1[False]
+    return bool(hypergeom.cdf(a, n[True] + n[False], a + b, n[True]) <= APART_P)
+
+
 def airframe_search(x, fams, fs=FS):
     """For each airframe of `PROPELLERS` not already named: {airframe, f0_hz, z, tone_hz, tone_z, first_z, identified}.
     Identified where the summed comb stands SEARCH_Z out of the record's own null and its second tone (and its
@@ -3433,6 +3471,7 @@ def airframe_search(x, fams, fs=FS):
                               long_off_p=None if lc is None else float(f"{max(lc['p_off'].values()):.2g}"),
                               long_stand=None if lc is None else f"{lc['stand']}/{lc['members']}", shaft_of=shaft,
                               identified=bool(ok), comb_ok=bool(comb_ok), tone_apart=apart, few_members=few,
+                              under_cut=bool(freed),
                               on_slower_comb=slower, few_under_band=under, windows=n,
                               **({} if with_ is None else dict(partner=with_)),
                               **({} if rival_z is None else dict(contender_z=rival_z)),
@@ -3490,7 +3529,8 @@ def airframe_search(x, fams, fs=FS):
                 tg["found"], tg["contended_by"] = False, contended(a, tg["f0_hz"])
             if tg["found"]:
                 pick = dict(pick or dict(airframe=a["name"], z=None, tone_z=None, first_z=None, windows=n),
-                            f0_hz=round(tg["f0_hz"], 3), identified=True, evidence="together", together=tg, candidates=len(tried))
+                            f0_hz=round(tg["f0_hz"], 3), identified=True, evidence="together", together=tg, candidates=len(tried),
+                            under_cut=bool(freed_tg))
             elif pick is not None:
                 pick["together"] = tg
         if (pick is None or not pick["identified"]) and a.get("geared"):
@@ -3545,6 +3585,26 @@ def airframe_search(x, fams, fs=FS):
     for q in out:
         if (q.get("few_members") or {}).get("tone_shared"):
             q["identified"] = False
+    # one aircraft, one setting at a time (round 5, agent `phone`, the lead's rule): a setting named with its fundamental
+    # not asked (read over the record's own cut: `under_cut`) yields to another setting of the same aircraft named in the
+    # same record with its fundamental asked (by the lines, or by the search off the cut), or with more of its first
+    # SEARCH_K members over the cut standing -- unless the two combs are heard at different times (`_settings_apart`: an
+    # Osprey changes its proprotors' speed between airplane and helicopter flight, and DVIDS 967062 is a montage of both).
+    # A 397-rpm Osprey's cabin through a phone, held-out 2026-11-22 DVIDS 673626: its own comb on 19.80 Hz (6 of 6 over
+    # the cut, long comb p 4e-9, tone z 60) and a 16.61-Hz comb (5 of 6, long comb p 0.02, tone z 6.5) both named
+    for q in out:
+        if not (q["identified"] and q.get("under_cut")):
+            continue
+        kind = q["airframe"].split()[0]
+        mine = _over_cut_standing(f, E, q["f0_hz"], cut)
+        rivals = [(G, b) for b, Gs in named_at.items() if b != q["airframe"] and b.split()[0] == kind for G in Gs]
+        rivals += [(o["f0_hz"], o["airframe"]) for o in out
+                   if o is not q and o["identified"] and o["airframe"].split()[0] == kind and o["airframe"] != q["airframe"]
+                   and (not o.get("under_cut") or _over_cut_standing(f, E, o["f0_hz"], cut) > mine)]
+        for G, b in rivals:
+            if not _settings_apart(x, q["f0_hz"], G, cut, fs):
+                q["identified"], q["yields_to"] = False, b.split(" (")[0]
+                break
     return out
 
 
