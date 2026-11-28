@@ -4652,6 +4652,8 @@ DRONE_STEP = 0.003       # the followed fundamental moves at least this share fr
                          # drones 0.4-1.5 % (5-95 %), governed propellers, rotors, clocks and supplies 0.0-0.6 %
 DRONE_WANDER = 0.007     # ... and over the piece by this share (sd of ln F): drones 0.7-5.4 % (5-95 %), the others
                          # 0.0-4.9 % (the high tail: speech and flyovers' Doppler, which DRONE_STEP refuses)
+DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
+                         # comb read on its shaft rate in one piece and its blade-pass in another
 DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of a family the lines already explain
                          # (mains, bus, hum, the frame rate, the codec, a clock, a steady series) is that family's
 
@@ -4834,8 +4836,16 @@ def drones(x, fams=None, fs=FS, seed=0):
             pieces.append(q)
     out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1))
     if pieces:
-        out.update(f0_hz=round(float(np.median([q["f0_hz"] for q in pieces])), 2),
-                   second_hz=round(float(np.median([q["second_hz"] for q in pieces])), 2),
+        # the follower may take a rotor's shaft-rate comb in one piece and its two-bladed blade-pass (an octave up) in
+        # another (a drawn quadrotor: 159.7, 153.1, 76.0 and 74.9 Hz): each piece is brought to the octave of the
+        # piece whose comb stands highest before the median is taken
+        ref = max(pieces, key=lambda q: q["z"])["f0_hz"]
+        f1, f2 = [], []
+        for q in pieces:
+            m = np.log2(q["f0_hz"] / ref)
+            m = int(round(m)) if abs(m - round(m)) <= DRONE_OCTAVE else 0
+            f1.append(q["f0_hz"] / 2 ** m); f2.append(q["second_hz"] / 2 ** m)
+        out.update(f0_hz=round(float(np.median(f1)), 2), second_hz=round(float(np.median(f2)), 2),
                    heard_s=(pieces[0]["t0_s"], pieces[-1]["t1_s"]))
     return out
 

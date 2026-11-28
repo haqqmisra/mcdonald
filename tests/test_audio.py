@@ -2082,6 +2082,111 @@ def test_one_comb_is_one_aircrafts():
           f"{[g[:40] for g in got]}")
 
 
+def _walk(n, rng, rel, tau=1.5):
+    """A smooth random wander of relative size `rel` (sd) and correlation time `tau` s, n samples at FS."""
+    k = int(tau * FS)
+    ker = np.hanning(k)
+    w = np.convolve(rng.normal(0, 1, n + k), ker / ker.sum(), mode="valid")[:n]
+    return rel * w / (w.std() + 1e-12)
+
+
+def multirotor(seconds=20.0, shaft=80.0, rotors=4, spread=0.05, wander=0.02, blades=2, pole_pairs=7, snr_db=0.0, seed=0,
+               steady=False):
+    """A drawn multirotor: each rotor its own speed (within `spread`), wandering by `wander` (sd) as a flight controller
+    drives it, with its blade-pass comb (12 members, 3 dB down each), shaft-rate members (imbalance) and the motor's
+    electrical tone at pole pairs x the shaft rate; white noise `snr_db` under it. Returns (sound, the rotors' speeds)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * FS)
+    x = np.zeros(n)
+    base = shaft * (1 + rng.uniform(-spread, spread, rotors))
+    for j in range(rotors):
+        S = base[j] * (1 + (0.0 if steady else _walk(n, rng, wander)))
+        ph = 2 * np.pi * np.cumsum(S) / FS + rng.uniform(0, 6.3)
+        for k in range(1, 13):
+            x += 10 ** (-3 * (k - 1) / 20) * np.sin(blades * k * ph + rng.uniform(0, 6.3))
+        for k in (1, 3, 5):
+            x += 10 ** ((-10 - 3 * k) / 20) * np.sin(k * ph + rng.uniform(0, 6.3))
+        x += 10 ** (-12 / 20) * np.sin(pole_pairs * ph + rng.uniform(0, 6.3))
+    x += rng.normal(0, x.std() * 10 ** (-snr_db / 20), n)
+    return x.astype(np.float32), base
+
+
+def one_comb(seconds=20.0, f0=120.0, wander=0.03, snr_db=-10.0, seed=0, steady=False, gaps=False):
+    """One harmonic comb (12 members) wandering by `wander`, or held (`steady`), or coming and going as syllables do
+    (`gaps`), in white noise."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * FS)
+    F = f0 * (1 + (0.0 if steady else _walk(n, rng, wander)))
+    ph = 2 * np.pi * np.cumsum(F) / FS
+    x = sum(10 ** (-3 * (k - 1) / 20) * np.sin(k * ph + rng.uniform(0, 6.3)) for k in range(1, 13))
+    if gaps:
+        env, i = np.zeros(n), 0
+        while i < n:
+            on, off = int(rng.uniform(0.3, 0.6) * FS), int(rng.uniform(0.15, 0.4) * FS)
+            env[i:i + on] = 1
+            i += on + off
+        x = x * env
+    x = x + rng.normal(0, x.std() * 10 ** (-snr_db / 20), n)
+    return x.astype(np.float32)
+
+
+def test_a_multirotor_is_heard():
+    """A small multirotor (round 5, `drones`): four rotors a few percent apart, each wandering as a flight controller
+    drives it, are heard as two wandering combs, and the first comb sits on a rotor's shaft rate or its two-bladed
+    blade-pass; what is not a multirotor stays silent."""
+    print("a small multirotor: two wandering combs a few percent apart")
+    hit, near = 0, 0
+    for seed in range(5):
+        x, base = multirotor(seed=seed)
+        d = A.drones(x)
+        if d and d["multirotor"]:
+            hit += 1
+            F = d["f0_hz"]
+            near += any(abs(F / (k * r) - 1) <= 0.03 for k in (1, 2) for r in base)
+    check(hit >= 4, "a drawn quadrotor (rotors 5 % apart, each wandering 2 %) is heard as a multirotor", f"{hit} of 5")
+    check(near == hit, "and its comb lies within 3 % of a rotor's mean shaft rate or twice it (each wanders 2 %)",
+          f"{near} of {hit}")
+    found = 0
+    for seed in range(5):
+        x, _ = multirotor(seed=seed, steady=True)
+        found += bool((A.drones(x) or {}).get("multirotor"))
+    check(found == 0, "the same rotors held at fixed speeds (governed machines) are not", f"{found} of 5")
+    for lab, mk in (("one wandering comb (one rotor, an engine, an insect)", lambda s: one_comb(seed=s)),
+                    ("one held comb (a propeller, a supply)", lambda s: one_comb(seed=s, steady=True)),
+                    ("a comb that comes and goes as speech does", lambda s: one_comb(f0=150, wander=0.08, snr_db=-5, gaps=True, seed=s)),
+                    ("white noise", lambda s: np.random.default_rng(s).normal(size=20 * FS).astype(np.float32))):
+        found = sum(bool((A.drones(mk(seed)) or {}).get("multirotor")) for seed in range(5))
+        check(found == 0, f"{lab}: no multirotor", f"{found} of 5")
+    x, _ = multirotor(seed=1, snr_db=-25)
+    check(not A.drones(x)["multirotor"], "a multirotor 25 dB under the noise is not claimed")
+    check(A.drones(np.zeros(1000, np.float32)) is None, "a record shorter than a frame: no reading")
+
+
+def test_a_multirotors_comb_on_a_known_family_is_that_familys():
+    """A wandering comb whose fundamental is a multiple or fraction of a family the lines already explain is that family's
+    (a hum through a transport's wow, a frame-rate buzz), not a rotor's."""
+    print("a comb on a known family is that family's")
+    check(A._drone_known(120.0, dict(mains=dict(f0_hz=60.0))) == "mains", "120 Hz on 60-Hz mains: the mains'")
+    check(A._drone_known(133.33, dict(bus=dict(f0_hz=400.0))) == "bus", "400/3 Hz on a 400-Hz bus: the bus'")
+    check(A._drone_known(93.3, dict(mains=dict(f0_hz=60.0), bus=dict(f0_hz=399.7))) is None, "93.3 Hz: no family's")
+
+
+def test_the_window_says_a_multirotor():
+    """The window's words for a multirotor: plain, no trade words, the rotors' speed given both ways."""
+    print("the window says a multirotor")
+    x, _ = multirotor(seed=2)
+    f = fields_of(x)
+    f["drones"] = A.drones(x, f["families"])
+    head, rest = A.plainly(f)
+    check(head.startswith("The sound holds a small multirotor drone"), "the headline says a small multirotor drone", head)
+    txt = " ".join(rest)
+    check("times a second" in txt and "flight controller" in txt, "and says how fast its rotors turn, and why they wander",
+          txt[:160])
+    bad = [w for w in TRADE if w in (head + " " + txt).lower()]
+    check(not bad, "in words without the trade's", f"{bad}")
+    check("small multirotor" in (A.finding(f) or ""), "the finding says it too")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2112,7 +2217,8 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_multirotor_is_heard,
+              test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
