@@ -655,15 +655,16 @@ def test_one_filter_at_two_loudnesses():
     quiet with loud bursts, through one 10th-order low-pass at 13 kHz, a fixed floor added after; the two edges differ,
     and the reading says one filter at two loudnesses, not two stages."""
     print("one filter at two loudnesses (Ac15)")
+    rng = np.random.default_rng(1515)                       # its own draws: the other checks' stay as they were
     n = 48000 * 12
     f = np.fft.rfftfreq(n, 1 / 48000)
     shaped = lambda x, db: np.fft.irfft(np.fft.rfft(x) * 10 ** (db / 20), n)
     tilt = -7.0 * np.clip((f - 4000) / 4000, 0, 1)          # the background 7 dB duller over 8 kHz than the bursts
-    x = shaped(RNG.normal(0, 0.01, n), tilt)
+    x = shaped(rng.normal(0, 0.01, n), tilt)
     for s0 in (1, 5, 9):
-        x[s0 * 48000:(s0 + 1) * 48000] += RNG.normal(0, 0.15, 48000)
+        x[s0 * 48000:(s0 + 1) * 48000] += rng.normal(0, 0.15, 48000)
     steep = -np.clip((f - 12500) * 0.02, 0, 70)             # one filter: flat to 12.5 kHz, then 20 dB a kHz
-    y = shaped(x, steep) + RNG.normal(0, 1e-5, n)
+    y = shaped(x, steep) + rng.normal(0, 1e-5, n)
     with tempfile.TemporaryDirectory() as tmp:
         _wav(os.path.join(tmp, "one.wav"), y)
         e = A.band_edge(os.path.join(tmp, "one.wav"))
@@ -678,8 +679,14 @@ def test_two_supplies_in_one_short_piece():
     about one bin of the one 5-s piece, which the full-resolution step blends into one near 399.75. From the 3rd
     harmonic up they stand apart, and each is read from the harmonics that part them."""
     print("two supplies in one short piece (Ac13)")
-    x = tones([(k * 399.82, a) for k, a in ((3, 0.3), (5, 0.15), (6, 0.15), (9, 0.15))]
-              + [(k * 399.60, 0.2) for k in (5, 6, 7, 8, 9, 10)], seconds=4.5, noise=0.5)
+    rng = np.random.default_rng(1313)                       # its own draws: the other checks' stay as they were
+
+    def tones_(parts, seconds, noise):
+        t = np.arange(int(seconds * FS)) / FS
+        return (rng.normal(0, noise, len(t)) + sum(a * np.sin(2 * np.pi * hz * t + rng.uniform(0, 6.3))
+                                                   for hz, a in parts)).astype(np.float32)
+    x = tones_([(k * 399.82, a) for k, a in ((3, 0.3), (5, 0.15), (6, 0.15), (9, 0.15))]
+               + [(k * 399.60, 0.2) for k in (5, 6, 7, 8, 9, 10)], 4.5, 0.5)
     ls, used, res, peaks = A.lines(x)
     fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
     A.refine(x, fams)
@@ -690,7 +697,7 @@ def test_two_supplies_in_one_short_piece():
     got = sorted(q["f0_hz"] for q in pt.get("supplies", []))
     check(len(got) == 2 and abs(got[0] - 399.60) < 0.03 and abs(got[1] - 399.82) < 0.03,
           "the two supplies read apart, each within 0.03 Hz", f"blend {blend}, parted {got}")
-    x1 = tones([(k * 399.82, 0.3) for k in range(1, 11)], seconds=4.5, noise=0.5)
+    x1 = tones_([(k * 399.82, 0.3) for k in range(1, 11)], 4.5, 0.5)
     ls, used, res, peaks = A.lines(x1)
     f1, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
     A.refine(x1, f1)
@@ -765,14 +772,15 @@ def test_a_steps_instant_is_placed_on_the_lines():
     19.986 s); placed on the carriers' own phase in 10-ms blocks, each join lands within a few milliseconds and the
     period within a millisecond of the 20 s drawn."""
     print("a step's instant placed on the clock lines (Ac12)")
+    rng = np.random.default_rng(1212)                       # its own draws: the other checks' stay as they were
     T, every = 130.0, 20.0
     t = np.arange(int(T * FS)) / FS
     marks = np.arange(every, T, every)
     warp = sum(np.where(t >= m, 0.74e-3, 0.0) for m in marks)
-    x = RNG.normal(0, 1.0, len(t))
+    x = rng.normal(0, 1.0, len(t))
     for f0, ks, a in ((60.011, (1, 3, 5, 7, 9), 0.3), (399.6, (1, 2, 3, 4, 5), 0.3)):
         for k in ks:
-            x += a * np.sin(2 * np.pi * k * f0 * (t + warp) + RNG.uniform(0, 6.3))
+            x += a * np.sin(2 * np.pi * k * f0 * (t + warp) + rng.uniform(0, 6.3))
     ls, used, res, peaks = A.lines(x)
     fams, ls = A.families(ls, 48000, None, peaks, used, platform="aircraft")
     A.refine(x, fams)

@@ -2114,6 +2114,8 @@ STEP_MAX_HZ = 1200.0  # Hz: carriers over this know dt only within their short p
                       # FLIR and Puerto Rico)
 STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
+STEP_SPAN_WIDE = 0.0  # s: where the clear carriers come from two sources or more, dt searched to this either way (a
+                      # 10-ms crossfade and a cut lose 10-15 ms, more than half the period of a 60-Hz line); 0 = off
 # A step's instant placed on the clock lines themselves (IDEAS Ac12, 2026-11-27): the scan reads the phase every 0.05 s
 # through a 1-Hz low-pass and fits 0.4 s away from the instant, so it knows a step's time only to about +-0.2 s, and
 # PR113's eight joins gave a period of 19.986 s from it. Each carrier's phase in 10-ms blocks, fitted with a cubic (its
@@ -2396,12 +2398,19 @@ def timing(x, fams, ls=(), fs=FS):
         if all(abs(t[i] - t[q]) > radius for q in peaks):
             peaks.append(i)
 
+    fam_of = [q["family"] for q in keep]
+
     def best_dt(i):
         on = np.flatnonzero(C[:, i])
         if len(on) < 2:
             return None
         span = 0.5 / (om[on].min() / (2 * np.pi))
-        grid = np.linspace(-span, span, 4001)
+        npts = 4001
+        if STEP_SPAN_WIDE and len({fam_of[q] for q in on}) >= 2 and span < STEP_SPAN_WIDE:
+            # lines of two sources tell a step longer than half the lowest one's period: searched to STEP_SPAN_WIDE
+            npts = int(4001 * STEP_SPAN_WIDE / span) | 1
+            span = STEP_SPAN_WIDE
+        grid = np.linspace(-span, span, npts)
         zj = (J[on, i] / S[on, i])[:, None]
         rr = ((J[on, i][:, None] - om[on][:, None] * grid[None, :] + np.pi) % (2 * np.pi) - np.pi) / S[on, i][:, None]
         lr = (zj ** 2 - np.minimum(rr ** 2, 9.0)).sum(axis=0)     # a carrier off by over 3 errors adds no more
