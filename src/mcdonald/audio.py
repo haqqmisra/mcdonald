@@ -3276,10 +3276,11 @@ def airframe_search(x, fams, fs=FS):
                 continue
             seen.append((F, sd or 0.0))
             # ... and only where the chain did take the comb's bottom: its lowest member in the band (the fundamental; a
-            # CH-47's x2) does not stand. Where it stands it is asked as before (an H-60 cabin whose camera's floor lies
-            # 20 dB down under 50 Hz, held-out 2026-11-25 DVIDS 556528 from 4 s, holds its 17.2-Hz fundamental at z 12)
+            # CH-47's x2) fails the fundamental's own test (SEARCH_TONE_Z out of the spectrum around it). Where it passes it
+            # is asked as before (an H-60 cabin whose camera's floor lies 20 dB down under 50 Hz, held-out 2026-11-25
+            # DVIDS 556528 from 4 s, holds its 17.2-Hz fundamental at z 12)
             bottom = F if F >= BAND[0] else 2 * F
-            freed = up and _peak_near(f, E, bottom, max(res / 2, 0.003 * bottom)) < SEARCH_PRESENT
+            freed = up and _z_local(f, E, bottom, max(res / 2, 0.003 * bottom), peak=True) < SEARCH_TONE_Z
             low_f = cut if freed else BAND[0]
             z = (comb_up(F0) - med_up) / mad_up if freed else (comb(F0)[0] - med) / mad
             if z >= SEARCH_Z:
@@ -3478,7 +3479,7 @@ def airframe_search(x, fams, fs=FS):
             # or the comb fails a test on the rotor's own lines
             tg = tones_together(f, E, a)
             fb = tg["f0_hz"] if tg["f0_hz"] >= BAND[0] else 2 * tg["f0_hz"]
-            freed_tg = up and _peak_near(f, E, fb, max(res / 2, 0.003 * fb)) < SEARCH_PRESENT
+            freed_tg = up and _z_local(f, E, fb, max(res / 2, 0.003 * fb), peak=True) < SEARCH_TONE_Z
             tg["comb_z"] = round(float((comb_up(tg["f0_hz"]) - med_up) / mad_up if freed_tg else (comb(tg["f0_hz"])[0] - med) / mad), 1)
             need = a["geared"]["need"]
             tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
