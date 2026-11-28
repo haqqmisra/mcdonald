@@ -3689,6 +3689,8 @@ LOW_CUT_EDGES = (8, 12, 16, 20, 25, 30, 36, 42, 50, 60, 72, 85, 100, 120, 150)  
 LOW_CUT_REF = (200.0, 500.0)   # Hz: the floor the low bands are held against
 LOW_CUT_PCT = 20.0             # the percentile of a band's bins that is its floor
 LOW_CUT_DB = 20.0              # dB under the reference: a band the chain did not keep
+TONE_UNDER_CUT = True          # a naming tone under the record's own low cut names only where the windows' own test hears it
+                               # (`stands`): the integrated reading and the tone in step are not asked there (round 5, r9b)
 
 
 def low_cut(x, fs=FS):
@@ -4648,6 +4650,10 @@ def airframe_search(x, fams, fs=FS):
             steps = [q for q in _step_candidates(fams, a, tried) if _slower_comb(f, E, q[0], a["blades"], given) is None]
             for F, how in steps[:FOLLOW_TRY]:
                 st = tone_in_step(x, F, a, fs)
+                # ... under the record's own low cut only where the windows hear the tone too (TONE_UNDER_CUT)
+                if (st["found"] and TONE_UNDER_CUT and st.get("tone_hz") and st["tone_hz"] < cut
+                        and not stands(a["companion"]["ratio"], st["f0_hz"], a["blades"])[0]):
+                    st = dict(st, found=False, why="the tone under the record's own low cut, not standing in the windows")
                 # ... with the entry's partner tone, where it has one, standing in the windows at the comb as followed
                 with_ = partner(a, st["f0_hz"]) if st["found"] else None
                 if st["found"] and with_ is not None and not with_["stands"]:
@@ -4861,6 +4867,14 @@ def airframe_search(x, fams, fs=FS):
                         # uncertainty: an MQ-9 decoy's comb found at 46.875 Hz and followed to 46.853 had been named, r9b)
                         if _on_codec_frames(F, sd_of.get(F0), framed_rates) or _on_codec_frames(F0, sd_of.get(F0), framed_rates):
                             why.append("a comb on the codec's frame rate")
+                        # a naming tone under the record's own low cut counts only where the windows' own test hears it
+                        # (TONE_UNDER_CUT): the chain kept nothing there that does not stand out by itself, and a sum of
+                        # sub-threshold windows reads the chain's leavings. Integration round r9b: through the harness's
+                        # phone (cut read 72 and 85 Hz) an H-60's and a C-295's cabins were named CH-53E by its main
+                        # rotor's 21-Hz blade-pass integrated (the windows' tone z 0.1 and 0.7)
+                        if (TONE_UNDER_CUT and rd_["by"] == "tone" and a["companion"]["ratio"] * F < cut
+                                and not stands(a["companion"]["ratio"], F, a["blades"])[0]):
+                            why.append("the naming tone under the record's own low cut, not standing in the windows")
                         if _tone_over(a, F, _tone_place(f, E, c, max(res, COMPANION_TOL * c))):
                             why.append("a tone over the entry's ceiling")
                         if on_other_ig(c, F) is not None:
