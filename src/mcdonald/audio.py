@@ -439,7 +439,19 @@ PROPELLERS = [
          blades=8, rpm=1106.0,
          measured_flight_hz=(147.37, 147.52), measured_ground_hz=None,
          companion=dict(ratio=3.749, what="a steady tone at 3.749 x the blade-pass (553 Hz at 147.5 Hz)",
-                        measured="3.747-3.751 in three spans of two DVIDS C-2A clips (VRC-40 2026, VRC-30 2020)"),
+                        measured="3.747-3.751 in three spans of two DVIDS C-2A clips (VRC-40 2026, VRC-30 2020)",
+                        # `ceiling` (`_tone_over`, as the T-6's): halfway to the eight-bladed propeller's 30th shaft order,
+                        # 30 / 8 = 3.75, 0.027 % above the ratio. The pump's 2.4015 strokes an engine turn times the
+                        # gearbox's 12.495 engine turns a propeller turn (13,820 / 1,106 rpm) is 30.006 a propeller turn:
+                        # the C-2A's tone sits on that shaft order within what is measured (in step 3.7491-3.7493 on two
+                        # clips, 3.7502 read plain on one cabin span; the lines 3.7481-3.7492; 348 namings in development
+                        # mixes, median 3.7482), so lines at 8 and 30 times one spacing near 147.4 Hz -- two lone lines, or
+                        # a comb of members 8, 16, 24 and 30 alone, drawn -- had named a C-2A. Round 5 (2026-11-28): on the
+                        # C-2A's 2 spans x 14 tracks of development mixes (672 readings) the ceiling costs 6 of 348 right
+                        # readings, all at -36 to -6 dB with the tone read at 3.7502-3.7526 (two lone lines, four by the
+                        # search's place between bins), none of the spans read alone (1016683 from 226 s is then named by
+                        # its tone in step, 3.7491), and makes no wrong reading
+                        ceiling=(3.749 + 30 / 8) / 2),
          sources="US 5,961,067 (Hall & Meade, Allison, 1999): the E-2C's T56 propeller at 1,106 rpm; Jamison, MS thesis, "
                  "University of Tennessee, 2006 (trace.tennessee.edu/utk_gradthes/1704): the NP2000 kept that speed. Measured "
                  "on DVIDS 1016683 and 778962 (cockpit, and cabin with the ramp open, in flight): blade-pass 147.37-147.52 Hz. "
