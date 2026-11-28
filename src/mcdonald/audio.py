@@ -3540,6 +3540,18 @@ def airframe_search(x, fams, fs=FS):
                         Fi, rd_ = found[0]
                         F = Fi if rotor else F
                         c = a["companion"]["ratio"] * F
+                        if rotor and rd_["by"] == "tone" and rd_.get("tone_sum") is not None and INTEGRATED_STEADY_BESIDE:
+                            # a tone followed in step is no steady line beside its place: the windows' fixed bins within
+                            # the follower's reach (INTEGRATED_WANDER, and a bin) must not hold more than the followed
+                            # tone does, away from the tone's own window (a C-130J cabin's line near 78.5 Hz, caught
+                            # 0.9 Hz under an H-60's tail rotor's place by a comb on 17.23 Hz that the follower moved
+                            # window by window: DVIDS 826391, round 5)
+                            reach = c * INTEGRATED_WANDER + 2 * res
+                            ctw = max(res, COMPANION_TOL * c)
+                            fb = W_cache[0].f[:len(W_cache[0].sums["plain"])]
+                            beside = (np.abs(fb - c) > ctw) & (np.abs(fb - c) <= reach)
+                            if beside.any() and float(W_cache[0].sums["plain"][beside].max()) >= rd_["tone_sum"]:
+                                why.append("a steady line beside the followed tone's place")
                         if not _in_flight(a, F):
                             why.append("not in flight")
                         if on_other_ig(c, F) is not None:
@@ -3804,6 +3816,7 @@ INTEGRATED = True
 INTEGRATED_SCAN = False      # the range in flight scanned for places as well (the ceiling study's reading; not adopted)
 INTEGRATED_ROTOR_FIRST = True   # a rotor's comb held to the fundamental's two tests here too (False: not; see below)
 INTEGRATED_READ_HIGH = False    # a series on m F holding F's harmonics is F's comb (see `read_high`)
+INTEGRATED_STEADY_BESIDE = True  # a followed tone outdone by a fixed line within the follower's reach is that line's
 INTEGRATED_SCAN_TRY = 3      # ... its best places tried
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
@@ -3954,18 +3967,20 @@ def integrated(W, a, comb_z=None, places=None):
                     ring[i] = np.where(ok, mat[rows[None, :], W.b(cs)].sum(axis=1), np.nan)
             out[kind] = _ring_z(here, ring)
             if kind == "plain":
+                out["sum"] = np.asarray(here, float)
                 with np.errstate(all="ignore"):
                     out["unrivalled"] = np.asarray(here) > np.nanmax(np.where(np.isnan(ring), -np.inf, ring), axis=1)
         return out
 
     zs = {}
-    unriv = None
+    unriv = tone_sum = None
     for name, rs in src:
         per = [tone_z(R) for R in rs]
         with np.errstate(all="ignore"):
             zs[name] = {k: np.nanmax(np.stack([q[k] for q in per]), axis=0) for k in ("plain", "lr")}
         if name == "tone":
             unriv = per[0]["unrivalled"]
+            tone_sum = per[0]["sum"]
         elif name == "partner":
             unriv = unriv & per[0]["unrivalled"]
     need = dict(zs["tone"])
@@ -3985,7 +4000,7 @@ def integrated(W, a, comb_z=None, places=None):
     # the comb's z are asked at (the scan's own F only says where each window's was looked for: a comb on 11.38 Hz,
     # outside a CH-47's range, is followed from a scan place of 11.31)
     at = Fs if Fk is None else Fk.mean(axis=1)
-    return dict(places=at, scan=Fs, tone=need, geared=geared, unrivalled=unriv,
+    return dict(places=at, scan=Fs, tone=need, geared=geared, unrivalled=unriv, tone_sum=tone_sum,
                 comb=None if comb_z is None else np.array([comb_z(float(F)) for F in at]), Fk=Fk, rotor=rot)
 
 
@@ -4005,7 +4020,8 @@ def integrated_places(r, short=False):
                                          comb_read=r["comb"] is not None,
                                          by="tone" if zt[i] >= INTEGRATED_TONE_Z else "geared",
                                          Fk_sd=None if r["Fk"] is None else round(float(np.std(r["Fk"][i]) / r["places"][i]), 5),
-                                         scan=round(float(r["scan"][i]), 4)))
+                                         scan=round(float(r["scan"][i]), 4),
+                                         tone_sum=None if r.get("tone_sum") is None else float(r["tone_sum"][i])))
             for i in order]
 
 
