@@ -3642,12 +3642,24 @@ def airframe_search(x, fams, fs=FS):
     if INTEGRATED_ONE:
         by_other = set(named) | {q["airframe"] for q in out if q["identified"] and q.get("evidence") != "integrated"}
         by_ig = {q["airframe"] for q in out if q["identified"] and q.get("evidence") == "integrated"}
+        # ... and an Osprey's setting only where its comb stands higher than the comb at either other setting's
+        # blade-pass (the search's own z there): DVIDS 673626, labelled 396 rpm and named at 397 by the windows'
+        # tone at other levels, was named at 333 rpm by the integrated reading alone at -6 dB (the 2026-11-22 set,
+        # Cannon)
+        zrow = {q["airframe"]: (q.get("z") if q.get("z") is not None else -99.0) for q in out}
+        kind_of = {e["name"]: e.get("kind") for e in PROPELLERS}
         for q in out:
             if q["identified"] and q.get("evidence") == "integrated":
                 me = q["airframe"]
+                rivals_ = [b for b in PROPELLERS if kind_of.get(me) == "proprotor" and b.get("kind") == "proprotor"
+                           and b["name"] != me and b["companion"]["ratio"] == next(e for e in PROPELLERS if e["name"] == me)["companion"]["ratio"]]
+                mine_z = (q.get("integrated") or {}).get("comb_z", -99.0)
                 if (by_other - {me}) or (by_ig - {me}):
                     q["identified"] = False
                     q["integrated_withdrawn"] = "another aircraft named in the record"
+                elif any(zrow.get(b["name"], -99.0) > mine_z for b in rivals_):
+                    q["identified"] = False
+                    q["integrated_withdrawn"] = "another setting's comb stands higher"
     return out
 
 
