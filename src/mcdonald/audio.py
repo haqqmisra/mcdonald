@@ -3252,7 +3252,7 @@ def airframe_search(x, fams, fs=FS):
         # a rotor's comb read member by member to SEARCH_K_LONG: where it stands, that place is tried too (last, and
         # whatever the six-harmonic sum makes of it)
         rotor = a.get("kind") in ("rotor", "proprotor")
-        FL = _long_comb_place(f, E, bpf, given, _match(a), low=cut) if rotor else None
+        FL = _long_comb_place(f, E, bpf, given, _match(a)) if rotor else None
         if FL is not None:
             grid, vals = np.append(grid, FL), np.append(vals, comb_up(FL) if up else comb(FL)[0])
         tried, seen = [], []
@@ -3311,7 +3311,7 @@ def airframe_search(x, fams, fs=FS):
             # so: widened to a bin either side it took a line 0.10 Hz off for the fundamental, and an MV-22 at 333 rpm
             # planted in PR44 was named at 397 rpm too, on PR44's own 60-Hz and 1,105-Hz lines, round 2)
             fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= low_f else None
-            lc = _long_comb(f, E, F, given, low=cut) if rotor else None
+            lc = _long_comb(f, E, F, given) if rotor else None
             long = bool(lc and lc["stands"])
             dense = denser(F, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
             ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
