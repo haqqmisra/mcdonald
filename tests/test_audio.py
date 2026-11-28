@@ -2185,7 +2185,7 @@ def test_a_multirotors_comb_on_a_known_family_is_that_familys():
 def test_the_window_says_a_multirotor():
     """The window's words for a multirotor: plain, no trade words, the rotors' speed given both ways."""
     print("the window says a multirotor")
-    x, _ = multirotor(seed=2)
+    x, _ = multirotor(seed=1)
     f = fields_of(x)
     f["drones"] = A.drones(x, f["families"])
     head, rest = A.plainly(f)
