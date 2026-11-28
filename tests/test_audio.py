@@ -2666,6 +2666,17 @@ def one_comb(seconds=20.0, f0=120.0, wander=0.03, snr_db=-10.0, seed=0, steady=F
     return x.astype(np.float32)
 
 
+def _suborders_of(x, f0):
+    """The reading's sub-order measure (`_drone_suborders`) on a drawn record, about its middle, near f0."""
+    from scipy import ndimage
+    t, g, G, lev = A._drone_frames(x)
+    Gc = ndimage.maximum_filter1d(np.clip(G, 0, A.DRONE_CAP), 2 * A.DRONE_TOL_CELLS + 1, axis=1)
+    Fg, Sal = A._drone_sum(Gc, g, A._drone_shifts())
+    mu, sd = np.median(Sal, axis=0), 1.4826 * np.median(np.abs(Sal - np.median(Sal, axis=0)), axis=0) + 1e-6
+    a = len(t) // 2 - 12
+    return A._drone_suborders((Sal - mu) / sd, Gc, g, Fg, a, a + 24, f0, len(t))
+
+
 def test_a_multirotor_is_heard():
     """A small multirotor (round 5, `drones`): four rotors a few percent apart, each wandering as a flight controller
     drives it, are heard as two wandering combs, and the first comb sits on a rotor's shaft rate or its two-bladed
@@ -2704,6 +2715,24 @@ def test_a_multirotor_is_heard():
         geared += bool(A.drones(x)["multirotor"])
     check(geared == 0, "two combs locked in one ratio while they wander (a geared engine and propeller) are not",
           f"{geared} of 3")
+    engine = 0
+    for seed in range(3):                           # a machine near the microphone (Argyle): every order of a 12.7-Hz
+        rng = np.random.default_rng(seed)           # shaft, the 8th and 9th loudest, all wandering together
+        n = 20 * FS
+        g0 = 12.7 * (1 + _walk(n, rng, 0.02))
+        ph = 2 * np.pi * np.cumsum(g0) / FS
+        x = sum((1.0 if k in (8, 9, 16, 18, 24, 27) else 0.35) * np.sin(k * ph + rng.uniform(0, 6.3)) for k in range(3, 160))
+        x = (x + rng.normal(0, x.std() * 10 ** 0.25, n)).astype(np.float32)
+        engine += bool(A.drones(x)["multirotor"])
+        if seed == 0:
+            sub_engine = _suborders_of(x, 8 * 12.7)
+    check(engine == 0, "a slower shaft's orders (an engine's dense comb, 8th and 9th loudest) are not two rotors",
+          f"{engine} of 3")
+    xq, base = multirotor(seed=1)
+    sub_quad = _suborders_of(xq, 2 * float(np.median(base)))
+    check(sub_engine[0] is not None and sub_engine[0] >= A.DRONE_SUB_DB and sub_quad[0] is not None
+          and sub_quad[0] < A.DRONE_SUB_DB, "its sub-orders stand (a slower shaft); a two-bladed quadrotor's do not",
+          f"engine {sub_engine}, quadrotor {sub_quad}")
     x, _ = multirotor(seed=1, snr_db=-25)
     check(not A.drones(x)["multirotor"], "a multirotor 25 dB under the noise is not claimed")
     check(A.drones(np.zeros(1000, np.float32)) is None, "a record shorter than a frame: no reading")
