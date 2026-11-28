@@ -1313,7 +1313,9 @@ on its own at the file's own rate (two carrying the same sound, once): 0.25-ms b
 stands 12 dB under the median of the 20 ms before and the block before is still within 6 dB of it, back within 3 dB in
 40 ms; its sample where the energy over 0.5 ms before most exceeds that after. A channel with more than two drops a
 second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117-PR119, AARO's Satellite, Gimbal and
-Go Fast; ENF-WHU's 8-kHz recordings) is not read. Every drop-to-drop gap over 1, 2 and 3 votes for a period; the 200
+Go Fast) is not read. A block holds six samples at least and a fall must hold over 24 samples (at 8 kHz, ENF-WHU's
+phone recordings, two-sample blocks fell 12 dB by chance 11-18 times a second; with these, 0.01-0.6 a second, and a
+13-ms fade-in is still seen, a 2.5-ms one not); at 44.1 and 48 kHz nothing changes. Every drop-to-drop gap over 1, 2 and 3 votes for a period; the 200
 most voted are grown out from their drops (a drop within 0.3 ms of each mark, the period refitted each round); the
 chance, given the two drops that set it, of so many of the other marks holding a drop at the channel's own rate,
 times the number of periods there were to try, must be under 0.001, and no more than 1 % of 199 records of as many

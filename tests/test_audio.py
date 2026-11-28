@@ -860,6 +860,24 @@ def test_chunk_marks_found_blind():
         r1 = A.chunk_marks(os.path.join(d, "random.wav")) or {}
         check(r1.get("period") is None, "twelve such notches at random instants: no period",
               f"{[(c['channel'], c.get('drops'), (c.get('period') or {}).get('chance')) for c in r1.get('channels', [])]}")
+        # at 8 kHz (a phone's or a recorder's rate): blocks of six samples and a fall held 3 ms (24 samples), so the
+        # 13-ms fade-ins are seen (a 2.5-ms one is not)
+        n8 = int(T * 8000) + 100
+        q8 = rng.normal(0, 0.003, n8)
+        out8, k, pos = [], 0, 0
+        while pos < n8:
+            seg = q8[pos + 6:pos + int(piece * 8000)].copy()
+            if k:
+                ramp = int(0.013 * 8000)
+                seg[:ramp] *= np.linspace(0, 1, ramp)
+            out8.append(seg)
+            pos += int(piece * 8000)
+            k += 1
+        _wav(os.path.join(d, "eight.wav"), np.concatenate(out8)[:int(T * 8000)], fs=8000)
+        r8 = A.chunk_marks(os.path.join(d, "eight.wav")) or {}
+        p8 = r8.get("period") or {}
+        check(abs(p8.get("p_s", 0) - (piece - 6 / 8000)) < 1e-4 and p8.get("hits", 0) >= 5,
+              "the same at 8 kHz (six samples lost a piece): found", f"{ {k_: p8.get(k_) for k_ in ('p_s', 'hits', 'marks', 'chance')} }")
 
 
 def test_rotorcraft_combs_are_not_mains():

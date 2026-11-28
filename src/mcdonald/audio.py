@@ -2666,6 +2666,8 @@ MARK_BLK = 0.00025    # s: the level is read in blocks this long (12 samples at 
 MARK_REF_S = 0.020    # s: a drop is measured against the median level of this much before it
 MARK_DB = 12.0        # dB: the mean level over the next MARK_AFTER_S this far under that median is a drop (the marks:
 MARK_AFTER_S = 0.001  # s   12-36 dB)
+MARK_MIN_B = 6        # samples a block holds at least, and the next MARK_AFTER_N at least: at 8 kHz (ENF-WHU's phone
+MARK_AFTER_N = 24     # recordings) two-sample blocks fell 12 dB by chance 11-18 times a second; 48 kHz unchanged
 MARK_ABRUPT_DB = 6.0  # dB: ... and the block before it still within this of the median (a fall within one block)
 MARK_BACK_S = 0.040   # s: ... and the level back within MARK_BACK_DB of the median within this (a notch: the marks come
 MARK_BACK_DB = 3.0    # back in 2-20 ms; the end of a sound, or a mute, does not)
@@ -2707,7 +2709,7 @@ def _decode_channel(path, ch, fs, t0=0.0, seconds=None):
 
 def _block_levels(x, fs):
     """(dB levels of MARK_BLK blocks, block length in samples)."""
-    B = max(1, int(round(fs * MARK_BLK)))
+    B = max(MARK_MIN_B, int(round(fs * MARK_BLK)))
     n = len(x) // B
     xr = np.asarray(x[:n * B], np.float32).reshape(n, B)
     return 10 * np.log10(np.einsum("ij,ij->i", xr, xr, dtype=np.float64) / B + 1e-30), B
@@ -2719,9 +2721,10 @@ def _mark_drops(x, fs):
     from scipy.ndimage import median_filter
     lev, B = _block_levels(x, fs)
     n = len(lev)
-    nr = 2 * int(round(MARK_REF_S / MARK_BLK / 2))
-    na = max(1, int(round(MARK_AFTER_S / MARK_BLK)))
-    nb = int(round(MARK_BACK_S / MARK_BLK))
+    blk = B / fs                                     # MARK_BLK, or longer at a low rate
+    nr = 2 * int(round(MARK_REF_S / blk / 2))
+    na = max(1, int(round(max(MARK_AFTER_S, MARK_AFTER_N / fs) / blk)))
+    nb = int(round(MARK_BACK_S / blk))
     if n < 2 * (nr + nb):
         return []
     med = median_filter(lev, size=nr + 1, mode="nearest")      # med[j]: the median of blocks j - nr/2 .. j + nr/2
@@ -2735,7 +2738,7 @@ def _mark_drops(x, fs):
     out, last = [], -10 ** 12
     w = max(2, int(round(MARK_PLACE_S * fs)))
     for i in cand:
-        if i - last < MARK_MERGE_S / MARK_BLK or not np.any(lev[i + 1:i + nb] >= ref[i] - MARK_BACK_DB):
+        if i - last < MARK_MERGE_S / blk or not np.any(lev[i + 1:i + nb] >= ref[i] - MARK_BACK_DB):
             continue
         last = i
         a, b = max(w, (i - 1) * B), min(len(x) - w, (i + 2) * B)
@@ -2847,8 +2850,9 @@ def _sub_marks(x, fs, lattice, m, T, rng=None):
     from scipy.stats import chi2
     lev, B = _block_levels(x, fs)
     n = len(lev)
-    nr = int(round(MARK_REF_S / MARK_BLK))
-    na = max(1, int(round(MARK_AFTER_S / MARK_BLK)))
+    blk = B / fs
+    nr = int(round(MARK_REF_S / blk))
+    na = max(1, int(round(max(MARK_AFTER_S, MARK_AFTER_N / fs) / blk)))
     if n < 4 * nr:
         return None
 
