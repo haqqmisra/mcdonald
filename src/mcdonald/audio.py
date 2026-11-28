@@ -4643,10 +4643,16 @@ DRONE_MASK = (6.0, 0.005)  # Hz, share: the first comb's members are masked this
 DRONE_PAIR = (0.03, 0.30)  # the second comb's fundamental lies this far from the first's (|ln ratio|): another rotor of
                          # the same aircraft at another speed (DREGON's four rotors 5-18 % apart; DroneNoise's Matrice
                          # 300 13 % in forward flight, 10-13 % hovering; the Yuneec H520E 5 %)
-DRONE_Z = 6.0            # the first comb's chance, as SEARCH_Z
+DRONE_Z = 8.0            # the first comb's chance (SEARCH_Z is 6 for one comb; here up to DRONE_TRIES combs in every
+                         # piece of a record are tried). Set on development negatives: at 6, spans of aircraft cabins
+                         # mixed with PURSUE tracks gave 3 of 858 readings a pair at z 6.0-7.4 (a C-130J piece with music
+                         # under PR106; a UH-60 hover under D011; an MV-22 ramp under PR113); at 8, none
 DRONE_PRESENT = 0.75     # ... held in this share of the piece's frames at least
-DRONE_Z2 = 4.0           # the second comb's chance (its path searched only beside the first)
-DRONE_PRESENT2 = 0.6     # ... held in this share of the frames
+DRONE_Z2 = 6.0           # the second comb's chance (its path searched only beside the first), as SEARCH_Z
+DRONE_PRESENT2 = 0.7     # ... held in this share of the frames. Set on development negatives: two C-130Hs passing a
+                         # camera together (DVIDS 752745: two Doppler-swept combs 19.5 % apart, the second held in 0.62
+                         # of the frames) and an MQ-1's engine and propeller under D009 (0.62) were read as two rotors
+                         # at 0.6; drones' second combs: median 0.79 (DroneNoise)
 DRONE_STEP = 0.003       # the followed fundamental moves at least this share from frame to frame (median): a rotor
                          # under a flight controller. Measured on development pieces with both combs standing:
                          # drones 0.4-1.5 % (5-95 %), governed propellers, rotors, clocks and supplies 0.0-0.6 %
