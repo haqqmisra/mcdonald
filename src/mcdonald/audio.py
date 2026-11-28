@@ -4800,7 +4800,8 @@ def drones(x, fams=None, fs=FS, seed=0):
     del Sal
     lF = np.log(Fg)
     nseg, nhop = max(2, int(round(DRONE_SEG_S / DRONE_HOP_S))), max(1, int(round(DRONE_SEG_HOP_S / DRONE_HOP_S)))
-    pieces, best = [], None
+    pieces, best, cands = [], None, []
+    gates = dict(pieces=0, comb=0, wanders=0, known=0, second=0)    # pieces passing each step (how far a record got)
     for a in range(0, max(1, len(t) - nseg + 1), nhop):
         b = min(len(t), a + nseg)
         if b - a < 2:
@@ -4817,9 +4818,16 @@ def drones(x, fams=None, fs=FS, seed=0):
                  known=_drone_known(float(np.median(F)), fams))
         if best is None or q["z"] > best["z"]:
             best = q
-        if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT and q["step"] >= DRONE_STEP
-                and q["wander"] >= DRONE_WANDER and not q["known"]):
+        gates["pieces"] += 1
+        if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT):
             continue
+        gates["comb"] += 1
+        if not (q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER):
+            continue
+        gates["wanders"] += 1
+        if q["known"]:
+            continue
+        gates["known"] += 1
         # the second comb: the first's members masked, its path kept 3-30 % from the first's, the same chance
         Gm = _drone_masked(Gc[a:b], g, F)
         d_ = np.abs(lF[None, :] - lw[:, None])
@@ -4832,9 +4840,12 @@ def drones(x, fams=None, fs=FS, seed=0):
         F2 = _drone_refined(Z2, p2, Fg)
         q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 3),
                  z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2))
+        cands.append(q)
         if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
+            gates["second"] += 1
             pieces.append(q)
-    out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1))
+    out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1), gates=gates,
+               near=sorted((q for q in cands if q not in pieces), key=lambda q: -q["z2"])[:3])
     if pieces:
         # the follower may take a rotor's shaft-rate comb in one piece and its two-bladed blade-pass (an octave up) in
         # another (a drawn quadrotor: 159.7, 153.1, 76.0 and 74.9 Hz): each piece is brought to the octave of the
