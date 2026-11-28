@@ -747,11 +747,14 @@ def test_impulses_cut_edges_and_bursts():
     for t0 in list(np.arange(5.0, 7.7, 0.3)) + list(np.arange(15.0, 17.2, 0.3)):
         i = int(t0 * FS)
         x[i:i + int(0.02 * FS)] += click(t0)
-    r = A.impulses(x)
+    r = A.impulses(x, platform="aircraft")
     reg = [b for b in r["bursts"] if b["regular"]]
     check(len(reg) == 2 and all(abs(b["per_min"] - 200) < 8 for b in reg) and r["within"] and "GAU-23" in r["within"][0],
-          "two bursts 0.3 s apart: 200 a minute, within the GAU-23/A's rate",
+          "two bursts 0.3 s apart on an aircraft: 200 a minute, within the GAU-23/A's rate",
           f"{[(b['per_min'], b['n'], b['regular']) for b in r['bursts']]}, {r['within']}, {r['edges']}")
+    r = A.impulses(x)
+    check(len([b for b in r["bursts"] if b["regular"]]) == 2 and not r["within"],
+          "the same bursts on the ground: regular, and no gun's rate set against them", f"{r['within']}")
     y = RNG.normal(0, 0.05, int(20 * FS))
     y[:int(0.1 * FS)] = RNG.normal(0, 0.5, int(0.1 * FS))       # the sound starts loud, mid-word: cut there
     r = A.impulses(y)

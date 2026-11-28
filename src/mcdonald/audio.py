@@ -2347,7 +2347,8 @@ def impulses(x, fs=FS, platform=None):
     sound left out), onsets, echoes, masked, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}],
     within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under
     IMP_MIN_S.
-    `platform` (PLATFORMS): inside a cabin (CABINS) an echo is looked for within ECHO_CABIN_S, else within ECHO_S."""
+    `platform` (PLATFORMS): inside a cabin (CABINS) an echo is looked for within ECHO_CABIN_S, else within ECHO_S; a
+    gun's rate (`within`) is set only on an aircraft."""
     x = np.asarray(x, float)
     if len(x) < IMP_MIN_S * fs:
         return None
@@ -2390,7 +2391,11 @@ def impulses(x, fs=FS, platform=None):
     reg_b = [b for b in out if b["regular"]]
     # "most within" (round 5, Ac23): more than half of the regular bursts, syllables among them; at half or more, NASA
     # D013's two runs of 7.5-ms clicks under 210 a minute, of its four, had it said of a radio tape
-    within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) > len(reg_b) / 2]
+    # and only on an aircraft, as `impulses_said` has said it since 2026-11-22 (beside a Galileo microphone birds and
+    # insects call in bursts at such rates): the field had been set on the ground too, where nothing said it (ENF-WHU:
+    # 60 of 338 recordings; AeroSonicDB: 56 of 1,479)
+    within = [g["name"] for g in GUNS if platform == "aircraft" and reg_b
+              and sum(g["name"] in b["within"] for b in reg_b) > len(reg_b) / 2]
     echoes = sum(q["echoes"] for q in ev)
     return dict(events=len(ev), inner=len(inner), edges=edges, bursts=out, within=within, record_s=round(T, 2),
                 onsets=len(onsets), echoes=echoes, masked=len(onsets) - len(ev) - echoes,
