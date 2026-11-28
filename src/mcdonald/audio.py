@@ -4484,11 +4484,12 @@ def airframe_search(x, fams, fs=FS):
     def shaft_in_window(a):
         """The propeller entry that turns inside rotor entry `a`'s window, read at its own shaft speed: the highest peak
         of the record (a local maximum: not the flank of a line beyond the stretch) at its blade count times the window,
-        where that propeller's MATCH reaches into it, is its blade-pass, and it stands SEARCH_BLADE_DB over every other
-        order of that shaft (to SEARCH_K_LONG), another of which stands too -- `shaft_of`'s test, at the propeller's
-        place rather than the comb's fitted F. Asked of a comb whose fundamental is not asked (`freed`;
-        SEARCH_SHAFT_FREED). (Its highest bin alone took a T56's 68.0 Hz, beyond an Osprey's window at 333 rpm, from the
-        flank it lays on the window's edge, and three Osprey cabins planted in AC-130 tracks were lost so.)"""
+        where that propeller's MATCH reaches into it, is its blade-pass; it stands SEARCH_BLADE_DB over every other
+        order of that shaft (to SEARCH_K_LONG), and that propeller's own second tone stands by the tone's test -- the
+        propeller as the record holds it, and `shaft_of`'s test at its place rather than at the comb's fitted F. Asked
+        of a comb whose fundamental is not asked (`freed`; SEARCH_SHAFT_FREED). (Its highest bin alone took a T56's
+        68.0 Hz, beyond an Osprey's window at 333 rpm, from the flank it lays on the window's edge, and three Osprey
+        cabins planted in AC-130 tracks were lost so.)"""
         bp_a = a["blades"] * a["rpm"] / 60
         lo, hi = bp_a * (1 - _match(a)), bp_a * (1 + _match(a))
         for b in PROPELLERS:
@@ -4504,11 +4505,12 @@ def airframe_search(x, fams, fs=FS):
             hk = {k: _peak_near(f, E, k * G, max(res / 2, 0.003 * k * G)) for k in range(1, SEARCH_K_LONG + 1)
                   if BAND[0] <= k * G <= COMB_TOP}
             rest = [v for k, v in hk.items() if k != n_b]
-            # (a shaft's orders: another of them stands too -- a lone line there is no propeller's: an Osprey at 333 rpm
-            # through a phone, planted in DOD_111689030, held-out 2026-11-23 DVIDS 872282, beside the track's own line at
-            # 101.25 Hz, every other order of 16.875 Hz at the floor)
-            if hk.get(n_b, 0.0) >= SEARCH_PRESENT and rest and max(rest) >= SEARCH_PRESENT and \
-                    10 * np.log10(hk[n_b]) - 10 * np.log10(max(rest)) >= SEARCH_BLADE_DB:
+            # (and heard as that propeller: its own second tone stands by the tone's own test (`stands`) -- a lone line
+            # there is no propeller's: an Osprey at 333 rpm through a phone, planted in DOD_111689030, beside the track's
+            # own line at 101.25 Hz, held-out 2026-11-23 DVIDS 872282 and the real study's DVIDS 846222)
+            if hk.get(n_b, 0.0) >= SEARCH_PRESENT and rest and \
+                    10 * np.log10(hk[n_b]) - 10 * np.log10(max(max(rest), 1e-9)) >= SEARCH_BLADE_DB and \
+                    stands(b["companion"]["ratio"], n_b * G, n_b)[0]:
                 return b["name"].split()[0]
         return None
 
