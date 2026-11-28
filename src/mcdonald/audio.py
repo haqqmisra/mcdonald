@@ -2561,7 +2561,7 @@ def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu
                 decode_s=round(_time.time() - t, 1))
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)                 # one model held at a time: large-v3 takes 5-6 GB to load in int8
 def _speech_model(name, device="cpu", threads=0):
     from faster_whisper import WhisperModel
     return WhisperModel(name, device=device, compute_type="int8" if device == "cpu" else "float16", cpu_threads=threads)

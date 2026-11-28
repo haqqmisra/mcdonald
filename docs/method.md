@@ -1350,6 +1350,33 @@ named:
   regular burst (two flyovers whose dense onsets thinned into short regular runs). PR117-PR119: no shot, cut at both
   ends (PR119 read for the first time).
 
+**Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad
+off]`; round 5, 2026-11-27). The line readers treat speech as noise, and the toolkit had no transcriber of its own:
+the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py` (Whisper small.en, Silero's
+voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error. `speech` runs Whisper
+through faster-whisper (the optional `mcdonald[speech]`), in int8 on a processor. Its settings were measured on
+development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's training shard 0 and 565 of
+UWB-ATCC's test split (real VHF traffic over Czechia: the nearest free corpus to ATCO2, whose free hour was scored
+whole). The development sets behave as the scored ones: large-v2 read zero-shot as van Doorn et al. read it gives
+19.2 % on ATCOSIM's development shard against their 18.0 % on its validation split. Normalized word error, ATCOSIM /
+UWB-ATCC, with the gate and beam 5:
+- small.en 25.2 / 70.1 %; medium.en 20.2 / 60.7 %; large-v3-turbo 19.4 / 60.8 %; large-v2 17.4 / 53.0 %; large-v3
+  16.3 / 56.6 %; distil-large-v3 27.0 / 67.1 % and distil-large-v3.5 23.2 / 67.3 % (no better than small.en, and a
+  prompt does not help them).
+- *The radio prompt* (`SPEECH_PROMPTS["radio"]`: a short transcript in air-traffic phraseology, the NATO alphabet, and
+  numbers spoken digit by digit, passed as the text before the recording) helps every large model most on real radio:
+  small.en 22.1 / 54.3 %, large-v3-turbo 17.6 / 52.0 %, large-v3 16.1 / 49.9 %.
+- *The gate stays on* (`SPEECH_VAD`). Without it every model wrote words on noise: on 15-21 of the 22 PURSUE and AARO
+  channels that hold no speech (by the crew-speech study's reading) and on 22-120 of 120 AeroSonicDB background
+  clips, against none of either with it (with the radio prompt too). Without it Whisper also reads keyed radio the gate
+  drops (it heard none of D009's 115 s of air-ground speech; on UWB-ATCC large-v3 left 68 of 565 utterances empty with
+  it, 15 without; 53.8 % and, with the prompt, 46.8 %): `--speech-vad off` is for such a recording, and the reading
+  then says that words on noise are possible.
+- *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
+  of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
+- *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
+- int8 on a processor reads as float16 on a graphics card (small.en: 27.1 against 27.6 % on the same 48 utterances).
+
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
 - A tone of rest frequency f0 from a source passing at constant speed v, closest at range r0, is heard at
