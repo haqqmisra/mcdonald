@@ -3635,18 +3635,16 @@ def airframe_search(x, fams, fs=FS):
     # the search, and where the record holds another of the table's aircraft named by any other reading (or a second one
     # integrated), a second aircraft at its evidence is more likely the first one's own lines -- a C-130J cabin named by
     # its lone line at 102.06 Hz was named an H-60 as well, on 17.33 Hz (DVIDS 826391 at -18 dB, the 2026-11-25 set,
-    # on Cannon). The Osprey's three settings are one aircraft. Cost, measured on that set's mixes: 9 of the path's 570
-    # new right readings, all in tracks that hold a T56 gunship of their own (PR117-PR119)
+    # on Cannon). An entry is one aircraft at one setting here: beside an Osprey named at 397 rpm by the windows'
+    # tone, an Osprey at 333 rpm by the integrated reading adds nothing but doubt (DVIDS 673626, the 2026-11-22 set,
+    # whose labels count another setting wrong). Cost, measured on the 2026-11-25 set's mixes: 9 of the path's 570 new
+    # right readings, all in tracks that hold a T56 gunship of their own (PR117-PR119)
     if INTEGRATED_ONE:
-        def aircraft(name):
-            b = next((e for e in PROPELLERS if e["name"] == name), None)
-            return ("ratio", (b.get("companion") or {}).get("ratio")) if b and b.get("kind") == "proprotor" else name
-        by_other = {aircraft(nm) for nm in named} | {aircraft(q["airframe"]) for q in out
-                                                     if q["identified"] and q.get("evidence") != "integrated"}
-        by_ig = {aircraft(q["airframe"]) for q in out if q["identified"] and q.get("evidence") == "integrated"}
+        by_other = set(named) | {q["airframe"] for q in out if q["identified"] and q.get("evidence") != "integrated"}
+        by_ig = {q["airframe"] for q in out if q["identified"] and q.get("evidence") == "integrated"}
         for q in out:
             if q["identified"] and q.get("evidence") == "integrated":
-                me = aircraft(q["airframe"])
+                me = q["airframe"]
                 if (by_other - {me}) or (by_ig - {me}):
                     q["identified"] = False
                     q["integrated_withdrawn"] = "another aircraft named in the record"
