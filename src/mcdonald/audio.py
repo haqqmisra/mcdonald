@@ -3482,7 +3482,13 @@ def airframe_search(x, fams, fs=FS):
                 # a rotor's comb heard from its multiples (a camera's microphone cut under 20-40 Hz; the CH-47's under
                 # the band) is asked nothing of its fundamental here, as the long comb asks nothing of it: its tone
                 # followed in step with the comb is what names it (INTEGRATED_ROTOR_FIRST)
-                free_first = rotor and not INTEGRATED_ROTOR_FIRST
+                # -- but not a rotor whose blade-pass lies within MATCH of a propeller entry's shaft speed (an H-60's 17.2 Hz
+                # by the T56's and the C-130J's 17.0): such a comb's members fall among those cabins' own lines, and its
+                # fundamental is what tells the rotor from them (s3 named C-130J DVIDS 826391 an H-60 in 5 of 1,410
+                # readings of the 2026-11-25 set with the fundamental's z -2.1 to 1.6)
+                near_shaft = any(abs(bpf / (b["blades"] * b["rpm"] / 60 / b["blades"]) - 1) <= MATCH for b in PROPELLERS
+                                 if b.get("kind") not in ("rotor", "proprotor"))
+                free_first = rotor and not INTEGRATED_ROTOR_FIRST and not near_shaft
                 why = []
                 if not (zsum >= INTEGRATED_COMB_Z or long):
                     why.append(f"comb z {zsum:.1f}")
