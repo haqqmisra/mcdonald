@@ -1461,6 +1461,33 @@ def test_a_propeller_in_the_window_of_a_comb_read_over_the_cut():
           f"named {q['identified']}, under the cut {q.get('under_cut')}, shaft of {q.get('shaft_of')}")
 
 
+def test_the_low_cut_is_said():
+    """The record's low cut (`low_cut`) is said in the finding and in plain words (`low_cut_said`, `low_cut_plainly`):
+    nothing where the record is not cut; where it is, that it moves no pitch, and which rotors' lowest tone lies under it
+    (so that an absent rotor fundamental says nothing); over the phones' own cuts, that a call or an app's copy cuts so.
+    `measure` reads it: a record cut under 60 Hz by an 8th-order high-pass reads a cut there, white noise none."""
+    print("the low cut is said")
+    check(A.low_cut_said(A.BAND[0]) == "" and A.low_cut_plainly(A.BAND[0]) is None, "no cut: nothing said")
+    p = A.low_cut_plainly(42.0)
+    check("42 Hz" in p and "moves no pitch" in p and "Osprey" in p and "says nothing" in p and "call" not in p,
+          "a 42-Hz cut, in plain words: no pitch moved; the rotors' lowest tones under it", p)
+    check("call" in A.low_cut_plainly(150.0) and "call" in A.low_cut_said(150.0), "a 150-Hz cut: a call's or an app's copy")
+    check("H-60" in A.low_cut_said(25.0) and "CH-53E" not in A.low_cut_said(25.0) and "CH-53E" in A.low_cut_said(72.0),
+          "the rotors named are those whose blade-pass lies under the cut", A.low_cut_said(25.0))
+    fields = dict(audio_streams=[{}], silent=False, lines=[], families={}, windows=10, peak_dbfs=-3.0, low_cut_hz=42.0)
+    head, rest = A.plainly(fields)
+    check(any("under about 42 Hz" in q for q in rest) and "Under 42 Hz" in A.finding(fields),
+          "the finding and the plain words say it", f"{head} {rest}")
+    from scipy.signal import butter, sosfilt
+    x = RNG.normal(0, 1, int(30 * 48000))
+    with tempfile.TemporaryDirectory() as d:
+        _wav(os.path.join(d, "cut.wav"), sosfilt(butter(8, 60.0, btype="high", fs=48000, output="sos"), x))
+        _wav(os.path.join(d, "flat.wav"), x)
+        cut = A.measure(os.path.join(d, "cut.wav"), fps=30, platform="hand").fields.get("low_cut_hz")
+        flat = A.measure(os.path.join(d, "flat.wav"), fps=30, platform="hand").fields.get("low_cut_hz")
+    check(cut is not None and 36 <= cut <= 60 and flat == A.BAND[0], "measure reads the cut", f"cut {cut}, flat {flat}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -3087,7 +3114,7 @@ def main():
               test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
-              test_a_propeller_in_the_window_of_a_comb_read_over_the_cut,
+              test_a_propeller_in_the_window_of_a_comb_read_over_the_cut, test_the_low_cut_is_said,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine):
         t()
     if traffic.WARNS:
