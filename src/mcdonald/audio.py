@@ -5609,6 +5609,366 @@ def heard(path, fps, max_s=MAX_S):
     return tuple(f.get("lookalikes") or ())
 
 
+# ---- small electric uncrewed aircraft: the rotors of a multirotor (round 5, `drones`) ----------------------------
+# A small multirotor is heard as harmonic combs on its rotors' blade-pass (or shaft rate), one a rotor, a few percent
+# apart, whose speeds its flight controller changes all the time. No member holds still for a 4-s window (DREGON's
+# second room: four rotors within 7 % of each other, each wandering 2-4 turns a second, gave no line and no series:
+# IDEAS Ac16), so the combs are followed instead in short frames, each comb's chance set against combs whose members
+# are moved a few percent off their harmonic places, and a second comb is looked for beside the first.
+DRONE_WIN_S = 0.5        # s: a frame (Hann; 2-Hz bins, read on a finer grid): a rotor wandering 3 % a second moves
+                         # 0.6 Hz at 40 Hz and 15 Hz at 1 kHz in a frame, under a member's spacing at every k
+DRONE_HOP_S = 0.25       # s: frames start this far apart
+DRONE_PAD = 2            # each frame is zero-padded to this many times its length
+DRONE_TOP = 4000.0       # Hz: members are read up to here (BAND's top)
+DRONE_LOG_STEP = 0.001   # the log-frequency grid's step (0.1 %): k F is the fundamental's cell shifted by ln k
+DRONE_LO = 30.0          # Hz: the grid's bottom
+DRONE_F = (40.0, 1000.0)  # Hz: the comb's fundamental (a shaft rate or a blade-pass) is looked for here. Small drones'
+                         # rotors turn 50-200 turns a second (DREGON's MikroKopter 50-92; a DJI Phantom II 64 at takeoff
+                         # thrust, Intaratep et al. 2016; the Matrice 300 heard at 46, its blade-pass 93, DroneNoise)
+DRONE_K = 16             # members summed (those under DRONE_TOP)
+DRONE_CAP = 10.0         # dB: each member's excess counts at most this (one strong line of another source must not
+                         # carry a comb: as SEARCH_CAP)
+DRONE_TOL_CELLS = 1      # cells either side a member may sit off its grid place (rounding of ln k)
+DRONE_SLEW = 0.03        # the fundamental moves at most this share from one frame to the next (12 % a second;
+                         # DREGON's logged rotors move up to ~10 turns a second in half a second, ~10 %)
+DRONE_SEG_S = 6.0        # s: the combs are followed in pieces this long ...
+DRONE_SEG_HOP_S = 3.0    # ... starting this far apart
+DRONE_NULL_N = 24        # the chance: this many combs whose members k >= 2 are moved off k F ...
+DRONE_NULL_OFF = (0.02, 0.08)  # ... by this share either way (at random, fixed seed), each followed the same way; the
+                         # piece's comb scores z = (its path's mean - theirs) / their spread
+DRONE_STATS_FRAMES = 300  # frames the null's level and spread at each fundamental are set from (median, MAD)
+DRONE_FRAME_Z = 2.5      # a frame holds the followed comb where its standardized sum is this high
+DRONE_MASK = (6.0, 0.005)  # Hz, share: the first comb's members are masked this far either side for the second (a
+                         # frame's main lobe is +-4 Hz)
+DRONE_PAIR = (0.03, 0.30)  # the second comb's fundamental lies this far from the first's (|ln ratio|): another rotor of
+                         # the same aircraft at another speed (DREGON's four rotors 5-18 % apart; DroneNoise's Matrice
+                         # 300 13 % in forward flight, 10-13 % hovering; the Yuneec H520E 5 %)
+DRONE_Z = 8.0            # the first comb's chance (SEARCH_Z is 6 for one comb; here up to DRONE_TRIES combs in every
+                         # piece of a record are tried). Set on development negatives: at 6, spans of aircraft cabins
+                         # mixed with PURSUE tracks gave 3 of 858 readings a pair at z 6.0-7.4 (a C-130J piece with music
+                         # under PR106; a UH-60 hover under D011; an MV-22 ramp under PR113); at 8, none
+DRONE_PRESENT = 0.75     # ... held in this share of the piece's frames at least
+DRONE_Z2 = 6.0           # the second comb's chance (its path searched only beside the first), as SEARCH_Z
+DRONE_PRESENT2 = 0.7     # ... held in this share of the frames. Set on development negatives: two C-130Hs passing a
+                         # camera together (DVIDS 752745: two Doppler-swept combs 19.5 % apart, the second held in 0.62
+                         # of the frames) and an MQ-1's engine and propeller under D009 (0.62) were read as two rotors
+                         # at 0.6; drones' second combs: median 0.79 (DroneNoise)
+DRONE_STEP = 0.003       # the followed fundamental moves at least this share from frame to frame (median): a rotor
+                         # under a flight controller. Measured on development pieces with both combs standing:
+                         # drones 0.4-1.5 % (5-95 %), governed propellers, rotors, clocks and supplies 0.0-0.6 %
+DRONE_WANDER = 0.007     # ... and over the piece by this share (sd of ln F): drones 0.7-5.4 % (5-95 %), the others
+                         # 0.0-4.9 % (the high tail: speech and flyovers' Doppler, which DRONE_STEP refuses)
+DRONE_LEVEL_DB = 25.0    # dB: the piece's half-second levels spread at most this (90th less 10th percentile): a rotor
+                         # in flight is heard all through it. Development pieces with a drone: median 6.9 dB, at most 22.1
+                         # (a flyover at 10 m); a UH-60 cabin clip gated on and off by its recorder 43.8 (DVIDS 985073,
+                         # where speech bursts and the silence between them made two "combs"), speech 24-28
+DRONE_HALF_J = 6         # half orders 1/2 .. 11/2 of the comb (and the quarter orders beside them) are read ...
+DRONE_HALF_DB = 2.0      # ... and where the halves stand this much over the quarters the comb is a two-bladed blade-pass
+                         # and the rotors turn at half of it (development: the Yuneec H520E hovering 3.6-5.1 dB at 153 Hz,
+                         # a two-bladed blade-pass; DREGON on board -0.1 to 1.3 dB whichever its comb was). Said only
+                         # where a multirotor is named; it names nothing itself
+DRONE_LOCK_SMOOTH = 4    # frames (1 s): the paths are smoothed over this before a lock is judged
+DRONE_LOCK_MOVE = 0.01   # a piece whose first comb moves at least this much (sd of ln F, smoothed) ...
+DRONE_LOCK_SHARE = 0.15  # ... while the pair's ratio moves less than this share of it is one geared machine (an MQ-1 on a
+                         # taxiway: 0.07; drones' rotors 0.18 at the 1st percentile, 0.63 at the median, DroneNoise)
+DRONE_LOCK_ACROSS = 0.005  # pieces whose pairs hold one ratio within this (ln; two paths read it to 0.2-0.5 %) ...
+DRONE_LOCK_PIECES = 3    # ... at least this many of them ...
+DRONE_LOCK_SPAN = 0.03   # ... while their first combs lie this far apart (ln) are one geared machine too
+DRONE_TRIES = 3          # combs looked for in a piece, each under the members of the ones before it masked
+DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
+                         # comb read on its shaft rate in one piece and its blade-pass in another
+DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of a family the lines already explain
+                         # (mains, bus, hum, the frame rate, the codec, a clock, a steady series) is that family's
+
+
+def _drone_frames(x, fs=FS, chunk=400):
+    """Frame times, each frame's excess (dB over the running median of MEDIAN_HZ either side) on the log grid from
+    DRONE_LO to DRONE_TOP (float32), computed a chunk of frames at a time, and each frame's level (dB)."""
+    n, h = int(DRONE_WIN_S * fs), int(DRONE_HOP_S * fs)
+    if len(x) < n:
+        return None, None, None, None
+    idx = np.arange(0, len(x) - n + 1, h)
+    w = np.hanning(n)
+    f = np.fft.rfftfreq(n * DRONE_PAD, 1 / fs)
+    keep = f <= DRONE_TOP + MEDIAN_HZ
+    f = f[keep]
+    df = f[1] - f[0]
+    size = int(round(2 * MEDIAN_HZ / df)) | 1
+    g = DRONE_LO * np.exp(np.arange(int(np.log(DRONE_TOP / DRONE_LO) / DRONE_LOG_STEP) + 1) * DRONE_LOG_STEP)
+    pos = (g - f[0]) / df
+    i0 = np.clip(np.floor(pos).astype(int), 0, len(f) - 2)
+    wt = (pos - i0).astype(np.float32)
+    out, lev = [], []
+    for c0 in range(0, len(idx), chunk):
+        X = np.stack([np.asarray(x[i:i + n], float) for i in idx[c0:c0 + chunk]])
+        lev.append(10 * np.log10(np.mean(X ** 2, axis=1) + 1e-20))
+        L = 10 * np.log10(np.abs(np.fft.rfft(X * w, n * DRONE_PAD, axis=1))[:, keep] ** 2 + 1e-20)
+        E = (L - ndimage.median_filter(L, size=(1, size), mode="nearest")).astype(np.float32)
+        out.append(E[:, i0] * (1 - wt) + E[:, i0 + 1] * wt)
+    return (idx + n / 2) / fs, g, np.concatenate(out, axis=0), np.concatenate(lev)
+
+
+def _drone_shifts(eps=None, k=DRONE_K):
+    ks = np.arange(1, k + 1, dtype=float)
+    return np.round(np.log(ks if eps is None else ks * (1 + eps)) / DRONE_LOG_STEP).astype(int)
+
+
+def _drone_sum(Gc, g, sh, lo=DRONE_F[0], hi=DRONE_F[1]):
+    """The capped excess summed over the members (shifts `sh` on the grid) under DRONE_TOP, for every fundamental of the
+    grid in [lo, hi]: (fundamentals, frames x fundamentals)."""
+    i0, i1 = np.searchsorted(g, lo), np.searchsorted(g, hi)
+    tot = np.zeros((Gc.shape[0], i1 - i0), np.float32)
+    for s_ in sh:
+        j = np.arange(i0, i1) + s_
+        ok = j < len(g)
+        ok[ok] &= g[j[ok]] <= DRONE_TOP
+        tot[:, ok] += Gc[:, j[ok]]
+    return g[i0:i1], tot
+
+
+def _drone_path(Z, allowed=None):
+    """The path through Z (frames x fundamentals) of largest mean, moving at most DRONE_SLEW a frame (Viterbi):
+    (cells, mean). `allowed` (frames x fundamentals, bool) bars the other cells."""
+    J = int(np.ceil(np.log(1 + DRONE_SLEW) / DRONE_LOG_STEP))
+    S = Z if allowed is None else np.where(allowed, Z, -1e9)
+    T, N = S.shape
+    acc = np.empty((T, N)); acc[0] = S[0]
+    for t in range(1, T):
+        acc[t] = S[t] + ndimage.maximum_filter1d(acc[t - 1], 2 * J + 1, mode="constant", cval=-1e18)
+    p = np.zeros(T, dtype=int); p[-1] = int(np.argmax(acc[-1]))
+    for t in range(T - 1, 0, -1):
+        lo, hi = max(0, p[t] - J), min(N, p[t] + J + 1)
+        p[t - 1] = lo + int(np.argmax(acc[t - 1, lo:hi]))
+    return p, float(acc[-1, p[-1]]) / T
+
+
+def _drone_path_mean(Z, allowed=None):
+    """`_drone_path`'s mean alone (the null's: no path kept)."""
+    J = int(np.ceil(np.log(1 + DRONE_SLEW) / DRONE_LOG_STEP))
+    S = Z if allowed is None else np.where(allowed, Z, -1e9)
+    acc = S[0].astype(float)
+    for t in range(1, S.shape[0]):
+        acc = S[t] + ndimage.maximum_filter1d(acc, 2 * J + 1, mode="constant", cval=-1e18)
+    return float(acc.max()) / S.shape[0]
+
+
+def _drone_refined(Z, p, Fg):
+    """The path's fundamental per frame, refined between cells by a parabola through Z."""
+    F = Fg[p].astype(float)
+    for t, i in enumerate(p):
+        if 0 < i < Z.shape[1] - 1:
+            a, b, c = float(Z[t, i - 1]), float(Z[t, i]), float(Z[t, i + 1])
+            d = a - 2 * b + c
+            if d < 0:
+                F[t] *= np.exp(DRONE_LOG_STEP * 0.5 * (a - c) / d)
+    return F
+
+
+def _drone_masked(Gc, g, F):
+    """Gc with the cells near every member of the comb F (one fundamental a frame) set to 0."""
+    M = Gc.copy()
+    for t, Ft in enumerate(F):
+        for kk in range(1, DRONE_K + 1):
+            c = kk * Ft
+            if c > g[-1]:
+                break
+            w_ = max(DRONE_MASK[0], DRONE_MASK[1] * c)
+            M[t, np.searchsorted(g, c - w_):np.searchsorted(g, c + w_)] = 0.0
+    return M
+
+
+def _drone_halves(Gc, g, F, js=range(DRONE_HALF_J)):
+    """How far the comb's half orders ((j + 1/2) F) stand over its quarter orders ((j + 1/4) F, (j + 3/4) F) along the
+    followed path (dB, the mean capped excess of each, over the frames): a two-bladed rotor's shaft-rate members sit
+    at the half orders of its blade-pass."""
+    lg0 = np.log(g[0])
+
+    def mean_at(r):
+        hz = r * np.asarray(F)
+        j = np.round((np.log(hz) - lg0) / DRONE_LOG_STEP).astype(int)
+        ok = (j >= 0) & (j < len(g))
+        return float(np.mean(Gc[np.arange(len(F))[ok], j[ok]])) if ok.any() else np.nan
+    half = np.nanmean([mean_at(j + 0.5) for j in js])
+    quarter = np.nanmean([mean_at(j + q) for j in js for q in (0.25, 0.75)])
+    return round(float(half - quarter), 2)
+
+
+def _drone_known(F, fams):
+    """The family the lines already explain that a comb on F belongs to (a multiple or fraction of it), or None."""
+    fams = fams or {}
+    bases = [("mains", (fams.get("mains") or {}).get("f0_hz")), ("bus", (fams.get("bus") or {}).get("f0_hz")),
+             ("hum", (fams.get("hum") or {}).get("hz")), ("frame", (fams.get("frame") or {}).get("hz"))]
+    bases += [("codec", c.get("frame_hz")) for c in fams.get("codec", [])]
+    bases += [("clock", c.get("f0_hz")) for c in fams.get("clocks", [])]
+    bases += [("steady series", s_.get("f0_hz")) for s_ in fams.get("series", []) if s_.get("steady") or s_.get("clock")]
+    for what, b in bases:
+        if not b:
+            continue
+        for r in (F / b, b / F):
+            if r > 0.5 and abs(r - round(r)) <= DRONE_KNOWN_TOL * max(1, round(r)):
+                return what
+    return None
+
+
+def drones(x, fams=None, fs=FS, seed=0):
+    """A small electric multirotor in the sound: in pieces of DRONE_SEG_S, the strongest comb whose pitch may wander
+    (followed frame by frame; up to DRONE_TRIES combs, each under the ones before masked), its chance against combs
+    moved off their harmonic places, and a second comb 3-30 % from it (another rotor). A piece names a multirotor where
+    both combs stand (DRONE_Z, DRONE_Z2), are held through most of it (DRONE_PRESENT, DRONE_PRESENT2), the first wanders
+    as a controlled rotor does (DRONE_STEP, DRONE_WANDER), the sound holds its level through the piece
+    (DRONE_LEVEL_DB), and no family the lines explain holds it. Returns None for a record too short for a frame, else a
+    dict: `pieces` (those that name it), `best` (the comb that stood highest, named or not: its fundamental is the
+    reading's rotor speed where none is named), `gates` (pieces passing each step), `near` (the closest misses),
+    `multirotor`, and where named the combs' median fundamentals and whether the comb is a two-bladed blade-pass."""
+    t, g, G, lev = _drone_frames(x, fs)
+    if t is None:
+        return None
+    Gc = ndimage.maximum_filter1d(np.clip(G, 0, DRONE_CAP), 2 * DRONE_TOL_CELLS + 1, axis=1)
+    del G
+    sh = _drone_shifts()
+    Fg, Sal = _drone_sum(Gc, g, sh)
+    rng = np.random.default_rng(seed)
+    eps = []
+    for _ in range(DRONE_NULL_N):
+        e = rng.uniform(*DRONE_NULL_OFF, size=DRONE_K) * rng.choice([-1, 1], size=DRONE_K)
+        e[0] = 0.0
+        eps.append(e)
+    sel = np.sort(rng.choice(Gc.shape[0], min(DRONE_STATS_FRAMES, Gc.shape[0]), replace=False))
+    N = np.concatenate([_drone_sum(Gc[sel], g, _drone_shifts(e))[1] for e in eps], axis=0)
+    mu = np.median(N, axis=0)
+    sd = 1.4826 * np.median(np.abs(N - mu), axis=0) + 1e-6
+    del N
+    Z = (Sal - mu) / sd
+    del Sal
+    lF = np.log(Fg)
+    nseg, nhop = max(2, int(round(DRONE_SEG_S / DRONE_HOP_S))), max(1, int(round(DRONE_SEG_HOP_S / DRONE_HOP_S)))
+    pieces, best, cands = [], None, []
+    gates = dict(pieces=0, comb=0, wanders=0, known=0, second=0)    # pieces passing each step (how far a record got;
+                                                                    # `wanders` includes the level's hold)
+    for a in range(0, max(1, len(t) - nseg + 1), nhop):
+        b = min(len(t), a + nseg)
+        if b - a < 2:
+            continue
+        gates["pieces"] += 1
+        passed = set()
+        Gp, Zp = Gc[a:b], Z[a:b]
+        for attempt in range(DRONE_TRIES):
+            p, m = _drone_path(Zp)
+            nm = np.array([_drone_path_mean((_drone_sum(Gp, g, _drone_shifts(e))[1] - mu) / sd) for e in eps])
+            z = (m - nm.mean()) / (nm.std(ddof=1) + 1e-9)
+            F = _drone_refined(Zp, p, Fg)
+            lw = np.log(F)
+            q = dict(t0_s=round(float(t[a] - DRONE_WIN_S / 2), 2), t1_s=round(float(t[b - 1] + DRONE_WIN_S / 2), 2),
+                     f0_hz=round(float(np.median(F)), 2), f0_range_hz=(round(float(F.min()), 2), round(float(F.max()), 2)),
+                     z=round(float(z), 1), present=round(float(np.mean(Zp[np.arange(b - a), p] >= DRONE_FRAME_Z)), 2),
+                     step=round(float(np.median(np.abs(np.diff(lw)))), 4), wander=round(float(np.std(lw)), 4),
+                     level_db=round(float(np.percentile(lev[a:b], 90) - np.percentile(lev[a:b], 10)), 1),
+                     known=_drone_known(float(np.median(F)), fams), comb=attempt + 1)
+            if best is None or q["z"] > best["z"]:
+                best = q
+            if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT):
+                break                                   # no comb stands here: none weaker will
+            passed.add("comb")
+            ok = q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER and q["level_db"] <= DRONE_LEVEL_DB
+            if ok:
+                passed.add("wanders")
+            if ok and not q["known"]:
+                passed.add("known")
+                # the second comb: the first's members masked, its path kept 3-30 % from the first's, the same chance
+                Gm = _drone_masked(Gp, g, F)
+                d_ = np.abs(lF[None, :] - lw[:, None])
+                allowed = (d_ >= DRONE_PAIR[0]) & (d_ <= DRONE_PAIR[1])
+                Z2 = (_drone_sum(Gm, g, sh)[1] - mu) / sd
+                p2, m2 = _drone_path(Z2, allowed)
+                nm2 = np.array([_drone_path_mean((_drone_sum(Gm, g, _drone_shifts(e))[1] - mu) / sd, allowed)
+                                for e in eps[:DRONE_NULL_N // 2]])
+                z2 = (m2 - nm2.mean()) / (nm2.std(ddof=1) + 1e-9)
+                F2 = _drone_refined(Z2, p2, Fg)
+                one_s = np.ones(DRONE_LOCK_SMOOTH) / DRONE_LOCK_SMOOTH
+                f_sd = float(np.std(np.convolve(lw, one_s, "valid")))
+                r_sd = float(np.std(np.convolve(np.log(F2) - lw, one_s, "valid")))
+                q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 4),
+                         z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2),
+                         f0_sd=round(f_sd, 4), ratio_sd=round(r_sd, 4),
+                         locked=f_sd >= DRONE_LOCK_MOVE and r_sd < DRONE_LOCK_SHARE * f_sd)
+                q["halves_db"] = _drone_halves(Gp, g, F)
+                cands.append(q)
+                if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
+                    passed.add("second")
+                    pieces.append(q)                # a locked pair is judged with the others below, then dropped
+                    if not q["locked"]:
+                        break
+            # this comb stands but is no rotor of a multirotor (held still, a known family, the level's swing, or no
+            # second comb): its members are masked and the next comb is looked for under it (a DVIDS quadcopter clip's
+            # steady 59.34-Hz camera hum, z 28, stood over the drone's own comb in every piece)
+            Gp = _drone_masked(Gp, g, F)
+            Zp = (_drone_sum(Gp, g, sh)[1] - mu) / sd
+        for k_ in passed:
+            gates[k_] += 1
+    # a pair of combs whose ratio holds while both move is one machine geared to itself (an MQ-1's engine and its
+    # propeller through a 2.43:1 gearbox: 0.8233, 0.8228 and 0.8234 in three pieces while the engine went 57-61 Hz),
+    # not two rotors, whose speeds a flight controller sets apart
+    geared = {i for i, q in enumerate(pieces) if q["locked"]}
+    for i, qi in enumerate(pieces):
+        mates = [j for j, qj in enumerate(pieces) if abs(np.log(qj["ratio"] / qi["ratio"])) <= DRONE_LOCK_ACROSS]
+        fs_ = [np.log(pieces[j]["f0_hz"]) for j in mates]
+        if len(mates) >= DRONE_LOCK_PIECES and max(fs_) - min(fs_) >= DRONE_LOCK_SPAN:
+            geared.update(mates)
+    if geared:
+        gates["geared"] = len(geared)
+        cands += [dict(pieces[j], locked=True) for j in sorted(geared)]
+        pieces = [q for j, q in enumerate(pieces) if j not in geared]
+    gates["second"] = len({(q["t0_s"]) for q in pieces})
+    out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1), gates=gates,
+               near=sorted((q for q in cands if q not in pieces), key=lambda q: -q["z2"])[:3])
+    if pieces:
+        # the follower may take a rotor's shaft-rate comb in one piece and its two-bladed blade-pass (an octave up) in
+        # another (a drawn quadrotor: 159.7, 153.1, 76.0 and 74.9 Hz): each piece is brought to the octave of the
+        # piece whose comb stands highest before the median is taken
+        ref = max(pieces, key=lambda q: q["z"])["f0_hz"]
+        f1, f2 = [], []
+        for q in pieces:
+            m = np.log2(q["f0_hz"] / ref)
+            m = int(round(m)) if abs(m - round(m)) <= DRONE_OCTAVE else 0
+            f1.append(q["f0_hz"] / 2 ** m); f2.append(q["second_hz"] / 2 ** m)
+        hv = float(np.median([q["halves_db"] for q in pieces]))
+        out.update(f0_hz=round(float(np.median(f1)), 2), second_hz=round(float(np.median(f2)), 2),
+                   heard_s=(pieces[0]["t0_s"], pieces[-1]["t1_s"]), halves_db=round(hv, 2),
+                   two_bladed=hv >= DRONE_HALF_DB)
+    return out
+
+
+def drones_said(d):
+    """The measurement's sentence for a multirotor heard (None where none is)."""
+    if not d or not d.get("multirotor"):
+        return None
+    qs = d["pieces"]
+    lo = min(q["f0_range_hz"][0] for q in qs); hi = max(q["f0_range_hz"][1] for q in qs)
+    return (f"A small multirotor: in {len(qs)} piece{'s' if len(qs) != 1 else ''} of {DRONE_SEG_S:g} s "
+            f"({d['heard_s'][0]:.0f}-{d['heard_s'][1]:.0f} s) a harmonic comb on {d['f0_hz']:.1f} Hz ({lo:.0f}-{hi:.0f}) wanders "
+            f"from frame to frame as a controlled rotor's does (median step {100 * np.median([q['step'] for q in qs]):.1f} % a "
+            f"{DRONE_HOP_S:g} s), and a second comb {100 * abs(np.median([q['ratio'] for q in qs]) - 1):.0f} % "
+            f"{'above' if np.median([q['ratio'] for q in qs]) > 1 else 'below'} it ({d['second_hz']:.1f} Hz) wanders on its own: "
+            f"two rotors at two speeds (first comb z {max(q['z'] for q in qs):.0f}, second z {max(q['z2'] for q in qs):.0f}, "
+            f"against combs moved off their harmonic places). "
+            + (f"Its half orders stand {d['halves_db']:.1f} dB over the quarter orders beside them, as a two-bladed rotor's "
+               f"shaft-rate members do: the comb is the blade-pass, and the rotors turn at about {d['f0_hz'] / 2:.0f} turns a "
+               "second." if d.get("two_bladed") else
+               f"Its rotors turn at about {d['f0_hz']:.0f} turns a second, or {d['f0_hz'] / 2:.0f} if the comb is a two-bladed "
+               "propeller's blade-pass: the comb alone cannot say which."))
+
+
+def drones_plainly(d):
+    """The window's sentence for a multirotor heard (None where none is)."""
+    if not d or not d.get("multirotor"):
+        return None
+    return (f"Two or more rotors are heard turning at slightly different speeds that keep changing, as a small "
+            f"multirotor drone's do under its flight controller: one hums at {d['f0_hz']:.0f} Hz and its multiples, another "
+            f"at {d['second_hz']:.0f} Hz. "
+            + (f"Its rotors turn about {d['f0_hz'] / 2:.0f} times a second (two blades each)." if d.get("two_bladed") else
+               f"Its rotors turn about {d['f0_hz']:.0f} or {d['f0_hz'] / 2:.0f} times a second."))
+
+
 # ---- the stage ----------------------------------------------------------------------------------------
 def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=None, platform=None):
     """Read the sound track of `path` (from t0, for `seconds`, at most max_s): a Found. `fps` overrides the
@@ -5735,6 +6095,10 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     except Exception as e:
         fams["part_error"] = str(e)
     try:
+        fields["drones"] = drones(x, fams)
+    except Exception as e:                          # the lines stand without it
+        fields["drones"], fields["drones_error"] = None, str(e)
+    try:
         fields["impulses"] = impulses(x, platform=platform)
     except Exception as e:
         fields["impulses"], fields["impulses_error"] = None, str(e)
@@ -5776,9 +6140,10 @@ def finding(fields):
     ls = fields.get("lines") or []
     if not ls:
         ms = marks_said(fields.get("marks"))
+        ds = drones_said(fields.get("drones"))       # a multirotor's tones wander: it is heard with no steady line
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
                 f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else "")
-                + (" " + ms if ms else ""))
+                + (" " + ms if ms else "") + (" " + ds if ds else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
         say.append(f"{len(c['members'])} are the codec's ({c['what']}, multiples of {c['frame_hz']:g} Hz)"
@@ -6015,6 +6380,9 @@ def finding(fields):
                        + (f", and the tone its name needs beside it ({q['partner']['hz']:.1f} Hz) {q['partner']['z']:.0f} times"
                           if (q.get("partner") or {}).get("stands") else "")
                        + " (weaker than a line in each window).")
+    ds = drones_said(fields.get("drones"))
+    if ds:
+        say.append(ds)
     la = fields.get("lookalikes") or []
     if la:
         say.append(f"Folded through {fields['fps']:.5g} frames a second, these sit at "
@@ -6087,6 +6455,9 @@ def plainly(fields):
         head = f"The sound names the aircraft: {plain_name(named[0][0])}, in flight."
     elif found:
         head = f"The sound names the aircraft: {plain_name(found[0]['airframe'])}, in flight."
+    elif (fields.get("drones") or {}).get("multirotor"):
+        head = ("The sound holds a small multirotor drone: two or more rotors turning at slightly different speeds "
+                "that keep changing.")
     elif bus and mains and mains.get("grid", True):
         head = ("The sound was recorded on an aircraft, then copied on the ground." if aircraft else
                 f"The sound holds a 400-cycle power hum ({supply}) under mains hum: copied on the ground, or both were near.")
@@ -6211,6 +6582,9 @@ def plainly(fields):
                     "it, so the sound has passed through some."
                     + (f" So is twice that, {fr['field_hz']:.2f} a second: that hum is video's timing, not mains power, though "
                        "it sits close to it." if fr.get("field_hz") else ""))
+    dp = drones_plainly(fields.get("drones"))
+    if dp:
+        rest.append(dp)
     for c in clocks:
         rest.append(clock_plainly(c))
     ep = edge_plainly(fields.get("edge"))
