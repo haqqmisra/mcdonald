@@ -4656,6 +4656,11 @@ DRONE_LEVEL_DB = 25.0    # dB: the piece's half-second levels spread at most thi
                          # in flight is heard all through it. Development pieces with a drone: median 6.9 dB, at most 22.1
                          # (a flyover at 10 m); a UH-60 cabin clip gated on and off by its recorder 43.8 (DVIDS 985073,
                          # where speech bursts and the silence between them made two "combs"), speech 24-28
+DRONE_HALF_J = 6         # half orders 1/2 .. 11/2 of the comb (and the quarter orders beside them) are read ...
+DRONE_HALF_DB = 2.0      # ... and where the halves stand this much over the quarters the comb is a two-bladed blade-pass
+                         # and the rotors turn at half of it (development: the Yuneec H520E hovering 3.6-5.1 dB at 153 Hz,
+                         # a two-bladed blade-pass; DREGON on board -0.1 to 1.3 dB whichever its comb was). Said only
+                         # where a multirotor is named; it names nothing itself
 DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
                          # comb read on its shaft rate in one piece and its blade-pass in another
 DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of a family the lines already explain
@@ -4758,6 +4763,22 @@ def _drone_masked(Gc, g, F):
     return M
 
 
+def _drone_halves(Gc, g, F, js=range(DRONE_HALF_J)):
+    """How far the comb's half orders ((j + 1/2) F) stand over its quarter orders ((j + 1/4) F, (j + 3/4) F) along the
+    followed path (dB, the mean capped excess of each, over the frames): a two-bladed rotor's shaft-rate members sit
+    at the half orders of its blade-pass."""
+    lg0 = np.log(g[0])
+
+    def mean_at(r):
+        hz = r * np.asarray(F)
+        j = np.round((np.log(hz) - lg0) / DRONE_LOG_STEP).astype(int)
+        ok = (j >= 0) & (j < len(g))
+        return float(np.mean(Gc[np.arange(len(F))[ok], j[ok]])) if ok.any() else np.nan
+    half = np.nanmean([mean_at(j + 0.5) for j in js])
+    quarter = np.nanmean([mean_at(j + q) for j in js for q in (0.25, 0.75)])
+    return round(float(half - quarter), 2)
+
+
 def _drone_known(F, fams):
     """The family the lines already explain that a comb on F belongs to (a multiple or fraction of it), or None."""
     fams = fams or {}
@@ -4847,6 +4868,7 @@ def drones(x, fams=None, fs=FS, seed=0):
         F2 = _drone_refined(Z2, p2, Fg)
         q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 3),
                  z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2))
+        q["halves_db"] = _drone_halves(Gc[a:b], g, F)
         cands.append(q)
         if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
             gates["second"] += 1
@@ -4863,8 +4885,10 @@ def drones(x, fams=None, fs=FS, seed=0):
             m = np.log2(q["f0_hz"] / ref)
             m = int(round(m)) if abs(m - round(m)) <= DRONE_OCTAVE else 0
             f1.append(q["f0_hz"] / 2 ** m); f2.append(q["second_hz"] / 2 ** m)
+        hv = float(np.median([q["halves_db"] for q in pieces]))
         out.update(f0_hz=round(float(np.median(f1)), 2), second_hz=round(float(np.median(f2)), 2),
-                   heard_s=(pieces[0]["t0_s"], pieces[-1]["t1_s"]))
+                   heard_s=(pieces[0]["t0_s"], pieces[-1]["t1_s"]), halves_db=round(hv, 2),
+                   two_bladed=hv >= DRONE_HALF_DB)
     return out
 
 
@@ -4880,8 +4904,12 @@ def drones_said(d):
             f"{DRONE_HOP_S:g} s), and a second comb {100 * abs(np.median([q['ratio'] for q in qs]) - 1):.0f} % "
             f"{'above' if np.median([q['ratio'] for q in qs]) > 1 else 'below'} it ({d['second_hz']:.1f} Hz) wanders on its own: "
             f"two rotors at two speeds (first comb z {max(q['z'] for q in qs):.0f}, second z {max(q['z2'] for q in qs):.0f}, "
-            f"against combs moved off their harmonic places). Its rotors turn at about {d['f0_hz']:.0f} turns a second, or "
-            f"{d['f0_hz'] / 2:.0f} if the comb is a two-bladed propeller's blade-pass: the comb alone cannot say which.")
+            f"against combs moved off their harmonic places). "
+            + (f"Its half orders stand {d['halves_db']:.1f} dB over the quarter orders beside them, as a two-bladed rotor's "
+               f"shaft-rate members do: the comb is the blade-pass, and the rotors turn at about {d['f0_hz'] / 2:.0f} turns a "
+               "second." if d.get("two_bladed") else
+               f"Its rotors turn at about {d['f0_hz']:.0f} turns a second, or {d['f0_hz'] / 2:.0f} if the comb is a two-bladed "
+               "propeller's blade-pass: the comb alone cannot say which."))
 
 
 def drones_plainly(d):
@@ -4890,7 +4918,9 @@ def drones_plainly(d):
         return None
     return (f"Two or more rotors are heard turning at slightly different speeds that keep changing, as a small "
             f"multirotor drone's do under its flight controller: one hums at {d['f0_hz']:.0f} Hz and its multiples, another "
-            f"at {d['second_hz']:.0f} Hz. Its rotors turn about {d['f0_hz']:.0f} or {d['f0_hz'] / 2:.0f} times a second.")
+            f"at {d['second_hz']:.0f} Hz. "
+            + (f"Its rotors turn about {d['f0_hz'] / 2:.0f} times a second (two blades each)." if d.get("two_bladed") else
+               f"Its rotors turn about {d['f0_hz']:.0f} or {d['f0_hz'] / 2:.0f} times a second."))
 
 
 # ---- the stage ----------------------------------------------------------------------------------------
