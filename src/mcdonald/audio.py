@@ -2485,6 +2485,10 @@ SEARCH_OWN_DB = 10.0  # a finer comb under a rotor's or proprotor's searched com
                       # C-130J). Not freed either: an H-60's 4.3 and 8.6 Hz (6-7 dB under), an MV-22's half orders
                       # (8.3 Hz, F / 2: no multiple of its shaft speed).
 SEARCH_OWN_LOW = 0.5  # a series on F / m more than this share of whose members are F's own harmonics is F's comb read low
+READ_HIGH_M = 4       # ... and a series or lone line on m F, m from 2 to this, is F's own comb heard from above where F's
+                      # comb stands member by member (`read_high`, round 5): a low cut (a phone's 35-100 Hz; the release's
+                      # harness models one at 150 Hz) leaves a rotor's comb to the lines from its 3rd or 4th member up.
+                      # Not further: a CH-47's x6 is a T56's blade-pass (67.5 Hz), which other rules see to
 SEARCH_BLADE_DB = 6.0  # a rotor entry's comb on a propeller entry's shaft speed, whose member at that propeller's blade
                       # count stands this far over its next highest member, is the propeller's shaft orders: a T56's or
                       # a C-130J's propellers turn at 17.0 Hz, where an H-60's rotor (17.2) and an MV-22's proprotors
@@ -3087,9 +3091,20 @@ def airframe_search(x, fams, fs=FS):
         mine = [hz for hz in lines_of[G] if round(hz / F) >= 1 and abs(hz - round(hz / F) * F) <= max(0.3, 0.003 * hz)]
         return len(mine) > SEARCH_OWN_LOW * len(lines_of[G])
 
-    def on_other(hz, F):
+    def read_high(G, F, lc):
+        """A series or lone line on G = m F (m = 2 to READ_HIGH_M) is F's own comb heard from above, not another comb,
+        where F's comb stands member by member (`_long_comb`, which asks its members off every 2nd, 3rd, 5th, and 7th
+        place to stand without the rest: a comb on m F fills only every m-th). Round 5 (agent `phone`): a phone's or a
+        camera's low cut takes a rotor's lowest members, and the lines then read what is left as a series on 2 F or 3 F
+        -- a CH-47 cabin (held-out 2026-11-22, DVIDS 955248) through a phone with a 45-Hz cut: series on 22.48 Hz (its
+        x4, x6 ... x18) and on 33.75 Hz (x3, x9, x15), with its own comb standing on 11.242 Hz at 22 of 23 members --
+        and `on_other` gave three quarters of the comb's members to "another comb"."""
+        m = round(G / F)
+        return bool(lc and lc["stands"] and 2 <= m <= READ_HIGH_M and abs(G - m * F) <= max(0.06, SERIES_TOL * G))
+
+    def on_other(hz, F, lc=None):
         return next((G for G in others if abs(G - F) > 0.01 * F and abs(hz - round(hz / G) * G) <= max(0.3, 5e-4 * hz)
-                     and round(hz / G) >= 1 and not read_low(G, F)), None)
+                     and round(hz / G) >= 1 and not read_low(G, F) and not read_high(G, F, lc)), None)
 
     def shaft_of(F):
         """The propeller entry whose shaft orders a rotor entry's comb on F is: F within MATCH of that propeller's shaft
@@ -3226,12 +3241,12 @@ def airframe_search(x, fams, fs=FS):
             dense = denser(F, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
             ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
             there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
-            taken = [hz for hz in there if on_other(hz, F)]
+            taken = [hz for hz in there if on_other(hz, F, lc)]
             theirs = (len(taken) >= 0.5 * len(there)) if there else False
-            tone_theirs = on_other(c, F)
+            tone_theirs = on_other(c, F, lc)
             # ... and so is a fundamental on another comb: a CH-47 cabin's rotor 9th harmonic (101.27 Hz) had stood for a
             # C-130J's blade-pass, 0.27 Hz off, with a 547.3-Hz cabin line at 5.39 x 101.54
-            first_theirs = on_other(F, F) if F >= BAND[0] else None
+            first_theirs = on_other(F, F, lc) if F >= BAND[0] else None
             coarser = other_comb(F, ks, h, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
             # a comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F, not F's: a C-130J's
             # 102.06-Hz blade-pass is every 5th place of a comb on 20.41 Hz, an Osprey's blade-pass at 410 rpm, and one
@@ -3310,7 +3325,7 @@ def airframe_search(x, fams, fs=FS):
             fam, by_family = a["companion"].get("family"), None
             if not ok and fam and not tone_ok:
                 mem = [(r, _z_local(f, E, r * F, max(res, COMPANION_TOL * r * F), peak=True),
-                        _peak_in(f, E, r * F, max(res, COMPANION_TOL * r * F)), on_other(r * F, F)) for r in fam["ratios"]]
+                        _peak_in(f, E, r * F, max(res, COMPANION_TOL * r * F)), on_other(r * F, F, lc)) for r in fam["ratios"]]
                 by_family = [dict(ratio=r, hz=round(r * F, 2), z=round(float(v), 1), peak=round(float(pk), 2),
                                   on_other=None if oth is None else round(oth, 3)) for r, v, pk, oth in mem]
                 ok = comb_ok and flight and all(v >= SEARCH_TONE_Z and pk >= SEARCH_PRESENT and oth is None for r, v, pk, oth in mem)
