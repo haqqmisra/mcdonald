@@ -765,6 +765,61 @@ def test_impulses_cut_edges_and_bursts():
           f"{r['edges']}")
 
 
+def test_a_shots_echo_is_counted_with_it():
+    """One sound event, one count (round 5): a shot's echo -- later, weaker, and short -- is grouped with it on the
+    ground, within ECHO_S, but inside a cabin only within ECHO_CABIN_S; a shot that follows, weaker but held as a shot
+    is, stands alone; small clicks far under a shot near them are not counted, and alone they are; an event's time is
+    its blast's peak, not its block's start. (Its own generator: the shared RNG's draws for later checks are kept.)"""
+    print("a shot's echo is counted with it")
+    rng = np.random.default_rng(20261127)
+    n = int(20 * FS)
+
+    def shot(x, t0, amp, tau=0.006, ms=20):
+        i, k = int(t0 * FS), int(ms * 1e-3 * FS)
+        x[i:i + k] += amp * np.exp(-np.arange(k) / (tau * FS)) * rng.normal(0, 1.0, k)
+
+    shots = np.arange(3.0, 17.0, 1.5)                    # ten shots, 1.5 s apart
+    x = rng.normal(0, 0.005, n)
+    for t0 in shots:
+        shot(x, t0, 1.0)
+        shot(x, t0 + 0.30, 0.25)                         # its echo, 12 dB down, 0.3 s later (a berm 50 m away)
+    r = A.impulses(x)
+    check(r["onsets"] == 20 and r["events"] == 10 and r["echoes"] == 10,
+          "ten shots, each with an echo 0.3 s later and 12 dB down: 20 onsets, 10 events on the ground",
+          f"onsets {r['onsets']}, events {r['events']}, echoes {r['echoes']}, masked {r['masked']}")
+    r = A.impulses(x, platform="aircraft")
+    check(r["events"] == 20 and r["echoes"] == 0,
+          "the same inside an aircraft's cabin: no echo comes 0.3 s late there, so 20 events",
+          f"events {r['events']}, echoes {r['echoes']}")
+    y = rng.normal(0, 0.005, n)
+    for t0 in shots:
+        shot(y, t0, 1.0)
+        shot(y, t0 + 0.30, 0.4, tau=0.06, ms=200)        # a second shot 8 dB down (a phone's gain dropped), held long
+    r = A.impulses(y)
+    check(r["events"] == 20, "a weaker second shot 0.3 s later that holds as a shot does: not an echo (20 events)",
+          f"events {r['events']}, echoes {r['echoes']}")
+    z = rng.normal(0, 0.0005, n)
+    clicks = np.arange(1.1, 19.0, 0.37)
+    for t0 in clicks:
+        shot(z, t0, 0.01, ms=5)                          # small clicks, 40 dB under the shot to come
+    rz = A.impulses(z.copy())
+    shot(z, 10.0, 1.0)
+    r = A.impulses(z)
+    near = [c for c in clicks if abs(c - 10.0) <= A.MASK_S]
+    check(rz["events"] >= len(clicks) - 2 and r["masked"] >= len(near) - 3 and r["events"] <= rz["events"] - len(near) + 4,
+          "small clicks 40 dB under a shot within 2 s of it are not counted; alone they are",
+          f"alone {rz['events']} of {len(clicks)}; with the shot {r['events']}, masked {r['masked']} ({len(near)} within 2 s)")
+    w = rng.normal(0, 0.001, n)
+    i0 = int(7.0 * FS) + 37                              # mid-block
+    w[i0 - 8:i0] += 0.2 * rng.normal(0, 1, 8)            # the shot's first arrival, then its blast's peak
+    w[i0] += 1.0
+    on, _ = A._impulse_onsets(w)
+    q = [o for o in on if abs(o["t_s"] - 7.0) < 0.05]
+    check(len(q) == 1 and abs(q[0]["t_s"] - i0 / FS) <= 0.0002 and q[0]["block_s"] <= q[0]["t_s"],
+          "an event's time is its blast's peak (within 0.2 ms), not its block's start",
+          f"{[(o['t_s'], o['block_s']) for o in q]} for {i0 / FS:.4f} s")
+
+
 def test_a_targeted_search_finds_a_weak_airframe():
     """The targeted search (harmonic-sum): a T56 too weak for any line to stand 12 dB in half the windows is found
     by its comb summed over the record, with its second tone; noise and an unrelated comb name nothing; a comb that is
@@ -2093,7 +2148,7 @@ def main():
               test_the_clips_own_sound_is_among_flickers_lookalikes, test_an_electronic_clock_is_not_something_turning,
               test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
               test_a_clocks_phase_finds_the_joins,
-              test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
+              test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts, test_a_shots_echo_is_counted_with_it,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
