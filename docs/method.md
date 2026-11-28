@@ -1300,7 +1300,10 @@ number of seconds known to 2 ms, the pieces' length is said with the chance of s
 (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was 19.981), marks at -0.700 s, so
 its pieces were cut on a longer recording's timeline; period and step fit pieces of 20.000 s that each lost 11.95 ms
 (the step read -4.72 ms plus one 60-Hz period; a fit that close by accident 0.005), as the PURSUE analysis found by
-hand. The steps called are those of 9c3653c; only their instants and the period's reading move.
+hand. The steps called are those of 9c3653c; only their instants, their dt and the period's reading move. A placed
+step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on the branch nearest the scan's:
+planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091) where the scan read +0.197 (+0.098
+to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688).
 
 *Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5). A sound processed in pieces
 and joined can mark each join in its level: on PR36, PR44, PR113 and AARO's PR-002 the level falls 12-36 dB within a
@@ -1313,7 +1316,9 @@ second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117
 Go Fast; ENF-WHU's 8-kHz recordings) is not read. Every drop-to-drop gap over 1, 2 and 3 votes for a period; the 200
 most voted are grown out from their drops (a drop within 0.3 ms of each mark, the period refitted each round); the
 chance, given the two drops that set it, of so many of the other marks holding a drop at the channel's own rate,
-times the number of periods there were to try, must be under 0.001. Where the deep marks fall on twice the period of
+times the number of periods there were to try, must be under 0.001, and no more than 1 % of 199 records of as many
+drops at random instants may do as well (`MARK_SIMS`; the bound alone called 1 of 200 random records of one drop a
+second over 60 s). Where the deep marks fall on twice the period of
 the clock lines' steps (PR113's every other join is shallow), or the marks between them stand at their instants
 (Fisher's method against 2,000 of the record's own instants), the period is the shorter one; where the lines' steps
 fall on the same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
