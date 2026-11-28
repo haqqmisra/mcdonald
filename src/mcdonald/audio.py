@@ -3219,6 +3219,17 @@ def airframe_search(x, fams, fs=FS):
     null = np.array([comb(F)[0] for F in np.geomspace(9.0, 400.0, 2500)])
     med = float(np.median(null))
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
+
+    def comb_up(F):
+        """The summed comb of a rotor whose blade-pass lies under the record's own cut: its first SEARCH_K members over
+        the cut, capped as in `comb` (its own null below: the same sum at every fundamental of the null's grid)."""
+        v = [_peak_near(f, E, k * F, max(res / 2, 0.003 * k * F)) for k in range(1, SEARCH_K_LONG + 1)
+             if cut <= k * F <= COMB_TOP][:SEARCH_K]
+        return float(np.mean(np.minimum(v, SEARCH_CAP))) if v else 0.0
+    if cut > BAND[0]:
+        null_up = np.array([comb_up(F) for F in np.geomspace(9.0, 400.0, 2500)])
+        med_up = float(np.median(null_up))
+        mad_up = 1.4826 * float(np.median(np.abs(null_up - med_up))) or 1e-9
     out = []
     for a in PROPELLERS:
         if a["name"] in named:
@@ -3227,7 +3238,12 @@ def airframe_search(x, fams, fs=FS):
         # a step of a twentieth of a per cent: in steps of res/4 a CH-47's 11.25 Hz was never tried (0.56 % apart), and
         # its tone, 61.44 times further out, was looked for 2.5 Hz off (held-out sourcing, 2026-11-22)
         grid = np.arange(bpf * (1 - _match(a)), bpf * (1 + _match(a)), min(res / 4, 5e-4 * bpf))
-        vals = [comb(F)[0] for F in grid]
+        # a rotor's or proprotor's blade-pass under the record's own low cut (`low_cut`; round 5) is read as one under the
+        # band is (a CH-47's): from its members over the cut, its fundamental not asked, four of its first five members
+        # over the cut standing (SEARCH_MOST_UNDER) unless its long comb stands; its summed comb against its own null
+        up = a.get("kind") in ("rotor", "proprotor") and cut > BAND[0] and bpf * (1 + _match(a)) < cut
+        low_f = cut if up else BAND[0]
+        vals = [comb_up(F) if up else comb(F)[0] for F in grid]
         # the grid's local maxima, best first (at most SEARCH_TRY): a track's own strong line near the blade-pass can hold
         # the best place while the airframe's comb stands at the next (an H-60 planted at 17.24 Hz beside a track's line
         # at 17.37, round r3)
@@ -3238,14 +3254,14 @@ def airframe_search(x, fams, fs=FS):
         rotor = a.get("kind") in ("rotor", "proprotor")
         FL = _long_comb_place(f, E, bpf, given, _match(a), low=cut) if rotor else None
         if FL is not None:
-            grid, vals = np.append(grid, FL), np.append(vals, comb(FL)[0])
+            grid, vals = np.append(grid, FL), np.append(vals, comb_up(FL) if up else comb(FL)[0])
         tried, seen = [], []
         for i in places + ([len(grid) - 1] if FL is not None else []):
             own_place = FL is not None and i == len(grid) - 1
             if len(tried) >= SEARCH_TRY and not own_place:
                 continue
             F = float(grid[i])
-            z = (vals[i] - med) / mad
+            z = (vals[i] - med_up) / mad_up if up else (vals[i] - med) / mad
             # F from its harmonics' own peaks, with its uncertainty: the summed comb is flat over each harmonic's window
             # (+-0.3 %, or half a bin: 0.56 % at a CH-47's 22.5 Hz), so the grid's F is good only to that, and the second
             # tone, 61.44 x F out on a CH-47, would be looked for 2-3 Hz away (two held-out cabins, 2026-11-23; DVIDS
@@ -3294,7 +3310,7 @@ def airframe_search(x, fams, fs=FS):
             # called leaning and a true fundamental is refused -- an MV-22's 16.6 Hz at 27 dB read z -1.5 in PR072. Left
             # so: widened to a bin either side it took a line 0.10 Hz off for the fundamental, and an MV-22 at 333 rpm
             # planted in PR44 was named at 397 rpm too, on PR44's own 60-Hz and 1,105-Hz lines, round 2)
-            fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= BAND[0] else None
+            fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= low_f else None
             lc = _long_comb(f, E, F, given, low=cut) if rotor else None
             long = bool(lc and lc["stands"])
             dense = denser(F, a["blades"] if rotor else None) if z >= SEARCH_Z or long else None
@@ -3319,7 +3335,7 @@ def airframe_search(x, fams, fs=FS):
             # (Round 4: such a comb, three of its five members and no long comb, is no longer taken at all:
             # SEARCH_MOST_UNDER. The exception still keeps a long comb whose first six stand only at x2, x4, and x6.)
             on_multiples = int(np.gcd.reduce([k for k, v in kh if v >= SEARCH_PRESENT] or [0]))
-            multiple = round(on_multiples * F, 3) if on_multiples >= 2 and not (on_multiples == 2 and F < BAND[0]) else None
+            multiple = round(on_multiples * F, 3) if on_multiples >= 2 and not (on_multiples == 2 and F < low_f) else None
             # loudest at its blade-pass, as in its own cabin: a comb heard from x2 is no propeller's (PR107's own ~100-Hz
             # lines had stood in for a planted comb's missing fundamental)
             # ... and near the loudest of all (within SEARCH_FIRST): a CH-47 cabin's 204-Hz comb, heard at x2, 4 and 6 of 102.1
@@ -3330,7 +3346,7 @@ def airframe_search(x, fams, fs=FS):
             # (for a fixed-wing propeller only: its cabin is loudest at the blade-pass; a rotorcraft's is heard from the
             # rotor's multiples -- an MV-22 cabin whose fundamental stood under its x2 had been lost, held-out 2026-11-22)
             fixed = a.get("kind") not in ("rotor", "proprotor")
-            loud = F < BAND[0] or (bool(h) and first >= 0.5 * float(np.median(h))
+            loud = F < low_f or (bool(h) and first >= 0.5 * float(np.median(h))
                                    and (not fixed or len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
             # the comb's own tests apart from the tone's: a comb that passes them and lacks only the windows' tone is
             # read again with the tone followed in step (`tone_in_step`, below)
@@ -3345,7 +3361,7 @@ def airframe_search(x, fams, fs=FS):
             shaft = shaft_of(F) if carried else None
             # a comb with no fundamental in the band shows more of itself: four of its five members, or the long comb
             # (SEARCH_MOST_UNDER)
-            under = bool(F < BAND[0] and not long and most < SEARCH_MOST_UNDER)
+            under = bool(F < low_f and not long and most < SEARCH_MOST_UNDER)
             comb_ok = ((z >= SEARCH_Z or long) and most >= SEARCH_MOST and dense is None and not theirs and (loud or long)
                        and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
                        and in_range and multiple is None and shaft is None and not under)
@@ -3455,7 +3471,7 @@ def airframe_search(x, fams, fs=FS):
             # its one second tone is not heard (a CH-47's glass cockpit, DVIDS 892431, or its hellhole camera, 418867)
             # or the comb fails a test on the rotor's own lines
             tg = tones_together(f, E, a)
-            tg["comb_z"] = round(float((comb(tg["f0_hz"])[0] - med) / mad), 1)
+            tg["comb_z"] = round(float((comb_up(tg["f0_hz"]) - med_up) / mad_up if up else (comb(tg["f0_hz"])[0] - med) / mad), 1)
             need = a["geared"]["need"]
             tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
             if tg["found"] and contended(a, tg["f0_hz"]) is not None:           # one comb is one aircraft's
