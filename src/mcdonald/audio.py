@@ -3260,8 +3260,7 @@ def airframe_search(x, fams, fs=FS):
             own_place = FL is not None and i == len(grid) - 1
             if len(tried) >= SEARCH_TRY and not own_place:
                 continue
-            F = float(grid[i])
-            z = (vals[i] - med_up) / mad_up if up else (vals[i] - med) / mad
+            F = F0 = float(grid[i])
             # F from its harmonics' own peaks, with its uncertainty: the summed comb is flat over each harmonic's window
             # (+-0.3 %, or half a bin: 0.56 % at a CH-47's 22.5 Hz), so the grid's F is good only to that, and the second
             # tone, 61.44 x F out on a CH-47, would be looked for 2-3 Hz away (two held-out cabins, 2026-11-23; DVIDS
@@ -3276,14 +3275,21 @@ def airframe_search(x, fams, fs=FS):
             if any(abs(F - G) <= max(1e-4 * G, 2 * ((sd or 0.0) + gs)) for G, gs in seen):
                 continue
             seen.append((F, sd or 0.0))
+            # ... and only where the chain did take the comb's bottom: its lowest member in the band (the fundamental; a
+            # CH-47's x2) does not stand. Where it stands it is asked as before (an H-60 cabin whose camera's floor lies
+            # 20 dB down under 50 Hz, held-out 2026-11-25 DVIDS 556528 from 4 s, holds its 17.2-Hz fundamental at z 12)
+            bottom = F if F >= BAND[0] else 2 * F
+            freed = up and _peak_near(f, E, bottom, max(res / 2, 0.003 * bottom)) < SEARCH_PRESENT
+            low_f = cut if freed else BAND[0]
+            z = (comb_up(F0) - med_up) / mad_up if freed else (comb(F0)[0] - med) / mad
             if z >= SEARCH_Z:
                 combs_found.append((F, float(z)))
             h = comb(F)[1]
             # a rotor's first SEARCH_K members over the record's own low cut (`low_cut`, round 5): what SEARCH_MOST,
-            # SEARCH_MOST_UNDER, and the multiples' rule below ask of its comb. Under the cut the chain kept nothing, and a
-            # CH-47 heard through a phone from its 4th member up stood at none of x2 and x3. A record cut at BAND[0] or
-            # lower (the released tracks but a few) is read as before
-            if rotor and cut > BAND[0]:
+            # SEARCH_MOST_UNDER, and the multiples' rule below ask of its comb where the chain took its bottom (`freed`).
+            # Under the cut the chain kept nothing, and a CH-47 heard through a phone from its 4th member up stood at none
+            # of x2 and x3. Elsewhere it is read as before
+            if freed:
                 kh = [(k, _peak_near(f, E, k * F, max(res / 2, 0.003 * k * F))) for k in range(1, SEARCH_K_LONG + 1)
                       if cut <= k * F <= COMB_TOP][:SEARCH_K]
             else:
@@ -3471,7 +3477,9 @@ def airframe_search(x, fams, fs=FS):
             # its one second tone is not heard (a CH-47's glass cockpit, DVIDS 892431, or its hellhole camera, 418867)
             # or the comb fails a test on the rotor's own lines
             tg = tones_together(f, E, a)
-            tg["comb_z"] = round(float((comb_up(tg["f0_hz"]) - med_up) / mad_up if up else (comb(tg["f0_hz"])[0] - med) / mad), 1)
+            fb = tg["f0_hz"] if tg["f0_hz"] >= BAND[0] else 2 * tg["f0_hz"]
+            freed_tg = up and _peak_near(f, E, fb, max(res / 2, 0.003 * fb)) < SEARCH_PRESENT
+            tg["comb_z"] = round(float((comb_up(tg["f0_hz"]) - med_up) / mad_up if freed_tg else (comb(tg["f0_hz"])[0] - med) / mad), 1)
             need = a["geared"]["need"]
             tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
             if tg["found"] and contended(a, tg["f0_hz"]) is not None:           # one comb is one aircraft's
