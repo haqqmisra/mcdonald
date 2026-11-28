@@ -6492,6 +6492,14 @@ DRONE_LOCK_SHARE = 0.15  # ... while the pair's ratio moves less than this share
 DRONE_LOCK_ACROSS = 0.005  # pieces whose pairs hold one ratio within this (ln; two paths read it to 0.2-0.5 %) ...
 DRONE_LOCK_PIECES = 3    # ... at least this many of them ...
 DRONE_LOCK_SPAN = 0.03   # ... while their first combs lie this far apart (ln) are one geared machine too
+DRONE_SUB_S = 60.0       # s: the comb is followed this long about a named piece ...
+DRONE_SUB_BAND = 0.12    # ... within this (ln) of its fundamental there ...
+DRONE_SUB_M = 16         # ... and its primitive sub-orders k/m, m = 4 to this, read against the places beside them:
+DRONE_SUB_DB = 1.2       # where they stand this much (dB), the comb is the orders of a slower shaft (an engine, a
+                         # gearbox: 8 or more lines a fundamental), not a small rotor's blade-pass, whose shaft makes
+                         # halves or thirds at most (2- and 3-bladed propellers). Development drones over 60 s: at most
+                         # 0.72 dB (131 named recordings); Argyle's outdoor microphone: a machine near the site 1.62 dB
+                         # (eighths: two combs at 8 and 9 of a 12.7-Hz shaft), a road vehicle 1.99 (quarters)
 DRONE_TRIES = 3          # combs looked for in a piece, each under the members of the ones before it masked
 DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
                          # comb read on its shaft rate in one piece and its blade-pass in another
@@ -6611,6 +6619,36 @@ def _drone_halves(Gc, g, F, js=range(DRONE_HALF_J)):
     return round(float(half - quarter), 2)
 
 
+def _drone_suborders(Z, Gc, g, Fg, a, b, f0, t_len):
+    """The comb's primitive sub-orders k/m (m = 4..16, gcd(k, m) = 1, k/m < 6) against the places half a step beside
+    them (dB of mean capped excess), with the comb followed through DRONE_SUB_S about the piece (frames a..b) within
+    DRONE_SUB_BAND of its fundamental f0, over the frames where it stands: (the largest, its m)."""
+    half_w = int(round((DRONE_SUB_S - DRONE_SEG_S) / 2 / DRONE_HOP_S))
+    a0, b0 = max(0, a - half_w), min(t_len, b + half_w)
+    lF = np.log(Fg)
+    allowed = np.repeat((np.abs(lF - np.log(f0)) <= DRONE_SUB_BAND)[None, :], b0 - a0, axis=0)
+    p, _ = _drone_path(Z[a0:b0], allowed)
+    F = _drone_refined(Z[a0:b0], p, Fg)
+    fr = np.where(Z[a0:b0][np.arange(b0 - a0), p] >= DRONE_FRAME_Z)[0]
+    if len(fr) < 8:
+        return None, None
+    lg0 = np.log(g[0])
+    Gw = Gc[a0:b0]
+
+    def mean_at(order):
+        hz = order * F[fr]
+        j = np.round((np.log(hz) - lg0) / DRONE_LOG_STEP).astype(int)
+        ok = (j >= 0) & (j < len(g)) & (hz <= DRONE_TOP)
+        return float(np.mean(Gw[fr[ok], j[ok]])) if ok.any() else np.nan
+    best, bm = None, None
+    for m in range(4, DRONE_SUB_M + 1):
+        ks = [k for k in range(1, 6 * m) if np.gcd(k, m) == 1]
+        v = np.nanmean([mean_at(k / m) for k in ks]) - np.nanmean([mean_at((k + 0.5) / m) for k in ks])
+        if best is None or v > best:
+            best, bm = float(v), m
+    return round(best, 2), bm
+
+
 def _drone_known(F, fams):
     """The family the lines already explain that a comb on F belongs to (a multiple or fraction of it), or None."""
     fams = fams or {}
@@ -6710,6 +6748,10 @@ def drones(x, fams=None, fs=FS, seed=0):
                          f0_sd=round(f_sd, 4), ratio_sd=round(r_sd, 4),
                          locked=f_sd >= DRONE_LOCK_MOVE and r_sd < DRONE_LOCK_SHARE * f_sd)
                 q["halves_db"] = _drone_halves(Gp, g, F)
+                if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2 and not q["locked"]:
+                    q["sub_db"], q["sub_m"] = _drone_suborders(Z, Gc, g, Fg, a, b, float(np.median(F)), len(t))
+                    q["slow_shaft"] = q["sub_db"] is not None and q["sub_db"] >= DRONE_SUB_DB
+                    q["locked"] = q["locked"] or q["slow_shaft"]   # refused as one machine either way
                 cands.append(q)
                 if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
                     passed.add("second")
@@ -6734,6 +6776,7 @@ def drones(x, fams=None, fs=FS, seed=0):
             geared.update(mates)
     if geared:
         gates["geared"] = len(geared)
+        gates["slow_shaft"] = sum(1 for j in geared if pieces[j].get("slow_shaft"))
         cands += [dict(pieces[j], locked=True) for j in sorted(geared)]
         pieces = [q for j, q in enumerate(pieces) if j not in geared]
     gates["second"] = len({(q["t0_s"]) for q in pieces})
