@@ -831,6 +831,49 @@ def test_a_shots_echo_is_counted_with_it():
           f"{[(o['t_s'], o['block_s']) for o in q]} for {i0 / FS:.4f} s")
 
 
+def test_speech_is_optional_and_said_plainly():
+    """`speech` (round 5): without faster-whisper it says so and reads nothing; the radio prompt holds the phraseology
+    it is for; a reading is said with its times and as a guide only; and where faster-whisper and the fast model are on
+    the computer already, silence and noise give no words (Whisper's stock phrases on noise are not taken)."""
+    print("speech is optional and said plainly")
+    saved = sys.modules.get("faster_whisper", "absent")
+    sys.modules["faster_whisper"] = None                 # as if not installed
+    try:
+        r = A.speech(np.zeros(FS, np.float32))
+    finally:
+        if saved == "absent":
+            sys.modules.pop("faster_whisper", None)
+        else:
+            sys.modules["faster_whisper"] = saved
+    check(r == dict(available=False, note=r.get("note")) and "pip install" in r["note"] and "not read" in A.speech_said(r),
+          "without faster-whisper: nothing read, and the window says how to install it", f"{r}")
+    nato = ("alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec "
+            "romeo sierra tango uniform victor whiskey x-ray yankee zulu niner").split()
+    words = A.SPEECH_PROMPTS["radio"].lower().replace(",", " ").replace(".", " ").split()
+    check(all(w in words for w in nato), "the radio prompt holds the NATO alphabet and niner",
+          f"missing {[w for w in nato if w not in words]}")
+    check(A.SPEECH_VAD is False and A.SPEECH_BEAM == 5, "no voice-activity gate (it drops keyed radio speech), beam 5",
+          f"vad {A.SPEECH_VAD}, beam {A.SPEECH_BEAM}")
+    said = A.speech_said(dict(available=True, model="m", prompt="radio", segments=[dict(t0_s=1.0, t1_s=2.5, text="Roger.")],
+                              words=1))
+    check("[1.0-2.5 s] Roger." in said and "guide" in said and "prompt radio" in said,
+          "a reading is said with its times, as a guide to what was said", said)
+    check("none heard" in A.speech_said(dict(available=True, model="m", prompt=None, segments=[], words=0)),
+          "an empty reading says none was heard")
+    try:
+        import faster_whisper  # noqa: F401 -- installed?
+        from faster_whisper.utils import download_model
+        download_model(A.SPEECH_FAST, local_files_only=True)
+    except Exception as e:                               # noqa: BLE001 -- not installed, or the model not downloaded
+        print(f"  SKIP  speech on silence and noise: {type(e).__name__} ({A.SPEECH_FAST} not on this computer)")
+        return
+    rng = np.random.default_rng(20261128)
+    quiet = A.speech(np.zeros(10 * FS, np.float32), model=A.SPEECH_FAST)
+    hiss = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST)
+    check(quiet["words"] == 0 and hiss["words"] == 0, f"{A.SPEECH_FAST}: 10 s of silence and of noise give no words",
+          f"{quiet['words']} and {hiss['words']} words")
+
+
 def test_a_targeted_search_finds_a_weak_airframe():
     """The targeted search (harmonic-sum): a T56 too weak for any line to stand 12 dB in half the windows is found
     by its comb summed over the record, with its second tone; noise and an unrelated comb name nothing; a comb that is
@@ -2160,6 +2203,7 @@ def main():
               test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
               test_a_clocks_phase_finds_the_joins,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts, test_a_shots_echo_is_counted_with_it,
+              test_speech_is_optional_and_said_plainly,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,
