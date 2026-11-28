@@ -4661,6 +4661,7 @@ DRONE_HALF_DB = 2.0      # ... and where the halves stand this much over the qua
                          # and the rotors turn at half of it (development: the Yuneec H520E hovering 3.6-5.1 dB at 153 Hz,
                          # a two-bladed blade-pass; DREGON on board -0.1 to 1.3 dB whichever its comb was). Said only
                          # where a multirotor is named; it names nothing itself
+DRONE_TRIES = 3          # combs looked for in a piece, each under the members of the ones before it masked
 DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
                          # comb read on its shaft rate in one piece and its blade-pass in another
 DRONE_KNOWN_TOL = 0.004  # a comb within this share of a multiple or fraction of a family the lines already explain
@@ -4833,46 +4834,56 @@ def drones(x, fams=None, fs=FS, seed=0):
         b = min(len(t), a + nseg)
         if b - a < 2:
             continue
-        p, m = _drone_path(Z[a:b])
-        nm = np.array([_drone_path_mean((_drone_sum(Gc[a:b], g, _drone_shifts(e))[1] - mu) / sd) for e in eps])
-        z = (m - nm.mean()) / (nm.std(ddof=1) + 1e-9)
-        F = _drone_refined(Z[a:b], p, Fg)
-        lw = np.log(F)
-        q = dict(t0_s=round(float(t[a] - DRONE_WIN_S / 2), 2), t1_s=round(float(t[b - 1] + DRONE_WIN_S / 2), 2),
-                 f0_hz=round(float(np.median(F)), 2), f0_range_hz=(round(float(F.min()), 2), round(float(F.max()), 2)),
-                 z=round(float(z), 1), present=round(float(np.mean(Z[a:b][np.arange(b - a), p] >= DRONE_FRAME_Z)), 2),
-                 step=round(float(np.median(np.abs(np.diff(lw)))), 4), wander=round(float(np.std(lw)), 4),
-                 level_db=round(float(np.percentile(lev[a:b], 90) - np.percentile(lev[a:b], 10)), 1),
-                 known=_drone_known(float(np.median(F)), fams))
-        if best is None or q["z"] > best["z"]:
-            best = q
         gates["pieces"] += 1
-        if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT):
-            continue
-        gates["comb"] += 1
-        if not (q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER and q["level_db"] <= DRONE_LEVEL_DB):
-            continue
-        gates["wanders"] += 1
-        if q["known"]:
-            continue
-        gates["known"] += 1
-        # the second comb: the first's members masked, its path kept 3-30 % from the first's, the same chance
-        Gm = _drone_masked(Gc[a:b], g, F)
-        d_ = np.abs(lF[None, :] - lw[:, None])
-        allowed = (d_ >= DRONE_PAIR[0]) & (d_ <= DRONE_PAIR[1])
-        Z2 = (_drone_sum(Gm, g, sh)[1] - mu) / sd
-        p2, m2 = _drone_path(Z2, allowed)
-        nm2 = np.array([_drone_path_mean((_drone_sum(Gm, g, _drone_shifts(e))[1] - mu) / sd, allowed)
-                        for e in eps[:DRONE_NULL_N // 2]])
-        z2 = (m2 - nm2.mean()) / (nm2.std(ddof=1) + 1e-9)
-        F2 = _drone_refined(Z2, p2, Fg)
-        q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 3),
-                 z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2))
-        q["halves_db"] = _drone_halves(Gc[a:b], g, F)
-        cands.append(q)
-        if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
-            gates["second"] += 1
-            pieces.append(q)
+        passed = set()
+        Gp, Zp = Gc[a:b], Z[a:b]
+        for attempt in range(DRONE_TRIES):
+            p, m = _drone_path(Zp)
+            nm = np.array([_drone_path_mean((_drone_sum(Gp, g, _drone_shifts(e))[1] - mu) / sd) for e in eps])
+            z = (m - nm.mean()) / (nm.std(ddof=1) + 1e-9)
+            F = _drone_refined(Zp, p, Fg)
+            lw = np.log(F)
+            q = dict(t0_s=round(float(t[a] - DRONE_WIN_S / 2), 2), t1_s=round(float(t[b - 1] + DRONE_WIN_S / 2), 2),
+                     f0_hz=round(float(np.median(F)), 2), f0_range_hz=(round(float(F.min()), 2), round(float(F.max()), 2)),
+                     z=round(float(z), 1), present=round(float(np.mean(Zp[np.arange(b - a), p] >= DRONE_FRAME_Z)), 2),
+                     step=round(float(np.median(np.abs(np.diff(lw)))), 4), wander=round(float(np.std(lw)), 4),
+                     level_db=round(float(np.percentile(lev[a:b], 90) - np.percentile(lev[a:b], 10)), 1),
+                     known=_drone_known(float(np.median(F)), fams), comb=attempt + 1)
+            if best is None or q["z"] > best["z"]:
+                best = q
+            if not (q["z"] >= DRONE_Z and q["present"] >= DRONE_PRESENT):
+                break                                   # no comb stands here: none weaker will
+            passed.add("comb")
+            ok = q["step"] >= DRONE_STEP and q["wander"] >= DRONE_WANDER and q["level_db"] <= DRONE_LEVEL_DB
+            if ok:
+                passed.add("wanders")
+            if ok and not q["known"]:
+                passed.add("known")
+                # the second comb: the first's members masked, its path kept 3-30 % from the first's, the same chance
+                Gm = _drone_masked(Gp, g, F)
+                d_ = np.abs(lF[None, :] - lw[:, None])
+                allowed = (d_ >= DRONE_PAIR[0]) & (d_ <= DRONE_PAIR[1])
+                Z2 = (_drone_sum(Gm, g, sh)[1] - mu) / sd
+                p2, m2 = _drone_path(Z2, allowed)
+                nm2 = np.array([_drone_path_mean((_drone_sum(Gm, g, _drone_shifts(e))[1] - mu) / sd, allowed)
+                                for e in eps[:DRONE_NULL_N // 2]])
+                z2 = (m2 - nm2.mean()) / (nm2.std(ddof=1) + 1e-9)
+                F2 = _drone_refined(Z2, p2, Fg)
+                q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 3),
+                         z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2))
+                q["halves_db"] = _drone_halves(Gp, g, F)
+                cands.append(q)
+                if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
+                    passed.add("second")
+                    pieces.append(q)
+                    break
+            # this comb stands but is no rotor of a multirotor (held still, a known family, the level's swing, or no
+            # second comb): its members are masked and the next comb is looked for under it (a DVIDS quadcopter clip's
+            # steady 59.34-Hz camera hum, z 28, stood over the drone's own comb in every piece)
+            Gp = _drone_masked(Gp, g, F)
+            Zp = (_drone_sum(Gp, g, sh)[1] - mu) / sd
+        for k_ in passed:
+            gates[k_] += 1
     out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1), gates=gates,
                near=sorted((q for q in cands if q not in pieces), key=lambda q: -q["z2"])[:3])
     if pieces:
