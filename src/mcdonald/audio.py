@@ -507,7 +507,7 @@ PROPELLERS = [
          measured_flight_hz=(45.66, 47.36), measured_ground_hz=None,
          companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
                         measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
-                                 "read on the tail rotor's axis")),
+                                 "read on the tail rotor's axis"),
          sources="Roscoe, M. F., 'Performance characteristics evaluation of the CH-53E Super Sea Stallion helicopter', M.S. "
                  "thesis, University of Tennessee, Knoxville, August 1993 (flight tests at the Naval Air Test Center, 1985): "
                  "'fully articulated seven-bladed main rotor', 'four-bladed tail rotor'; the drive: power turbines 14,280 rpm "
