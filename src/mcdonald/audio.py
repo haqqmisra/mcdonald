@@ -508,6 +508,24 @@ PROPELLERS = [
          companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
                         measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
                                  "read on the tail rotor's axis"),
+         # Its geared tones, read together (`tones_together`): the sources of the drive Roscoe gives the speed of, and three
+         # gear-mesh tones (what turns there was not found; each is a band of sidebands spaced about the main rotor's own
+         # turning, its peak within 0.1 % of the order listed), with the order each was measured at on the tail rotor's axis
+         # and on how many of the 14 unit-months of in-flight spans it stands (z >= 8, 5 dB). Chance, measured where nothing
+         # is geared to the entry (every development span of another aircraft, 476, and the 38 bare tracks, each at 32
+         # placements of the range moved by factors 0.60-1.67: 16,928): 4 sources with the comb standing (SEARCH_Z) 0, all 7
+         # whatever the comb 0 (6 whatever the comb 2); at the true place on the 514 items that are not a CH-53E, none
+         # (the most, 4 without the comb: an MH-65 montage with music, an MV-22 cabin, PURSUE's DOD_110872545).
+         # On the 18 in-flight CH-53E spans: 11.
+         geared=dict(need=(4, 7), tones=(
+             dict(ratios=(0.4479, 0.8958, 1.3437), what="the main rotor's blade-pass and its 2nd and 3rd harmonics (20.9, 41.7, "
+                                                         "62.6 Hz; 11 of 14 unit-months)"),
+             dict(ratios=(1.5272,), what="the intermediate gearbox's input shaft, 4,271 rpm (71.2 Hz; 9)"),
+             dict(ratios=(2.2620,), what="the nose gearboxes' output shafts, 6,323 rpm (105.4 Hz; 5)"),
+             dict(ratios=(5.1082,), what="the engines' power turbines, 14,280 rpm (238 Hz; 9)"),
+             dict(ratios=(14.135, 28.27), what="a tone at 14.14 x (659 Hz) and its double (12 and 13)"),
+             dict(ratios=(39.635,), what="a tone at 39.64 x (1,847 Hz; 13)"),
+             dict(ratios=(61.06,), what="a tone at 61.06 x (2,845 Hz; 13)"))),
          sources="Roscoe, M. F., 'Performance characteristics evaluation of the CH-53E Super Sea Stallion helicopter', M.S. "
                  "thesis, University of Tennessee, Knoxville, August 1993 (flight tests at the Naval Air Test Center, 1985): "
                  "'fully articulated seven-bladed main rotor', 'four-bladed tail rotor'; the drive: power turbines 14,280 rpm "
