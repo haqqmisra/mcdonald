@@ -2083,12 +2083,14 @@ def test_one_comb_is_one_aircrafts():
 
 
 def _drawn_pass(parts, v, r0, cpa, seconds, fs=FS, c=A.SOUND_C, noise=1.0, reverse=False):
-    """Noise plus tones passing on a straight line: parts = [(rest hz, amplitude, (silent from, to) or None)]."""
+    """A source passing on a straight line in a quieter background: its own noise and tones fall off as 1 / R (R the
+    range, about r0 at the closest point), parts = [(rest hz, amplitude at r0, (silent from, to) or None)]."""
     t = np.arange(int(seconds * fs)) / fs
-    x = RNG.normal(0, noise, len(t))
+    near = r0 / np.sqrt(r0 ** 2 + (v * (t - cpa)) ** 2)
+    x = RNG.normal(0, 0.2 * noise, len(t)) + noise * near * RNG.normal(0, 1, len(t))
     for f0, amp, gap in parts:
         hz = A.doppler(t, f0, v, r0, cpa - r0 / c, c=c)
-        a = np.full(len(t), amp)
+        a = amp * near
         if gap:
             a[(t > gap[0]) & (t < gap[1])] = 0.0
         x += a * np.sin(2 * np.pi * np.cumsum(hz) / fs)
@@ -2097,29 +2099,30 @@ def _drawn_pass(parts, v, r0, cpa, seconds, fs=FS, c=A.SOUND_C, noise=1.0, rever
 
 def test_a_pass_found_without_a_band():
     """`passes` finds an aircraft passing without being told where to listen (round 5, 2026-11-27). RECORD 139's case:
-    a jet 185 m up at 88 m/s, its fan tones at 1.5-2.4 kHz sweeping 250 Hz/s, each fading about the closest point; a
+    a jet 185 m up at 88 m/s, its fan tones at 1.5-2.4 kHz sweeping 250 Hz/s, each fading about the closest point (9 s
+    drawn where RECORD 139 has 7, so the record is louder about the closest point by PASS_LEVEL_DB with room); a
     propeller's comb at 110 m/s and 400 m; and what is no pass: noise, a cabin's steady comb, the pass played backwards
     (every tone rises), a car's pass, and a tone heard on one side only (the closest point never heard)."""
     print("a pass found without a band")
     called = lambda ps: [p for p in ps if p["called"]]
     # the jet: both fan tones fade 2.3-3.5 s (heard closest at 4.0 s), so each is two pieces; 7 s as RECORD 139
-    x = _drawn_pass([(2400.0, 0.4, (2.3, 3.5)), (1480.0, 0.4, (2.3, 3.5))], 88.0, 185.0, 4.0, 7.0)
+    x = _drawn_pass([(2400.0, 0.4, (2.8, 4.0)), (1480.0, 0.4, (2.8, 4.0))], 88.0, 185.0, 4.5, 9.0)
     p = called(A.passes(x))
     check(len(p) == 1 and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08
-          and abs(p[0]["cpa_s"] - 4.0) < 0.2 and p[0]["measured"],
+          and abs(p[0]["cpa_s"] - 4.5) < 0.2 and p[0]["measured"],
           "a jet's fan tones broken by the closest point: one pass, its speed, range, and time",
           f"{[(q['v_ms'], q['r0_m'], q['cpa_s'], q['checks']) for q in p]}")
     check(bool(p) and p[0].get("kind") == "jet", "... a jet's: tones only, all over 400 Hz", f"{p and p[0].get('kind')}")
     # the forward tones never come back; a weaker aft tone of another rest frequency is heard after the closest point
-    x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1)), (2300.0, 0.25, (0.0, 3.5))], 88.0, 185.0, 4.0, 7.0)
+    x = _drawn_pass([(2400.0, 0.4, (2.8, 9.1)), (1480.0, 0.4, (2.8, 9.1)), (2300.0, 0.25, (0.0, 4.0))], 88.0, 185.0, 4.5, 9.0)
     p = called(A.passes(x))
     check(len(p) == 1 and abs(p[0]["v_ms"] / 88 - 1) < 0.03 and abs(p[0]["r0_m"] / 185 - 1) < 0.08,
           "the approach's tones and an aft tone of its own after the fade: one pass, the far side joined",
           f"{[(q['v_ms'], q['r0_m'], q.get('far_side')) for q in p]}")
-    # the approach alone: a pass is heard, but its closest point is not, so nothing is called
-    x = _drawn_pass([(2400.0, 0.4, (2.3, 7.1)), (1480.0, 0.4, (2.3, 7.1))], 88.0, 185.0, 4.0, 7.0)
+    # the approach alone: an aircraft may be heard passing, but its speed and range are not measurements (they trade)
+    x = _drawn_pass([(2400.0, 0.4, (2.8, 9.1)), (1480.0, 0.4, (2.8, 9.1))], 88.0, 185.0, 4.5, 9.0)
     ps = A.passes(x)
-    check(not called(ps), "the approach alone: no pass called (the closest point is not heard)",
+    check(not [q for q in ps if q["measured"]], "the approach alone: no speed or range measured (the closest point is not heard)",
           f"{[(q['v_ms'], q['r0_m'], q['checks']) for q in ps]}")
     # a propeller: 68 Hz and its harmonics, 110 m/s, 400 m, closest at 12 s of 24
     parts = [(68.0, 1.0, None), (136.0, 0.6, None), (204.0, 0.4, None), (272.0, 0.3, None)]

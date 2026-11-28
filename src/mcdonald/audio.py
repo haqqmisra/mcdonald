@@ -6169,8 +6169,11 @@ def passes(x, fs=FS, temp_c=None):
     PASS_BAND, followed at the window each one's sweep needs (PASS_WINS); the straight, constant-speed pass that
     explains most of their time (`doppler`, Ferguson 1992), each tone with its own rest frequency; and its chance: the
     same search on the record played backwards, where a straight pass's falling tones all rise. Read in stretches of
-    PASS_PIECE_S. [dict] per pass called (strongest first): v_ms, r0_m, cpa_s (heard closest), rest tones, the seconds
-    of tone explained and the backward rival's, `called`, checks (as `fly_checks`), kind (`pass_kind`)."""
+    PASS_PIECE_S. [dict] per pass found (most tone explained first): v_ms, r0_m, cpa_s (heard closest), tones_hz (rest),
+    explained_s (tone-seconds) and backward_s (the reversed record's best), checks (`pass_checks`), profile, far_side,
+    level_db and level_rho (`_pass_level`), kind (`pass_kind`); `called` -- an aircraft passed: every check but the
+    rest tones' trade, v in PASS_V, r0 / v at least PASS_THETA, PASS_SPAN turnovers of tone, the record PASS_LEVEL_DB
+    louder about the closest point; `measured` -- called, and no check at all (speed and range are measurements)."""
     c = SOUND_C if temp_c is None else 331.3 + 0.606 * temp_c
     x = np.asarray(x, float)
     n_piece = int(PASS_PIECE_S * fs)
@@ -6320,10 +6323,10 @@ def _tones_comb(tones):
 
 
 def pass_kind(r, fit, c):
-    """What propels a found pass, from its spectrum in the source's own frame (`_pass_rest`, at the longest window,
-    over the stretch its tones cover): a comb of PASS_KIND_MEMBERS or more harmonics on a spacing in PASS_KIND_COMB
-    names a rotor or a propeller; no such comb and every tone over PASS_KIND_FAN, a jet. (kind, comb spacing Hz,
-    members) or (None, None, 0) where the spectrum says neither."""
+    """What propels a found pass: a comb among its own rest tones (`_tones_comb`), else one in its spectrum in the
+    source's own frame (`_pass_rest`, at the longest window, over the stretch its tones cover) of PASS_KIND_MEMBERS or
+    more of its first six harmonics; the comb's spacing in PASS_KIND_COMB names a rotor or a propeller; no comb and
+    every tone over PASS_KIND_FAN, a jet. (kind, comb spacing Hz, members) or (None, None, 0) where neither is said."""
     got = _tones_comb(fit["rest_tones"])
     if got:
         return got
