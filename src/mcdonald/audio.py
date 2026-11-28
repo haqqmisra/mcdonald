@@ -2988,7 +2988,8 @@ def marks_said(r):
            f"{pr['offset_err_s'] * 1e3:.3f} ms and every period after (sample {int(round(pr['offset_s'] * fs))} at "
            f"{fs / 1000:g} kHz), {pr['rms_ms']:.2f} ms rms about them; so many by accident at this channel's "
            f"{pr['rate_per_s']:.2f} drops a second: {pr['chance']:.1g}"
-           + (f" (and {pr['sims_p']:.2g} of records of as many drops at random instants do as well)" if pr.get("sims_p") else "")
+           + (f" ({round(pr['sims_p'] * (MARK_SIMS + 1)) - 1} of {MARK_SIMS} records of as many drops at random instants "
+              "did as well)" if pr.get("sims_p") else "")
            + ". The sound was processed in pieces and joined.")
     li = r.get("lines")
     if li:
