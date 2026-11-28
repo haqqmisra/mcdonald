@@ -3772,10 +3772,11 @@ INTEGRATED_COMB_TOP = 420.0  # Hz
 INTEGRATED_RING = (0.02, 0.08)   # the ring: ratios this far off either side of R (as SEARCH_BESIDE, SUMMED_RING)
 INTEGRATED_LINES = 6.0       # a ring place this many robust spreads over the ring's median holds a line: left out
 INTEGRATED_NOTE_TONE_HALF = None   # (filled from the measurement)
-INTEGRATED_COMB_Z = 4.0      # the comb at the place: the capped sum's z (against 2,500 fundamentals) or the long comb's
+INTEGRATED_COMB_Z = 6.0      # the comb at the place: the capped sum's z against 2,500 fundamentals (SEARCH_Z), or the
+                             # long comb standing
 INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for the UH-1Y the weaker of its two tones)
-INTEGRATED_GEARED_Z = 10.0   # an entry's geared tones summed (plain or lr), each source at most ...
-INTEGRATED_SOURCE_CAP = 5.0  # ... this z
+INTEGRATED_GEARED_Z = 12.0   # an entry's geared tones summed (plain or lr), each source at most ...
+INTEGRATED_SOURCE_CAP = 6.0  # ... this z: a CH-47's seven sources reach 15.9 at most, an H-60's five 13.4
 
 
 def _excess_windows(x, fs=FS, top=INTEGRATED_TOP + 2 * MEDIAN_HZ):
