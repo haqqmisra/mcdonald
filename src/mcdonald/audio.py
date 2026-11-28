@@ -3454,22 +3454,43 @@ def airframe_search(x, fams, fs=FS):
                 lc = _long_comb(f, E, F, given) if rotor else None
                 long = bool(lc and lc["stands"])
                 fz = _z_local(f, E, F, max(res / 2, 0.003 * F), peak=True) if F >= BAND[0] else None
+                # a series of the lines on m F (m >= 2) whose lines are all F's harmonics, while F's own members off
+                # every m-th stand too, is F's comb read from its m-th member, not another comb (a CH-47 cabin's comb
+                # read by the lines on 22.47 Hz, its x2, and on 33.70, its x3: round 5, 2026-11-25 set, 8 of 45
+                # readings the integrated tone names refused for it) -- `read_low`'s case the other way up
+                def read_high(G, F=F):
+                    m_ = int(round(G / F))
+                    if m_ < 2 or abs(G - m_ * F) > 0.01 * G or not lines_of.get(G) or not INTEGRATED_READ_HIGH:
+                        return False
+                    if not all(round(hz / F) >= 1 and abs(hz - round(hz / F) * F) <= max(0.3, 0.003 * hz) for hz in lines_of[G]):
+                        return False
+                    off = [k for k in range(1, 13) if k % m_ and BAND[0] <= k * F <= COMB_TOP
+                           and _peak_near(f, E, k * F, max(res / 2, 0.003 * k * F)) >= SEARCH_PRESENT]
+                    return len(off) >= 2
+
+                def on_other_ig(hz, F=F):
+                    return next((G for G in others if abs(G - F) > 0.01 * F and abs(hz - round(hz / G) * G) <= max(0.3, 5e-4 * hz)
+                                 and round(hz / G) >= 1 and not read_low(G, F) and not read_high(G, F)), None)
                 there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
-                taken = [hz for hz in there if on_other(hz, F)]
+                taken = [hz for hz in there if on_other_ig(hz)]
                 gm = int(np.gcd.reduce([k for k, v in zip(ks, h) if v >= SEARCH_PRESENT] or [0]))
                 first = _peak_near(f, E, F, max(res / 2, 0.003 * F))
                 fixed_ = not rotor
                 loud = F < BAND[0] or (bool(h) and first >= 0.5 * float(np.median(h))
                                        and (not fixed_ or len(h) < 2 or first >= SEARCH_FIRST * max(h[1:])))
                 carried = long and not (zsum >= SEARCH_Z and loud and (fz is None or fz >= SEARCH_TONE_Z))
+                # a rotor's comb heard from its multiples (a camera's microphone cut under 20-40 Hz; the CH-47's under
+                # the band) is asked nothing of its fundamental here, as the long comb asks nothing of it: its tone
+                # followed in step with the comb is what names it (INTEGRATED_ROTOR_FIRST)
+                free_first = rotor and not INTEGRATED_ROTOR_FIRST
                 why = []
                 if not (zsum >= INTEGRATED_COMB_Z or long):
                     why.append(f"comb z {zsum:.1f}")
                 if most < SEARCH_MOST:
                     why.append("too few members")
-                if not (loud or long):
+                if not (loud or long or free_first):
                     why.append("not loudest at its blade-pass")
-                if fz is not None and fz < SEARCH_TONE_Z and not long:
+                if fz is not None and fz < SEARCH_TONE_Z and not long and not free_first:
                     why.append("fundamental")
                 if abs(F - bpf) > _match(a) * bpf:
                     why.append("out of range")
@@ -3480,7 +3501,7 @@ def airframe_search(x, fams, fs=FS):
                         why.append("denser")
                     if there and len(taken) >= 0.5 * len(there):
                         why.append("on another comb")
-                    if F >= BAND[0] and on_other(F, F) is not None:
+                    if F >= BAND[0] and on_other_ig(F) is not None:
                         why.append("fundamental on another comb")
                     if other_comb(F, ks, h, a["blades"] if rotor else None) is not None:
                         why.append("coarser comb")
@@ -3514,7 +3535,7 @@ def airframe_search(x, fams, fs=FS):
                         c = a["companion"]["ratio"] * F
                         if not _in_flight(a, F):
                             why.append("not in flight")
-                        if on_other(c, F) is not None:
+                        if on_other_ig(c, F) is not None:
                             why.append("tone on another comb")
                         if fixed_ and _apart(x, F, c, fs) is not None:
                             why.append("apart")
@@ -3774,6 +3795,8 @@ def tones_summed(f, E, a, F):
 # by the contender's tone in the windows or integrated).
 INTEGRATED = True
 INTEGRATED_SCAN = False      # the range in flight scanned for places as well (the ceiling study's reading; not adopted)
+INTEGRATED_ROTOR_FIRST = True   # a rotor's comb held to the fundamental's two tests here too (False: not; see below)
+INTEGRATED_READ_HIGH = False    # a series on m F holding F's harmonics is F's comb (see `read_high`)
 INTEGRATED_SCAN_TRY = 3      # ... its best places tried
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
