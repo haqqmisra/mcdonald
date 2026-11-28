@@ -2634,6 +2634,88 @@ def test_the_window_says_a_multirotor():
     g = dict(f, lines=[], families={})                # a multirotor heard with no steady line at all (its tones wander)
     check("small multirotor" in A.finding(g) and A.plainly(g)[0].startswith("The sound holds a small multirotor drone"),
           "and so do both where no tone holds still for a 4-s window")
+# ---- round 5 (2026-11-27, agent rotors): helicopters named by their tail rotor's comb --------------------------------
+def test_a_ch53e_by_its_tail_rotor():
+    """A CH-53E's cabin: its four-bladed tail rotor's comb (46.6 Hz and harmonics) with the seven-bladed main rotor's
+    blade-pass at 0.4479 x it is a CH-53E; the comb alone is not, nor with a line 3 % off the ratio; a CH-53K's tail
+    (48.05 Hz) with its main rotor at the same ratio is outside where the CH-53E flies; and the entry's seven geared
+    sources together name it without its comb, where six do not."""
+    print("a CH-53E by its tail rotor")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    T, R = 46.6, a["companion"]["ratio"]
+    comb = [(k * T, 1.0 / k) for k in range(1, 7)]
+
+    def reading(parts, seed, seconds=60):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=seconds)
+        ls, fams = read_ac(x)
+        return x, fams, [q for q in A.airframe_search(x, fams) if q["identified"]]
+    x, fams, hits = reading(comb + [(R * T, 0.5)], 51)
+    got = sorted({n.split(" ")[0].replace("search:", "") for n in named(fams)} | {q["airframe"].split()[0] for q in hits})
+    check(got == ["CH-53E"], "the tail rotor's comb with the main rotor's blade-pass at 0.448 x: a CH-53E, and nothing else", f"{got}")
+    x, fams, hits = reading(comb, 52)
+    check(not named(fams) and not hits, "the tail rotor's comb alone: nothing", f"{named(fams)} {[q['airframe'][:20] for q in hits]}")
+    x, fams, hits = reading(comb + [(1.03 * R * T, 0.5)], 53)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits) and not any("CH-53E" in n for n in named(fams)),
+          "with the line 3 % off the ratio: no CH-53E", f"{named(fams)} {[q['airframe'][:20] for q in hits]}")
+    K = 48.05                                     # a CH-53K's tail rotor (720 rpm, four blades), its main rotor at 0.448 x
+    x, fams, hits = reading([(k * K, 1.0 / k) for k in range(1, 7)] + [(R * K, 0.5)], 54)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits) and not any("CH-53E" in n for n in named(fams)),
+          "a CH-53K's tail rotor at 48.05 Hz with the same ratio: outside the CH-53E's range, not named",
+          f"{named(fams)} {[(q['airframe'][:20], q['f0_hz']) for q in hits]}")
+    src = [s_["ratios"][0] for s_ in a["geared"]["tones"]]
+    x, fams, hits = reading([(r * T, 0.06) for r in src], 55)
+    h = [q for q in hits if q["airframe"].startswith("CH-53E")]
+    check(bool(h) and h[0].get("evidence") == "together" and h[0]["together"]["standing"] == 7,
+          "its seven geared sources without the comb: named by its tones together", f"{[q.get('together') for q in h]}")
+    x, fams, hits = reading([(r * T, 0.06) for r in src[:6]], 56)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits), "six of them without the comb: not",
+          f"{[(q['airframe'][:12], q.get('together')) for q in hits]}")
+
+
+def test_a_comb_on_the_codecs_frame_rate():
+    """An AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window. A comb exactly there, with a
+    line at 0.4479 x it, is the encoder's frames and names nothing (CODEC_COMB_HZ); the same comb 0.1 Hz off is a
+    CH-53E's."""
+    print("a comb on the codec's frame rate")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    R = a["companion"]["ratio"]
+
+    def reading(T, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_([(k * T, 1.0 / k) for k in range(1, 7)] + [(R * T, 0.5)], seconds=60)
+        ls, fams = read_ac(x)
+        return sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    got = reading(48000 / 1024, 71)
+    check(not any(g.startswith("CH-53E") for g in got), "a comb at 46.875 Hz with a line at 0.448 x it: no CH-53E", f"{got}")
+    check(A._on_codec_frames(46.875) and not A._on_codec_frames(46.87) and not A._on_codec_frames(46.6),
+          "the frame rate within 0.003 Hz only")
+    got = reading(46.775, 72)
+    check(got == ["CH-53E"], "the same comb 0.1 Hz lower: a CH-53E", f"{got}")
+
+
+def test_a_uh1n_by_its_two_tones():
+    """A UH-1N's cabin: its two-bladed rotor's comb on 10.75 Hz (under the band, heard from x2), the tail rotor at
+    5.1296 x and the 771-Hz tone at 71.35 x: a UH-1N; without the 771-Hz tone (as heard from the ground), nothing; with
+    the tail line 3 % off its ratio, nothing."""
+    print("a UH-1N by its two tones")
+    F = 10.75
+    comb = [(k * F, 0.8 / (1 + 0.1 * k)) for k in range(2, 17)]
+
+    def reading(parts, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=60)
+        ls, fams = read_ac(x)
+        return sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    got = reading(comb + [(5.1296 * F, 0.5), (71.35 * F, 0.3)], 61)
+    check(got == ["UH-1N"], "a comb on 10.75 Hz with its tail rotor at 5.13 x and a tone at 71.35 x: a UH-1N", f"{got}")
+    got = reading(comb + [(5.1296 * F, 0.5)], 62)
+    check(not any(g.startswith("UH-1N") for g in got), "with the tail rotor alone: no UH-1N", f"{got}")
+    got = reading(comb + [(1.03 * 5.1296 * F, 0.5), (71.35 * F, 0.3)], 63)
+    check(not any(g.startswith("UH-1N") for g in got), "with the tail line 3 % off its ratio: no UH-1N", f"{got}")
 
 
 def main():
@@ -2675,6 +2757,8 @@ def main():
               test_measure_reads_a_pass_on_the_ground_only):
               test_one_comb_is_one_aircrafts, test_a_multirotor_is_heard,
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor):
+              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate,
+              test_a_uh1n_by_its_two_tones):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

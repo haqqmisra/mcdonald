@@ -76,6 +76,13 @@ STEADY_SD = 0.002     # its frequency's spread across windows is at most this sh
 CODEC_TOL = 0.3       # Hz: a codec's frame products are exact
 CODEC_FRAMES = (("AAC", 1024), ("MP3", 1152))
 CODEC_RATES = (48000, 44100, 32000, 24000, 22050, 16000)
+CODEC_COMB_HZ = 0.003  # Hz: a comb whose fundamental lies this close to a codec's frame rate (rate / frame) is that
+                       # encoder's frames, not a machine's, and names nothing (`_on_codec_frames`). Round 5 (agent rotors):
+                       # an AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window; a CH-47 cabin
+                       # planted at 12 dB in an 8-s PURSUE track (DOD_111689057, the `real` study) was named a CH-53E on a
+                       # searched comb fitted at 46.875 Hz with a chance 6.6-z peak at 21.0 Hz. Of the 857 CH-53E namings
+                       # of the development mixes (all on CH-53E spans; its tail rotor really turns there: 614 within
+                       # 0.3 Hz), 2 lie within 0.003 Hz of 46.875 and 32 within 0.02
 CODEC_K = 64          # up to this multiple of a frame rate
 CODEC_CHANCE = 0.01   # a family not at the file's own rate must be this unlikely from the lines' density (over all tried)
 CODEC_MIN = 3         # members a codec family needs, CODEC_LOW_N of them at k <= CODEC_LOW (chance coincidences on a
@@ -487,6 +494,85 @@ PROPELLERS = [
                  "rotor's exact speed is the measurement's, and the tail rotor's is not sourced. Measured on DVIDS 158563, 894384, 539650, 816388, 456976, 991692, 917166, 837905, "
                  "862217, 426492 (cabin and door gunners in flight): blade-pass 19.58-19.91 Hz over whole spans (294-299 "
                  "rpm) and 19.53-19.89 Hz in 55 pieces of 22 s (median 19.71: 295.6 rpm); it wanders 0.2-1.0 % within a span"),
+    # The CH-53E (round 5, 2026-11-27, agent `rotors`): named by its TAIL rotor's comb. In its own cabin the seven-bladed
+    # main rotor's comb (20.9 Hz) is faint -- its long comb stands on none of 12 spans of the sets of 2026-11-22/23 -- while
+    # the four-bladed tail rotor's blade-pass stands 12-30 dB with its harmonics, so the entry's comb is the tail rotor's
+    # and its second tone the main rotor's blade-pass, at the drive's fixed ratio (the main-to-tail ratio as a
+    # helicopter's name, as the H-60 entry reads it the other way round). Measured on 18 in-flight spans of 15 DVIDS
+    # clips of 13 unit-months (2013-2026: the sets of 2026-11-22/23/25 and dev_2026-11-23/25), each read on the tail
+    # rotor's own axis (its line followed through the record from its harmonics, `follow_comb`, and the record put on its
+    # phase): the main rotor's blade-pass at 0.4479 x the tail's (0.4474-0.4485, 14 spans), and the engines' power
+    # turbines at 5.108 x (5.105-5.113, 13 spans); every shaft speed of the drive Roscoe gives (below) sits within 0.07 %
+    # of what the recordings hold (main rotor 0.4481 x, intermediate gearbox input 1.5275 x against 1.5272 measured on
+    # 9 unit-months, nose gearboxes' output 2.2614 x against 2.2620 on 5, power turbines 5.1073 x). The rotor's speed
+    # differs from flight to flight: the tail's blade-pass 45.66-47.36 Hz (98.0-101.6 % of 699 rpm), and it wanders up to
+    # 1.3 % within a span. A CH-53K (tail 48.0-48.1 Hz on 4 spans of 3 clips, its main rotor at 0.448 x too) lies over
+    # the range; it carries none of the CH-53E's gear-mesh tones (14.21, 28.24, 39.60, 61.00 x: on 17 of 19 CH-53E spans).
+    # The Navy's MH-53E Sea Dragon has the same rotors; no recording of one was measured.
+    dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm",
+         plain=("a CH-53E Super Stallion helicopter", "the Marine Corps' three-engine heavy-lift helicopter, named by its tail rotor"),
+         blades=4, rpm=699.0, kind="rotor", hum="tail rotor's hum",
+         # (the part of the measured 45.66-47.36 Hz that MATCH's window about 46.6 Hz holds: the search looks for the comb
+         # only there, so two spans that flew at 98.0 % and 101.6 % are not found)
+         measured_flight_hz=(45.91, 47.29), measured_ground_hz=None,
+         companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
+                        measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
+                                 "read on the tail rotor's axis"),
+         # Its geared tones, read together (`tones_together`): the sources of the drive Roscoe gives the speed of, and three
+         # gear-mesh tones (what turns there was not found; each is a band of sidebands spaced about the main rotor's own
+         # turning, its peak within 0.1 % of the order listed), with the order each was measured at on the tail rotor's axis
+         # and on how many of the 14 unit-months of in-flight spans it stands (z >= 8, 5 dB). Chance, measured where nothing
+         # is geared to the entry (every development span of another aircraft, 476, and the 38 bare tracks, each at 32
+         # placements of the range moved by factors 0.60-1.67: 16,928): 4 sources with the comb standing (SEARCH_Z) 0, all 7
+         # whatever the comb 0 (6 whatever the comb 2); at the true place on the 514 items that are not a CH-53E, none
+         # (the most, 4 without the comb: an MH-65 montage with music, an MV-22 cabin, PURSUE's DOD_110872545).
+         # On the 18 in-flight CH-53E spans: 11.
+         geared=dict(need=(4, 7), tones=(
+             dict(ratios=(0.4479, 0.8958, 1.3437), what="the main rotor's blade-pass and its 2nd and 3rd harmonics (20.9, 41.7, "
+                                                         "62.6 Hz; 11 of 14 unit-months)"),
+             dict(ratios=(1.5272,), what="the intermediate gearbox's input shaft, 4,271 rpm (71.2 Hz; 9)"),
+             dict(ratios=(2.2620,), what="the nose gearboxes' output shafts, 6,323 rpm (105.4 Hz; 5)"),
+             dict(ratios=(5.1082,), what="the engines' power turbines, 14,280 rpm (238 Hz; 9)"),
+             dict(ratios=(14.135, 28.27), what="a tone at 14.14 x (659 Hz) and its double (12 and 13)"),
+             dict(ratios=(39.635,), what="a tone at 39.64 x (1,847 Hz; 13)"),
+             dict(ratios=(61.06,), what="a tone at 61.06 x (2,845 Hz; 13)"))),
+         sources="Roscoe, M. F., 'Performance characteristics evaluation of the CH-53E Super Sea Stallion helicopter', M.S. "
+                 "thesis, University of Tennessee, Knoxville, August 1993 (flight tests at the Naval Air Test Center, 1985): "
+                 "'fully articulated seven-bladed main rotor', 'four-bladed tail rotor'; the drive: power turbines 14,280 rpm "
+                 "(100 % Nf), nose gearboxes 6,323 rpm, '179 rpm for the main rotor (which equates to 100% Nr)', "
+                 "intermediate gearbox 4,271 rpm, tail gearbox 2,628 rpm, '699 rpm which is the rotational speed of the tail "
+                 "rotor at 100% Nr' -- the tail's blade-pass 46.6 Hz, the main's 20.9 Hz (0.4481 x). Measured on DVIDS 869019, "
+                 "888073, 850888, 888080, 302350, 837495, 860434, 715633, 541358, 409265, 849808, 487684, 995381, 534789, "
+                 "860825, 989085 (cabin, ramp, and cockpit in flight): tail blade-pass 45.66-47.36 Hz"),
+    # The UH-1N (round 5, 2026-11-27, agent `rotors`): the Air Force's twin-engine Huey (the Bell 212). Its two-bladed
+    # main rotor beats at 10.8 Hz, under the band (heard from its 2nd member, as a CH-47's), its two-bladed tail rotor at
+    # 55.4 Hz: 27.7 / 5.40 = 5.1296 x by the military standard's speeds (below), and 5.1292 and 5.1298 x on the two
+    # cabin spans of the development sets (DVIDS 1020574, 1st Helicopter Squadron 2026; 790040, 459th Airlift Squadron
+    # 2021), each read on the main rotor's own axis (`follow_comb`; round 2's stack). Every cabin and cockpit span in
+    # flight (those two and DVIDS 970636, 459th Airlift Squadron 2025: three shoots) holds a tone at 71.35 x (771 Hz,
+    # 13-35 dB over its floor; what turns there was not found -- the transmission's input shaft, 6,600 rpm, turns at
+    # 10.185 x, and its 7th order would sit at 71.30 x): the name needs it too (`partner`, as the UH-1Y's 139.5 x), for
+    # a tone near 55 Hz alone is where tracks carry hum's sidebands. Heard from the ground at the hover (DVIDS 862578,
+    # 92nd Air Refueling Wing 2022; 855771, 413th Flight Test Squadron 2022) the tail line stands at 5.132 and 5.128 x (read
+    # on the tail's own axis), and the 771-Hz tone does not: it is a sound of the cabin. In flight the main rotor turned
+    # 10.64-10.79 Hz (98.5-99.9 % of 324 rpm; the data sheet's power-on range is 314-324 rpm). The UH-1H and the two-
+    # bladed AH-1 turn the same rotor speed and tail ratio (the standard gives them the same row), but no recording of
+    # either was measured, nor whether they carry the 771-Hz tone.
+    dict(name="UH-1N Twin Huey helicopter with a two-bladed main rotor at 324 rpm (the Bell 212)",
+         plain=("a UH-1N Huey helicopter", "the twin-engine Huey, with a two-bladed rotor"),
+         blades=2, rpm=324.0, kind="rotor",
+         measured_flight_hz=(10.64, 10.80), measured_ground_hz=None,
+         companion=dict(ratio=5.1296, what="the tail rotor's blade-pass at 5.13 x the main rotor's (55.4 Hz at 10.8 Hz)",
+                        measured="5.1292 and 5.1298 on two DVIDS UH-1N cabin spans in flight (2021, 2026); 5.128 and 5.132 "
+                                 "heard from the ground at the hover (two more clips, 2022)",
+                        partner=dict(ratio=71.35, what="a steady tone at 71.35 x the blade-pass (771 Hz at 10.8 Hz)",
+                                     measured="71.34-71.43 on three DVIDS UH-1N cabin and cockpit spans in flight (2021, 2025, "
+                                              "2026), 13-35 dB over its floor")),
+         sources="MIL-STD-810H, Method 514.8, Annex C, Table 514.8C-XIVa (Department of Defense, 31 January 2019): UH-1, main "
+                 "rotor 1P 5.40 Hz with 2 blades, tail rotor 1T 27.7 Hz with 2 blades (the main rotor's blade-pass 10.8 Hz, the "
+                 "tail's 55.4 Hz). FAA Type Certificate Data Sheet H4SW, Revision 37 (2021), Bell 212: rotor limits, power "
+                 "on, maximum 324 rpm, minimum 314 rpm; '100% (33,000 rpm) corresponds to 6600 rpm engine output shaft speed'. "
+                 "Measured on DVIDS 1020574, 790040, 970636 (cabin and cockpit in flight): main blade-pass 10.64-10.79 Hz"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)
@@ -1703,6 +1789,9 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
         finer = _finer_comb_above(L["hz"], a["blades"], ls, peaks, nwin)
         if finer:
             entry["on_finer_comb"] = finer
+        framed = _on_codec_frames(L["hz"])      # a codec's frame line (CODEC_COMB_HZ), not a blade-pass
+        if framed:
+            entry["on_codec_frames"] = True
         theirs = (_tone_on_other_comb(a, L["hz"], comp["found_hz"], fams)
                   if comp and comp["found_hz"] and not comp.get("by_family") else None)
         if theirs:
@@ -1713,7 +1802,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
                 if comp and comp["found_hz"] else [])
         if also:
             entry["contended_by"] = also
-        if abs(entry["off"]) <= _match(a, SINGLE_MATCH) and comp and comp["found_hz"] and not finer and not theirs and flight and not also:
+        if (abs(entry["off"]) <= _match(a, SINGLE_MATCH) and comp and comp["found_hz"] and not finer and not theirs and flight
+                and not also and not framed):
             fams["single"].append(entry)
             claim(L, f"the blade-pass of {short}")
             for M in ls:                            # its harmonics, too few or too weak to have made a series
@@ -4275,6 +4365,9 @@ def airframe_search(x, fams, fs=FS):
             comb_ok = ((z >= SEARCH_Z or long) and most >= SEARCH_MOST and dense is None and not theirs and (loud or long)
                        and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
                        and in_range and multiple is None and shaft is None and not under)
+            # ... and no comb on a codec's frame rate (CODEC_COMB_HZ: the encoder's own lines)
+            frames = _on_codec_frames(F)
+            comb_ok = comb_ok and not frames
             tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
             # on a short record the tone must stand unrivalled beside it (SEARCH_SHORT)
             rivals = None
@@ -4335,6 +4428,7 @@ def airframe_search(x, fams, fs=FS):
                               long_stand=None if lc is None else f"{lc['stand']}/{lc['members']}", shaft_of=shaft,
                               identified=bool(ok), comb_ok=bool(comb_ok), tone_apart=apart, few_members=few,
                               on_slower_comb=slower, few_under_band=under, windows=n,
+                              **({} if not frames else dict(on_codec_frames=True)),
                               **({} if with_ is None else dict(partner=with_)),
                               **({} if rival_z is None else dict(contender_z=rival_z)),
                               **({} if also is None else dict(contended_by=also))))
@@ -4383,7 +4477,9 @@ def airframe_search(x, fams, fs=FS):
             tg = tones_together(f, E, a)
             tg["comb_z"] = round(float((comb(tg["f0_hz"])[0] - med) / mad), 1)
             need = a["geared"]["need"]
-            tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z))
+            # (a comb on a codec's frame rate is the encoder's, and does not stand for the airframe's: CODEC_COMB_HZ)
+            framed = _on_codec_frames(tg["f0_hz"])
+            tg["found"] = bool(tg["standing"] >= need[1] or (tg["standing"] >= need[0] and tg["comb_z"] >= SEARCH_Z and not framed))
             if tg["found"] and contended(a, tg["f0_hz"]) is not None:           # one comb is one aircraft's
                 tg["found"], tg["contended_by"] = False, contended(a, tg["f0_hz"])
             if tg["found"]:
@@ -5460,6 +5556,12 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
     return out
 
 
+def _on_codec_frames(F):
+    """Does F lie on a codec's frame rate (an AAC or MP3 frame at any of CODEC_RATES) within CODEC_COMB_HZ? A comb there
+    is the encoder's own frame lines, which hold their frequency exactly; a rotor's wanders over far more than that."""
+    return any(abs(F - rate / n) <= CODEC_COMB_HZ for _, n in CODEC_FRAMES for rate in CODEC_RATES)
+
+
 def _in_flight(a, F):
     """Does a comb on F lie where airframe `a` flies? Within FLIGHT_MARGIN (a propeller's entry) or FLIGHT_MARGIN_ROTOR
     (a rotor's or proprotor's) of the entry's blade-pass range measured in flight, `measured_flight_hz`; True for an
@@ -6394,9 +6496,10 @@ def finding(fields):
 
 
 def _whose_hum(airframe):
-    """"the propellers' hum", "the rotor's hum" or "the rotors' hum" (an Osprey's two), for `plainly`."""
+    """"the propellers' hum", "the rotor's hum" or "the rotors' hum" (an Osprey's two), for `plainly`; an entry's own
+    `hum` where its comb is not its main rotor's (the CH-53E's, its tail rotor's)."""
     a = next((a for a in PROPELLERS if a["name"] == airframe), {})
-    return {"rotor": "rotor's hum", "proprotor": "rotors' hum"}.get(a.get("kind"), "propellers' hum")
+    return a.get("hum") or {"rotor": "rotor's hum", "proprotor": "rotors' hum"}.get(a.get("kind"), "propellers' hum")
 
 
 def plain_name(airframe, which=0):
