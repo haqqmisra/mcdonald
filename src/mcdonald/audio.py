@@ -2126,6 +2126,10 @@ PLACE_HALF = 0.8      # s: the jump is tried at every block edge within this of 
 PLACE_SPAN = 1.2      # s: and the phase is fitted this far beyond them on each side (one window for every trial)
 PLACE_DEG = 3         # the wander's polynomial: a cubic over the 4-s window (a supply drifts 0.035 Hz in two minutes)
 PLACE_NOISE = 0.7     # rad: a carrier noisier than this a block (second differences) cannot place a jump
+PLACE_BLKS = (0.01, 0.02, 0.04)   # s: where no carrier is steady enough in 10-ms blocks, longer ones (noise down by
+                      # their root; ENF-WHU's phone recordings: most of their mains steps could not be placed in 10 ms)
+PLACE_REACH = 0.4     # s: a placement further than this from the scan's instant (twice the scan's own reach) is not
+                      # taken (planted cuts on D026 and FLIR placed 0.3-0.5 s off, on a wandering carrier's curve)
 PERIOD_SIGMAS = 4.0   # a placed step lies within this many of its errors (and PERIOD_TOL) of the fitted period's mark
 STEP_SCAN_ERR = 0.2   # s: the error of an instant the scan alone gives (one that could not be placed)
 PERIOD_P = 1e-3       # a period of steps is said to be pieces joined where so many on it come by accident this seldom
@@ -2436,11 +2440,16 @@ def timing(x, fams, ls=(), fs=FS):
         against = sorted({keep[q]["family"] for q in witness if q not in set(agree)})
         lowest = min((keep[q]["hz"] for q in agree), default=None)
         # the instant placed on the agreeing carriers' own phase (Ac12); the scan's instant where they cannot place it
-        try:
-            pl = _place_step(x, fs, [keep[q]["hz"] for q in agree], float(t[i]), mute)
-        except Exception:                            # the scan's instant stands without it
-            pl = None
-        placed = pl is not None and not pl["at_edge"]
+        pl = None
+        for blk_ in PLACE_BLKS:                      # the shortest blocks in which some carrier is steady enough
+            try:
+                pl = _place_step(x, fs, [keep[q]["hz"] for q in agree], float(t[i]), mute, blk=blk_)
+            except Exception:                        # the scan's instant stands without it
+                pl = None
+            if pl is not None:
+                pl["blk_s"] = blk_
+                break
+        placed = pl is not None and not pl["at_edge"] and abs(pl["t_s"] - float(t[i])) <= PLACE_REACH
         dt_pl = None
         if placed:                                   # dt from the jumps at the placed instant, each on the branch nearest
             w_, v_ = [], []                          # the scan's dt (a carrier knows dt only modulo its own period)
@@ -2452,6 +2461,7 @@ def timing(x, fams, ls=(), fs=FS):
         steps.append(dict(t_s=round(pl["t_s"], 4) if placed else round(float(t[i]), 2),
                           t_err_s=round(float(pl["t_err_s"]), 4) if placed else STEP_SCAN_ERR,
                           t_scan_s=round(float(t[i]), 2), placed=placed,
+                          place_chi=None if pl is None else pl["chi_drop"], place_blk_s=None if pl is None else pl["blk_s"],
                           dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
                           dt_placed_ms=None if dt_pl is None else round(1e3 * dt_pl, 4),
                           ambiguity_ms=None if not lowest else round(1e3 / lowest, 3),   # dt is known modulo this: the
