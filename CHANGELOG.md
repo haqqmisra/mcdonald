@@ -34,7 +34,10 @@ impulse and at least 6 dB under it (in a cabin, within 0.15 s), and small sounds
 2 s are not counted; a shot is timed at its blast's peak, and records of 2 s or more are read (4 s before). On Kabealo
 et al.'s gunshot clips that no benchmark protocol scored, the onsets per labeled shot fell from 1.92 to 1.18, precision
 within 10 ms rose from 0.42 to 0.72, recall from 0.81 to 0.85, and burst counts agree in 95 % of clips (83 %). No other
-reading of the PURSUE and AARO tracks moved, and no new track is said to be within a gun's rate.
+reading of the PURSUE and AARO tracks moved, and no new track is said to be within a gun's rate. A regular run of
+voiced sounds is a voice's syllables and is set against no gun, "most within" a gun's rate means more than half, and a
+gun's rate is set only on an aircraft: the eight NASA tapes and the lecture that were "within the rate of the GAU-23/A"
+no longer are, and the AC-130's live fire reads as before.
 
 **What was said** (round 5). `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
 `mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most

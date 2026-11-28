@@ -1349,6 +1349,25 @@ named:
   425 development cabin spans, the same 12 with a gun's rate; AeroSonicDB's 1,479 training clips, 130 -> 132 with a
   regular burst (two flyovers whose dense onsets thinned into short regular runs). PR117-PR119: no shot, cut at both
   ends (PR119 read for the first time).
+- *A run of syllables is not a burst of shots* (round 5, IDEAS Ac23; `_voiced`, `SYLLABLE_VOICED`). Eight PURSUE
+  records -- NASA debriefings and air-ground tapes (D008, D010, D011, D013, D025, D026, D027) and Ruppelt's lecture
+  (PR160) -- carried "most within the rate of the GAU-23/A": their syllables come in regular runs at 80-200 a minute.
+  On every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS spans and the AC-130J's
+  live fire, Kabealo's development clips, 828 ATCOSIM and UWB-ATCC development utterances), what told them apart was
+  voicing: the 60 ms after a syllable's onset repeat at the speaker's pitch period. The median over a burst's events of
+  the best normalized correlation at a lag of 3.3-12.5 ms (80-300 Hz) was 0.69 for 312 runs of speech (5 % under 0.28)
+  and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the AC-130W's 401135 0.17-0.27).
+  Silero's gate separated them as well (every speech run inside its speech, no gun burst) but is optional; rise time,
+  hold, level, spectral tilt and flatness, and the sameness of a burst's events overlapped. A regular run with a median
+  of 0.4 or more is said as syllables and set against no gun. Two more rules, each a correction of a mismatch: "most
+  within" now means more than half of the regular bursts (at exactly half, D013's two runs of 7.5-ms clicks had carried
+  it), and a gun's rate is set only on an aircraft, where alone it has been said (the field had been set on 60 of
+  ENF-WHU's 338 recordings and 56 of AeroSonicDB's 1,479 clips). After: none of the eight, and no record of the corpus,
+  within a gun's rate (every other field unchanged); the AC-130J's live fire and the AC-130W's 401135 unchanged; of
+  the 425 DVIDS spans, gun's rates 17 -> 8 (firing 1 -> 1; spans labeled only with a gunner in the cabin 4 -> 2:
+  UH-60 87263, a voiced run, and AC-130W 763614, a vote of one in two; spans with no gun 12 -> 5); no new one on any
+  set; Kabealo's development scores unchanged. Two bursts in firing spans (245 and 214 a minute, faster than the
+  GAU-23/A's, voicing 0.45) are now said as syllables.
 
 **Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad
 off]`; round 5, 2026-11-27). The line readers treat speech as noise, and the toolkit had no transcriber of its own:
