@@ -831,6 +831,56 @@ def test_a_shots_echo_is_counted_with_it():
           f"{[(o['t_s'], o['block_s']) for o in q]} for {i0 / FS:.4f} s")
 
 
+def test_syllables_are_not_shots():
+    """Ac23 (round 5): a regular run of voiced sounds -- syllables at a speaker's pitch -- is set against no gun, where
+    noise-like shots at the same rhythm are within the GAU-23/A's rate; and "most within" means more than half of the
+    regular bursts. (Its own generator, as the echo check's.)"""
+    print("syllables are not shots")
+    rng = np.random.default_rng(20261130)
+    n = int(20 * FS)
+
+    def syllable(x, t0, f0=130.0, ms=120):
+        k = int(ms * 1e-3 * FS)
+        t = np.arange(k) / FS
+        env = np.minimum(1, t / 0.008) * np.exp(-t / 0.08)
+        v = sum(np.sin(2 * np.pi * h * f0 * t + rng.uniform(0, 6.3)) / h for h in range(1, 25))
+        i = int(t0 * FS)
+        x[i:i + k] += 0.3 * env * v
+
+    def shot(x, t0):
+        k = int(0.02 * FS)
+        i = int(t0 * FS)
+        x[i:i + k] += np.exp(-np.arange(k) / (0.004 * FS)) * rng.normal(0, 1.0, k)
+
+    times = list(np.arange(4.0, 6.5, 0.32)) + list(np.arange(12.0, 14.5, 0.32))   # two runs at 188 a minute
+    v = rng.normal(0, 0.003, n)
+    for t0 in times:
+        syllable(v, t0, f0=rng.uniform(110, 150))
+    r = A.impulses(v, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(reg and all(b["syllables"] and not b["within"] for b in reg) and not r["within"]
+          and "syllables" in A.impulses_said(r) and "GAU-23" not in A.impulses_said(r)
+          and A.impulses_plainly(r) is None,
+          "two regular runs of voiced syllables at 188 a minute: syllables, set against no gun",
+          f"{[(b['per_min'], b['voiced'], b['within']) for b in r['bursts']]}, {r['within']}")
+    s = rng.normal(0, 0.003, n)
+    for t0 in times:
+        shot(s, t0)
+    r = A.impulses(s, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(len(reg) == 2 and not any(b["syllables"] for b in reg) and r["within"] and "GAU-23" in r["within"][0],
+          "noise-like shots at the same rhythm: within the GAU-23/A's rate",
+          f"{[(b['per_min'], b['voiced'], b['within']) for b in reg]}, {r['within']}")
+    h = rng.normal(0, 0.003, n)
+    for t0 in list(np.arange(4.0, 6.5, 0.32)) + list(np.arange(12.0, 13.6, 0.2)):   # 188 and 300 a minute
+        shot(h, t0)
+    r = A.impulses(h, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(len(reg) == 2 and sum(bool(b["within"]) for b in reg) == 1 and not r["within"],
+          "one regular burst within the GAU-23/A's rate and one too fast: half is not most, no gun's rate",
+          f"{[(b['per_min'], b['within']) for b in reg]}, {r['within']}")
+
+
 def test_speech_is_optional_and_said_plainly():
     """`speech` (round 5): without faster-whisper it says so and reads nothing; the radio prompt holds the phraseology
     it is for; a reading is said with its times and as a guide only; and where faster-whisper and the fast model are on
@@ -2216,7 +2266,7 @@ def main():
               test_the_band_edge_records_an_earlier_encode, test_a_backgrounds_wall_the_loud_passages_pass,
               test_a_clocks_phase_finds_the_joins,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts, test_a_shots_echo_is_counted_with_it,
-              test_speech_is_optional_and_said_plainly,
+              test_syllables_are_not_shots, test_speech_is_optional_and_said_plainly,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,

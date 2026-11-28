@@ -2325,6 +2325,17 @@ MASK_S, MASK_DB = 2.0, 20.0   # s, dB: an event more than MASK_DB under the loud
                               # counted: a click or a gust beside a shot a hundred times as strong (the dev clips'
                               # small sounds stood a median 33 dB under the shot). A far weaker gun firing within 2 s
                               # of a much louder one is lost with them.
+# A run of syllables is not a burst of shots (round 5, Ac23). Eight PURSUE records -- NASA debriefings, air-ground
+# tapes, and a lecture -- were said to be "most within the rate of the GAU-23/A": their syllables come in regular runs
+# at 80-200 a minute. A syllable is voiced: the 60 ms after its onset repeat at the speaker's pitch period. Measured on
+# every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS spans with the AC-130J's live
+# fire, Kabealo's development clips, ATCOSIM and UWB-ATCC development utterances): the median normalized correlation
+# at the best lag of 3.3-12.5 ms (80-300 Hz) over a burst's events was 0.69 for 312 runs of speech (5 % under 0.28)
+# and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the AC-130W's 401135 0.17-0.27,
+# Kabealo's shots 0.20). Silero's gate agreed (every speech run inside its speech, no burst of shots) but is optional.
+VOICE_F0 = (80.0, 300.0)    # Hz: a speaking voice's pitch
+VOICE_S = 0.060             # s: read after each event's onset (a syllable's vowel follows its consonant within it)
+SYLLABLE_VOICED = 0.4       # a regular run whose events' median periodicity reaches this is syllables: set against no gun
 GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=200.0,
              source="Northrop Grumman: at most 200 rounds a minute (the PURSUE acoustics survey, 2026-10-16)"),
         dict(name="105-mm howitzer (AC-130)", most_per_min=10.0,
@@ -2357,7 +2368,7 @@ def impulses(x, fs=FS, platform=None):
         cur.append(q)
     if cur:
         bursts.append(cur)
-    out = []
+    out, hp = [], None
     for b in bursts:
         if len(b) < BURST_MIN:
             continue
@@ -2365,16 +2376,44 @@ def impulses(x, fs=FS, platform=None):
         med = float(np.median(sp))
         reg = float(np.median(np.abs(sp - med)) / med) if med > 0 else 1.0
         rate = round(60.0 / med, 1) if med > 0 else None
+        voiced = None
+        if reg <= BURST_REGULAR:                        # a regular run: syllables, or a machine's strikes?
+            if hp is None:
+                from scipy.signal import butter, sosfiltfilt
+                hp = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), x)
+            voiced = round(float(np.median([_voiced(hp, q["block_s"], fs) for q in b])), 3)
+        syllables = voiced is not None and voiced >= SYLLABLE_VOICED
         out.append(dict(t0_s=b[0]["block_s"], t1_s=b[-1]["block_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
-                        regular=reg <= BURST_REGULAR,
-                        within=[g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
+                        regular=reg <= BURST_REGULAR, voiced=voiced, syllables=syllables,
+                        within=[] if syllables else
+                        [g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
     reg_b = [b for b in out if b["regular"]]
-    within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) >= len(reg_b) / 2]
+    # "most within" (round 5, Ac23): more than half of the regular bursts, syllables among them; at half or more, NASA
+    # D013's two runs of 7.5-ms clicks under 210 a minute, of its four, had it said of a radio tape
+    within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) > len(reg_b) / 2]
     echoes = sum(q["echoes"] for q in ev)
     return dict(events=len(ev), inner=len(inner), edges=edges, bursts=out, within=within, record_s=round(T, 2),
                 onsets=len(onsets), echoes=echoes, masked=len(onsets) - len(ev) - echoes,
                 note="rapid fire (several shots a second, held) raises the running median and is not counted; an echo "
                      "is counted with its shot, and a sound far under a louder one near it is not counted")
+
+
+def _voiced(hp, t0, fs=FS):
+    """How voiced the VOICE_S after t0 is: the largest normalized correlation of the high-passed record with itself at a
+    lag of one pitch period (VOICE_F0), 0-1 (a vowel's harmonics repeat at its pitch period; a blast does not)."""
+    a = int(round(t0 * fs))
+    v = np.asarray(hp[a:a + int(round(VOICE_S * fs))], float)
+    lo, hi = int(fs / VOICE_F0[1]), int(fs / VOICE_F0[0])
+    if len(v) < 2 * lo:
+        return 0.0
+    v = v - v.mean()
+    best = 0.0
+    for L in range(lo, min(hi, len(v) // 2) + 1):
+        p, q = v[:-L], v[L:]
+        d = np.sqrt(float(p @ p) * float(q @ q))
+        if d > 0:
+            best = max(best, float(p @ q) / d)
+    return best
 
 
 def _impulse_onsets(x, fs=FS):
@@ -2469,7 +2508,10 @@ def impulses_said(r, platform="aircraft"):
     txt = (f"Impulses: {r['inner']} inside the record"
            + (f" (and {r['echoes']} echoes, counted with their sounds)" if r.get("echoes") else "")
            + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there" if cut else ""))
-    reg = [b for b in r["bursts"] if b["regular"]]
+    reg = [b for b in r["bursts"] if b["regular"] and not b.get("syllables")]
+    syl = [b for b in r["bursts"] if b["regular"] and b.get("syllables")]
+    if syl:
+        txt += f"; {len(syl)} regular run{'s' if len(syl) > 1 else ''} of voiced sounds (a voice's syllables, set against no gun)"
     if reg:
         txt += ("; regular bursts at " + ", ".join(f"{b['per_min']:.0f} a minute ({b['n']} at {b['spacing_s']:.3f} s, from "
                                                     f"{b['t0_s']:.1f} s)" for b in reg[:4]))
@@ -2483,7 +2525,7 @@ def impulses_said(r, platform="aircraft"):
 def impulses_plainly(r, platform="aircraft"):
     if not r:
         return None
-    reg = [b for b in r["bursts"] if b["regular"]]
+    reg = [b for b in r["bursts"] if b["regular"] and not b.get("syllables")]   # a voice's syllables strike nothing
     if reg:
         b = max(reg, key=lambda b: b["n"])
         return (f"Sharp sounds come in regular bursts, {b['per_min']:.0f} a minute ({b['n']} in a row from {b['t0_s']:.0f} "
