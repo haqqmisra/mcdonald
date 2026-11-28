@@ -3155,6 +3155,7 @@ def airframe_search(x, fams, fs=FS):
     med = float(np.median(null))
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
     out = []
+    W_cache = [None]          # the record's windows for `integrated`, read once, only where it is asked
     for a in PROPELLERS:
         if a["name"] in named:
             continue
@@ -3416,6 +3417,71 @@ def airframe_search(x, fams, fs=FS):
                     break
                 if pick is not None:
                     pick.setdefault("summed_tried", []).append(sm)
+        if (pick is None or not pick["identified"]) and INTEGRATED and a.get("measured_flight_hz"):
+            # ... and, failing every reading above, the comb and its tones integrated over every window (`integrated`),
+            # at the places of the entry's range in flight where both stand; the first such place that passes every
+            # guard the search asks of its own comb and tone names the entry
+            if W_cache[0] is None:
+                fw, Ew, _ = _excess_windows(x, fs)
+                W_cache[0] = _Windows(fw, Ew) if fw is not None and len(Ew) >= 3 else False
+            if W_cache[0]:
+                def comb_z(F, rotor=rotor):
+                    zs_ = (comb(F)[0] - med) / mad
+                    if rotor:
+                        from scipy.stats import norm
+                        zs_ = max(zs_, float(norm.isf(max(_long_comb(f, E, F, given)["p_all"], 1e-300))))
+                    return float(zs_)
+                ig = integrated(W_cache[0], a, comb_z)
+                found = integrated_places(ig)
+                fixed_ = not rotor
+                tried_ig = []
+                for F, rd_ in found[:FOLLOW_TRY]:
+                    h = comb(F)[1]
+                    ks = [k for k in range(1, SEARCH_K + 1) if BAND[0] <= k * F <= COMB_TOP]
+                    most = float(np.mean([v >= SEARCH_PRESENT for v in h])) if h else 0.0
+                    c = a["companion"]["ratio"] * F
+                    lc = _long_comb(f, E, F, given) if rotor else None
+                    long = bool(lc and lc["stands"])
+                    there = [k * F for k, v in zip(ks, h) if v >= SEARCH_PRESENT]
+                    taken = [hz for hz in there if on_other(hz, F)]
+                    gm = int(np.gcd.reduce([k for k, v in zip(ks, h) if v >= SEARCH_PRESENT] or [0]))
+                    zsum = (comb(F)[0] - med) / mad
+                    why = []
+                    if not _in_flight(a, F):
+                        why.append("not in flight")
+                    if denser(F, a["blades"] if rotor else None) is not None:
+                        why.append("denser")
+                    if there and len(taken) >= 0.5 * len(there):
+                        why.append("on another comb")
+                    if F >= BAND[0] and on_other(F, F) is not None:
+                        why.append("fundamental on another comb")
+                    if other_comb(F, ks, h, a["blades"] if rotor else None) is not None:
+                        why.append("coarser comb")
+                    if gm >= 2 and not (gm == 2 and F < BAND[0]):
+                        why.append("on multiples")
+                    if rotor and zsum < SEARCH_Z and shaft_of(F) is not None:
+                        why.append("a propeller's shaft orders")
+                    if F < BAND[0] and not long and most < SEARCH_MOST_UNDER:
+                        why.append("few members under the band")
+                    if fixed_ and _slower_comb(f, E, F, a["blades"], given) is not None:
+                        why.append("slower comb")
+                    if on_other(c, F) is not None:
+                        why.append("tone on another comb")
+                    if fixed_ and _apart(x, F, c, fs) is not None:
+                        why.append("apart")
+                    if fixed_ and next((G for G, zG in combs_found if abs(G - F) > 0.01 * F and 2 <= round(c / G) <= SEARCH_OWN_K
+                                        and abs(c - round(c / G) * G) <= max(res, 5e-4 * c)), None) is not None:
+                        why.append("tone on another searched comb")
+                    if contended(a, F) is not None:
+                        why.append("contended")
+                    tried_ig.append(dict(f0_hz=round(F, 3), **rd_, refused=why))
+                    if not why:
+                        pick = dict(pick or dict(airframe=a["name"], z=None, tone_z=None, first_z=None, windows=n),
+                                    f0_hz=round(F, 3), tone_hz=round(c, 2), identified=True, evidence="integrated",
+                                    integrated=dict(rd_, places=len(found)), candidates=len(tried))
+                        break
+                if pick is not None and not pick["identified"] and tried_ig:
+                    pick["integrated_tried"] = tried_ig
         if pick is not None:
             out.append(pick)
     # a searched tone on a member of another comb the search itself found is that comb's (round 3, the lead; SEARCH_OWN_K)
@@ -3600,6 +3666,207 @@ def tones_summed(f, E, a, F):
     p = float(chi2.sf(x2, 2 * len(tones)))
     return dict(f0_hz=round(float(F), 4), p=float(f"{p:.3g}"), x2=round(x2, 1), sources=len(tones),
                 clear=sum(t["as_high"] == 0 for t in tones), tones=tones, found=bool(p <= SUMMED_P))
+
+
+# ---- a comb and its tones integrated over every window (round 5, 2026-11-27, agent `match`) ---------------------------
+# Every reading above sums the record first and thresholds after: the search's mean excess spectrum is a mean over the
+# windows, so a tone heard in a tenth of them counts a tenth, and a rotor's tone that wanders 0.2-0.5 % is smeared over
+# 3 to 14 bins of it. Cabin recordings are like that: an ideal detector told each recording's comb and tones (the
+# PURSUE analysis, `analysis/tools/audio_ideal_detector.py`) finds the tone 10 dB over the recording's own floor in a
+# median 12 % of the windows of a T56 C-130's spans, 20 % of a CH-47's, 42 % of an Osprey's, and the comb in 19-32 %
+# (the 2026-11-25 set, 922 pairs). On the mixing test of that set (release encode), of the pairs the code of record
+# names alone, the method's own tone test read at the tone's TRUE place (the span's own, as the ideal detector is told
+# it) is passed half of the time at INTEGRATED_NOTE_TONE_HALF dB, where the ideal detector hears half at -20.8 dB.
+# So here, for an entry not named otherwise, a comb and its tones are read window by window and summed before any
+# threshold (`integrated`): the blade-pass scanned over the entry's range in flight only (`_in_flight`), the tone at
+# R F read in every window (the higher of the two bins about its place, the highest within INTEGRATED_HALF bins, capped
+# at INTEGRATED_CAP_TONE), each window's reading summed as it stands (`plain`) and as the per-window likelihood ratio of
+# a tone of unknown strength, u - 1 - ln u for u > 1 (`lr`: a tone heard in a few windows counts where it stands); for
+# a rotor or a proprotor F follows the comb window by window (each window's own fundamental within INTEGRATED_WANDER of
+# the scan's, from the comb's members to the 24th between bins, capped at INTEGRATED_CAP_COMB), and the tone is read at
+# R F_k. Each sum stands against the same reading at ratios INTEGRATED_RING off R, one bin apart, from the same record
+# and the same scan -- the comb's own shaft orders left out, and the places that hold a steady line of their own
+# (INTEGRATED_LINES robust spreads over the ring's median) left out of the null as the ideal detector leaves them
+# out of its own -- as a robust z. An entry with geared tones (CH-47, H-60) sums them too, each source its best ratio,
+# over the root of their number. The comb must stand by the search's own integrated tests at that F (the capped
+# six-harmonic sum against 2,500 fundamentals, or a rotor's long comb), never by members counted. And every guard of
+# the search on its comb and its tone is asked at the place found (see `airframe_search`).
+INTEGRATED = True
+INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
+INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
+INTEGRATED_CAP_TONE = 20.0   # a tone's window power over the noise counts at most this (13 dB): one loud instant of
+                             # a track's is one window's worth
+INTEGRATED_CAP_LR = 12.0     # ... and its likelihood ratio at most this
+INTEGRATED_HALF = 1          # bins: the tone read at the highest within this either side of its place
+INTEGRATED_WANDER = 0.004    # a rotor's fundamental in each window within this share of the scan's (a CH-47's
+                             # blade-pass wanders 0.1-0.5 % through a span)
+INTEGRATED_COMB_K = 24       # a rotor's comb read to this member (and to INTEGRATED_COMB_TOP) to place each window's F
+INTEGRATED_COMB_TOP = 420.0  # Hz
+INTEGRATED_RING = (0.02, 0.08)   # the ring: ratios this far off either side of R (as SEARCH_BESIDE, SUMMED_RING)
+INTEGRATED_LINES = 6.0       # a ring place this many robust spreads over the ring's median holds a line: left out
+INTEGRATED_NOTE_TONE_HALF = None   # (filled from the measurement)
+INTEGRATED_COMB_Z = 4.0      # the comb at the place: the capped sum's z (against 2,500 fundamentals) or the long comb's
+INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for the UH-1Y the weaker of its two tones)
+INTEGRATED_GEARED_Z = 10.0   # an entry's geared tones summed (plain or lr)
+
+
+def _excess_windows(x, fs=FS, top=INTEGRATED_TOP + 2 * MEDIAN_HZ):
+    """(frequencies, every non-silent window's excess over its running median (linear) [windows, bins], windows):
+    `_mean_excess`'s windows before they are averaged, kept to `top`."""
+    starts, w = windows(len(x), fs)
+    rows, f = [], None
+    for s0 in starts:
+        seg = np.asarray(x[s0:s0 + w], float)
+        if not len(seg) or np.max(np.abs(seg)) < 10 ** (SILENT_DBFS / 20):
+            continue
+        f, L, ex = excess(seg, fs, BAND[1])
+        keep = f <= top
+        rows.append(10 ** (ex[keep] / 10))
+        f = f[keep]
+    return (f, np.stack(rows), len(rows)) if rows else (None, None, 0)
+
+
+def _ring_z(here, ring):
+    """The robust z of each `here` [places] against its row of `ring` [places, ring] (nan: left out), the ring's
+    places that hold a line (INTEGRATED_LINES over its median) left out."""
+    r = np.array(ring, float)
+    with np.errstate(all="ignore"):
+        med = np.nanmedian(r, axis=1)
+        mad = 1.4826 * np.nanmedian(np.abs(r - med[:, None]), axis=1)
+        r = np.where(r > (med + INTEGRATED_LINES * np.maximum(mad, 1e-9))[:, None], np.nan, r)
+        med = np.nanmedian(r, axis=1)
+        mad = 1.4826 * np.nanmedian(np.abs(r - med[:, None]), axis=1)
+    return (np.asarray(here, float) - med) / np.maximum(mad, 1e-9)
+
+
+class _Windows:
+    """One record's windows read for `integrated`: the excess brought to a noise mean of 1 (x ln 2), a tone's cell (the
+    higher of two neighbouring bins, the highest within INTEGRATED_HALF), capped, as it stands and as a likelihood
+    ratio, and their sums over the windows."""
+
+    def __init__(self, f, Ew):
+        self.f, self.res = f, float(f[1] - f[0])
+        U = np.asarray(Ew, float) * np.log(2.0)
+        self.n, self.nb = U.shape
+        M2 = np.maximum(U[:, :-1], U[:, 1:])
+        MT = np.minimum(M2, INTEGRATED_CAP_TONE)
+        if INTEGRATED_HALF:
+            MT = ndimage.maximum_filter1d(MT, size=2 * INTEGRATED_HALF + 1, axis=1, mode="nearest")
+        u = np.maximum(MT, 1.0)
+        self.tone = {"plain": MT, "lr": np.minimum(u - 1.0 - np.log(u), INTEGRATED_CAP_LR)}
+        self.sums = {k: v.sum(axis=0) for k, v in self.tone.items()}
+        self.UC = np.minimum(U, INTEGRATED_CAP_COMB)
+
+    def b(self, hz):
+        return np.clip(np.floor(np.asarray(hz) / self.res).astype(int), 0, self.nb - 2)
+
+
+def _integrated_sources(a):
+    """[(name, [ratios])]: the naming tone, the partner a name needs with it, and the geared sources (`geared` tones)."""
+    out = [("tone", [a["companion"]["ratio"]])]
+    pt = a["companion"].get("partner")
+    if pt:
+        out.append(("partner", [pt["ratio"]]))
+    for i, s_ in enumerate((a.get("geared") or {}).get("tones", ())):
+        out.append((f"geared{i}", list(s_["ratios"])))
+    return out
+
+
+def integrated(W, a, comb_z):
+    """An entry's comb and tones integrated over every window of the record (`_Windows` W), the blade-pass scanned over
+    the entry's range in flight: {places [F], tone {plain, lr} [z a place], geared {plain, lr} or None, comb [z a
+    place], Fk_sd}. `comb_z(F)`: the comb's z at F by the search's own integrated tests (the capped sum, the long
+    comb). For the UH-1Y each tone reading is the weaker of its two tones."""
+    lo, hi = a["measured_flight_hz"]
+    rot = a.get("kind") in ("rotor", "proprotor")
+    mu = FLIGHT_MARGIN_ROTOR if rot else FLIGHT_MARGIN
+    lo, hi = lo * (1 - mu), hi * (1 + mu)
+    res = W.res
+    src = _integrated_sources(a)
+    rmax = max(r for _, rs in src for r in rs)
+    step = INTEGRATED_WANDER / 2 if rot else res / (2.0 * rmax * (lo + hi) / 2)
+    Fs = np.exp(np.arange(np.log(lo), np.log(hi) + step / 2, step))
+    if not len(Fs):
+        Fs = np.array([(lo + hi) / 2])
+    nF, rows = len(Fs), np.arange(W.n)
+    top = min(W.f[-1], INTEGRATED_TOP) - 30.0
+    Fk = None
+    if rot:
+        ms = np.array([m for m in range(1, INTEGRATED_COMB_K + 1) if BAND[0] <= m * Fs.mean() <= INTEGRATED_COMB_TOP])
+        g = res / (2.0 * ms.max())
+        G = np.arange(Fs[0] * (1 - INTEGRATED_WANDER) - g, Fs[-1] * (1 + INTEGRATED_WANDER) + 2 * g, g)
+        cG = np.zeros((W.n, len(G)))
+        for m in ms:                               # each member read between bins
+            pos = m * G / res
+            i0 = np.clip(np.floor(pos).astype(int), 0, W.nb - 2)
+            t = np.clip(pos - i0, 0.0, 1.0)
+            cG += W.UC[:, i0] * (1 - t) + W.UC[:, i0 + 1] * t
+        li = np.searchsorted(G, Fs * (1 - INTEGRATED_WANDER))
+        hi_ = np.maximum(np.searchsorted(G, Fs * (1 + INTEGRATED_WANDER), side="right"), li + 1)
+        Fk = np.stack([G[li[i] + np.argmax(cG[:, li[i]:hi_[i]], axis=1)] for i in range(nF)])
+
+    def tone_z(R):
+        lo_, hi_r = INTEGRATED_RING
+        o = np.arange(lo_, hi_r + 1e-12, res / (R * Fs.mean()))
+        d = np.r_[-o[::-1], o]
+        shaft = Fs / a["blades"]
+        out = {}
+        for kind, mat in W.tone.items():
+            if not rot:
+                c = R * Fs
+                cs = c[:, None] * (1 + d[None, :])
+                own = np.abs(cs - np.round(cs / shaft[:, None]) * shaft[:, None]) <= max(0.3, res)
+                here = np.where(c < top, W.sums[kind][W.b(c)], np.nan)
+                ring = np.where((cs < top) & ~own, W.sums[kind][W.b(cs)], np.nan)
+            else:
+                here = np.full(nF, np.nan)
+                ring = np.full((nF, len(d)), np.nan)
+                for i in range(nF):
+                    c = R * Fk[i]
+                    if c.max() >= top:
+                        continue
+                    here[i] = mat[rows, W.b(c)].sum()
+                    cs = c[None, :] * (1 + d[:, None])
+                    c0 = R * Fs[i] * (1 + d)
+                    own = np.abs(c0 - np.round(c0 / shaft[i]) * shaft[i]) <= max(0.3, res)
+                    ok = (cs.max(axis=1) < top) & ~own
+                    ring[i] = np.where(ok, mat[rows[None, :], W.b(cs)].sum(axis=1), np.nan)
+            out[kind] = _ring_z(here, ring)
+        return out
+
+    zs = {}
+    for name, rs in src:
+        per = [tone_z(R) for R in rs]
+        with np.errstate(all="ignore"):
+            zs[name] = {k: np.nanmax(np.stack([q[k] for q in per]), axis=0) for k in ("plain", "lr")}
+    need = dict(zs["tone"])
+    if "partner" in zs:                             # the name needs both tones: the weaker of the two
+        need = {k: np.fmin(zs["tone"][k], zs["partner"][k]) for k in need}
+    geared = None
+    gs = [v for k, v in zs.items() if k.startswith("geared")]
+    if gs:
+        with np.errstate(all="ignore"):
+            geared = {}
+            for k in ("plain", "lr"):
+                P = np.stack([q[k] for q in gs])
+                geared[k] = np.nansum(P, axis=0) / np.sqrt(np.maximum(np.sum(np.isfinite(P), axis=0), 1))
+    return dict(places=Fs, tone=need, geared=geared, comb=np.array([comb_z(float(F)) for F in Fs]),
+                Fk=Fk, rotor=rot)
+
+
+def integrated_places(r):
+    """The places of an `integrated` reading that pass its thresholds, best first: [(F, {comb, tone, geared, by})]."""
+    zc = np.nan_to_num(r["comb"], nan=-99.0)
+    zt = np.fmax(np.nan_to_num(r["tone"]["plain"], nan=-99.0), np.nan_to_num(r["tone"]["lr"], nan=-99.0))
+    zg = (np.fmax(np.nan_to_num(r["geared"]["plain"], nan=-99.0), np.nan_to_num(r["geared"]["lr"], nan=-99.0))
+          if r["geared"] else np.full(len(zc), -99.0))
+    ok = (zc >= INTEGRATED_COMB_Z) & ((zt >= INTEGRATED_TONE_Z) | (zg >= INTEGRATED_GEARED_Z))
+    order = sorted(np.flatnonzero(ok), key=lambda i: -(max(zt[i] - INTEGRATED_TONE_Z, zg[i] - INTEGRATED_GEARED_Z)))
+    return [(float(r["places"][i]), dict(comb=round(float(zc[i]), 1), tone=round(float(zt[i]), 1),
+                                         geared=None if zg[i] < -98 else round(float(zg[i]), 1),
+                                         by="tone" if zt[i] >= INTEGRATED_TONE_Z else "geared",
+                                         Fk_sd=None if r["Fk"] is None else round(float(np.std(r["Fk"][i]) / r["places"][i]), 5)))
+            for i in order]
 
 
 FOLLOW_TRY = 3         # combs tried for a tone in step, an airframe (a series, a lone line, the search's own)
