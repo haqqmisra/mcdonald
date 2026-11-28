@@ -919,11 +919,14 @@ def test_impulses_cut_edges_and_bursts():
     for t0 in list(np.arange(5.0, 7.7, 0.3)) + list(np.arange(15.0, 17.2, 0.3)):
         i = int(t0 * FS)
         x[i:i + int(0.02 * FS)] += click(t0)
-    r = A.impulses(x)
+    r = A.impulses(x, platform="aircraft")
     reg = [b for b in r["bursts"] if b["regular"]]
     check(len(reg) == 2 and all(abs(b["per_min"] - 200) < 8 for b in reg) and r["within"] and "GAU-23" in r["within"][0],
-          "two bursts 0.3 s apart: 200 a minute, within the GAU-23/A's rate",
+          "two bursts 0.3 s apart on an aircraft: 200 a minute, within the GAU-23/A's rate",
           f"{[(b['per_min'], b['n'], b['regular']) for b in r['bursts']]}, {r['within']}, {r['edges']}")
+    r = A.impulses(x)
+    check(len([b for b in r["bursts"] if b["regular"]]) == 2 and not r["within"],
+          "the same bursts on the ground: regular, and no gun's rate set against them", f"{r['within']}")
     y = RNG.normal(0, 0.05, int(20 * FS))
     y[:int(0.1 * FS)] = RNG.normal(0, 0.5, int(0.1 * FS))       # the sound starts loud, mid-word: cut there
     r = A.impulses(y)
@@ -935,6 +938,178 @@ def test_impulses_cut_edges_and_bursts():
     r = A.impulses(z)
     check(not r["edges"]["start"] and not r["edges"]["end"], "a half-second fade in and out: not cut",
           f"{r['edges']}")
+
+
+def test_a_shots_echo_is_counted_with_it():
+    """One sound event, one count (round 5): a shot's echo -- later, weaker, and short -- is grouped with it on the
+    ground, within ECHO_S, but inside a cabin only within ECHO_CABIN_S; a shot that follows, weaker but held as a shot
+    is, stands alone; small clicks far under a shot near them are not counted, and alone they are; an event's time is
+    its blast's peak, not its block's start. (Its own generator: the shared RNG's draws for later checks are kept.)"""
+    print("a shot's echo is counted with it")
+    rng = np.random.default_rng(20261127)
+    n = int(20 * FS)
+
+    def shot(x, t0, amp, tau=0.006, ms=20):
+        i, k = int(t0 * FS), int(ms * 1e-3 * FS)
+        x[i:i + k] += amp * np.exp(-np.arange(k) / (tau * FS)) * rng.normal(0, 1.0, k)
+
+    shots = np.arange(3.0, 17.0, 1.5)                    # ten shots, 1.5 s apart
+    x = rng.normal(0, 0.005, n)
+    for t0 in shots:
+        shot(x, t0, 1.0)
+        shot(x, t0 + 0.30, 0.25)                         # its echo, 12 dB down, 0.3 s later (a berm 50 m away)
+    r = A.impulses(x)
+    check(r["onsets"] == 20 and r["events"] == 10 and r["echoes"] == 10,
+          "ten shots, each with an echo 0.3 s later and 12 dB down: 20 onsets, 10 events on the ground",
+          f"onsets {r['onsets']}, events {r['events']}, echoes {r['echoes']}, masked {r['masked']}")
+    r = A.impulses(x, platform="aircraft")
+    check(r["events"] == 20 and r["echoes"] == 0,
+          "the same inside an aircraft's cabin: no echo comes 0.3 s late there, so 20 events",
+          f"events {r['events']}, echoes {r['echoes']}")
+    y = rng.normal(0, 0.005, n)
+    for t0 in shots:
+        shot(y, t0, 1.0)
+        shot(y, t0 + 0.30, 0.4, tau=0.06, ms=200)        # a second shot 8 dB down (a phone's gain dropped), held long
+    r = A.impulses(y)
+    check(r["events"] == 20, "a weaker second shot 0.3 s later that holds as a shot does: not an echo (20 events)",
+          f"events {r['events']}, echoes {r['echoes']}")
+    v = rng.normal(0, 0.005, n)
+    k = int(0.15 * FS)
+    ramp = 10 ** (np.minimum(0, -40 + 0.6 * np.arange(k) / (FS / 1000)) / 20)   # a syllable swells 0.6 dB a millisecond
+    for t0 in shots:
+        i = int(t0 * FS)
+        v[i:i + k] += ramp * np.sin(2 * np.pi * 900 * np.arange(k) / FS) * rng.uniform(0.7, 1.0)
+        shot(v, t0 + 0.30, 0.25)                         # a weaker click after it
+    r = A.impulses(v)
+    check(r["echoes"] == 0 and r["events"] == 20,
+          "a sound that swells (a syllable) leaves no echo of its own: the weaker click after it stands (20 events)",
+          f"events {r['events']}, echoes {r['echoes']}, masked {r['masked']}")
+    z = rng.normal(0, 0.0005, n)
+    clicks = np.arange(1.1, 19.0, 0.37)
+    for t0 in clicks:
+        shot(z, t0, 0.01, ms=5)                          # small clicks, 40 dB under the shot to come
+    rz = A.impulses(z.copy())
+    shot(z, 10.0, 1.0)
+    r = A.impulses(z)
+    near = [c for c in clicks if abs(c - 10.0) <= A.MASK_S]
+    check(rz["events"] >= len(clicks) - 2 and r["masked"] >= len(near) - 3 and r["events"] <= rz["events"] - len(near) + 4,
+          "small clicks 40 dB under a shot within 2 s of it are not counted; alone they are",
+          f"alone {rz['events']} of {len(clicks)}; with the shot {r['events']}, masked {r['masked']} ({len(near)} within 2 s)")
+    w = rng.normal(0, 0.001, n)
+    i0 = int(7.0 * FS) + 37                              # mid-block
+    w[i0 - 8:i0] += 0.2 * rng.normal(0, 1, 8)            # the shot's first arrival, then its blast's peak
+    w[i0] += 1.0
+    on, _ = A._impulse_onsets(w)
+    q = [o for o in on if abs(o["t_s"] - 7.0) < 0.05]
+    check(len(q) == 1 and abs(q[0]["t_s"] - i0 / FS) <= 0.0002 and q[0]["block_s"] <= q[0]["t_s"],
+          "an event's time is its blast's peak (within 0.2 ms), not its block's start",
+          f"{[(o['t_s'], o['block_s']) for o in q]} for {i0 / FS:.4f} s")
+
+
+def test_syllables_are_not_shots():
+    """Ac23 (round 5): a regular run of voiced sounds -- syllables at a speaker's pitch -- is set against no gun, where
+    noise-like shots at the same rhythm are within the GAU-23/A's rate; and "most within" means more than half of the
+    regular bursts. (Its own generator, as the echo check's.)"""
+    print("syllables are not shots")
+    rng = np.random.default_rng(20261130)
+    n = int(20 * FS)
+
+    def syllable(x, t0, f0=130.0, ms=120):
+        k = int(ms * 1e-3 * FS)
+        t = np.arange(k) / FS
+        env = np.minimum(1, t / 0.008) * np.exp(-t / 0.08)
+        v = sum(np.sin(2 * np.pi * h * f0 * t + rng.uniform(0, 6.3)) / h for h in range(1, 25))
+        i = int(t0 * FS)
+        x[i:i + k] += 0.3 * env * v
+
+    def shot(x, t0):
+        k = int(0.02 * FS)
+        i = int(t0 * FS)
+        x[i:i + k] += np.exp(-np.arange(k) / (0.004 * FS)) * rng.normal(0, 1.0, k)
+
+    times = list(np.arange(4.0, 6.5, 0.32)) + list(np.arange(12.0, 14.5, 0.32))   # two runs at 188 a minute
+    v = rng.normal(0, 0.003, n)
+    for t0 in times:
+        syllable(v, t0, f0=rng.uniform(110, 150))
+    r = A.impulses(v, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(reg and all(b["syllables"] and not b["within"] for b in reg) and not r["within"]
+          and "syllables" in A.impulses_said(r) and "GAU-23" not in A.impulses_said(r)
+          and A.impulses_plainly(r) is None,
+          "two regular runs of voiced syllables at 188 a minute: syllables, set against no gun",
+          f"{[(b['per_min'], b['voiced'], b['within']) for b in r['bursts']]}, {r['within']}")
+    s = rng.normal(0, 0.003, n)
+    for t0 in times:
+        shot(s, t0)
+    r = A.impulses(s, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(len(reg) == 2 and not any(b["syllables"] for b in reg) and r["within"] and "GAU-23" in r["within"][0],
+          "noise-like shots at the same rhythm: within the GAU-23/A's rate",
+          f"{[(b['per_min'], b['voiced'], b['within']) for b in reg]}, {r['within']}")
+    h = rng.normal(0, 0.003, n)
+    for t0 in list(np.arange(4.0, 6.5, 0.32)) + list(np.arange(12.0, 13.6, 0.2)):   # 188 and 300 a minute
+        shot(h, t0)
+    r = A.impulses(h, platform="aircraft")
+    reg = [b for b in r["bursts"] if b["regular"]]
+    check(len(reg) == 2 and sum(bool(b["within"]) for b in reg) == 1 and not r["within"],
+          "one regular burst within the GAU-23/A's rate and one too fast: half is not most, no gun's rate",
+          f"{[(b['per_min'], b['within']) for b in reg]}, {r['within']}")
+
+
+def test_speech_is_optional_and_said_plainly():
+    """`speech` (round 5): without faster-whisper it says so and reads nothing; the radio prompt holds the phraseology
+    it is for; a reading is said with its times and as a guide only; and where faster-whisper and the fast model are on
+    the computer already, silence and noise give no words (Whisper's stock phrases on noise are not taken)."""
+    print("speech is optional and said plainly")
+    saved = sys.modules.get("faster_whisper", "absent")
+    sys.modules["faster_whisper"] = None                 # as if not installed
+    try:
+        r = A.speech(np.zeros(FS, np.float32))
+    finally:
+        if saved == "absent":
+            sys.modules.pop("faster_whisper", None)
+        else:
+            sys.modules["faster_whisper"] = saved
+    check(r == dict(available=False, note=r.get("note")) and "pip install" in r["note"] and "not read" in A.speech_said(r),
+          "without faster-whisper: nothing read, and the window says how to install it", f"{r}")
+    nato = ("alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec "
+            "romeo sierra tango uniform victor whiskey x-ray yankee zulu niner").split()
+    words = A.SPEECH_PROMPTS["radio"].lower().replace(",", " ").replace(".", " ").split()
+    check(all(w in words for w in nato), "the radio prompt holds the NATO alphabet and niner",
+          f"missing {[w for w in nato if w not in words]}")
+    check(A.SPEECH_VAD is True and A.SPEECH_BEAM == 5, "the voice-activity gate on by default (without it, words on noise), beam 5",
+          f"vad {A.SPEECH_VAD}, beam {A.SPEECH_BEAM}")
+    check("no voice gate" in A.speech_said(dict(available=True, model="m", prompt=None, vad=False, segments=[], words=0)),
+          "a reading without the gate says that words on noise are possible")
+    said = A.speech_said(dict(available=True, model="m", prompt="radio", segments=[dict(t0_s=1.0, t1_s=2.5, text="Roger.")],
+                              words=1))
+    check("[1.0-2.5 s] Roger." in said and "guide" in said and "prompt radio" in said,
+          "a reading is said with its times, as a guide to what was said", said)
+    check("none heard" in A.speech_said(dict(available=True, model="m", prompt=None, segments=[], words=0)),
+          "an empty reading says none was heard")
+    rng0 = np.random.default_rng(20261129)
+    v = rng0.normal(0, 0.003, 12 * FS)
+    tt = np.arange(2 * FS) / FS
+    v[5 * FS:7 * FS] += 0.1 * np.sin(2 * np.pi * 800 * tt) * (1 + np.sin(2 * np.pi * 4 * tt))   # a voice-band burst
+    band = A._speech_band(v)
+    check(A._speech_over(band, 5.0, 7.0) >= A.SPEECH_GUARD_DB > A._speech_over(band, 1.0, 4.0),
+          "ungated, a segment is kept where the speech band stands out of the record's quiet, not over the quiet itself",
+          f"{A._speech_over(band, 5.0, 7.0):.1f} and {A._speech_over(band, 1.0, 4.0):.1f} dB")
+    try:
+        import faster_whisper  # noqa: F401 -- installed?
+        from faster_whisper.utils import download_model
+        download_model(A.SPEECH_FAST, local_files_only=True)
+    except Exception as e:                               # noqa: BLE001 -- not installed, or the model not downloaded
+        print(f"  SKIP  speech on silence and noise: {type(e).__name__} ({A.SPEECH_FAST} not on this computer)")
+        return
+    rng = np.random.default_rng(20261128)
+    quiet = A.speech(np.zeros(10 * FS, np.float32), model=A.SPEECH_FAST)
+    hiss = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST)
+    check(quiet["words"] == 0 and hiss["words"] == 0 and quiet["vad"],
+          f"{A.SPEECH_FAST}, gated: 10 s of silence and of noise give no words", f"{quiet['words']} and {hiss['words']} words")
+    open_ = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST, vad=False)
+    check(open_["words"] == 0 and open_["vad"] is False, f"{A.SPEECH_FAST}, ungated: steady noise gives no words (the band guard)",
+          f"{open_['words']} words")
 
 
 def test_a_targeted_search_finds_a_weak_airframe():
@@ -2358,6 +2533,9 @@ def main():
               test_a_clocks_phase_finds_the_joins, test_a_steps_instant_is_placed_on_the_lines,
               test_chunk_marks_found_blind,
               test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts,
+              test_a_clocks_phase_finds_the_joins,
+              test_rotorcraft_combs_are_not_mains, test_impulses_cut_edges_and_bursts, test_a_shots_echo_is_counted_with_it,
+              test_syllables_are_not_shots, test_speech_is_optional_and_said_plainly,
               test_a_targeted_search_finds_a_weak_airframe, test_a_rotor_through_a_phone_is_no_t56,
               test_a_tone_beside_its_window_is_not_the_tone, test_a_comb_at_a_ratio_of_another_is_that_combs,
               test_two_agreeing_lines_are_the_mains, test_a_tone_family_is_not_a_possible_bus,

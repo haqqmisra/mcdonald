@@ -2170,7 +2170,7 @@ def test_audio_cases():
     from mcdonald import audio as _a
     p = reference_data.aircraft_audio() / "dvids_826283.m4a"
     if p.exists():
-        r = _a.impulses(_a.decode(p, 62, 158))
+        r = _a.impulses(_a.decode(p, 62, 158), platform="aircraft")      # a cabin: its echo window, and a gun's rate
         reg = [b for b in r["bursts"] if b["regular"]]
         check(len(reg) >= 3 and r["within"] and "GAU-23" in r["within"][0]
               and all(120 <= b["per_min"] <= 215 for b in reg),

@@ -3029,65 +3029,198 @@ IMP_BLOCK = 0.005     # s: energy read in blocks this long
 IMP_MED_S = 2.0       # s: the running median the onsets stand over
 IMP_DB, IMP_HOLD_DB = 10.0, 4.0   # dB over it: an onset, and the level it lasts while over
 IMP_EDGE_S = 0.25     # s: an onset this near the record's start or end is where it was cut
+IMP_MIN_S = 2.0       # s: a record this long holds the running median's own window, and is read (it was 4 s until
+                      # round 5, which left PR119's 2.78 s and 522 of Kabealo's 847 one-device clips unread; on the 521
+                      # development clips of 2.3-4 s the events score as the longer ones do: within 10 ms precision
+                      # 0.61, recall 0.90)
 BURST_GAP_S = 1.0     # s: onsets closer than this are one burst
 BURST_MIN = 4         # onsets a burst needs for its spacing to be read
 BURST_REGULAR = 0.25  # ... and their spacings' spread (median absolute deviation over the median) under this for a rate
+# One sound event, one count (round 5, 2026-11-27; set on Kabealo et al.'s gunshots, development clips only: the 521
+# one-device clips under 4 s and the 1,301 single array channels, which the benchmark never scored). The onsets
+# above came 1.92 to each labelled shot there (2.5 on the scored clips): a shot's echoes off the range's berms and
+# buildings came after it as onsets of their own, 0.05-0.7 s later (each device at its own delays: P20's at
+# 0.10-0.15 s, P19's at 0.10-0.15 and 0.3-1 s), a median 12.5 dB weaker and short (15 ms over the median, against
+# a shot's 55 ms); and small sounds (wind, handling, the range) stood 10-20 dB over a quiet median but 20-45 dB under
+# the shot beside them. So an onset is first timed at its blast's peak, then grouped with the event it echoes, and an
+# event far under a much louder one near it is not counted.
+IMP_PEAK_S = 0.010    # s: an onset's time is the largest excursion of its first two blocks (its blast's peak), not the
+                      # start of its first block, which leads the shot by up to a block (dev: onset - label -5.0 ms
+                      # median from the block's start)
+ECHO_S = 1.0          # s: an echo arrives within this of its shot (a reflector within 170 m); later sounds stand alone
+ECHO_CABIN_S = 0.15   # s: ... but inside an aircraft's or a vehicle's cabin every reflection arrives within the cabin's
+                      # own round trip (a C-130's 12-m hold 70 ms, a C-17's 27 m 160 ms), and the ground's echo, seconds
+                      # later from altitude, is far too weak to count. Found on the AC-130J's live fire (DVIDS 826283,
+                      # development): with 1 s, six sounds 0.35-0.96 s after a shot and 6.4-8.5 dB under it were grouped
+                      # as its echoes, where the gun fires every 0.29-0.31 s
+CABINS = ("aircraft", "car")   # the platforms (PLATFORMS) recorded inside a cabin
+ECHO_DB = 6.0         # dB: ... at least this much (half the amplitude) under the shot's loudest block ...
+ECHO_HELD_S = 0.1     # s: ... and stands over the running median for at most this: a shot that follows, weaker
+                      # because a phone's gain control has dropped, holds longer (dev: 95 such shots, held a median
+                      # 135 ms; echoes 15 ms)
+IMP_SHARP_DB = 20.0   # dB: an impulse -- a shot, a slam -- rises this much (a hundredfold in power) within two blocks;
+                      # only such a sound leaves echoes of its own and masks the small sounds near it. Kabealo's
+                      # labelled shots (development) rose a median 30.5 dB, 84.5 % of them 20 dB or more; the speech of
+                      # the PURSUE and AARO tracks a median 4.8-9.8 dB, 0-5 % of its onsets 20 dB or more (12 dB or
+                      # more: 6-45 %). Grouping and masking after every onset had made speech's syllables look like
+                      # regular bursts (D029: 12 -> 28 regular bursts, one said within the GAU-23/A's rate; AARO's
+                      # Satellite Flaring narration 1 -> 4)
+MASK_S, MASK_DB = 2.0, 20.0   # s, dB: an event more than MASK_DB under the loudest onset within MASK_S of it is not
+                              # counted: a click or a gust beside a shot a hundred times as strong (the dev clips'
+                              # small sounds stood a median 33 dB under the shot). A far weaker gun firing within 2 s
+                              # of a much louder one is lost with them.
+# A run of syllables is not a burst of shots (round 5, Ac23). Eight PURSUE records -- NASA debriefings, air-ground
+# tapes, and a lecture -- were said to be "most within the rate of the GAU-23/A": their syllables come in regular runs
+# at 80-200 a minute. A syllable is voiced: the 60 ms after its onset repeat at the speaker's pitch period. Measured on
+# every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS spans with the AC-130J's live
+# fire, Kabealo's development clips, ATCOSIM and UWB-ATCC development utterances): the median normalized correlation
+# at the best lag of 3.3-12.5 ms (80-300 Hz) over a burst's events was 0.69 for 312 runs of speech (5 % under 0.28)
+# and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the AC-130W's 401135 0.17-0.27,
+# Kabealo's shots 0.20). Silero's gate agreed (every speech run inside its speech, no burst of shots) but is optional.
+VOICE_F0 = (80.0, 300.0)    # Hz: a speaking voice's pitch
+VOICE_S = 0.060             # s: read after each event's onset (a syllable's vowel follows its consonant within it)
+SYLLABLE_VOICED = 0.4       # a regular run whose events' median periodicity reaches this is syllables: set against no gun
 GUNS = [dict(name="GAU-23/A 30-mm cannon (AC-130W and AC-130J)", most_per_min=200.0,
              source="Northrop Grumman: at most 200 rounds a minute (the PURSUE acoustics survey, 2026-10-16)"),
         dict(name="105-mm howitzer (AC-130)", most_per_min=10.0,
              source="Air Force Technology: up to 10 rounds a minute (the PURSUE acoustics survey)")]
 
 
-def impulses(x, fs=FS):
-    """Impulses in a record: {events, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}], within
-    (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under 4 s."""
-    from scipy.signal import butter, sosfiltfilt
-    from scipy.ndimage import median_filter
+def impulses(x, fs=FS, platform=None):
+    """Impulses in a record: {events (sound events: onsets with their echoes grouped and clutter beside a far louder
+    sound left out), onsets, echoes, masked, edges (start, end), bursts [{t0_s, t1_s, n, spacing_s, per_min, regular}],
+    within (the guns of GUNS whose most a minute a regular burst's rate does not exceed)}; None for a record under
+    IMP_MIN_S.
+    `platform` (PLATFORMS): inside a cabin (CABINS) an echo is looked for within ECHO_CABIN_S, else within ECHO_S; a
+    gun's rate (`within`) is set only on an aircraft."""
     x = np.asarray(x, float)
-    if len(x) < 4 * fs:
+    if len(x) < IMP_MIN_S * fs:
         return None
-    y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), x)
-    h = int(round(IMP_BLOCK * fs))
-    n = len(y) // h
-    e = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14)
-    on = e - median_filter(e, size=int(round(IMP_MED_S / IMP_BLOCK)) | 1, mode="reflect")   # mirrored: a loud first
-                                                                                         # block is not its own median
-    ev, i = [], 0
-    while i < n:
-        if on[i] >= IMP_DB:
-            j = i
-            while j < n and on[j] >= IMP_HOLD_DB:
-                j += 1
-            ev.append(dict(t_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3))
-            i = j
-        else:
-            i += 1
+    onsets, n = _impulse_onsets(x, fs)
+    ev = _impulse_events(onsets, ECHO_CABIN_S if platform in CABINS else ECHO_S)   # one a sound event: its echoes
+                                                                                  # grouped, clutter beside a far louder one out
     T = n * IMP_BLOCK
     edges = _edges(x, fs)
-    inner = [q for q in ev if IMP_EDGE_S <= q["t_s"] <= T - IMP_EDGE_S - 0.05]
+    # bursts are read on the blocks the events were found in, as before round 5: the peak's place within its first two
+    # blocks moves a spacing by up to 10 ms, and on NASA D029's speech that alone carried a sixth of its twelve regular
+    # bursts under 210 a minute, so that "most within the GAU-23/A's rate" was newly said of a debriefing tape
+    inner = [q for q in ev if IMP_EDGE_S <= q["block_s"] <= T - IMP_EDGE_S - 0.05]
     bursts, cur = [], []
     for q in inner:
-        if cur and q["t_s"] - cur[-1]["t_s"] > BURST_GAP_S:
+        if cur and q["block_s"] - cur[-1]["block_s"] > BURST_GAP_S:
             bursts.append(cur)
             cur = []
         cur.append(q)
     if cur:
         bursts.append(cur)
-    out = []
+    out, hp = [], None
     for b in bursts:
         if len(b) < BURST_MIN:
             continue
-        sp = np.diff([q["t_s"] for q in b])
+        sp = np.diff([q["block_s"] for q in b])
         med = float(np.median(sp))
         reg = float(np.median(np.abs(sp - med)) / med) if med > 0 else 1.0
         rate = round(60.0 / med, 1) if med > 0 else None
-        out.append(dict(t0_s=b[0]["t_s"], t1_s=b[-1]["t_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
-                        regular=reg <= BURST_REGULAR,
-                        within=[g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
+        voiced = None
+        if reg <= BURST_REGULAR:                        # a regular run: syllables, or a machine's strikes?
+            if hp is None:
+                from scipy.signal import butter, sosfiltfilt
+                hp = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), x)
+            voiced = round(float(np.median([_voiced(hp, q["block_s"], fs) for q in b])), 3)
+        syllables = voiced is not None and voiced >= SYLLABLE_VOICED
+        out.append(dict(t0_s=b[0]["block_s"], t1_s=b[-1]["block_s"], n=len(b), spacing_s=round(med, 3), per_min=rate,
+                        regular=reg <= BURST_REGULAR, voiced=voiced, syllables=syllables,
+                        within=[] if syllables else
+                        [g["name"] for g in GUNS if rate and reg <= BURST_REGULAR and rate <= g["most_per_min"] * 1.05]))
     reg_b = [b for b in out if b["regular"]]
-    within = [g["name"] for g in GUNS if reg_b and sum(g["name"] in b["within"] for b in reg_b) >= len(reg_b) / 2]
+    # "most within" (round 5, Ac23): more than half of the regular bursts, syllables among them; at half or more, NASA
+    # D013's two runs of 7.5-ms clicks under 210 a minute, of its four, had it said of a radio tape
+    # and only on an aircraft, as `impulses_said` has said it since 2026-11-22 (beside a Galileo microphone birds and
+    # insects call in bursts at such rates): the field had been set on the ground too, where nothing said it (ENF-WHU:
+    # 60 of 338 recordings; AeroSonicDB: 56 of 1,479)
+    within = [g["name"] for g in GUNS if platform == "aircraft" and reg_b
+              and sum(g["name"] in b["within"] for b in reg_b) > len(reg_b) / 2]
+    echoes = sum(q["echoes"] for q in ev)
     return dict(events=len(ev), inner=len(inner), edges=edges, bursts=out, within=within, record_s=round(T, 2),
-                note="rapid fire (several shots a second, held) raises the running median and is not counted")
+                onsets=len(onsets), echoes=echoes, masked=len(onsets) - len(ev) - echoes,
+                note="rapid fire (several shots a second, held) raises the running median and is not counted; an echo "
+                     "is counted with its shot, and a sound far under a louder one near it is not counted")
+
+
+def _voiced(hp, t0, fs=FS):
+    """How voiced the VOICE_S after t0 is: the largest normalized correlation of the high-passed record with itself at a
+    lag of one pitch period (VOICE_F0), 0-1 (a vowel's harmonics repeat at its pitch period; a blast does not)."""
+    a = int(round(t0 * fs))
+    v = np.asarray(hp[a:a + int(round(VOICE_S * fs))], float)
+    lo, hi = int(fs / VOICE_F0[1]), int(fs / VOICE_F0[0])
+    if len(v) < 2 * lo:
+        return 0.0
+    v = v - v.mean()
+    best = 0.0
+    for L in range(lo, min(hi, len(v) // 2) + 1):
+        p, q = v[:-L], v[L:]
+        d = np.sqrt(float(p @ p) * float(q @ q))
+        if d > 0:
+            best = max(best, float(p @ q) / d)
+    return best
+
+
+def _impulse_onsets(x, fs=FS):
+    """The onsets `impulses` reads, and the number of blocks: [{t_s (the largest excursion in its first IMP_PEAK_S),
+    block_s (its first block's start), db (over the running median), peak_db (its loudest block, dB), ms (held over
+    the median), rise_db (the louder of its first two blocks over the block before it: the zero-phase high-pass rings
+    a little ahead of a click, so its first block can be a ring's; None at the record's start)}]."""
+    from scipy.signal import butter, sosfiltfilt
+    from scipy.ndimage import median_filter
+    y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), np.asarray(x, float))
+    h = int(round(IMP_BLOCK * fs))
+    n = len(y) // h
+    e = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14)
+    on = e - median_filter(e, size=int(round(IMP_MED_S / IMP_BLOCK)) | 1, mode="reflect")   # mirrored: a loud first
+                                                                                         # block is not its own median
+    ev, i, w = [], 0, max(1, int(round(IMP_PEAK_S * fs)))
+    while i < n:
+        if on[i] >= IMP_DB:
+            j = i
+            while j < n and on[j] >= IMP_HOLD_DB:
+                j += 1
+            a = i * h
+            pk = a + int(np.argmax(np.abs(y[a:a + w])))
+            ev.append(dict(t_s=round(pk / fs, 4), block_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1),
+                           peak_db=round(float(e[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3,
+                           rise_db=round(float(e[i:i + 2].max() - e[i - 1]), 1) if i else None))
+            i = j
+        else:
+            i += 1
+    return ev, n
+
+
+def _impulse_events(onsets, echo_s=ECHO_S):
+    """Onsets grouped into sound events, each the first onset of its group with `echoes`, the number grouped with it.
+    An onset within echo_s after an impulse (an event whose first onset rose IMP_SHARP_DB in a block), ECHO_DB or more
+    under it, and held over the median for at most ECHO_HELD_S, is its echo (an echo is weaker, so the first onset
+    stays the event's loudest); then an event more than MASK_DB under the loudest impulse within MASK_S of it is left
+    out."""
+    sharp = lambda q: (q.get("rise_db") or 0.0) >= IMP_SHARP_DB
+    groups = []                                         # [first onset, echoes], in time order
+    for q in onsets:
+        echo_of = None
+        for g in reversed(groups):                      # the latest event it can echo first, then earlier ones
+            if q["t_s"] - g[0]["t_s"] > echo_s:
+                break
+            if sharp(g[0]) and q["peak_db"] <= g[0]["peak_db"] - ECHO_DB and q["ms"] <= ECHO_HELD_S * 1e3:
+                echo_of = g
+                break
+        if echo_of is not None:
+            echo_of[1] += 1
+        else:
+            groups.append([q, 0])
+    out = []
+    for q, k in groups:
+        near = [o["peak_db"] for o in onsets if abs(o["t_s"] - q["t_s"]) <= MASK_S and sharp(o)]
+        if not near or q["peak_db"] >= max(near) - MASK_DB:
+            out.append(dict(q, echoes=k))
+    return out
 
 
 EDGE_RISE_S = 0.01     # s: a record that reaches its usual level this soon after its sound begins (or falls from it this
@@ -3121,9 +3254,14 @@ def impulses_said(r, platform="aircraft"):
     if not r:
         return ""
     cut = [w for w, v in (("start", r["edges"]["start"]), ("end", r["edges"]["end"])) if v]
-    txt = (f"Impulses: {r['inner']} inside the record" + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there"
-                                                           if cut else ""))
-    reg = [b for b in r["bursts"] if b["regular"]]
+    txt = (f"Impulses: {r['inner']} inside the record"
+           + ((f" (and {r['echoes']} echo, counted with its sound)" if r["echoes"] == 1 else
+               f" (and {r['echoes']} echoes, counted with their sounds)") if r.get("echoes") else "")
+           + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there" if cut else ""))
+    reg = [b for b in r["bursts"] if b["regular"] and not b.get("syllables")]
+    syl = [b for b in r["bursts"] if b["regular"] and b.get("syllables")]
+    if syl:
+        txt += f"; {len(syl)} regular run{'s' if len(syl) > 1 else ''} of voiced sounds (a voice's syllables, set against no gun)"
     if reg:
         txt += ("; regular bursts at " + ", ".join(f"{b['per_min']:.0f} a minute ({b['n']} at {b['spacing_s']:.3f} s, from "
                                                     f"{b['t0_s']:.1f} s)" for b in reg[:4]))
@@ -3137,13 +3275,131 @@ def impulses_said(r, platform="aircraft"):
 def impulses_plainly(r, platform="aircraft"):
     if not r:
         return None
-    reg = [b for b in r["bursts"] if b["regular"]]
+    reg = [b for b in r["bursts"] if b["regular"] and not b.get("syllables")]   # a voice's syllables strike nothing
     if reg:
         b = max(reg, key=lambda b: b["n"])
         return (f"Sharp sounds come in regular bursts, {b['per_min']:.0f} a minute ({b['n']} in a row from {b['t0_s']:.0f} "
                 "seconds), as " + ("a gun or another machine that strikes at a steady rate makes them." if platform == "aircraft"
                                    else "a machine that strikes at a steady rate, or a calling bird or insect, makes them."))
     return None
+
+
+# ---- speech: what was said, read by a speech recognizer (optional; round 5, 2026-11-27) ------------------------------
+# The line readers above treat speech as noise. A transcript needs a speech recognizer: OpenAI's Whisper (Radford et
+# al. 2023) through faster-whisper (CTranslate2), an optional dependency (`pip install "mcdonald[speech]"`); the model's
+# weights are fetched from Hugging Face the first time. Until round 5 the toolkit had none: the PURSUE corpus's
+# transcripts (uap scripts/transcribe_av.py) and the benchmark harness used small.en with Silero's voice-activity gate
+# (VAD), beam 5, which read ATCO2's test hour at 48.8 % normalized word error (large-v2 zero-shot: 29.1 %). The
+# settings below were measured on DEVELOPMENT speech that no benchmark protocol scored: 478 utterances of ATCOSIM's
+# training shard 0 (simulated controller speech) and 565 of UWB-ATCC's test split (real VHF air traffic over Czechia,
+# the nearest free corpus to ATCO2, whose free hour was scored whole). Normalized word error (van Doorn et al.'s
+# normalizer), with the gate, beam 5, no prompt -> with the radio prompt: small.en 25.2 / 70.1 % -> 22.1 / 54.3 %;
+# large-v3-turbo 19.4 / 60.8 % -> 17.6 / 52.0 %; large-v3 16.3 / 56.6 % -> 16.1 / 49.9 % (ATCOSIM / UWB-ATCC).
+SPEECH_MODEL = "large-v3-turbo"   # the default: 6 points off small.en's word error on ATCOSIM and 9 off UWB-ATCC's,
+                                  # at 1.7-2.7 times its time on a processor (int8, 4 threads, NASA D012's 211 s of crew
+                                  # and air-ground speech: 4.1-11.4 s a minute of sound, against small.en's 2.4-4.3;
+                                  # the lower figure with arthur's AMX units, the higher held to AVX2 as on most PCs)
+SPEECH_FAST = "small.en"          # the fast choice (as before round 5)
+SPEECH_BEST = "large-v3"          # the most accurate measured, at 1.8-3 times the default's time (12.4-20.8 s a minute);
+                                  # distil-large-v3 and v3.5 read air traffic no better than small.en (ATCOSIM 27.0 and
+                                  # 23.2 %) and take no prompt; medium.en ran as the default does at a slower decoder
+SPEECH_BEAM = 5                   # beam 1 cost 0.8-2.6 points on ATCOSIM for every model
+SPEECH_VAD = True                 # Silero's gate stays on: without it every model wrote words on noise -- on 16-21 of
+                                  # the 22 PURSUE/AARO channels with no speech (by the crew-speech study's reading) and on
+                                  # 22-120 of 120 AeroSonicDB background clips (small.en through large-v3), against none
+                                  # with it. It drops some keyed radio speech (it heard none of D009's 115 s of air-ground
+                                  # speech; large-v3 left 68 of 565 UWB-ATCC utterances empty with it, 15 without):
+                                  # `vad=False` for such a recording, knowing that words on noise come with it
+SPEECH_PROMPTS = {
+    # Whisper reads its prompt as the text before the recording: a short transcript in the phraseology of air traffic
+    # (callsigns, the NATO alphabet, numbers spoken digit by digit) steers it to write what radio traffic says
+    "radio": ("Air traffic control radio. Alpha, bravo, charlie, delta, echo, foxtrot, golf, hotel, india, juliett, "
+              "kilo, lima, mike, november, oscar, papa, quebec, romeo, sierra, tango, uniform, victor, whiskey, x-ray, "
+              "yankee, zulu. Zero, one, two, three, four, five, six, seven, eight, niner. Lufthansa four two seven, "
+              "descend flight level one two zero, turn left heading two seven zero, contact radar one two seven "
+              "decimal one two five. Roger, wilco, affirm, negative, squawk seven three one five, cleared to land "
+              "runway two four."),
+}
+SPEECH_STOCK = ("thank you", "thanks for watching", "thank you for watching", "you", "bye", "subtitles by",
+                "please subscribe")   # Whisper's stock phrases on noise (the crew-speech study's list): a segment that
+                                      # is only one of these is not taken as speech (dev cost: 0.1 point on ATCOSIM)
+SPEECH_GUARD_DB = 10.0  # dB: without the gate, a segment is kept only where the speech band (300-3,400 Hz) stands this
+                        # much over the record's quiet (the 10th percentile of its 10-ms levels) somewhere in it (its
+                        # 90th percentile). On the development sets it cost nothing (turbo 19.76 / 58.59 % either way);
+                        # it cut turbo's no-speech channels with words 11 -> 4 of 22 (216 -> 97 words) and AeroSonicDB
+                        # backgrounds 35 -> 14 of 120, and kept D009's 408 words. Never to none at any level tried
+                        # (6-20 dB): hence the gate stays the default
+
+
+def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu", threads=0, vad=None, beam=None):
+    """What was said: {model, device, prompt, segments [{t0_s, t1_s, text, no_speech, logprob}], words, seconds,
+    decode_s}, or {available: False, note} where faster-whisper is not installed. `prompt` is a key of SPEECH_PROMPTS
+    or a text of its own; `path_or_x` a file (decoded from t0 for `seconds`) or samples at FS. On a CPU the model runs
+    in int8, on a graphics card ("cuda") in float16."""
+    try:
+        import faster_whisper  # noqa: F401 -- the optional dependency
+    except ImportError:
+        return dict(available=False, note='no speech recognizer installed: pip install "mcdonald[speech]" '
+                                          "(faster-whisper)")
+    import time as _time
+    x = decode(path_or_x, t0, seconds) if isinstance(path_or_x, (str, Path)) else np.asarray(path_or_x, np.float32)
+    name = model or SPEECH_MODEL
+    m = _speech_model(name, device, threads)
+    text = SPEECH_PROMPTS.get(prompt, prompt) if prompt else None
+    t = _time.time()
+    gate = SPEECH_VAD if vad is None else bool(vad)
+    segs, info = m.transcribe(x.astype(np.float32), language="en", beam_size=beam or SPEECH_BEAM, vad_filter=gate,
+                              condition_on_previous_text=False, initial_prompt=text)
+    band = None if gate else _speech_band(x)
+    out = []
+    for q in segs:
+        s = q.text.strip()
+        if not s or s.lower().strip(" .!?,") in SPEECH_STOCK:
+            continue
+        if band is not None and _speech_over(band, q.start, q.end) < SPEECH_GUARD_DB:
+            continue                                    # ungated: nothing in the speech band stands out of the quiet
+        out.append(dict(t0_s=round(q.start, 2), t1_s=round(q.end, 2), text=s, no_speech=round(q.no_speech_prob, 3),
+                        logprob=round(q.avg_logprob, 3)))
+    return dict(available=True, model=name, device=device, prompt=prompt, vad=gate, segments=out,
+                words=sum(len(q["text"].split()) for q in out), seconds=round(len(x) / FS, 2),
+                decode_s=round(_time.time() - t, 1))
+
+
+def _speech_band(x, fs=FS):
+    """(10-ms levels of the 300-3,400 Hz band in dB, the record's quiet: their 10th percentile, digital silence left out)."""
+    from scipy.signal import butter, sosfiltfilt
+    y = sosfiltfilt(butter(4, [300, 3400], btype="band", fs=fs, output="sos"), np.asarray(x, float))
+    h = fs // 100
+    n = len(y) // h
+    L = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14) if n else np.full(1, -200.0)
+    live = L[L > -100]
+    return L, (float(np.percentile(live, 10)) if len(live) else -200.0)
+
+
+def _speech_over(band, t0, t1):
+    """How far the speech band stands over the record's quiet within t0-t1 s (its 90th percentile), dB."""
+    L, quiet = band
+    w = L[int(t0 * 100):max(int(t1 * 100), int(t0 * 100) + 1)]
+    return float(np.percentile(w, 90)) - quiet if len(w) else -99.0
+
+
+@lru_cache(maxsize=1)                 # one model held at a time: large-v3 takes 5-6 GB to load in int8
+def _speech_model(name, device="cpu", threads=0):
+    from faster_whisper import WhisperModel
+    return WhisperModel(name, device=device, compute_type="int8" if device == "cpu" else "float16", cpu_threads=threads)
+
+
+def speech_said(r):
+    if not r:
+        return ""
+    if not r.get("available"):
+        return f"Speech: not read ({r['note']})."
+    how = r["model"] + (f", prompt {r['prompt']}" if r.get("prompt") and r["prompt"] in SPEECH_PROMPTS else "") + \
+        ("" if r.get("vad", True) else ", no voice gate: words on noise are possible")
+    if not r["segments"]:
+        return f"Speech ({how}): none heard."
+    return (f"Speech ({how}; a guide to what was said, not a record of it): " +
+            " ".join(f"[{q['t0_s']:.1f}-{q['t1_s']:.1f} s] {q['text']}" for q in r["segments"]))
 
 
 # ---- a targeted search: each known airframe's comb summed over the record -------------------------------------
@@ -5479,7 +5735,7 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     except Exception as e:
         fams["part_error"] = str(e)
     try:
-        fields["impulses"] = impulses(x)
+        fields["impulses"] = impulses(x, platform=platform)
     except Exception as e:
         fields["impulses"], fields["impulses_error"] = None, str(e)
     if PASS_IN_MEASURE and platform != "aircraft":
@@ -7240,6 +7496,15 @@ def main():
     ap.add_argument("--rest", type=float, help="with --flyover: the tone's frequency at rest, if known (an identified "
                     "airframe's blade-pass: 68.0 for a T56 C-130 in flight), held instead of fitted")
     ap.add_argument("--temp-c", type=float, help="with --flyover: air temperature, for the speed of sound (default 20 C)")
+    ap.add_argument("--speech", nargs="?", const="default", metavar="MODEL",
+                    help=f"also transcribe what was said (needs faster-whisper: pip install \"mcdonald[speech]\"), with "
+                         f"Whisper MODEL (default {SPEECH_MODEL}; {SPEECH_FAST} is faster, {SPEECH_BEST} more accurate)")
+    ap.add_argument("--speech-prompt", metavar="KIND", help="with --speech: steer the transcript to a kind of speech: "
+                    + ", ".join(SPEECH_PROMPTS) + " (air traffic and crew radio phraseology), or a text of your own")
+    ap.add_argument("--speech-vad", choices=("on", "off"), default="on",
+                    help="with --speech: the voice-activity gate (default on); off for keyed radio, which the gate can "
+                         "drop, knowing that Whisper then writes words on noise")
+    ap.add_argument("--speech-device", default="cpu", help="with --speech: cpu (default) or cuda (a graphics card)")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--json", action="store_true",
                     help="print the measurement as JSON on stdout, its numbers as fields (the envelope every command "
@@ -7266,6 +7531,12 @@ def main():
         found = measure(video, args.t0, args.seconds, args.fps, args.rpm, args.max_s, out=out, platform=args.platform)
         print(f"{Path(video).name}")
         print("\n".join(said(found.fields)))
+        if args.speech:
+            found.fields["speech"] = speech(video, args.t0, args.seconds or args.max_s,
+                                            model=None if args.speech == "default" else args.speech,
+                                            prompt=args.speech_prompt, device=args.speech_device,
+                                            vad=args.speech_vad == "on")
+            print(speech_said(found.fields["speech"]))
     code = vc.EXIT_NOTHING if found.no_power else 0
     if args.json:
         env = found.envelope("audio", inputs_of(args), None, said=told, exit_code=code, error=None)

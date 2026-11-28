@@ -1394,6 +1394,90 @@ named:
 - *Read*: the AC-130J's live fire (DVIDS 826283, 62-220 s): regular bursts at 133-207 a minute, most within the
   GAU-23/A's; PR117-PR119: no shot. Tested on drawn clicks 0.3 s apart (200 a minute), a record starting loud
   mid-word (cut), a half-second fade in and out (not cut), and noise (nothing).
+- *One sound event, one count* (round 5, 2026-11-27; `_impulse_onsets`, `_impulse_events`). On Kabealo et al.'s
+  gunshots (the benchmark, read once on 4a5422c) the reader gave 2.5 onsets a labeled shot. Set on the clips no
+  protocol scored (the 521 one-device clips under 4 s and the 1,301 single array channels: development data, though
+  they share the scored clips' sessions and range), the extra onsets were a shot's echoes off the range's berms and
+  buildings, 0.05-0.7 s later at each device's own delays, a median 12.5 dB weaker and short (15 ms over the median,
+  against a shot's 55 ms), and small sounds (wind, handling) 20-45 dB under the shot beside them. Shape does not mark
+  an echo: the next shot is a closer copy of a shot than its echo is (band profiles correlate 0.89 against 0.50). So an
+  onset is timed at the largest excursion of its first two blocks (`IMP_PEAK_S`, its blast's peak: a block's start
+  led the labels by a median 5 ms); an onset within `ECHO_S` (1 s: a reflector within 170 m) after an impulse,
+  `ECHO_DB` (6 dB) or more under it and held over the median for at most `ECHO_HELD_S` (0.1 s; a weaker shot that
+  follows, quieter because a phone's gain dropped, holds a median 135 ms), is its echo; and an event more than
+  `MASK_DB` (20 dB) under an impulse within `MASK_S` (2 s) is not counted. An *impulse* rises `IMP_SHARP_DB` (20 dB)
+  within two blocks: Kabealo's shots a median 30.5 dB (84.5 % at 20 dB or more), the PURSUE and AARO tracks' speech a
+  median 4.8-9.8 dB (0-5 %). Grouping after every onset had turned speech's syllables into regular bursts (NASA D029
+  12 -> 28). Inside a cabin (`CABINS`: an aircraft, a car) an echo is looked for only within `ECHO_CABIN_S` (0.15 s,
+  a C-17's hold and back): with 1 s, six sounds 0.35-0.96 s after a shot of the AC-130J's live fire were taken for
+  its echoes where the gun fires every 0.3 s. Bursts are read on the events' blocks, as before (the peak's place moved
+  a spacing by up to 10 ms and flipped D029's vote on the GAU-23/A's rate). Records of `IMP_MIN_S` (2 s) or more are
+  read (4 s before: PR119's 2.78 s and 522 of Kabealo's 847 clips were not). On the 1,822 development clips, within
+  10 ms: precision 0.42 -> 0.72 (95 % over the 391 recordings: +0.26 to +0.34), recall 0.81 -> 0.85 (+0.02 to +0.06);
+  events 1.92 -> 1.18 a labeled shot; burst counts agree in 83 % -> 95 % of clips; within 50 ms recall 0.912 -> 0.897
+  (a shot lost in 70). Unchanged where nothing should move: every other field of the 152 PURSUE and 34 AARO records;
+  the same 8 records said to be within a gun's rate (no new one); the AC-130J's live fire read exactly as before;
+  425 development cabin spans, the same 12 with a gun's rate; AeroSonicDB's 1,479 training clips, 130 -> 132 with a
+  regular burst (two flyovers whose dense onsets thinned into short regular runs). PR117-PR119: no shot, cut at both
+  ends (PR119 read for the first time).
+- *A run of syllables is not a burst of shots* (round 5, IDEAS Ac23; `_voiced`, `SYLLABLE_VOICED`). Eight PURSUE
+  records -- NASA debriefings and air-ground tapes (D008, D010, D011, D013, D025, D026, D027) and Ruppelt's lecture
+  (PR160) -- carried "most within the rate of the GAU-23/A": their syllables come in regular runs at 80-200 a minute.
+  On every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS spans and the AC-130J's
+  live fire, Kabealo's development clips, the 825 ATCOSIM and UWB-ATCC development utterances read), what told them apart was
+  voicing: the 60 ms after a syllable's onset repeat at the speaker's pitch period. The median over a burst's events of
+  the best normalized correlation at a lag of 3.3-12.5 ms (80-300 Hz) was 0.69 for 312 runs of speech (5 % under 0.28)
+  and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the AC-130W's 401135 0.17-0.27).
+  Silero's gate separated them as well (every speech run inside its speech, no gun burst) but is optional; rise time,
+  hold, level, spectral tilt and flatness, and the sameness of a burst's events overlapped. A regular run with a median
+  of 0.4 or more is said as syllables and set against no gun. Two more rules, each a correction of a mismatch: "most
+  within" now means more than half of the regular bursts (at exactly half, D013's two runs of 7.5-ms clicks had carried
+  it), and a gun's rate is set only on an aircraft, where alone it has been said (the field had been set on 60 of
+  ENF-WHU's 338 recordings and 56 of AeroSonicDB's 1,479 clips). After: none of the eight, and no record of the corpus,
+  within a gun's rate (every other field unchanged); the AC-130J's live fire and the AC-130W's 401135 unchanged; of
+  the 425 DVIDS spans, gun's rates 17 -> 8 (firing 1 -> 1; spans labeled only with a gunner in the cabin 4 -> 2:
+  UH-60 87263, a voiced run, and AC-130W 763614, a vote of one in two; spans with no gun 12 -> 5); no new one on any
+  set; Kabealo's development scores unchanged. Two bursts in firing spans (245 and 214 a minute, faster than the
+  GAU-23/A's, voicing 0.45) are now said as syllables.
+
+**Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad
+off]`; round 5, 2026-11-27). The line readers treat speech as noise, and the toolkit had no transcriber of its own:
+the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py` (Whisper small.en, Silero's
+voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error. `speech` runs Whisper
+through faster-whisper (the optional `mcdonald[speech]`), in int8 on a processor. Its settings were measured on
+development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's training shard 0 and 565 of
+UWB-ATCC's test split (real VHF traffic over Czechia: the nearest free corpus to ATCO2, whose free hour was scored
+whole). The development sets behave as the scored ones: large-v2 read zero-shot as van Doorn et al. read it gives
+19.2 % on ATCOSIM's development shard against their 18.0 % on its validation split. Normalized word error, ATCOSIM /
+UWB-ATCC, with the gate and beam 5:
+- small.en 25.2 / 70.1 %; medium.en 20.2 / 60.7 %; large-v3-turbo 19.4 / 60.8 %; large-v2 17.4 / 53.0 %; large-v3
+  16.3 / 56.6 %; distil-large-v3 27.0 / 67.1 % and distil-large-v3.5 23.2 / 67.3 % (no better than small.en, and a
+  prompt does not help them).
+- *The radio prompt* (`SPEECH_PROMPTS["radio"]`: a short transcript in air-traffic phraseology, the NATO alphabet, and
+  numbers spoken digit by digit, passed as the text before the recording) helps every model but the distilled ones,
+  most on real radio:
+  small.en 22.1 / 54.3 %, large-v3-turbo 17.6 / 52.0 %, large-v3 16.1 / 49.9 %.
+- *The gate stays on* (`SPEECH_VAD`). Without it every model wrote words on noise: on 15-21 of the 22 PURSUE and AARO
+  channels that hold no speech (by the crew-speech study's reading) and on 22-120 of 120 AeroSonicDB background
+  clips, against none of either with it (with the radio prompt too). Without it Whisper also reads keyed radio the gate
+  drops (it heard none of D009's 115 s of air-ground speech; on UWB-ATCC large-v3 left 68 of 565 utterances empty with
+  it, 15 without; 53.8 % and, with the prompt, 46.8 %): `--speech-vad off` is for such a recording, and the reading
+  then says that words on noise are possible. Ungated, a segment is kept only where the speech band (300-3,400 Hz)
+  stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
+  no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
+  no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
+- *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
+  of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
+- *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
+- int8 on a processor reads as float16 on a graphics card (small.en: 27.1 against 27.6 % on the same 48 utterances).
+  Not bit for bit across processors: held to AVX2, large-v3 read 9 words of Go Fast where it read 47 with arthur's AMX
+  units (its decoding fell back to higher temperatures), so a hard record's reading can differ from computer to
+  computer.
+- *Cost* (int8, 4 threads; NASA D012, 211 s of crew and air-ground speech; arthur's Xeon with its AMX units, and held to
+  AVX2 as on most desktop and laptop processors): small.en 2.4 and 4.3 s a minute of sound, large-v3-turbo 4.1 and
+  11.4, large-v3 12.4 and 20.8. Hence the defaults (`SPEECH_MODEL` large-v3-turbo; `SPEECH_FAST` small.en,
+  `SPEECH_BEST` large-v3), the gate on, beam 5, and no prompt unless asked: no reference text says what the radio
+  prompt does to speech that is not air traffic.
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
