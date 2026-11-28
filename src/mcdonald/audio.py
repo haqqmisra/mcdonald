@@ -504,7 +504,7 @@ PROPELLERS = [
     # The Navy's MH-53E Sea Dragon has the same rotors; no recording of one was measured.
     dict(name="CH-53E Super Stallion helicopter, its four-bladed tail rotor at 699 rpm",
          plain=("a CH-53E Super Stallion helicopter", "the Marine Corps' three-engine heavy-lift helicopter, named by its tail rotor"),
-         blades=4, rpm=699.0, kind="rotor",
+         blades=4, rpm=699.0, kind="rotor", hum="tail rotor's hum",
          measured_flight_hz=(45.66, 47.36), measured_ground_hz=None,
          companion=dict(ratio=0.4479, what="the seven-bladed main rotor's blade-pass at 0.448 x the tail rotor's (20.9 Hz at 46.6 Hz)",
                         measured="0.4474-0.4485 on 14 in-flight spans of 11 DVIDS CH-53E clips, 2013-2026 (median 0.4479), "
@@ -5069,9 +5069,10 @@ def finding(fields):
 
 
 def _whose_hum(airframe):
-    """"the propellers' hum", "the rotor's hum" or "the rotors' hum" (an Osprey's two), for `plainly`."""
+    """"the propellers' hum", "the rotor's hum" or "the rotors' hum" (an Osprey's two), for `plainly`; an entry's own
+    `hum` where its comb is not its main rotor's (the CH-53E's, its tail rotor's)."""
     a = next((a for a in PROPELLERS if a["name"] == airframe), {})
-    return {"rotor": "rotor's hum", "proprotor": "rotors' hum"}.get(a.get("kind"), "propellers' hum")
+    return a.get("hum") or {"rotor": "rotor's hum", "proprotor": "rotors' hum"}.get(a.get("kind"), "propellers' hum")
 
 
 def plain_name(airframe, which=0):
