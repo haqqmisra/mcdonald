@@ -4799,12 +4799,14 @@ def _drone_known(F, fams):
 
 def drones(x, fams=None, fs=FS, seed=0):
     """A small electric multirotor in the sound: in pieces of DRONE_SEG_S, the strongest comb whose pitch may wander
-    (followed frame by frame), its chance against combs moved off their harmonic places, and a second comb 3-30 % from
-    it (another rotor). A piece names a multirotor where both combs stand (DRONE_Z, DRONE_Z2), are held through most of
-    it (DRONE_PRESENT, DRONE_PRESENT2), the first wanders as a controlled rotor does (DRONE_STEP, DRONE_WANDER), the
-    sound holds its level through the piece (DRONE_LEVEL_DB), and no family the lines explain holds it. Returns None for a record too short for a frame, else a dict: `pieces` (those
-    that name it), `best` (the piece whose first comb stands highest, named or not), `multirotor`, and where named the
-    combs' median fundamentals."""
+    (followed frame by frame; up to DRONE_TRIES combs, each under the ones before masked), its chance against combs
+    moved off their harmonic places, and a second comb 3-30 % from it (another rotor). A piece names a multirotor where
+    both combs stand (DRONE_Z, DRONE_Z2), are held through most of it (DRONE_PRESENT, DRONE_PRESENT2), the first wanders
+    as a controlled rotor does (DRONE_STEP, DRONE_WANDER), the sound holds its level through the piece
+    (DRONE_LEVEL_DB), and no family the lines explain holds it. Returns None for a record too short for a frame, else a
+    dict: `pieces` (those that name it), `best` (the comb that stood highest, named or not: its fundamental is the
+    reading's rotor speed where none is named), `gates` (pieces passing each step), `near` (the closest misses),
+    `multirotor`, and where named the combs' median fundamentals and whether the comb is a two-bladed blade-pass."""
     t, g, G, lev = _drone_frames(x, fs)
     if t is None:
         return None
