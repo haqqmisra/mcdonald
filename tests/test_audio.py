@@ -2087,8 +2087,9 @@ def test_a_t6_texan_by_its_power_turbine():
     power turbine turning at 14.990 times the propeller (FAA E26NE), 3.7476 x the blade-pass (500 Hz). Named with that
     tone, by the lines and, too weak for lines, by the search; not without it; not for a comb on the propeller's shaft
     speed whose 4th and 15th members stand where the blade-pass and the tone would (15 / 4 = 3.75 lies inside the tone's
-    window); not outside the range the T-6 was measured at in flight; not with a King Air 200's PT6A-42 tone (15.08 / 4
-    = 3.771 x a four-bladed propeller at 2,000 rpm)."""
+    window, and the window ends halfway to it: lone lines in that 4 : 15 ratio are no T-6); not outside the range the T-6
+    was measured at in flight; not with a King Air 200's PT6A-42 tone (15.08 / 4 = 3.771 x a four-bladed propeller at
+    2,000 rpm)."""
     print("a T-6 Texan II by its power turbine")
     global RNG
     RNG = np.random.default_rng(20261128)
@@ -2111,6 +2112,15 @@ def test_a_t6_texan_by_its_power_turbine():
     got = _names(read_ac(x, fps=30)[1], x)
     check(not any(g.startswith("T-6") for g in got), f"a comb 0.3 % under the range measured in flight ({lo * 0.997:.2f} Hz) with the tone: "
           "no T-6", f"{[g[:40] for g in got]}")
+    # two lone lines 4 and 15 times a spacing of 33.36 Hz (an AeroSonicDB background clip with no aircraft: 133.42 and
+    # 500.34 Hz, 3.750 x): the T-6's ceiling lies halfway to the propeller's 15th shaft order (`_tone_over`)
+    x = tones([(133.42, 0.25), (500.34, 0.08)], seconds=12)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(not any(g.startswith("T-6") for g in got), "lone lines at 133.42 and 500.34 Hz (3.750 x, the 15th shaft order): no T-6",
+          f"{[g[:40] for g in got]}")
+    x = tones([(133.42, 0.25), (R * 133.42, 0.08)], seconds=12)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(any(g.startswith("T-6") for g in got), "the same lone line with its tone at 3.7476 x: a T-6", f"{[g[:40] for g in got]}")
     x = cockpit(133.3, 15.083 / 4)
     got = _names(read_ac(x, fps=30)[1], x)
     check(not any(g.startswith("T-6") for g in got), "a King Air 200's four-bladed propeller at 2,000 rpm with its PT6A-42's tone "

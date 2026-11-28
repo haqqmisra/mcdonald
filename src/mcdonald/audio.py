@@ -514,7 +514,16 @@ PROPELLERS = [
          measured_flight_hz=(133.41, 133.52), measured_ground_hz=None,
          companion=dict(ratio=3.7476, what="the power turbine's own turning at 3.748 x the blade-pass (500 Hz at 133.4 Hz)",
                         measured="3.7467-3.7481 followed in step with the comb on 14 spans of 7 DVIDS T-6 cockpit shoots in "
-                                 "flight, 2017-2026 (median 3.7475); 14.990 / 4 = 3.7476 from the engine's data sheet"),
+                                 "flight, 2017-2026 (median 3.7475); 14.990 / 4 = 3.7476 from the engine's data sheet",
+                        # `ceiling` (`_tone_ceiling`): the tone is heard only nearer its own ratio than the propeller's 15th
+                        # shaft order, 15 / 4 = 3.75, 0.064 % above it: under halfway, 3.7488. Measured (round 5): the T-6's
+                        # 15 development spans read alone, by the lines 3.7470-3.7488 x, in step 3.7467-3.7481; the false
+                        # naming it ends, an AeroSonicDB background clip with no aircraft (000000_2022-12-11_10-08-08), at
+                        # 3.750 (lone lines at 133.42 and 500.34 Hz). In development mixes (every 10th pair of the
+                        # baseline's plans) the lines heard real T-6 tones at 3.7443-3.7497: 9 of their 61 namings lie over
+                        # the ceiling and are lost; under the ratio the window stays COMPANION_TOL wide, as every entry's,
+                        # for no order of the shaft lies near there (14 / 4 = 3.5)
+                        ceiling=(3.7476 + 15 / 4) / 2),
          sources="FAA TCDS A00009WI Rev. 20 (Beechcraft 3000: military T-6A, and T-6B/C/D): propeller shaft speed 2,000 rpm "
                  "at take-off and maximum continuous; one Hartzell HC-E4A-2 hub with E9612 blades (four, by Hartzell's "
                  "designation, FAA TCDS P15EA Note 1, and on the DVIDS frames). FAA TCDS E26NE Rev. 17 (PT6A-68): 'Np100% = "
@@ -3309,6 +3318,8 @@ def airframe_search(x, fams, fs=FS):
                        and first_theirs is None and (fz is None or fz >= SEARCH_TONE_Z or long) and coarser is None
                        and in_range and multiple is None and shaft is None and not under)
             tone_ok = tz >= SEARCH_TONE_Z and _peak_in(f, E, c, ctol) >= SEARCH_PRESENT
+            # ... and, for an entry with a `ceiling` (the T-6's), its peak, read between the bins, not over it (`_tone_over`)
+            tone_ok = tone_ok and not _tone_over(a, F, _tone_place(f, E, c, ctol))
             # on a short record the tone must stand unrivalled beside it (SEARCH_SHORT)
             rivals = None
             if tone_ok and n < SEARCH_SHORT:
@@ -3989,6 +4000,10 @@ def tone_in_step(x, F, a, fs=FS, rel=FOLLOW_REL, ratio=None):
         return dict(out, why="the comb does not wander enough for the lock to tell: a steady line would keep step too")
     if got["z"] < FOLLOW_Z or got["rank"] > FOLLOW_RANK:
         return dict(out, why="no tone at the order")
+    # ... and not over the entry's `ceiling`, where it has one (`_tone_over`: the T-6's lies halfway to its propeller's
+    # 15th shaft order); only for the entry's own second tone
+    if ratio is None and _tone_over(a, 1.0, R * (1 + got["off"])):
+        return dict(out, why="the tone lies over the entry's ceiling, nearer an order of its own shaft")
     if out["gain_db"] < FOLLOW_GAIN_DB:
         return dict(out, why="the tone stands no higher followed than plain: not in step")
     return dict(out, found=True)
@@ -4413,6 +4428,32 @@ def _tone_stretch(F, exp, near, peaks, nwin, p0, tol_hz, wander=0.0):
     return dict(from_window=i, windows=m, held=t, chance=best[0] * tried, comb_share=round(comb, 2), hz=hz, spread_hz=spread)
 
 
+def _tone_over(a, F, hz):
+    """Does a second tone heard at `hz` on the comb on F lie over its entry's `companion["ceiling"]` (a ratio), where the
+    entry has one? The T-6's power turbine turns at 3.7476 x the blade-pass, 0.064 % under its propeller's 15th shaft
+    order (3.75 x), inside the tone's window; lines at 4 and 15 times one spacing -- an AeroSonicDB background clip with
+    no aircraft, its lone lines at 133.42 and 500.34 Hz, 3.750 x -- stand where a T-6's blade-pass and tone would (round
+    5). Its ceiling lies halfway to that order: a tone nearer the shaft's order than the turbine's ratio is not its."""
+    cl = (a.get("companion") or {}).get("ceiling")
+    return bool(cl and hz and F and hz / F > cl)
+
+
+def _tone_place(f, E, hz, tol):
+    """Where E's highest bin within tol of hz peaks, read between the bins (a parabola on the log of the excess: a 4-s
+    window's bins are 0.05 % wide at 500 Hz). None where no bin lies within tol."""
+    idx = np.flatnonzero(np.abs(f - hz) <= tol)
+    if not len(idx):
+        return None
+    j = int(idx[int(np.argmax(E[idx]))])
+    place = float(f[j])
+    if 0 < j < len(E) - 1:
+        y0, y1, y2 = (np.log(max(float(E[i]), 1e-12)) for i in (j - 1, j, j + 1))
+        den = y0 - 2 * y1 + y2
+        if den < 0:
+            place += float(np.clip(0.5 * (y0 - y2) / den, -0.5, 0.5)) * float(f[1] - f[0])
+    return place
+
+
 def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True):
     """An airframe's second tone where its measured ratio to the blade-pass puts it, looked for among every window's
     peaks of COMPANION_DB or more (`peaks`, from `lines`): found where it is in COMPANION_SHARE of the `nwin` windows,
@@ -4465,12 +4506,15 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
         stretch = _tone_stretch(F, exp, near, peaks, nwin, p0, tol * c["ratio"] * F, wander)
         if stretch:
             found, hz, spread = True, stretch["hz"], stretch["spread_hz"]
+    # ... and, for an entry with a `ceiling` (the T-6's), not over it (`_tone_over`)
+    over = bool(found and _tone_over(a, F, hz))
+    found = found and not over
     # a rotor drifts 0.2 % over minutes and its tone with it (a CH-47 hovering with a load: series 0.24 %, tone 0.32 %),
     # so the tone may spread 1.5 times its series' own share (`wander`) where that is more
     out = dict(what=c["what"], expected_hz=round(exp, 2), found_hz=round(hz, 2) if found else None,
                ratio_heard=round(hz / F, 4) if hz else None, share=round(share, 2), spread_hz=round(spread, 3),
                noise_share=None if p0 is None else round(p0, 3), chance=chance, by_chance=bool(rare), stretch=stretch,
-               measured=c["measured"])
+               measured=c["measured"], **({"over_ceiling": round(hz / F, 4)} if over else {}))
     # the tone's family standing in for a tone not heard: every member of `family` found by this same test (a CH-47's
     # 115.2 and 345.6 Hz, the 1st and 3rd of the family whose 6th is its tone). Reported as the highest member's reading.
     # an entry's `partner`: a second geared tone the name needs too, by the share's rule (as a family's members). Where it
