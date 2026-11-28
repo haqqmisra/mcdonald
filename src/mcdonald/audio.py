@@ -2314,6 +2314,12 @@ ECHO_DB = 6.0         # dB: ... at least this much (half the amplitude) under th
 ECHO_HELD_S = 0.1     # s: ... and stands over the running median for at most this: a shot that follows, weaker
                       # because a phone's gain control has dropped, holds longer (dev: 95 such shots, held a median
                       # 135 ms; echoes 15 ms)
+IMP_SHARP_DB = 12.0   # dB: an impulse -- a shot, a slam -- rises this much within two blocks; only such a sound leaves
+                      # echoes of its own and masks the small sounds near it. Kabealo's labelled shots (development)
+                      # rose a median 26 dB (5 % under 8.5); the speech of the PURSUE and AARO tracks a median 4-9 dB,
+                      # 6-19 % of its onsets 12 dB or more: grouping and masking after every onset had made speech's
+                      # syllables look like regular bursts (D029: 12 -> 28 regular bursts, one said within the
+                      # GAU-23/A's rate; AARO's Satellite Flaring narration 1 -> 4)
 MASK_S, MASK_DB = 2.0, 20.0   # s, dB: an event more than MASK_DB under the loudest onset within MASK_S of it is not
                               # counted: a click or a gust beside a shot a hundred times as strong (the dev clips'
                               # small sounds stood a median 33 dB under the shot). A far weaker gun firing within 2 s
@@ -2370,7 +2376,8 @@ def impulses(x, fs=FS, platform=None):
 def _impulse_onsets(x, fs=FS):
     """The onsets `impulses` reads, and the number of blocks: [{t_s (the largest excursion in its first IMP_PEAK_S),
     block_s (its first block's start), db (over the running median), peak_db (its loudest block, dB), ms (held over
-    the median)}]."""
+    the median), rise_db (the louder of its first two blocks over the block before it: the zero-phase high-pass rings
+    a little ahead of a click, so its first block can be a ring's; None at the record's start)}]."""
     from scipy.signal import butter, sosfiltfilt
     from scipy.ndimage import median_filter
     y = sosfiltfilt(butter(4, IMP_HP, btype="high", fs=fs, output="sos"), np.asarray(x, float))
@@ -2388,7 +2395,8 @@ def _impulse_onsets(x, fs=FS):
             a = i * h
             pk = a + int(np.argmax(np.abs(y[a:a + w])))
             ev.append(dict(t_s=round(pk / fs, 4), block_s=round(i * IMP_BLOCK, 3), db=round(float(on[i:j].max()), 1),
-                           peak_db=round(float(e[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3))
+                           peak_db=round(float(e[i:j].max()), 1), ms=(j - i) * IMP_BLOCK * 1e3,
+                           rise_db=round(float(e[i:i + 2].max() - e[i - 1]), 1) if i else None))
             i = j
         else:
             i += 1
@@ -2397,16 +2405,18 @@ def _impulse_onsets(x, fs=FS):
 
 def _impulse_events(onsets, echo_s=ECHO_S):
     """Onsets grouped into sound events, each the first onset of its group with `echoes`, the number grouped with it.
-    An onset within echo_s after an event's first onset, ECHO_DB or more under it, and held over the median for at
-    most ECHO_HELD_S, is its echo (an echo is weaker, so the first onset stays the event's loudest); then an event more
-    than MASK_DB under the loudest onset within MASK_S of it is left out."""
+    An onset within echo_s after an impulse (an event whose first onset rose IMP_SHARP_DB in a block), ECHO_DB or more
+    under it, and held over the median for at most ECHO_HELD_S, is its echo (an echo is weaker, so the first onset
+    stays the event's loudest); then an event more than MASK_DB under the loudest impulse within MASK_S of it is left
+    out."""
+    sharp = lambda q: (q.get("rise_db") or 0.0) >= IMP_SHARP_DB
     groups = []                                         # [first onset, echoes], in time order
     for q in onsets:
         echo_of = None
         for g in reversed(groups):                      # the latest event it can echo first, then earlier ones
             if q["t_s"] - g[0]["t_s"] > echo_s:
                 break
-            if q["peak_db"] <= g[0]["peak_db"] - ECHO_DB and q["ms"] <= ECHO_HELD_S * 1e3:
+            if sharp(g[0]) and q["peak_db"] <= g[0]["peak_db"] - ECHO_DB and q["ms"] <= ECHO_HELD_S * 1e3:
                 echo_of = g
                 break
         if echo_of is not None:
@@ -2415,8 +2425,8 @@ def _impulse_events(onsets, echo_s=ECHO_S):
             groups.append([q, 0])
     out = []
     for q, k in groups:
-        near = max(o["peak_db"] for o in onsets if abs(o["t_s"] - q["t_s"]) <= MASK_S)
-        if q["peak_db"] >= near - MASK_DB:
+        near = [o["peak_db"] for o in onsets if abs(o["t_s"] - q["t_s"]) <= MASK_S and sharp(o)]
+        if not near or q["peak_db"] >= max(near) - MASK_DB:
             out.append(dict(q, echoes=k))
     return out
 

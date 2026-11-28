@@ -798,6 +798,17 @@ def test_a_shots_echo_is_counted_with_it():
     r = A.impulses(y)
     check(r["events"] == 20, "a weaker second shot 0.3 s later that holds as a shot does: not an echo (20 events)",
           f"events {r['events']}, echoes {r['echoes']}")
+    v = rng.normal(0, 0.005, n)
+    k = int(0.15 * FS)
+    ramp = 10 ** (np.minimum(0, -40 + 0.6 * np.arange(k) / (FS / 1000)) / 20)   # a syllable swells 0.6 dB a millisecond
+    for t0 in shots:
+        i = int(t0 * FS)
+        v[i:i + k] += ramp * np.sin(2 * np.pi * 900 * np.arange(k) / FS) * rng.uniform(0.7, 1.0)
+        shot(v, t0 + 0.30, 0.25)                         # a weaker click after it
+    r = A.impulses(v)
+    check(r["echoes"] == 0 and r["events"] == 20,
+          "a sound that swells (a syllable) leaves no echo of its own: the weaker click after it stands (20 events)",
+          f"events {r['events']}, echoes {r['echoes']}, masked {r['masked']}")
     z = rng.normal(0, 0.0005, n)
     clicks = np.arange(1.1, 19.0, 0.37)
     for t0 in clicks:
