@@ -29,6 +29,19 @@ losing 0.74 ms at each join (not the 0.12 ms first measured).
 **Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
 sourced gun rates, and only on an aircraft.
 
+**One sound event, one count** (round 5). A shot's echoes are counted with it: a short sound within a second after an
+impulse and at least 6 dB under it (in a cabin, within 0.15 s), and small sounds 20 dB or more under an impulse within
+2 s are not counted; a shot is timed at its blast's peak, and records of 2 s or more are read (4 s before). On Kabealo
+et al.'s gunshot clips that no benchmark protocol scored, the onsets per labeled shot fell from 1.92 to 1.18, precision
+within 10 ms rose from 0.42 to 0.72, recall from 0.81 to 0.85, and burst counts agree in 95 % of clips (83 %). No other
+reading of the PURSUE and AARO tracks moved, and no new track is said to be within a gun's rate.
+
+**What was said** (round 5). `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
+`mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most
+accurate reading, `--speech-prompt radio` for air traffic and crew radio phraseology, and `--speech-vad off` for keyed
+radio that the voice gate drops. Each setting was measured on development air-traffic speech; the gate stays on by
+default because without it Whisper writes words on noise.
+
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
 harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage names 16 correctly,
