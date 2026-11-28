@@ -862,6 +862,14 @@ def test_speech_is_optional_and_said_plainly():
           "a reading is said with its times, as a guide to what was said", said)
     check("none heard" in A.speech_said(dict(available=True, model="m", prompt=None, segments=[], words=0)),
           "an empty reading says none was heard")
+    rng0 = np.random.default_rng(20261129)
+    v = rng0.normal(0, 0.003, 12 * FS)
+    tt = np.arange(2 * FS) / FS
+    v[5 * FS:7 * FS] += 0.1 * np.sin(2 * np.pi * 800 * tt) * (1 + np.sin(2 * np.pi * 4 * tt))   # a voice-band burst
+    band = A._speech_band(v)
+    check(A._speech_over(band, 5.0, 7.0) >= A.SPEECH_GUARD_DB > A._speech_over(band, 1.0, 4.0),
+          "ungated, a segment is kept where the speech band stands out of the record's quiet, not over the quiet itself",
+          f"{A._speech_over(band, 5.0, 7.0):.1f} and {A._speech_over(band, 1.0, 4.0):.1f} dB")
     try:
         import faster_whisper  # noqa: F401 -- installed?
         from faster_whisper.utils import download_model
@@ -874,6 +882,9 @@ def test_speech_is_optional_and_said_plainly():
     hiss = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST)
     check(quiet["words"] == 0 and hiss["words"] == 0 and quiet["vad"],
           f"{A.SPEECH_FAST}, gated: 10 s of silence and of noise give no words", f"{quiet['words']} and {hiss['words']} words")
+    open_ = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST, vad=False)
+    check(open_["words"] == 0 and open_["vad"] is False, f"{A.SPEECH_FAST}, ungated: steady noise gives no words (the band guard)",
+          f"{open_['words']} words")
 
 
 def test_a_targeted_search_finds_a_weak_airframe():

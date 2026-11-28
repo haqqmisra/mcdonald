@@ -1372,7 +1372,10 @@ UWB-ATCC, with the gate and beam 5:
   clips, against none of either with it (with the radio prompt too). Without it Whisper also reads keyed radio the gate
   drops (it heard none of D009's 115 s of air-ground speech; on UWB-ATCC large-v3 left 68 of 565 utterances empty with
   it, 15 without; 53.8 % and, with the prompt, 46.8 %): `--speech-vad off` is for such a recording, and the reading
-  then says that words on noise are possible.
+  then says that words on noise are possible. Ungated, a segment is kept only where the speech band (300-3,400 Hz)
+  stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
+  no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
+  no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
 - *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
   of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
 - *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.

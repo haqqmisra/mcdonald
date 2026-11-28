@@ -2531,6 +2531,12 @@ SPEECH_PROMPTS = {
 SPEECH_STOCK = ("thank you", "thanks for watching", "thank you for watching", "you", "bye", "subtitles by",
                 "please subscribe")   # Whisper's stock phrases on noise (the crew-speech study's list): a segment that
                                       # is only one of these is not taken as speech (dev cost: 0.1 point on ATCOSIM)
+SPEECH_GUARD_DB = 10.0  # dB: without the gate, a segment is kept only where the speech band (300-3,400 Hz) stands this
+                        # much over the record's quiet (the 10th percentile of its 10-ms levels) somewhere in it (its
+                        # 90th percentile). On the development sets it cost nothing (turbo 19.76 / 58.59 % either way);
+                        # it cut turbo's no-speech channels with words 11 -> 4 of 22 (216 -> 97 words) and AeroSonicDB
+                        # backgrounds 35 -> 14 of 120, and kept D009's 408 words. Never to none at any level tried
+                        # (6-20 dB): hence the gate stays the default
 
 
 def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu", threads=0, vad=None, beam=None):
@@ -2552,16 +2558,37 @@ def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu
     gate = SPEECH_VAD if vad is None else bool(vad)
     segs, info = m.transcribe(x.astype(np.float32), language="en", beam_size=beam or SPEECH_BEAM, vad_filter=gate,
                               condition_on_previous_text=False, initial_prompt=text)
+    band = None if gate else _speech_band(x)
     out = []
     for q in segs:
         s = q.text.strip()
         if not s or s.lower().strip(" .!?,") in SPEECH_STOCK:
             continue
+        if band is not None and _speech_over(band, q.start, q.end) < SPEECH_GUARD_DB:
+            continue                                    # ungated: nothing in the speech band stands out of the quiet
         out.append(dict(t0_s=round(q.start, 2), t1_s=round(q.end, 2), text=s, no_speech=round(q.no_speech_prob, 3),
                         logprob=round(q.avg_logprob, 3)))
     return dict(available=True, model=name, device=device, prompt=prompt, vad=gate, segments=out,
                 words=sum(len(q["text"].split()) for q in out), seconds=round(len(x) / FS, 2),
                 decode_s=round(_time.time() - t, 1))
+
+
+def _speech_band(x, fs=FS):
+    """(10-ms levels of the 300-3,400 Hz band in dB, the record's quiet: their 10th percentile, digital silence left out)."""
+    from scipy.signal import butter, sosfiltfilt
+    y = sosfiltfilt(butter(4, [300, 3400], btype="band", fs=fs, output="sos"), np.asarray(x, float))
+    h = fs // 100
+    n = len(y) // h
+    L = 10 * np.log10(np.mean(y[:n * h].reshape(n, h) ** 2, axis=1) + 1e-14) if n else np.full(1, -200.0)
+    live = L[L > -100]
+    return L, (float(np.percentile(live, 10)) if len(live) else -200.0)
+
+
+def _speech_over(band, t0, t1):
+    """How far the speech band stands over the record's quiet within t0-t1 s (its 90th percentile), dB."""
+    L, quiet = band
+    w = L[int(t0 * 100):max(int(t1 * 100), int(t0 * 100) + 1)]
+    return float(np.percentile(w, 90)) - quiet if len(w) else -99.0
 
 
 @lru_cache(maxsize=1)                 # one model held at a time: large-v3 takes 5-6 GB to load in int8
