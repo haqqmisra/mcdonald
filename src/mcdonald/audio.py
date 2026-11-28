@@ -2114,8 +2114,6 @@ STEP_MAX_HZ = 1200.0  # Hz: carriers over this know dt only within their short p
                       # FLIR and Puerto Rico)
 STEP_MAX_NOISE = 0.8  # rad: a carrier whose jumps scatter more than this (median absolute deviation) is no clock
 PERIOD_TOL = 0.3      # s: steps on one period lie within this of offset + n P (a step's instant is read to +-0.2 s)
-STEP_SPAN_WIDE = 0.0  # s: where the clear carriers come from two sources or more, dt searched to this either way (a
-                      # 10-ms crossfade and a cut lose 10-15 ms, more than half the period of a 60-Hz line); 0 = off
 # A step's instant placed on the clock lines themselves (IDEAS Ac12, 2026-11-27): the scan reads the phase every 0.05 s
 # through a 1-Hz low-pass and fits 0.4 s away from the instant, so it knows a step's time only to about +-0.2 s, and
 # PR113's eight joins gave a period of 19.986 s from it. Each carrier's phase in 10-ms blocks, fitted with a cubic (its
@@ -2134,6 +2132,10 @@ PLACE_REACH = 0.4     # s: a placement further than this from the scan's instant
                       # taken (planted cuts on D026 and FLIR placed 0.3-0.5 s off, on a wandering carrier's curve)
 PERIOD_SIGMAS = 4.0   # a placed step lies within this many of its errors (and PERIOD_TOL) of the fitted period's mark
 STEP_SCAN_ERR = 0.2   # s: the error of an instant the scan alone gives (one that could not be placed)
+STEP_DT_PLACED = True  # a placed step's dt is its carriers' jump in the placement's own fit (each on the branch nearest the
+                       # scan's dt), not the scan's: planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 %
+                       # -0.071 to +0.091) against the scan's +0.197 (+0.098 to +0.353), the bias of +0.16 ms seen
+                       # since 2026-11-22; on the corpus tracks' planted cuts |error| 0.076 / 0.038 ms against 0.088 / 0.078
 PERIOD_P = 1e-3       # a period of steps is said to be pieces joined where so many on it come by accident this seldom
 PIECE_UNIT = 1.0      # s: pieces are tried as a whole number of these long (PR113's and D009's: 20.000 s) ...
 PIECE_N = 2           # ... with the step's dt taken up to this many of its lowest carrier's periods either way ...
@@ -2398,19 +2400,12 @@ def timing(x, fams, ls=(), fs=FS):
         if all(abs(t[i] - t[q]) > radius for q in peaks):
             peaks.append(i)
 
-    fam_of = [q["family"] for q in keep]
-
     def best_dt(i):
         on = np.flatnonzero(C[:, i])
         if len(on) < 2:
             return None
         span = 0.5 / (om[on].min() / (2 * np.pi))
-        npts = 4001
-        if STEP_SPAN_WIDE and len({fam_of[q] for q in on}) >= 2 and span < STEP_SPAN_WIDE:
-            # lines of two sources tell a step longer than half the lowest one's period: searched to STEP_SPAN_WIDE
-            npts = int(4001 * STEP_SPAN_WIDE / span) | 1
-            span = STEP_SPAN_WIDE
-        grid = np.linspace(-span, span, npts)
+        grid = np.linspace(-span, span, 4001)
         zj = (J[on, i] / S[on, i])[:, None]
         rr = ((J[on, i][:, None] - om[on][:, None] * grid[None, :] + np.pi) % (2 * np.pi) - np.pi) / S[on, i][:, None]
         lr = (zj ** 2 - np.minimum(rr ** 2, 9.0)).sum(axis=0)     # a carrier off by over 3 errors adds no more
@@ -2471,7 +2466,8 @@ def timing(x, fams, ls=(), fs=FS):
                           t_err_s=round(float(pl["t_err_s"]), 4) if placed else STEP_SCAN_ERR,
                           t_scan_s=round(float(t[i]), 2), placed=placed,
                           place_chi=None if pl is None else pl["chi_drop"], place_blk_s=None if pl is None else pl["blk_s"],
-                          dt_ms=round(1e3 * dt, 4), err_ms=round(1e3 * sig, 4),
+                          dt_ms=round(1e3 * (dt_pl if (STEP_DT_PLACED and dt_pl is not None) else dt), 4),
+                          err_ms=round(1e3 * sig, 4), dt_scan_ms=round(1e3 * dt, 4),
                           dt_placed_ms=None if dt_pl is None else round(1e3 * dt_pl, 4),
                           ambiguity_ms=None if not lowest else round(1e3 / lowest, 3),   # dt is known modulo this: the
                           # period of the lowest carrier that agrees (a 3.3-ms cut on PR113's 176.6-Hz lines read -2.7)
