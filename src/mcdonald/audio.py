@@ -3483,7 +3483,11 @@ def airframe_search(x, fams, fs=FS):
                     if rotor:
                         pl = [F]
                     else:
-                        d_ = np.arange(-COMPANION_TOL, COMPANION_TOL + 1e-12, res / (2.0 * a["companion"]["ratio"] * F))
+                        # (the places reach no farther than the windows' test does: the tone's window less the bins
+                        # a cell reads beside its place)
+                        c0 = a["companion"]["ratio"] * F
+                        reach = max(0.0, max(res, COMPANION_TOL * c0) - (INTEGRATED_HALF + 1) * res) / c0
+                        d_ = np.arange(-reach, reach + 1e-12, res / (2.0 * c0)) if reach > 0 else np.zeros(1)
                         pl = list(F * (1 + d_))
                     ig = integrated(W_cache[0], a, places=pl)
                     found = integrated_places(ig, short=n < SEARCH_SHORT)
@@ -3503,6 +3507,15 @@ def airframe_search(x, fams, fs=FS):
                         if fixed_ and next((G for G, zG in combs_found if abs(G - F) > 0.01 * F and 2 <= round(c / G) <= SEARCH_OWN_K
                                             and abs(c - round(c / G) * G) <= max(res, 5e-4 * c)), None) is not None:
                             why.append("tone on another searched comb")
+                        if fixed_:
+                            # a stronger line just beside the tone's window, leaning in, is not the tone (`_peak_in`):
+                            # the windows' summed power highest outside the window, within 2 Hz of it
+                            ct = max(res, COMPANION_TOL * c)
+                            fb = W_cache[0].f[:len(W_cache[0].colsum)]
+                            inside = np.abs(fb - c) <= ct
+                            beside = (np.abs(fb - c) > ct) & (np.abs(fb - c) <= ct + 2.0)
+                            if inside.any() and beside.any() and W_cache[0].colsum[beside].max() > W_cache[0].colsum[inside].max():
+                                why.append("a stronger line beside the tone's window")
                         side = [hz for sb in fams.get("sidebands", []) for hz in sb.get("hz", ())]
                         if fixed_ and any(abs(k * F - hz) <= max(0.3, 5e-4 * hz) for hz in side for k in (1, 2)):
                             why.append("a sideband")
@@ -3726,20 +3739,25 @@ def tones_summed(f, E, a, F):
 # (the 2026-11-25 set, 922 pairs). On the mixing test of that set (release encode), of the pairs the code of record
 # names alone, the method's own tone test read at the tone's TRUE place (the span's own, as the ideal detector is told
 # it) is passed half of the time at INTEGRATED_NOTE_TONE_HALF dB, where the ideal detector hears half at -20.8 dB.
-# So here, for an entry not named otherwise, a comb and its tones are read window by window and summed before any
-# threshold (`integrated`): the blade-pass scanned over the entry's range in flight only (`_in_flight`), the tone at
-# R F read in every window (the higher of the two bins about its place, the highest within INTEGRATED_HALF bins, capped
-# at INTEGRATED_CAP_TONE), each window's reading summed as it stands (`plain`) and as the per-window likelihood ratio of
-# a tone of unknown strength, u - 1 - ln u for u > 1 (`lr`: a tone heard in a few windows counts where it stands); for
-# a rotor or a proprotor F follows the comb window by window (each window's own fundamental within INTEGRATED_WANDER of
-# the scan's, from the comb's members to the 24th between bins, capped at INTEGRATED_CAP_COMB), and the tone is read at
+# So here, for an entry not named otherwise, its tones are read window by window and summed before any threshold
+# (`integrated`), at the search's own comb candidates (and the lines' series): the tone at R F read in every window
+# (the higher of the two bins about its place, the highest within INTEGRATED_HALF bins, capped at INTEGRATED_CAP_TONE),
+# each window's reading summed as it stands (`plain`) and as the per-window likelihood ratio of a tone of unknown
+# strength, u - 1 - ln u for u > 1 (`lr`: a tone heard in a few windows counts where it stands); a fixed-wing
+# propeller's tone at every place within the tone's window of the comb's fitted F (COMPANION_TOL, as the windows' test
+# reads it); a rotor's or proprotor's in step with the comb window by window (each window's own fundamental within
+# INTEGRATED_WANDER of the comb's, from its members to the 24th read between bins, capped at INTEGRATED_CAP_COMB), at
 # R F_k. Each sum stands against the same reading at ratios INTEGRATED_RING off R, one bin apart, from the same record
-# and the same scan -- the comb's own shaft orders left out, and the places that hold a steady line of their own
-# (INTEGRATED_LINES robust spreads over the ring's median) left out of the null as the ideal detector leaves them
-# out of its own -- as a robust z. An entry with geared tones (CH-47, H-60) sums them too, each source its best ratio,
-# over the root of their number. The comb must stand by the search's own integrated tests at that F (the capped
-# six-harmonic sum against 2,500 fundamentals, or a rotor's long comb), never by members counted. And every guard of
-# the search on its comb and its tone is asked at the place found (see `airframe_search`).
+# -- the comb's own shaft orders left out, and the ring's places that hold a steady line of their own
+# (INTEGRATED_LINES robust spreads over its median) left out of the null as the ideal detector leaves them out of
+# its own -- as a robust z; on a record under SEARCH_SHORT windows the tone must also stand over every place of its
+# ring, lines and all (as `_tone_rivals`). An entry with geared tones (CH-47, H-60) sums them too, each source its
+# best ratio and at most INTEGRATED_SOURCE_CAP, over the root of their number. The comb is held to every test of
+# `comb_ok` (its members standing, loudest at the blade-pass, the fundamental's own test, denser, on another comb,
+# coarser, multiples, a propeller's shaft orders, few under the band, the range, a slower comb), the capped sum's z at
+# INTEGRATED_COMB_Z where the windows' tone is held to SEARCH_Z; and the tone to every guard after it (in flight, on
+# another comb or another searched comb, apart, a sideband, a tone the lines gave to another airframe, contended --
+# by the contender's tone in the windows or integrated).
 INTEGRATED = True
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
@@ -3805,6 +3823,7 @@ class _Windows:
         u = np.maximum(MT, 1.0)
         self.tone = {"plain": MT, "lr": np.minimum(u - 1.0 - np.log(u), INTEGRATED_CAP_LR)}
         self.sums = {k: v.sum(axis=0) for k, v in self.tone.items()}
+        self.colsum = U.sum(axis=0)                # each bin's power summed over the windows, as it stands
         self.UC = np.minimum(U, INTEGRATED_CAP_COMB)
 
     def b(self, hz):

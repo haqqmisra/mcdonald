@@ -2134,9 +2134,9 @@ def test_a_comb_and_its_tones_integrated_over_the_windows():
     check(bool(found) and abs(found[0][0] / F - 1) < 2e-3, "a T56 comb with its tone in a quarter of the windows: found at its F",
           f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
     q, fams = searched(x)
-    t56 = q.get("C-130") or {}
+    row = q.get("C-130") or {}
     check(any(nm.startswith("C-130 with T56") for nm in _names(fams, x)), "and the method names it a T56 C-130",
-          f"{t56.get('evidence')}, {t56.get('integrated') or (t56.get('integrated_tried') or [None])[0]}")
+          f"{row.get('evidence')}, {row.get('integrated') or (row.get('integrated_tried') or [None])[0]}")
     r, found = _integrated_of(t56(8.42), "C-130 with T56")
     check(not found, "the same comb with its tone at 8.42 x: no place passes", f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
     x = (RNG.normal(0, 1.0, len(t)) + 0.25 * np.sin(2 * np.pi * 552.0 * t)).astype(np.float32)
