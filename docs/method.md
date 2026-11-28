@@ -1994,7 +1994,7 @@ test reading is not independent of this development.
   tone at all (broadband), a jet's tones integrated along candidate curves, a rotor's kind from its blade slap.
 
 **A small multirotor** (`drones`, `drones_said`, `drones_plainly`, `DRONE_*`; round 5, agent `drones`). A small electric
-multirotor is heard as harmonic combs on its rotors' blade-pass (or shaft rate), one a rotor, a few per cent apart,
+multirotor is heard as harmonic combs on its rotors' blade-pass (or shaft rate), one a rotor, a few percent apart,
 whose speeds its flight controller changes all the time, so no member holds still for a 4-s window: DREGON's second room
 (IDEAS Ac16) has four rotors within 7 % of each other, each wandering 2-8 % in 4 s, and gave no line and no series. From
 the ground there is no motor tone at p/B times the blade-pass under 4 kHz (DroneNoise: the half and fractional orders
