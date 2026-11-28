@@ -3004,6 +3004,26 @@ def test_a_t6_texan_by_its_power_turbine():
           f"{[k for k, v in q.items() if v['identified']]}")
 
 
+def test_a_c2a_tone_on_its_shaft_order():
+    """The C-2A's tone, 3.749 x its eight-bladed propeller's blade-pass, sits 0.027 % under the propeller's 30th shaft
+    order (30 / 8 = 3.75): two lone lines at 8 and 30 times one spacing near 147.4 Hz, or a comb of members 8, 16, 24 and
+    30 alone, had named a C-2A. Its `ceiling` lies halfway: a tone at 3.75 x names nothing; the C-2A at 3.749 x still is."""
+    print("a C-2A's tone beside its propeller's 30th shaft order")
+    global RNG
+    RNG = np.random.default_rng(20261128)
+    F = 147.45
+    g = F / 8
+    x = tones([(k * F, 0.3 / k) for k in range(1, 9)] + [(3.749 * F, 0.08)], seconds=30, wander=0.0003)
+    got = _names(read_ac(x, fps=30)[1], x)
+    check(len(got) == 1 and got[0].startswith("C-2A"), "a comb on 147.45 Hz with its tone at 3.749 x: a C-2A", f"{[n[:12] for n in got]}")
+    for parts, what in (([(8 * g, 0.25), (30 * g, 0.08)], "lone lines at 8 and 30 times 18.43 Hz"),
+                        ([(k * g, 0.2) for k in (8, 16, 24, 30)], "a comb of members 8, 16, 24 and 30 of 18.43 Hz"),
+                        ([(k * F, 0.3 / k) for k in range(1, 9)] + [(30 * g, 0.08)], "a C-2A's comb with a tone at 3.750 x")):
+        x = tones(parts, seconds=30, wander=0.0003)
+        got = _names(read_ac(x, fps=30)[1], x)
+        check(not any(n.startswith("C-2A") for n in got), f"{what}: no C-2A", f"{[n[:12] for n in got]}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -3043,7 +3063,7 @@ def main():
               test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
-              test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine):
+              test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine, test_a_c2a_tone_on_its_shaft_order):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
