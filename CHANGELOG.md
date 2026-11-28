@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-26)
+## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-28)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
 ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
@@ -28,22 +28,6 @@ losing 0.74 ms at each join (not the 0.12 ms first measured).
 
 **Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
 sourced gun rates, and only on an aircraft.
-
-**One sound event, one count** (round 5). A shot's echoes are counted with it: a short sound within a second after an
-impulse and at least 6 dB under it (in a cabin, within 0.15 s), and small sounds 20 dB or more under an impulse within
-2 s are not counted; a shot is timed at its blast's peak, and records of 2 s or more are read (4 s before). On Kabealo
-et al.'s gunshot clips that no benchmark protocol scored, the onsets per labeled shot fell from 1.92 to 1.18, precision
-within 10 ms rose from 0.42 to 0.72, recall from 0.81 to 0.85, and burst counts agree in 95 % of clips (83 %). No other
-reading of the PURSUE and AARO tracks moved, and no new track is said to be within a gun's rate. A regular run of
-voiced sounds is a voice's syllables and is set against no gun, "most within" a gun's rate means more than half, and a
-gun's rate is set only on an aircraft: the eight NASA tapes and the lecture that were "within the rate of the GAU-23/A"
-no longer are, and the AC-130's live fire reads as before.
-
-**What was said** (round 5). `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
-`mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most
-accurate reading, `--speech-prompt radio` for air traffic and crew radio phraseology, and `--speech-vad off` for keyed
-radio that the voice gate drops. Each setting was measured on development air-traffic speech; the gate stays on by
-default because without it Whisper writes words on noise.
 
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
@@ -83,6 +67,61 @@ code (docs/method.md §11, "The completion round"):
   the range sits at a bound, or other rest tones fit as well.
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
+**Round 5 (2026-11-27 to 2026-11-28): the reference version. Three more aircraft, rotors heard through phones, passes,
+small drones, speech, and a file's history read more closely.** Nine agents worked on development recordings only, after
+a new sealed set had been put aside, and every change was run on every study before it was kept (docs/method.md §11,
+"Round 5"). On the mixing test's five development sets the round names the right aircraft in 9,761 readings where the
+code of record named 8,298, and in 7,811 through a phone where it named 5,151, with no new wrong name: the three wrong
+or false readings left are the old code's own. Read alone, no recording of any development set is named as the wrong
+aircraft. The new sealed set is read once, by the final version.
+- *Three more aircraft.* The CH-53E Super Stallion, named by its tail rotor's hum and its main rotor's beat at the
+  drive's fixed ratio (Roscoe 1993's shaft speeds); the UH-1N Twin Huey, by its tail rotor and a 771-Hz cabin tone (the
+  FAA's type data sheet and MIL-STD-810H); and the T-6 Texan II, by its power turbine, whose ratio to the propeller was
+  read from the engine's FAA data sheet before it was measured. The table now holds ten aircraft.
+- *Through a phone.* The report says where the recording's lowest pitches were cut, and which of the table's rotors turn
+  under that cut; a cut over 120 Hz is more than a phone's own microphone makes (a call's, a voice memo's, or a
+  messaging app's copy). A rotor whose lowest tones were cut is read from its higher ones. A second comb read under the
+  cut is not taken for a second setting of the same aircraft unless the two are heard at different times, and a comb
+  read over the cut is not a rotor where a propeller of the table turns in its window. Read alone through the test's
+  phone, 157 of 486 recordings are named where 115 were, none wrongly.
+- *Fainter aircraft.* Where nothing else names an aircraft, its tones are added up window by window before any threshold
+  is set, and held to every test the other readings ask. The gap to an ideal detector told where the tones are was
+  measured stage by stage: most of it is the comb's test, and about 1-2 dB is to be had without more false names.
+- *New guards, each set by a false name found in development.* A comb on an audio codec's own frame rate (46.875 Hz at
+  48 kHz) names nothing. A naming tone under the record's own low cut names only where it stands out by itself. The
+  T-6's and the C-2A's tones must lie nearer their own ratio than their propeller's shaft order beside it (the C-2A's
+  sits on its 30th, so a C-2A heard only through those two lines is not named). A propeller's shaft orders are no 400-Hz
+  power supply.
+- *An aircraft heard passing* (`passes`), found anywhere in 16-6,000 Hz without being told where to look, with its speed
+  and closest range where every check holds. RECORD 139's A320, which the band-limited `flyover` could not follow, is
+  measured on 42 of its 47 development microphones (closest range 0.93 of the truth, speed 1.01). Outdoors it detects
+  aircraft within about 5 km. It is read on any recording not made on an aircraft.
+- *A small drone* (`drones`): two or more rotors whose speeds keep changing, as a multirotor's flight controller drives
+  them, with their speed. No drone is named in 2,174 development recordings without one; a geared engine, a slower
+  machine's orders, and a passing aircraft's tones are refused.
+- *Shots.* A shot's echoes and the small sounds beside it are counted with it, and records of 2 s or more are read: on
+  gunshot clips that no benchmark protocol scored, the onsets per shot fell from 1.92 to 1.18, precision within 10 ms
+  rose from 0.42 to 0.72, and recall from 0.81 to 0.85. A regular run of voiced sounds is a voice's syllables and is set
+  against no gun, "most within" a gun's rate means more than half, and a gun's rate is set only on an aircraft: the
+  eight NASA tapes and the lecture that were "within the rate of the GAU-23/A" no longer are, and the AC-130's live fire
+  reads as before.
+- *What was said.* `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
+  `mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most
+  accurate reading, `--speech-prompt radio` for air traffic and crew radio phraseology, and `--speech-vad off` for keyed
+  radio that the voice gate drops. Each setting was measured on development air-traffic speech; the gate stays on by
+  default because without it Whisper writes words on noise. Nothing else waits for it.
+- *A file's history, read more closely.* Joins found from the sound's level alone, channel by channel, placed to the
+  sample: PR36, PR44, PR113, and AARO's PR-002 were each processed in pieces of about 20 s, each join losing about 34
+  samples (0.7 ms). A step's instant is placed on the clock lines to a few milliseconds, so PR113's period is 20.0000 s
+  (it was 19.986) and NASA D009's pieces are 20 s too. PR106's two 400-Hz supplies, 0.2 Hz apart, are read apart. Two
+  steep band edges a few hundred hertz apart are told as one filter heard at two loudnesses (Gimbal, NASA D010, AARO's
+  PR-017) or two stages (PR111).
+- *Faster where less is asked.* `flicker`'s look-alikes read only the sound's lines, not the round's slower readings.
+- Tried and withdrawn: scanning an aircraft's whole speed range for the added-up tones; several ways of reading a rotor
+  under a phone's cut (each lost right names or made a second setting); stricter rules for when a pass's speed and range
+  are measurements. Not built: the CH-53K, the AH-64, the MQ-9, the P-3's own tones, and other aircraft without a
+  sourced speed or recordings.
 
 **Rounds 3 and 4 (2026-11-26 to 2026-11-27): named more often in noise, never as the wrong aircraft, and a seventh
 aircraft.** A test that mixes held-out on-board recordings into the corpus's sound tracks, from 36 dB under the track to
