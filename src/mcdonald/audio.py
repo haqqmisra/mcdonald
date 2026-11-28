@@ -6423,7 +6423,7 @@ def lookalike_entries(fields, fps):
 def heard(path, fps, max_s=MAX_S):
     """The rhythms a file's sound carries, folded through fps (`lookalike_entries`), for `flicker.lookalikes`: []
     where there is no sound track, or it is silence."""
-    f = measure(path, fps=Fraction(fps).limit_denominator(100000) if fps else None, max_s=max_s).fields
+    f = measure(path, fps=Fraction(fps).limit_denominator(100000) if fps else None, max_s=max_s, light=True).fields
     return tuple(f.get("lookalikes") or ())
 
 
@@ -6788,7 +6788,7 @@ def drones_plainly(d):
 
 
 # ---- the stage ----------------------------------------------------------------------------------------
-def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=None, platform=None):
+def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=None, platform=None, light=False):
     """Read the sound track of `path` (from t0, for `seconds`, at most max_s): a Found. `fps` overrides the
     video's frame rate (an audio-only file has none); `rpm` asks for the shaft-order profile at that speed;
     `platform` (`PLATFORMS`) is what the sound was recorded on -- an aircraft for a catalog record when not given,
@@ -6912,15 +6912,19 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
             fams["sidebands"] = [sb for sb in fams.get("sidebands", []) if not any(on2(h) for h in sb.get("hz", ()))]
     except Exception as e:
         fams["part_error"] = str(e)
+    # `light` (round 5, the lead's merge): a caller that wants only the lines' families (`heard`, for flicker's
+    # look-alikes: `lookalike_entries` reads families alone) skips the three slow readings round 5 added -- the drones,
+    # the passes, and the chunk marks -- which took the footage suite past its time limit (job 65699)
     try:
-        fields["drones"] = drones(x, fams)
+        if not light:
+            fields["drones"] = drones(x, fams)
     except Exception as e:                          # the lines stand without it
         fields["drones"], fields["drones_error"] = None, str(e)
     try:
         fields["impulses"] = impulses(x, platform=platform)
     except Exception as e:
         fields["impulses"], fields["impulses_error"] = None, str(e)
-    if PASS_IN_MEASURE and platform != "aircraft":
+    if PASS_IN_MEASURE and platform != "aircraft" and not light:
         # a microphone that rides with an aircraft hears its own machinery without Doppler: no pass is read there
         try:
             fields["passes"] = passes(x)
@@ -6934,7 +6938,8 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
     except Exception as e:                          # the lines stand without it
         fields["edge"], fields["edge_error"] = None, str(e)
     try:
-        fields["marks"] = chunk_marks(path, info, t0, span, fields.get("timing"))
+        if not light:
+            fields["marks"] = chunk_marks(path, info, t0, span, fields.get("timing"))
     except Exception as e:                          # the lines stand without it
         fields["marks"], fields["marks_error"] = None, str(e)
     if rate is None:
