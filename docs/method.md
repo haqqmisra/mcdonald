@@ -1341,9 +1341,14 @@ named:
   a C-17's hold and back): with 1 s, six sounds 0.35-0.96 s after a shot of the AC-130J's live fire were taken for
   its echoes where the gun fires every 0.3 s. Bursts are read on the events' blocks, as before (the peak's place moved
   a spacing by up to 10 ms and flipped D029's vote on the GAU-23/A's rate). Records of `IMP_MIN_S` (2 s) or more are
-  read (4 s before: PR119's 2.78 s and 522 of Kabealo's 847 clips were not). Development clips, 10 ms: precision
-  0.42 -> [P], recall 0.81 -> [R]; burst counts agree in 83 % -> [B] of clips. PR117-PR119: no shot, cut at both ends
-  (PR119 read for the first time).
+  read (4 s before: PR119's 2.78 s and 522 of Kabealo's 847 clips were not). On the 1,822 development clips, within
+  10 ms: precision 0.42 -> 0.72 (95 % over the 391 recordings: +0.26 to +0.34), recall 0.81 -> 0.85 (+0.02 to +0.06);
+  events 1.92 -> 1.18 a labeled shot; burst counts agree in 83 % -> 95 % of clips; within 50 ms recall 0.912 -> 0.897
+  (a shot lost in 70). Unchanged where nothing should move: every other field of the 152 PURSUE and 34 AARO records;
+  the same 8 records said to be within a gun's rate (no new one); the AC-130J's live fire read exactly as before;
+  425 development cabin spans, the same 12 with a gun's rate; AeroSonicDB's 1,479 training clips, 130 -> 132 with a
+  regular burst (two flyovers whose dense onsets thinned into short regular runs). PR117-PR119: no shot, cut at both
+  ends (PR119 read for the first time).
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
