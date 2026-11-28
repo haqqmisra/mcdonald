@@ -1298,12 +1298,12 @@ had to fall in, at the record's own rate of steps, over every period tried (`PER
 Where the period plus the step (plus up to two periods of the lowest agreeing line) lands within two errors of a whole
 number of seconds known to 2 ms, the pieces' length is said with the chance of so close a fit. PR113: 20.0000 +- 0.0010 s
 (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was 19.981), marks at -0.700 s, so
-its pieces were cut on a longer recording's timeline; period and step fit pieces of 20.000 s that each lost 11.95 ms
-(the step read -4.72 ms plus one 60-Hz period; a fit that close by accident 0.005), as the PURSUE analysis found by
-hand. The steps called are those of 9c3653c; only their instants, their dt and the period's reading move. A placed
+its pieces were cut on a longer recording's timeline; period and step fit pieces of 19.99993 +- 0.00024 s that each
+lost 12.07 ms (the step read -4.60 ms plus one 60-Hz period; a fit that close to 20 s by accident 0.005), as the PURSUE
+analysis found by hand (11.75 +- 0.29 ms). The steps called are those of 9c3653c; only their instants, their dt and the period's reading move. A placed
 step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on the branch nearest the scan's:
 planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091) where the scan read +0.197 (+0.098
-to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688).
+to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688 +- 0.013).
 
 *Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5). A sound processed in pieces
 and joined can mark each join in its level: on PR36, PR44, PR113 and AARO's PR-002 the level falls 12-36 dB within a
@@ -1329,7 +1329,8 @@ fall on the same joins, their step (the sound lost) added to the marks' period g
   every other of the lines' eight joins; chance 5e-8); PR-002 left 19.999292 +- 0.000072 s (3 of 3, 5e-4). Their marks
   start at the files' first samples (offsets +0.02 to +0.10 ms). Together 19.9992924 +- 0.0000029 s (chi-square 0.5 on
   3): pieces of 20.000 s (960,000 samples at 48 kHz) each losing 33.96 +- 0.14 samples, 34; PR113's lines measure the
-  loss apart, +0.723 +- 0.023 ms (34.7 samples), so its pieces were 20.00002 +- 0.00003 s. No other read channel of the
+  loss apart, +0.688 +- 0.013 ms (33.0 samples; the scan's own reading +0.723 +- 0.023), so its pieces were
+  19.999986 +- 0.000017 s. No other read channel of the
   36 tracks gives a period (best chance on the others: 1).
 - *Tested* (`test_audio`): a quiet channel cut into 20-s pieces, each losing 34 samples and fading in, beside a busy
   one: 6 of 6 marks, the period to 7 us, each mark within one sample of its join, the busy channel not read; the quiet
