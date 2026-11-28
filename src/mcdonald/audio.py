@@ -79,14 +79,14 @@ CODEC_RATES = (48000, 44100, 32000, 24000, 22050, 16000)
 CODEC_COMB_HZ = 0.003  # Hz: a comb whose fundamental lies this close to a codec's frame rate (rate / frame) is that
                        # encoder's frames, not a machine's, and names nothing (`_on_codec_frames`). Round 5 (agent rotors):
                        # an AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window; a CH-47 cabin
-                       # planted at 12 dB in an 8-s PURSUE track (DOD_111689057, the `real` study) was named a CH-53E on a
+                       # planted at 12 dB in PR39's 5.8-s track (DOD_111689057, the `real` study) was named a CH-53E on a
                        # searched comb fitted at 46.875 Hz with a chance 6.6-z peak at 21.0 Hz. Of the 857 CH-53E namings
                        # of the development mixes (all on CH-53E spans; its tail rotor really turns there: 614 within
                        # 0.3 Hz), 2 lie within 0.003 Hz of 46.875 and 32 within 0.02
 CODEC_COMB_SIGMAS = 2.0  # ... and, where the record's own lines read that codec's frame family (`families`' codec), within
                        # this many of the comb's own fitted uncertainty (`_search_f0`'s sd): on a record of a few windows
                        # the fit places a comb only so closely, and the frame family's comb is read off its rate by that
-                       # much. Integration round r9b (the full development mixes): on PURSUE's 6-s NASA track
+                       # much. Integration round r9b (the full development mixes): on PR39's 5.8-s track
                        # DOD_111689057 (3 windows, the codec's family read) a V-22 and a C-130J cabin were named CH-53E on
                        # combs fitted at 46.878 and 46.879 Hz (sd 0.0061, 0.0066), and an MQ-9 decoy (`airframes`) from a
                        # candidate at 46.875
@@ -620,7 +620,7 @@ PROPELLERS = [
          companion=dict(ratio=3.7476, what="the power turbine's own turning at 3.748 x the blade-pass (500 Hz at 133.4 Hz)",
                         measured="3.7467-3.7481 followed in step with the comb on 14 spans of 7 DVIDS T-6 cockpit shoots in "
                                  "flight, 2017-2026 (median 3.7475); 14.990 / 4 = 3.7476 from the engine's data sheet",
-                        # `ceiling` (`_tone_ceiling`): the tone is heard only nearer its own ratio than the propeller's 15th
+                        # `ceiling` (`_tone_over`): the tone is heard only nearer its own ratio than the propeller's 15th
                         # shaft order, 15 / 4 = 3.75, 0.064 % above it: under halfway, 3.7488. Measured (round 5): the T-6's
                         # 15 development spans read alone, by the lines 3.7470-3.7488 x, in step 3.7467-3.7481; the false
                         # naming it ends, an AeroSonicDB background clip with no aircraft (000000_2022-12-11_10-08-08), at
@@ -3498,7 +3498,7 @@ SPEECH_BEST = "large-v3"          # the most accurate measured, at 1.8-3 times t
                                   # distil-large-v3 and v3.5 read air traffic no better than small.en (ATCOSIM 27.0 and
                                   # 23.2 %) and take no prompt; medium.en ran as the default does at a slower decoder
 SPEECH_BEAM = 5                   # beam 1 cost 0.8-2.6 points on ATCOSIM for every model
-SPEECH_VAD = True                 # Silero's gate stays on: without it every model wrote words on noise -- on 16-21 of
+SPEECH_VAD = True                 # Silero's gate stays on: without it every model wrote words on noise -- on 15-21 of
                                   # the 22 PURSUE/AARO channels with no speech (by the crew-speech study's reading) and on
                                   # 22-120 of 120 AeroSonicDB background clips (small.en through large-v3), against none
                                   # with it. It drops some keyed radio speech (it heard none of D009's 115 s of air-ground
@@ -5374,7 +5374,7 @@ INTEGRATED_COMB_Z = 6.0      # the comb at the place: the capped sum's z against
                              # long comb standing. Lower is no safe door: a blind detector of the same statistics over
                              # the 2026-11-25 mixes names 4 other-aircraft readings of 13,104 with the comb at 6 and 35
                              # at 4 (an NP2000 C-130H as a C-2A, MQ-9s, a C-27J, a P-8: `match`'s blind_eval)
-INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for the UH-1Y the weaker of its two tones). Set on the
+INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for an entry with a partner tone, the UH-1Y's and the UH-1N's, the weaker of the two). Set on the
                              # blind detector's null tails: AeroSonicDB's 1,479 training clips reach 7.9 (plain) with the
                              # comb at z 4; the other aircraft of the 2026-11-25 mixes name 4 readings at 8 (one clip)
 INTEGRATED_GEARED_Z = 12.0   # an entry's geared tones summed (plain or lr), each source at most ...
@@ -7212,7 +7212,7 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
         fams["part_error"] = str(e)
     # `light` (round 5, the lead's merge): a caller that wants only the lines' families (`heard`, for flicker's
     # look-alikes: `lookalike_entries` reads families alone) skips the three slow readings round 5 added -- the drones,
-    # the passes, and the chunk marks -- which took the footage suite past its time limit (job 65699)
+    # the passes, and the chunk marks (and the low_cut_hz field) -- which took the footage suite past its time limit (job 65699)
     try:
         if not light:
             fields["drones"] = drones(x, fams)
