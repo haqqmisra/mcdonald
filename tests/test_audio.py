@@ -992,6 +992,56 @@ def test_a_rotor_heard_from_above_its_low_cut():
           f"named {q['identified']}, long comb {q['long_comb']}, on other {q['on_other']}")
 
 
+def test_a_rotor_under_the_records_cut():
+    """An H-60 through a phone that cut its sound under 60 Hz: the rotor's 17.24 and 34.5 Hz are gone, x3-x8 and the
+    tail rotor's 79.5 Hz are kept. The record's own cut is read from its floor (`low_cut`), and a rotor whose blade-pass
+    lies under it is read as one under the band is: from its members over the cut, five of its first six standing.
+    Named. A comb on 2 F with the same tone (its even members only over the cut) is not."""
+    print("a rotor under the record's own cut")
+    from scipy.signal import butter, sosfilt
+    F = 17.24
+    hp = lambda x: sosfilt(butter(4, 60.0, btype="high", fs=FS, output="sos"), x).astype(np.float32)
+    x = hp(tones_([(k * F, 0.08) for k in range(1, 9)] + [(4.611 * F, 0.08)], seconds=60))
+    cut = A.low_cut(x)
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(36 <= cut <= 60 and any("H-60" in n for n in got), "an H-60 heard from x3 over a 60-Hz cut is named",
+          f"cut {cut} Hz; named {got}; series {[round(s['f0_hz'], 2) for s in fams.get('series', [])]}")
+    x = hp(tones_([(k * F, 0.08) for k in range(2, 9, 2)] + [(4.611 * F, 0.08)], seconds=60))
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(not any("H-60" in n for n in got), "a comb on 2 F with the same tone is not", f"named {got}")
+    x = tones_([(k * F, 0.08) for k in range(1, 9)] + [(4.611 * F, 0.08)], seconds=60)
+    check(A.low_cut(x) == A.BAND[0], "a record with its low end kept has no cut", f"cut {A.low_cut(x)}")
+
+
+def test_a_rotor_over_the_records_cut():
+    """An Osprey at 333 rpm through a chain that cut its sound under 90 Hz (steeply), as a phone's chain does: the cut
+    taken before the chain's own floor is added (its codec's, 26 dB down), so the proprotors' 16.6, 33.2, and 49.8 Hz
+    are gone under that floor. The record's own cut is read from its floor (`low_cut`), and the rotor's comb is read over it: its long comb
+    from the cut up, and SEARCH_MOST of its first six members over the cut (x4-x9), not of x1-x6, three of which the
+    chain did not keep. Named. A comb on 2 F with the same tone is not; a record with its low end kept has no cut."""
+    print("a rotor read over the record's own cut")
+    from scipy.signal import butter, sosfilt
+    F = 16.61
+    def phone(parts):
+        x = sosfilt(butter(8, 90.0, btype="high", fs=FS, output="sos"), tones_(parts, seconds=60))
+        return (x + RNG.normal(0, 0.05, len(x))).astype(np.float32)
+    x = phone([(k * F, 0.03) for k in range(1, 25)] + [(55.49 * F, 0.03)])
+    cut = A.low_cut(x)
+    ls, fams = read_ac(x)
+    q = {s.split()[0] + (" 333" if "333" in s else ""): v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}
+    q = q.get("MV-22/CV-22 333") or {}
+    check(42 <= cut <= 85 and q.get("identified") and q.get("long_comb"), "an Osprey heard from x4 over a 90-Hz cut is named",
+          f"cut {cut} Hz; named {q.get('identified')}, present {q.get('present')}, long comb {q.get('long_comb')} (p {q.get('long_p')})")
+    x = phone([(k * F, 0.03) for k in range(2, 25, 2)] + [(55.49 * F, 0.03)])
+    ls, fams = read_ac(x)
+    got = named(fams, x)
+    check(not any("MV-22" in n for n in got), "a comb on 2 F with the same tone is not", f"named {got}")
+    x = tones_([(k * F, 0.03) for k in range(1, 25)], seconds=60)
+    check(A.low_cut(x) == A.BAND[0], "a record with its low end kept has no cut", f"cut {A.low_cut(x)}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -2133,7 +2183,8 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut):
+              test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut,
+              test_a_rotor_under_the_records_cut, test_a_rotor_over_the_records_cut):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
