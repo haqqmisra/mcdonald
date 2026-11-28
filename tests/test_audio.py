@@ -852,8 +852,10 @@ def test_speech_is_optional_and_said_plainly():
     words = A.SPEECH_PROMPTS["radio"].lower().replace(",", " ").replace(".", " ").split()
     check(all(w in words for w in nato), "the radio prompt holds the NATO alphabet and niner",
           f"missing {[w for w in nato if w not in words]}")
-    check(A.SPEECH_VAD is False and A.SPEECH_BEAM == 5, "no voice-activity gate (it drops keyed radio speech), beam 5",
+    check(A.SPEECH_VAD is True and A.SPEECH_BEAM == 5, "the voice-activity gate on by default (without it, words on noise), beam 5",
           f"vad {A.SPEECH_VAD}, beam {A.SPEECH_BEAM}")
+    check("no voice gate" in A.speech_said(dict(available=True, model="m", prompt=None, vad=False, segments=[], words=0)),
+          "a reading without the gate says that words on noise are possible")
     said = A.speech_said(dict(available=True, model="m", prompt="radio", segments=[dict(t0_s=1.0, t1_s=2.5, text="Roger.")],
                               words=1))
     check("[1.0-2.5 s] Roger." in said and "guide" in said and "prompt radio" in said,
@@ -870,8 +872,8 @@ def test_speech_is_optional_and_said_plainly():
     rng = np.random.default_rng(20261128)
     quiet = A.speech(np.zeros(10 * FS, np.float32), model=A.SPEECH_FAST)
     hiss = A.speech(rng.normal(0, 0.02, 10 * FS).astype(np.float32), model=A.SPEECH_FAST)
-    check(quiet["words"] == 0 and hiss["words"] == 0, f"{A.SPEECH_FAST}: 10 s of silence and of noise give no words",
-          f"{quiet['words']} and {hiss['words']} words")
+    check(quiet["words"] == 0 and hiss["words"] == 0 and quiet["vad"],
+          f"{A.SPEECH_FAST}, gated: 10 s of silence and of noise give no words", f"{quiet['words']} and {hiss['words']} words")
 
 
 def test_a_targeted_search_finds_a_weak_airframe():

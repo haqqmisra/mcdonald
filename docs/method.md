@@ -1323,6 +1323,27 @@ named:
 - *Read*: the AC-130J's live fire (DVIDS 826283, 62-220 s): regular bursts at 133-207 a minute, most within the
   GAU-23/A's; PR117-PR119: no shot. Tested on drawn clicks 0.3 s apart (200 a minute), a record starting loud
   mid-word (cut), a half-second fade in and out (not cut), and noise (nothing).
+- *One sound event, one count* (round 5, 2026-11-27; `_impulse_onsets`, `_impulse_events`). On Kabealo et al.'s
+  gunshots (the benchmark, read once on 4a5422c) the reader gave 2.5 onsets a labeled shot. Set on the clips no
+  protocol scored (the 521 one-device clips under 4 s and the 1,301 single array channels: development data, though
+  they share the scored clips' sessions and range), the extra onsets were a shot's echoes off the range's berms and
+  buildings, 0.05-0.7 s later at each device's own delays, a median 12.5 dB weaker and short (15 ms over the median,
+  against a shot's 55 ms), and small sounds (wind, handling) 20-45 dB under the shot beside them. Shape does not mark
+  an echo: the next shot is a closer copy of a shot than its echo is (band profiles correlate 0.89 against 0.50). So an
+  onset is timed at the largest excursion of its first two blocks (`IMP_PEAK_S`, its blast's peak: a block's start
+  led the labels by a median 5 ms); an onset within `ECHO_S` (1 s: a reflector within 170 m) after an impulse,
+  `ECHO_DB` (6 dB) or more under it and held over the median for at most `ECHO_HELD_S` (0.1 s; a weaker shot that
+  follows, quieter because a phone's gain dropped, holds a median 135 ms), is its echo; and an event more than
+  `MASK_DB` (20 dB) under an impulse within `MASK_S` (2 s) is not counted. An *impulse* rises `IMP_SHARP_DB` (20 dB)
+  within two blocks: Kabealo's shots a median 30.5 dB (84.5 % at 20 dB or more), the PURSUE and AARO tracks' speech a
+  median 4.8-9.8 dB (0-5 %). Grouping after every onset had turned speech's syllables into regular bursts (NASA D029
+  12 -> 28). Inside a cabin (`CABINS`: an aircraft, a car) an echo is looked for only within `ECHO_CABIN_S` (0.15 s,
+  a C-17's hold and back): with 1 s, six sounds 0.35-0.96 s after a shot of the AC-130J's live fire were taken for
+  its echoes where the gun fires every 0.3 s. Bursts are read on the events' blocks, as before (the peak's place moved
+  a spacing by up to 10 ms and flipped D029's vote on the GAU-23/A's rate). Records of `IMP_MIN_S` (2 s) or more are
+  read (4 s before: PR119's 2.78 s and 522 of Kabealo's 847 clips were not). Development clips, 10 ms: precision
+  0.42 -> [P], recall 0.81 -> [R]; burst counts agree in 83 % -> [B] of clips. PR117-PR119: no shot, cut at both ends
+  (PR119 read for the first time).
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
