@@ -2511,7 +2511,8 @@ def impulses_said(r, platform="aircraft"):
         return ""
     cut = [w for w, v in (("start", r["edges"]["start"]), ("end", r["edges"]["end"])) if v]
     txt = (f"Impulses: {r['inner']} inside the record"
-           + (f" (and {r['echoes']} echoes, counted with their sounds)" if r.get("echoes") else "")
+           + ((f" (and {r['echoes']} echo, counted with its sound)" if r["echoes"] == 1 else
+               f" (and {r['echoes']} echoes, counted with their sounds)") if r.get("echoes") else "")
            + (f"; it starts or ends mid-sound ({' and '.join(cut)}): cut there" if cut else ""))
     reg = [b for b in r["bursts"] if b["regular"] and not b.get("syllables")]
     syl = [b for b in r["bursts"] if b["regular"] and b.get("syllables")]
