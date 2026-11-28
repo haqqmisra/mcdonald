@@ -1353,7 +1353,7 @@ named:
   records -- NASA debriefings and air-ground tapes (D008, D010, D011, D013, D025, D026, D027) and Ruppelt's lecture
   (PR160) -- carried "most within the rate of the GAU-23/A": their syllables come in regular runs at 80-200 a minute.
   On every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS spans and the AC-130J's
-  live fire, Kabealo's development clips, 828 ATCOSIM and UWB-ATCC development utterances), what told them apart was
+  live fire, Kabealo's development clips, the 825 ATCOSIM and UWB-ATCC development utterances read), what told them apart was
   voicing: the 60 ms after a syllable's onset repeat at the speaker's pitch period. The median over a burst's events of
   the best normalized correlation at a lag of 3.3-12.5 ms (80-300 Hz) was 0.69 for 312 runs of speech (5 % under 0.28)
   and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the AC-130W's 401135 0.17-0.27).
