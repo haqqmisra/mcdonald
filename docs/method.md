@@ -1284,6 +1284,69 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   controls give the scan's false-step rate. PR111, PR166 and FLIR: no timing step over floors of
   0.10-0.18 ms. Most tracks have no two clocks to read (no carriers).
 
+*A step's instant on the lines, and the period with its error* (`_place_step`, `_period_fit`; IDEAS Ac12, round 5,
+2026-11-27). The scan reads the phase every 0.05 s through a 1-Hz low-pass with fits 0.4 s away, so it knows a step's
+instant to about +-0.2 s, and PR113's eight joins gave it a period of 19.986 s. Each step is now placed on its agreeing
+carriers' own phase: 10-ms blocks over +-2 s (20 and 40 ms where no carrier is steady enough in 10), a cubic for the
+wander plus a jump at every block edge within 0.8 s of the scan's instant, the carriers' residuals summed as a
+chi-square, the least sum refined between edges by a parabola, its error where the sum rises by 1 (at least a block
+over the root of 12); a placement over 0.4 s from the scan's instant is not taken (planted cuts on D026 and FLIR were
+placed 0.3-0.5 s off on a wandering carrier). The period is refitted on the placed instants by weighted least squares
+(errors scaled by the scatter where it is wider), its mark nearest the record's start given with its error, and its
+chance: given the two steps that set it, each other mark holding one of the record's steps within the window a step
+had to fall in, at the record's own rate of steps, over every period tried (`PERIOD_P` 0.001 to say "pieces joined").
+Where the period plus the step (plus up to two periods of the lowest agreeing line) lands within two errors of a whole
+number of seconds known to 2 ms, the pieces' length is said with the chance of so close a fit. PR113: 20.0000 +- 0.0010 s
+(was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was 19.981), marks at -0.700 s, so
+its pieces were cut on a longer recording's timeline; period and step fit pieces of 20.000 s that each lost 11.95 ms
+(the step read -4.72 ms plus one 60-Hz period; a fit that close by accident 0.005), as the PURSUE analysis found by
+hand. The steps called are those of 9c3653c; only their instants and the period's reading move.
+
+*Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5). A sound processed in pieces
+and joined can mark each join in its level: on PR36, PR44, PR113 and AARO's PR-002 the level falls 12-36 dB within a
+quarter of a millisecond and comes back over 2-20 ms (a fade-in from nought, as a decoder makes at the first frame of
+a piece encoded on its own; on PR44's left channel a steady offset falls to nought and ramps back). Each channel is read
+on its own at the file's own rate (two carrying the same sound, once): 0.25-ms block levels; a drop where the next 1 ms
+stands 12 dB under the median of the 20 ms before and the block before is still within 6 dB of it, back within 3 dB in
+40 ms; its sample where the energy over 0.5 ms before most exceeds that after. A channel with more than two drops a
+second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117-PR119, AARO's Satellite, Gimbal and
+Go Fast; ENF-WHU's 8-kHz recordings) is not read. Every drop-to-drop gap over 1, 2 and 3 votes for a period; the 200
+most voted are grown out from their drops (a drop within 0.3 ms of each mark, the period refitted each round); the
+chance, given the two drops that set it, of so many of the other marks holding a drop at the channel's own rate,
+times the number of periods there were to try, must be under 0.001. Where the deep marks fall on twice the period of
+the clock lines' steps (PR113's every other join is shallow), or the marks between them stand at their instants
+(Fisher's method against 2,000 of the record's own instants), the period is the shorter one; where the lines' steps
+fall on the same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
+- *PURSUE and AARO* (rerun of the corpus, round 5): PR36 left 19.9992958 +- 0.0000087 s (6 of 6, chance 2e-17); PR44
+  left 19.9992915 +- 0.0000032 s (15 of 15, 2e-56; right 11 of 15); PR113 both 19.999298 +- 0.000011 s (4 of 4 deep, on
+  every other of the lines' eight joins; chance 5e-8); PR-002 left 19.999292 +- 0.000072 s (3 of 3, 5e-4). Their marks
+  start at the files' first samples (offsets +0.02 to +0.10 ms). Together 19.9992924 +- 0.0000029 s (chi-square 0.5 on
+  3): pieces of 20.000 s (960,000 samples at 48 kHz) each losing 33.96 +- 0.14 samples, 34; PR113's lines measure the
+  loss apart, +0.723 +- 0.023 ms (34.7 samples), so its pieces were 20.00002 +- 0.00003 s. No other read channel of the
+  36 tracks gives a period (best chance on the others: 1).
+- *Tested* (`test_audio`): a quiet channel cut into 20-s pieces, each losing 34 samples and fading in, beside a busy
+  one: 6 of 6 marks, the period to 7 us, each mark within one sample of its join, the busy channel not read; the quiet
+  channel unprocessed, or with twelve such notches at random instants, gives none.
+
+*Two supplies in one short piece* (`part_supplies`; IDEAS Ac13, round 5). In PR106's one 5-s piece (bins 0.2 Hz) the
+full-resolution step blended its two supplies, 0.22 Hz apart, into 399.75 Hz, read the second's x5 (1997.9 Hz) as a
+sideband of the bus and its 199.80-Hz family as unlocked. Each harmonic's peaks near k times the bus, divided by k, are
+split into the two groups the most harmonics hold, each read from the harmonics where the two stand two bins apart
+(three or more each, two holding both): PR106 399.806 Hz (x3, 5, 6, 9) and 399.597 Hz (x5-x10), the ledger's 399.82 and
+399.58-399.61; its 199.80-Hz family is half the second (locked to the power supply). It runs after the namings, so the
+targeted search reads the record as before; only PR106's readings move on the corpus (its bus, sideband, clock kind,
+and the frame-rate folds of the bus). Tested on 4.5 s of two drawn supplies (both within 0.03 Hz; one supply alone is
+not parted).
+
+*One filter at two loudnesses* (`_two_loudnesses`; IDEAS Ac15, round 5). Where the background (the median over 1-s
+segments) ends 200 Hz or more under the loud passages at a steep edge or a wall, the two spectra's difference just
+above the lower edge is set against what it was 0.5-2 kHz below it, where the loud passages still stand 10 dB over their
+floor. Through one filter the difference holds (the quieter sound only crosses the -30-dB mark sooner); through a stage
+of its own the background falls away by its wall's depth. A rise of 10 dB or more is two stages (PR111: 56.5 dB at its
+11.22-kHz wall), under 5 dB one filter (Gimbal 2.9 dB, 14.07 over 13.80 kHz; NASA D010 4.7 dB; AARO PR-017 4.1 dB); the
+background is said apart only where it is not one filter. Tested on a drawn steep filter heard quiet and loud (one
+filter, the edges 340 Hz apart) and on PR111's drawn case (two stages).
+
 **A targeted search** (`airframe_search`; added 2026-11-22, the acoustics survey's Ac7, harmonic-sum detection). A line
 must stand 12 dB over its surroundings in half the 4-s windows; a weak propeller does not, though its power, averaged
 over every window and summed over its harmonics, stands clear of the noise. For each airframe of the table not already
