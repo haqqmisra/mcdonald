@@ -3156,6 +3156,7 @@ def airframe_search(x, fams, fs=FS):
     mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
     out = []
     W_cache = [None]          # the record's windows for `integrated`, read once, only where it is asked
+    ig_of = {}                # each entry's `integrated` reading, once (a contender's is asked on another's comb)
     for a in PROPELLERS:
         if a["name"] in named:
             continue
@@ -3431,7 +3432,7 @@ def airframe_search(x, fams, fs=FS):
                         from scipy.stats import norm
                         zs_ = max(zs_, float(norm.isf(max(_long_comb(f, E, F, given)["p_all"], 1e-300))))
                     return float(zs_)
-                ig = integrated(W_cache[0], a, comb_z)
+                ig = ig_of[a["name"]] = integrated(W_cache[0], a, comb_z)
                 found = integrated_places(ig)
                 fixed_ = not rotor
                 tried_ig = []
@@ -3474,6 +3475,18 @@ def airframe_search(x, fams, fs=FS):
                         why.append("tone on another searched comb")
                     if contended(a, F) is not None:
                         why.append("contended")
+                    else:
+                        # ... or by the contender's own tone read the same way, integrated, on this comb
+                        for b in _contenders(a, F):
+                            if b.get("measured_flight_hz"):
+                                rb = ig_of.get(b["name"])
+                                if rb is None:
+                                    rb = ig_of[b["name"]] = integrated(W_cache[0], b, lambda F_, rotor=b.get("kind") in ("rotor", "proprotor"): comb_z(F_, rotor))
+                                near_ = np.abs(rb["places"] / F - 1) <= 0.003
+                                zt_b = np.fmax(np.nan_to_num(rb["tone"]["plain"], nan=-99.0), np.nan_to_num(rb["tone"]["lr"], nan=-99.0))
+                                if near_.any() and zt_b[near_].max() >= INTEGRATED_TONE_Z:
+                                    why.append(f"contended by {b['name'].split(' with ')[0].split(' helicopter')[0]}, integrated")
+                                    break
                     tried_ig.append(dict(f0_hz=round(F, 3), **rd_, refused=why))
                     if not why:
                         pick = dict(pick or dict(airframe=a["name"], z=None, tone_z=None, first_z=None, windows=n),
@@ -3850,7 +3863,11 @@ def integrated(W, a, comb_z):
             for k in ("plain", "lr"):
                 P = np.stack([q[k] for q in gs])
                 geared[k] = np.nansum(P, axis=0) / np.sqrt(np.maximum(np.sum(np.isfinite(P), axis=0), 1))
-    return dict(places=Fs, tone=need, geared=geared, comb=np.array([comb_z(float(F)) for F in Fs]),
+    # a followed rotor's place is the mean of its windows' own fundamentals: what the guards, the range in flight and
+    # the comb's z are asked at (the scan's own F only says where each window's was looked for: a comb on 11.38 Hz,
+    # outside a CH-47's range, is followed from a scan place of 11.31)
+    at = Fs if Fk is None else Fk.mean(axis=1)
+    return dict(places=at, scan=Fs, tone=need, geared=geared, comb=np.array([comb_z(float(F)) for F in at]),
                 Fk=Fk, rotor=rot)
 
 
@@ -3865,7 +3882,8 @@ def integrated_places(r):
     return [(float(r["places"][i]), dict(comb=round(float(zc[i]), 1), tone=round(float(zt[i]), 1),
                                          geared=None if zg[i] < -98 else round(float(zg[i]), 1),
                                          by="tone" if zt[i] >= INTEGRATED_TONE_Z else "geared",
-                                         Fk_sd=None if r["Fk"] is None else round(float(np.std(r["Fk"][i]) / r["places"][i]), 5)))
+                                         Fk_sd=None if r["Fk"] is None else round(float(np.std(r["Fk"][i]) / r["places"][i]), 5),
+                                         scan=round(float(r["scan"][i]), 4)))
             for i in order]
 
 

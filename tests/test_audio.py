@@ -2082,6 +2082,87 @@ def test_one_comb_is_one_aircrafts():
           f"{[g[:40] for g in got]}")
 
 
+# ---- round 5 (2026-11-27, agent `match`): a comb and its tones integrated over every window ---------------------------
+def _integrated_of(x, word):
+    """The `integrated` reading of the first entry whose name starts with `word`, on record x, with the search's own
+    comb z (the capped sum against 2,500 fundamentals; for a rotor the long comb too), as `airframe_search` reads it."""
+    from scipy.stats import norm
+    a = next(q for q in A.PROPELLERS if q["name"].startswith(word))
+    f, E, n = A._mean_excess(x)
+    fw, Ew, _ = A._excess_windows(x)
+    res = f[1] - f[0]
+
+    def cv(F):
+        h = [A._peak_near(f, E, k * F, max(res / 2, 0.003 * k * F)) for k in range(1, A.SEARCH_K + 1) if A.BAND[0] <= k * F <= A.COMB_TOP]
+        return float(np.mean(np.minimum(h, A.SEARCH_CAP))) if h else 0.0
+    null = np.array([cv(F) for F in np.geomspace(9.0, 400.0, 2500)])
+    med = float(np.median(null))
+    mad = 1.4826 * float(np.median(np.abs(null - med))) or 1e-9
+    rot = a.get("kind") in ("rotor", "proprotor")
+
+    def comb_z(F):
+        z = (cv(F) - med) / mad
+        if rot:
+            z = max(z, float(norm.isf(max(A._long_comb(f, E, F, ())["p_all"], 1e-300))))
+        return z
+    r = A.integrated(A._Windows(fw, Ew), a, comb_z)
+    return r, A.integrated_places(r)
+
+
+def test_a_comb_and_its_tones_integrated_over_the_windows():
+    """A cabin's tone is heard in a few windows (an ideal detector finds a T56 C-130's 10 dB over the recording's own
+    floor in a median 12 % of the windows of the 2026-11-25 spans), and a rotor's tone wanders with its blade-pass:
+    the mean excess spectrum the search reads dilutes the one and smears the other. Read window by window and summed
+    before any threshold (`integrated`), against the same reading at ratios 2-8 % off: a T56 comb with its tone in a
+    quarter of the windows is found; so is a wandering CH-47 with its 61.44 x tone; a comb with a tone at another ratio,
+    a steady line with no comb under it, and noise are not."""
+    print("a comb and its tones read window by window and summed: intermittent and wandering tones found, nothing else")
+    global RNG
+    RNG = np.random.default_rng(20261128)
+    t = np.arange(int(60 * FS)) / FS
+    F = 67.9
+
+    def t56(ratio, tone_amp=0.25):
+        x = RNG.normal(0, 1.0, len(t))
+        for k, amp in ((1, 0.05), (2, 0.04), (3, 0.03), (4, 0.03)):
+            x += amp * np.sin(2 * np.pi * k * F * t + RNG.uniform(0, 6.3))
+        gate = (np.floor(t / 4.0) % 4 == 0).astype(float)            # on in one 4-s block of every four
+        x += tone_amp * gate * np.sin(2 * np.pi * ratio * F * t + RNG.uniform(0, 6.3))
+        return x.astype(np.float32)
+    x = t56(8.129)
+    r, found = _integrated_of(x, "C-130 with T56")
+    check(bool(found) and abs(found[0][0] / F - 1) < 2e-3, "a T56 comb with its tone in a quarter of the windows: found at its F",
+          f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
+    f, E, n = A._mean_excess(x)
+    tz = A._z_local(f, E, 8.129 * F, A.COMPANION_TOL * 8.129 * F, peak=True)
+    check(bool(found) and found[0][1]["tone"] > tz, "and its tone stands higher integrated than in the mean spectrum",
+          f"integrated {found and found[0][1]['tone']}, mean spectrum z {round(float(tz), 1)}")
+    r, found = _integrated_of(t56(8.42), "C-130 with T56")
+    check(not found, "the same comb with its tone at 8.42 x: no place passes", f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
+    x = (RNG.normal(0, 1.0, len(t)) + 0.25 * np.sin(2 * np.pi * 552.0 * t)).astype(np.float32)
+    r, found = _integrated_of(x, "C-130 with T56")
+    check(not found, "a steady 552-Hz line with no comb under it: no place passes", f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
+    # a CH-47 whose rotor wanders 0.3 %, its tone geared to it
+    G = 11.26
+    dev = 0.003 * np.sin(2 * np.pi * 0.05 * t + 0.4)
+    x = RNG.normal(0, 1.0, len(t))
+    for k in range(2, 17):
+        x += 0.05 * np.sin(2 * np.pi * np.cumsum(k * G * (1 + dev)) / FS + RNG.uniform(0, 6.3))
+    x += 0.12 * np.sin(2 * np.pi * np.cumsum(61.44 * G * (1 + dev)) / FS)
+    x = x.astype(np.float32)
+    r, found = _integrated_of(x, "CH-47")
+    f, E, n = A._mean_excess(x)
+    tz = A._z_local(f, E, 61.44 * G, A.COMPANION_TOL * 61.44 * G, peak=True)
+    check(bool(found) and found[0][1]["tone"] >= A.INTEGRATED_TONE_Z, "a CH-47 wandering 0.3 %, its tone followed window by window: found",
+          f"{[(round(q[0], 3), q[1]) for q in found[:2]]}; the mean spectrum's tone z {round(float(tz), 1)}")
+    hits = 0
+    for i in range(6):
+        x = RNG.normal(0, 1.0, int(30 * FS)).astype(np.float32)
+        for word in ("C-130 with T56", "C-130J", "H-60", "CH-47", "MV-22/CV-22 Osprey in airplane", "UH-1Y"):
+            hits += bool(_integrated_of(x, word)[1])
+    check(hits == 0, "noise alone (6 records of 30 s, six entries each): no place passes", f"{hits}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2112,7 +2193,7 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_comb_and_its_tones_integrated_over_the_windows):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
