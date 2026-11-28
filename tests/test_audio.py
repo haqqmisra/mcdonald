@@ -2133,10 +2133,10 @@ def test_a_comb_and_its_tones_integrated_over_the_windows():
     r, found = _integrated_of(x, "C-130 with T56")
     check(bool(found) and abs(found[0][0] / F - 1) < 2e-3, "a T56 comb with its tone in a quarter of the windows: found at its F",
           f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
-    f, E, n = A._mean_excess(x)
-    tz = A._z_local(f, E, 8.129 * F, A.COMPANION_TOL * 8.129 * F, peak=True)
-    check(bool(found) and found[0][1]["tone"] > tz, "and its tone stands higher integrated than in the mean spectrum",
-          f"integrated {found and found[0][1]['tone']}, mean spectrum z {round(float(tz), 1)}")
+    q, fams = searched(x)
+    t56 = q.get("C-130") or {}
+    check(any(nm.startswith("C-130 with T56") for nm in _names(fams, x)), "and the method names it a T56 C-130",
+          f"{t56.get('evidence')}, {t56.get('integrated') or (t56.get('integrated_tried') or [None])[0]}")
     r, found = _integrated_of(t56(8.42), "C-130 with T56")
     check(not found, "the same comb with its tone at 8.42 x: no place passes", f"{[(round(q[0], 3), q[1]) for q in found[:2]]}")
     x = (RNG.normal(0, 1.0, len(t)) + 0.25 * np.sin(2 * np.pi * 552.0 * t)).astype(np.float32)
