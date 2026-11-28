@@ -2082,6 +2082,46 @@ def test_one_comb_is_one_aircrafts():
           f"{[g[:40] for g in got]}")
 
 
+# ---- round 5 (2026-11-27, agent rotors): helicopters named by their tail rotor's comb --------------------------------
+def test_a_ch53e_by_its_tail_rotor():
+    """A CH-53E's cabin: its four-bladed tail rotor's comb (46.6 Hz and harmonics) with the seven-bladed main rotor's
+    blade-pass at 0.4479 x it is a CH-53E; the comb alone is not, nor with a line 3 % off the ratio; a CH-53K's tail
+    (48.05 Hz) with its main rotor at the same ratio is outside where the CH-53E flies; and the entry's seven geared
+    sources together name it without its comb, where six do not."""
+    print("a CH-53E by its tail rotor")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    T, R = 46.6, a["companion"]["ratio"]
+    comb = [(k * T, 1.0 / k) for k in range(1, 7)]
+
+    def reading(parts, seed, seconds=60):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=seconds)
+        ls, fams = read_ac(x)
+        return x, fams, [q for q in A.airframe_search(x, fams) if q["identified"]]
+    x, fams, hits = reading(comb + [(R * T, 0.5)], 51)
+    got = sorted({n.split(" ")[0].replace("search:", "") for n in named(fams)} | {q["airframe"].split()[0] for q in hits})
+    check(got == ["CH-53E"], "the tail rotor's comb with the main rotor's blade-pass at 0.448 x: a CH-53E, and nothing else", f"{got}")
+    x, fams, hits = reading(comb, 52)
+    check(not named(fams) and not hits, "the tail rotor's comb alone: nothing", f"{named(fams)} {[q['airframe'][:20] for q in hits]}")
+    x, fams, hits = reading(comb + [(1.03 * R * T, 0.5)], 53)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits) and not any("CH-53E" in n for n in named(fams)),
+          "with the line 3 % off the ratio: no CH-53E", f"{named(fams)} {[q['airframe'][:20] for q in hits]}")
+    K = 48.05                                     # a CH-53K's tail rotor (720 rpm, four blades), its main rotor at 0.448 x
+    x, fams, hits = reading([(k * K, 1.0 / k) for k in range(1, 7)] + [(R * K, 0.5)], 54)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits) and not any("CH-53E" in n for n in named(fams)),
+          "a CH-53K's tail rotor at 48.05 Hz with the same ratio: outside the CH-53E's range, not named",
+          f"{named(fams)} {[(q['airframe'][:20], q['f0_hz']) for q in hits]}")
+    src = [s_["ratios"][0] for s_ in a["geared"]["tones"]]
+    x, fams, hits = reading([(r * T, 0.06) for r in src], 55)
+    h = [q for q in hits if q["airframe"].startswith("CH-53E")]
+    check(bool(h) and h[0].get("evidence") == "together" and h[0]["together"]["standing"] == 7,
+          "its seven geared sources without the comb: named by its tones together", f"{[q.get('together') for q in h]}")
+    x, fams, hits = reading([(r * T, 0.06) for r in src[:6]], 56)
+    check(not any(q["airframe"].startswith("CH-53E") for q in hits), "six of them without the comb: not",
+          f"{[(q['airframe'][:12], q.get('together')) for q in hits]}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2112,7 +2152,7 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
