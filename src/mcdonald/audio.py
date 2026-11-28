@@ -3238,12 +3238,13 @@ def airframe_search(x, fams, fs=FS):
         # a step of a twentieth of a per cent: in steps of res/4 a CH-47's 11.25 Hz was never tried (0.56 % apart), and
         # its tone, 61.44 times further out, was looked for 2.5 Hz off (held-out sourcing, 2026-11-22)
         grid = np.arange(bpf * (1 - _match(a)), bpf * (1 + _match(a)), min(res / 4, 5e-4 * bpf))
-        # a rotor's or proprotor's blade-pass under the record's own low cut (`low_cut`; round 5) is read as one under the
-        # band is (a CH-47's): from its members over the cut, its fundamental not asked, four of its first five members
-        # over the cut standing (SEARCH_MOST_UNDER) unless its long comb stands; its summed comb against its own null
+        # a rotor's or proprotor's blade-pass under the record's own low cut (`low_cut`; round 5), where the chain took the
+        # comb's bottom (`freed`, below), is read as one under the band is (a CH-47's): from its members over the cut, its
+        # fundamental not asked, five of its first six members over the cut standing (SEARCH_MOST_UNDER) unless its long
+        # comb stands, its summed comb over those six against its own null. The places tried are the search's own
         up = a.get("kind") in ("rotor", "proprotor") and cut > BAND[0] and bpf * (1 + _match(a)) < cut
         low_f = cut if up else BAND[0]
-        vals = [comb_up(F) if up else comb(F)[0] for F in grid]
+        vals = [comb(F)[0] for F in grid]
         # the grid's local maxima, best first (at most SEARCH_TRY): a track's own strong line near the blade-pass can hold
         # the best place while the airframe's comb stands at the next (an H-60 planted at 17.24 Hz beside a track's line
         # at 17.37, round r3)
@@ -3254,7 +3255,7 @@ def airframe_search(x, fams, fs=FS):
         rotor = a.get("kind") in ("rotor", "proprotor")
         FL = _long_comb_place(f, E, bpf, given, _match(a)) if rotor else None
         if FL is not None:
-            grid, vals = np.append(grid, FL), np.append(vals, comb_up(FL) if up else comb(FL)[0])
+            grid, vals = np.append(grid, FL), np.append(vals, comb(FL)[0])
         tried, seen = [], []
         for i in places + ([len(grid) - 1] if FL is not None else []):
             own_place = FL is not None and i == len(grid) - 1
@@ -3282,7 +3283,7 @@ def airframe_search(x, fams, fs=FS):
             bottom = F if F >= BAND[0] else 2 * F
             freed = up and _z_local(f, E, bottom, max(res / 2, 0.003 * bottom), peak=True) < SEARCH_TONE_Z
             low_f = cut if freed else BAND[0]
-            z = (comb_up(F0) - med_up) / mad_up if freed else (comb(F0)[0] - med) / mad
+            z = (comb_up(F0) - med_up) / mad_up if freed else (vals[i] - med) / mad
             if z >= SEARCH_Z:
                 combs_found.append((F, float(z)))
             h = comb(F)[1]
