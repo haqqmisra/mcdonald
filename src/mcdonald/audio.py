@@ -3798,7 +3798,9 @@ def tones_summed(f, E, a, F):
 # median 12 % of the windows of a T56 C-130's spans, 20 % of a CH-47's, 42 % of an Osprey's, and the comb in 19-32 %
 # (the 2026-11-25 set, 922 pairs). On the mixing test of that set (release encode), of the pairs the code of record
 # names alone, the method's own tone test read at the tone's TRUE place (the span's own, as the ideal detector is told
-# it) is passed half of the time at INTEGRATED_NOTE_TONE_HALF dB, where the ideal detector hears half at -20.8 dB.
+# it) -- or its geared tones summed (`tones_summed`) -- is passed by half of them at -10.8 dB, where the ideal detector
+# hears half at -20.8 dB; for a CH-47, whose rotor wanders, at -6.5 dB against -29.6 (the round's decomposition, agent
+# `match`: round5/agents/match/NOTES.md).
 # So here, for an entry not named otherwise, its tones are read window by window and summed before any threshold
 # (`integrated`), at the search's own comb candidates (and the lines' series): the tone at R F read in every window
 # (the higher of the two bins about its place, the highest within INTEGRATED_HALF bins, capped at INTEGRATED_CAP_TONE),
@@ -3819,11 +3821,15 @@ def tones_summed(f, E, a, F):
 # another comb or another searched comb, apart, a sideband, a tone the lines gave to another airframe, contended --
 # by the contender's tone in the windows or integrated).
 INTEGRATED = True
-INTEGRATED_SCAN = False      # the range in flight scanned for places as well (the ceiling study's reading; not adopted)
-INTEGRATED_ROTOR_FIRST = True   # a rotor's comb held to the fundamental's two tests here too (False: not; see below)
-INTEGRATED_READ_HIGH = False    # a series on m F holding F's harmonics is F's comb (see `read_high`)
-INTEGRATED_STEADY_BESIDE = True  # a followed tone outdone by a fixed line within the follower's reach is that line's
+INTEGRATED_SCAN = False      # the range in flight scanned for places as well (the ceiling study's reading; not adopted:
+                             # on 782 replayed readings of the 2026-11-25 set it changed one, the search's own candidates
+                             # already sit where the integrated tones pass)
 INTEGRATED_SCAN_TRY = 3      # ... its best places tried
+INTEGRATED_ROTOR_FIRST = False   # True: a rotor's comb held to the fundamental's two tests here too. False (adopted): not,
+                             # but for a rotor beating within MATCH of a propeller's shaft speed (the H-60). With the tests
+                             # kept the path named 177 new readings of the 2026-11-25 mixes; without them 623, none wrong
+INTEGRATED_READ_HIGH = True  # a series of the lines on m F holding F's harmonics is F's comb (see `read_high`)
+INTEGRATED_STEADY_BESIDE = True  # a followed tone outdone by a fixed line within the follower's reach is that line's
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
 INTEGRATED_CAP_TONE = 20.0   # a tone's window power over the noise counts at most this (13 dB): one loud instant of
@@ -3836,10 +3842,13 @@ INTEGRATED_COMB_K = 24       # a rotor's comb read to this member (and to INTEGR
 INTEGRATED_COMB_TOP = 420.0  # Hz
 INTEGRATED_RING = (0.02, 0.08)   # the ring: ratios this far off either side of R (as SEARCH_BESIDE, SUMMED_RING)
 INTEGRATED_LINES = 6.0       # a ring place this many robust spreads over the ring's median holds a line: left out
-INTEGRATED_NOTE_TONE_HALF = None   # (filled from the measurement)
 INTEGRATED_COMB_Z = 6.0      # the comb at the place: the capped sum's z against 2,500 fundamentals (SEARCH_Z), or the
-                             # long comb standing
-INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for the UH-1Y the weaker of its two tones)
+                             # long comb standing. Lower is no safe door: a blind detector of the same statistics over
+                             # the 2026-11-25 mixes names 4 other-aircraft readings of 13,104 with the comb at 6 and 35
+                             # at 4 (an NP2000 C-130H as a C-2A, MQ-9s, a C-27J, a P-8: `match`'s blind_eval)
+INTEGRATED_TONE_Z = 8.0      # the naming tone's z (plain or lr; for the UH-1Y the weaker of its two tones). Set on the
+                             # blind detector's null tails: AeroSonicDB's 1,479 training clips reach 7.9 (plain) with the
+                             # comb at z 4; the other aircraft of the 2026-11-25 mixes name 4 readings at 8 (one clip)
 INTEGRATED_GEARED_Z = 12.0   # an entry's geared tones summed (plain or lr), each source at most ...
 INTEGRATED_SOURCE_CAP = 6.0  # ... this z: a CH-47's seven sources reach 15.9 at most, an H-60's five 13.4
 
