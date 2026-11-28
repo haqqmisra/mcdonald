@@ -534,6 +534,35 @@ PROPELLERS = [
                  "rotor at 100% Nr' -- the tail's blade-pass 46.6 Hz, the main's 20.9 Hz (0.4481 x). Measured on DVIDS 869019, "
                  "888073, 850888, 888080, 302350, 837495, 860434, 715633, 541358, 409265, 849808, 487684, 995381, 534789, "
                  "860825, 989085 (cabin, ramp, and cockpit in flight): tail blade-pass 45.66-47.36 Hz"),
+    # The UH-1N (round 5, 2026-11-27, agent `rotors`): the Air Force's twin-engine Huey (the Bell 212). Its two-bladed
+    # main rotor beats at 10.8 Hz, under the band (heard from its 2nd member, as a CH-47's), its two-bladed tail rotor at
+    # 55.4 Hz: 27.7 / 5.40 = 5.1296 x by the military standard's speeds (below), and 5.1292 and 5.1298 x on the two
+    # cabin spans of the development sets (DVIDS 1020574, 1st Helicopter Squadron 2026; 790040, 459th Airlift Squadron
+    # 2021), each read on the main rotor's own axis (`follow_comb`; round 2's stack). Every cabin and cockpit span in
+    # flight (those two and DVIDS 970636, 459th Airlift Squadron 2025: three shoots) holds a tone at 71.35 x (771 Hz,
+    # 13-35 dB over its floor; what turns there was not found -- the transmission's input shaft, 6,600 rpm, turns at
+    # 10.185 x, and its 7th order would sit at 71.30 x): the name needs it too (`partner`, as the UH-1Y's 139.5 x), for
+    # a tone near 55 Hz alone is where tracks carry hum's sidebands. Heard from the ground at the hover (DVIDS 862578,
+    # 92nd Air Refueling Wing 2022; 855771, 413th Flight Test Squadron 2022) the tail line stands at 5.132 and 5.128 x (read
+    # on the tail's own axis), and the 771-Hz tone does not: it is a sound of the cabin. In flight the main rotor turned
+    # 10.64-10.79 Hz (98.5-99.9 % of 324 rpm; the data sheet's power-on range is 314-324 rpm). The UH-1H and the two-
+    # bladed AH-1 turn the same rotor speed and tail ratio (the standard gives them the same row), but no recording of
+    # either was measured, nor whether they carry the 771-Hz tone.
+    dict(name="UH-1N Twin Huey helicopter with a two-bladed main rotor at 324 rpm (the Bell 212)",
+         plain=("a UH-1N Huey helicopter", "the twin-engine Huey, with a two-bladed rotor"),
+         blades=2, rpm=324.0, kind="rotor",
+         measured_flight_hz=(10.63, 10.80), measured_ground_hz=None,
+         companion=dict(ratio=5.1296, what="the tail rotor's blade-pass at 5.13 x the main rotor's (55.4 Hz at 10.8 Hz)",
+                        measured="5.1292 and 5.1298 on two DVIDS UH-1N cabin spans in flight (2021, 2026); 5.128 and 5.132 "
+                                 "heard from the ground at the hover (two more clips, 2022)",
+                        partner=dict(ratio=71.35, what="a steady tone at 71.35 x the blade-pass (771 Hz at 10.8 Hz)",
+                                     measured="71.34-71.43 on three DVIDS UH-1N cabin and cockpit spans in flight (2021, 2025, "
+                                              "2026), 13-35 dB over its floor")),
+         sources="MIL-STD-810H, Method 514.8, Annex C, Table 514.8C-XIVa (Department of Defense, 31 January 2019): UH-1, main "
+                 "rotor 1P 5.40 Hz with 2 blades, tail rotor 1T 27.7 Hz with 2 blades (the main rotor's blade-pass 10.8 Hz, the "
+                 "tail's 55.4 Hz). FAA Type Certificate Data Sheet H4SW, Revision 37 (2021), Bell 212: rotor limits, power "
+                 "on, maximum 324 rpm, minimum 314 rpm; '100% (33,000 rpm) corresponds to 6600 rpm engine output shaft speed'. "
+                 "Measured on DVIDS 1020574, 790040, 970636 (cabin and cockpit in flight): main blade-pass 10.64-10.79 Hz"),
 ]
 # Not in the table, for want of a sourced propeller speed: the MQ-9. Heard from the ground in flight (DVIDS 776121) its
 # blade-pass sweeps 67-76 Hz with Doppler, over a T56's 68, but its second tone sits at an integer 9.00 x (611 Hz at 68)

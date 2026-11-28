@@ -2122,6 +2122,28 @@ def test_a_ch53e_by_its_tail_rotor():
           f"{[(q['airframe'][:12], q.get('together')) for q in hits]}")
 
 
+def test_a_uh1n_by_its_two_tones():
+    """A UH-1N's cabin: its two-bladed rotor's comb on 10.75 Hz (under the band, heard from x2), the tail rotor at
+    5.1296 x and the 771-Hz tone at 71.35 x: a UH-1N; without the 771-Hz tone (as heard from the ground), nothing; with
+    the tail line 3 % off its ratio, nothing."""
+    print("a UH-1N by its two tones")
+    F = 10.75
+    comb = [(k * F, 0.8 / (1 + 0.1 * k)) for k in range(2, 17)]
+
+    def reading(parts, seed):
+        global RNG
+        RNG = np.random.default_rng(seed)
+        x = tones_(parts, seconds=60)
+        ls, fams = read_ac(x)
+        return sorted({n.split(" ")[0].replace("search:", "") for n in named(fams, x)})
+    got = reading(comb + [(5.1296 * F, 0.5), (71.35 * F, 0.3)], 61)
+    check(got == ["UH-1N"], "a comb on 10.75 Hz with its tail rotor at 5.13 x and a tone at 71.35 x: a UH-1N", f"{got}")
+    got = reading(comb + [(5.1296 * F, 0.5)], 62)
+    check(not any(g.startswith("UH-1N") for g in got), "with the tail rotor alone: no UH-1N", f"{got}")
+    got = reading(comb + [(1.03 * 5.1296 * F, 0.5), (71.35 * F, 0.3)], 63)
+    check(not any(g.startswith("UH-1N") for g in got), "with the tail line 3 % off its ratio: no UH-1N", f"{got}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -2152,7 +2174,7 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor):
+              test_one_comb_is_one_aircrafts, test_a_ch53e_by_its_tail_rotor, test_a_uh1n_by_its_two_tones):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
