@@ -1336,6 +1336,15 @@ fall on the same joins, their step (the sound lost) added to the marks' period g
   one: 6 of 6 marks, the period to 7 us, each mark within one sample of its join, the busy channel not read; the quiet
   channel unprocessed, or with twelve such notches at random instants, gives none.
 
+*A propeller's members are no supply* (`_bus_comb`, `BUS_COMB_P`, `BUS_COMB_HELD`; round 5, found by agent props).
+A T-6 cockpit (DVIDS 568694) had its propeller's 400.26 Hz (3 x 133.42, the 12th of its shaft orders on 33.36 Hz) read
+as an aircraft's 400-Hz power, and a drawn T-6 its x3 and x6: the bus had no guard like the mains' denser comb. Lines
+that would make a supply but sit, with DENSE_MORE more of the record's lines, two of them under it, on a comb f0 / m,
+are that comb's, where so many lines fall on it by accident under 0.001 (each other line within its tolerance of a
+multiple, Poisson, over the spacings tried) and its members over 500 Hz are not held as a crystal (a supply's own
+family, FLIR's quarter or PR111's half of its bus, is). 568694: refused, the comb on 33.355 Hz holding 6 lines, 4
+under it, chance 4e-5; every bus of the corpus kept.
+
 *Two supplies in one short piece* (`part_supplies`; IDEAS Ac13, round 5). In PR106's one 5-s piece (bins 0.2 Hz) the
 full-resolution step blended its two supplies, 0.22 Hz apart, into 399.75 Hz, read the second's x5 (1997.9 Hz) as a
 sideband of the bus and its 199.80-Hz family as unlocked. Each harmonic's peaks near k times the bus, divided by k, are

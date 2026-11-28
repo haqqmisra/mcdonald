@@ -3136,6 +3136,38 @@ def test_a_c2a_tone_on_its_shaft_order():
         check(not any(n.startswith("C-2A") for n in got), f"{what}: no C-2A", f"{[n[:12] for n in got]}")
 
 
+def test_a_propellers_members_are_no_bus():
+    """A T-6 cockpit (DVIDS 568694; props, round 5): the propeller's comb on 133.4 Hz puts its 3rd and 6th members at
+    400.3 and 800.6 Hz, where a 400-Hz supply's 1st and 2nd would be, and they had been read as "an aircraft's 400-Hz
+    power". Lines that are members of a denser comb holding many more of the record's lines, a comb not held as a
+    crystal, are that comb's. A supply beside a propeller elsewhere, and a supply with its own steady half-frequency
+    family (PR111's 199.80 Hz), stay supplies."""
+    print("a propeller's members are no 400-Hz supply")
+    rng = np.random.default_rng(1128)                      # its own draws: the other checks' stay as they were
+
+    def draw(parts, seconds=30.0, wander=0.0):
+        t = np.arange(int(seconds * FS)) / FS
+        x = rng.normal(0, 1.0, len(t))
+        for hz, a in parts:
+            if wander:
+                ph = 2 * np.pi * np.cumsum(hz + wander * hz * np.sin(2 * np.pi * 0.11 * t + rng.uniform(0, 6.3))) / FS
+            else:
+                ph = 2 * np.pi * hz * t + rng.uniform(0, 6.3)
+            x += a * np.sin(ph)
+        return x.astype(np.float32)
+    ls, fams = read(draw([(k * 133.44, 0.3 / k) for k in range(1, 9)], wander=0.0003), fps=30)
+    check(not fams.get("bus") and not fams.get("bus_possible") and (fams.get("not_bus") or {}).get("comb"),
+          "a comb on 133.44 Hz to its 8th member: its x3 and x6 are no supply", f"{fams.get('bus')}, {fams.get('not_bus')}")
+    ls, fams = read(draw([(k * 399.6, 0.3) for k in (1, 2, 3, 4, 5)] + [(k * 68.0, 0.3 / k) for k in range(1, 9)],
+                         wander=0.0), fps=30)
+    check(fams.get("bus") and abs(fams["bus"]["f0_hz"] - 399.6) < 0.1 and not fams.get("not_bus"),
+          "a supply (x1-x5) beside a propeller on 68 Hz: the supply", f"{fams.get('bus')}, {fams.get('not_bus')}")
+    ls, fams = read(draw([(k * 399.6, 0.3) for k in (1, 2, 3, 4, 5)] + [(k * 199.8, 0.2) for k in (1, 3, 5, 7, 9, 11, 13, 15)]),
+                    fps=30)
+    check(fams.get("bus") and abs(fams["bus"]["f0_hz"] - 399.6) < 0.1 and not fams.get("not_bus"),
+          "a supply with its steady half-frequency family: the supply", f"{fams.get('bus')}, {fams.get('not_bus')}")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -3178,7 +3210,7 @@ def main():
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
               test_a_propeller_in_the_window_of_a_comb_read_over_the_cut, test_the_low_cut_is_said,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine,
-              test_a_c2a_tone_on_its_shaft_order):
+              test_a_c2a_tone_on_its_shaft_order, test_a_propellers_members_are_no_bus):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
