@@ -971,6 +971,27 @@ def test_a_mains_track_follows_the_grid():
           f"{None if not r else (r['ks'], r['how'][:40], round(rms, 4))}")
 
 
+def test_a_rotor_heard_from_above_its_low_cut():
+    """A CH-47 through a phone whose low cut took x1 and x2: the lines read its even members as a series on 2 F (and
+    nothing on F, for want of a member at x1 or x2), while its whole comb stands member by member from x3. The search
+    names it: a series on 2 F, 3 F, or 4 F is F's own comb heard from above where F's long comb stands (`read_high`,
+    round 5). A comb on 2 F alone (nothing between its members) is still nobody's CH-47."""
+    print("a rotor heard from above its low cut")
+    F = 11.25
+    x = tones_([(k * F, 0.25 if k % 2 == 0 else 0.035) for k in range(3, 25)] + [(61.44 * F, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    q = {s.split()[0]: v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}["CH-47"]
+    series = [round(s["f0_hz"], 2) for s in fams.get("series", [])]
+    check(any(abs(G - 2 * F) < 0.1 for G in series) and q["identified"] and q["long_comb"],
+          "a CH-47 heard from x3, its even members a series on 2 F, is named",
+          f"series {series}; named {q['identified']}, long comb {q['long_comb']} (p {q['long_p']}), on other {q['on_other']}")
+    x = tones_([(k * F, 0.25) for k in range(4, 25, 2)] + [(61.44 * F, 0.2)], seconds=60)
+    ls, fams = read_ac(x)
+    q = {s.split()[0]: v for s, v in ((q["airframe"], q) for q in A.airframe_search(x, fams))}["CH-47"]
+    check(not q["identified"] and not q["long_comb"], "a comb on 2 F alone, with the same tone, is not",
+          f"named {q['identified']}, long comb {q['long_comb']}, on other {q['on_other']}")
+
+
 def test_a_rotor_through_a_phone_is_no_t56():
     """A CH-47 cabin through a phone: its x6 (67.49 Hz) alone over the phone's low cut, with x13-x16 above it and a cabin
     line at 549.0 Hz (8.134 x 67.49). Not a T56; a T56's own lone line with its tone still is."""
@@ -2112,7 +2133,7 @@ def main():
               test_a_propellers_comb_of_two_members, test_a_tone_on_another_searched_comb,
               test_a_comb_names_only_where_the_airframe_flies,
               test_a_blade_pass_on_a_slower_comb, test_a_comb_with_no_fundamental_shows_more_of_itself,
-              test_one_comb_is_one_aircrafts):
+              test_one_comb_is_one_aircrafts, test_a_rotor_heard_from_above_its_low_cut):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))
