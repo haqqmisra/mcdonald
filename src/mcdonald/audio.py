@@ -3631,6 +3631,25 @@ def airframe_search(x, fams, fs=FS):
     for q in out:
         if (q.get("few_members") or {}).get("tone_shared"):
             q["identified"] = False
+    # the integrated reading names one aircraft, and none beside another (INTEGRATED_ONE): it is the weakest evidence of
+    # the search, and where the record holds another of the table's aircraft named by any other reading (or a second one
+    # integrated), a second aircraft at its evidence is more likely the first one's own lines -- a C-130J cabin named by
+    # its lone line at 102.06 Hz was named an H-60 as well, on 17.33 Hz (DVIDS 826391 at -18 dB, the 2026-11-25 set,
+    # on Cannon). The Osprey's three settings are one aircraft. Cost, measured on that set's mixes: 9 of the path's 570
+    # new right readings, all in tracks that hold a T56 gunship of their own (PR117-PR119)
+    if INTEGRATED_ONE:
+        def aircraft(name):
+            b = next((e for e in PROPELLERS if e["name"] == name), None)
+            return ("ratio", (b.get("companion") or {}).get("ratio")) if b and b.get("kind") == "proprotor" else name
+        by_other = {aircraft(nm) for nm in named} | {aircraft(q["airframe"]) for q in out
+                                                     if q["identified"] and q.get("evidence") != "integrated"}
+        by_ig = {aircraft(q["airframe"]) for q in out if q["identified"] and q.get("evidence") == "integrated"}
+        for q in out:
+            if q["identified"] and q.get("evidence") == "integrated":
+                me = aircraft(q["airframe"])
+                if (by_other - {me}) or (by_ig - {me}):
+                    q["identified"] = False
+                    q["integrated_withdrawn"] = "another aircraft named in the record"
     return out
 
 
@@ -3830,6 +3849,7 @@ INTEGRATED_ROTOR_FIRST = False   # True: a rotor's comb held to the fundamental'
                              # kept the path named 177 new readings of the 2026-11-25 mixes; without them 623, none wrong
 INTEGRATED_READ_HIGH = True  # a series of the lines on m F holding F's harmonics is F's comb (see `read_high`)
 INTEGRATED_STEADY_BESIDE = True  # a followed tone outdone by a fixed line within the follower's reach is that line's
+INTEGRATED_ONE = True        # the integrated reading names one aircraft, and none beside another (end of `airframe_search`)
 INTEGRATED_TOP = 3000.0      # Hz: the highest tone place read (the UH-1Y's partner, 139.5 x 19.91 = 2,777 Hz)
 INTEGRATED_CAP_COMB = 10.0   # a comb member's window power over the noise counts at most this (10 dB), as SEARCH_CAP
 INTEGRATED_CAP_TONE = 20.0   # a tone's window power over the noise counts at most this (13 dB): one loud instant of
