@@ -4661,6 +4661,13 @@ DRONE_HALF_DB = 2.0      # ... and where the halves stand this much over the qua
                          # and the rotors turn at half of it (development: the Yuneec H520E hovering 3.6-5.1 dB at 153 Hz,
                          # a two-bladed blade-pass; DREGON on board -0.1 to 1.3 dB whichever its comb was). Said only
                          # where a multirotor is named; it names nothing itself
+DRONE_LOCK_SMOOTH = 4    # frames (1 s): the paths are smoothed over this before a lock is judged
+DRONE_LOCK_MOVE = 0.01   # a piece whose first comb moves at least this much (sd of ln F, smoothed) ...
+DRONE_LOCK_SHARE = 0.15  # ... while the pair's ratio moves less than this share of it is one geared machine (an MQ-1 on a
+                         # taxiway: 0.07; drones' rotors 0.18 at the 1st percentile, 0.63 at the median, DroneNoise)
+DRONE_LOCK_ACROSS = 0.005  # pieces whose pairs hold one ratio within this (ln; two paths read it to 0.2-0.5 %) ...
+DRONE_LOCK_PIECES = 3    # ... at least this many of them ...
+DRONE_LOCK_SPAN = 0.03   # ... while their first combs lie this far apart (ln) are one geared machine too
 DRONE_TRIES = 3          # combs looked for in a piece, each under the members of the ones before it masked
 DRONE_OCTAVE = 0.1       # pieces whose combs lie within this (in octaves) of a whole number of octaves apart are one
                          # comb read on its shaft rate in one piece and its blade-pass in another
@@ -4871,14 +4878,20 @@ def drones(x, fams=None, fs=FS, seed=0):
                                 for e in eps[:DRONE_NULL_N // 2]])
                 z2 = (m2 - nm2.mean()) / (nm2.std(ddof=1) + 1e-9)
                 F2 = _drone_refined(Z2, p2, Fg)
-                q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 3),
-                         z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2))
+                one_s = np.ones(DRONE_LOCK_SMOOTH) / DRONE_LOCK_SMOOTH
+                f_sd = float(np.std(np.convolve(lw, one_s, "valid")))
+                r_sd = float(np.std(np.convolve(np.log(F2) - lw, one_s, "valid")))
+                q.update(second_hz=round(float(np.median(F2)), 2), ratio=round(float(np.exp(np.median(np.log(F2 / F)))), 4),
+                         z2=round(float(z2), 1), present2=round(float(np.mean(Z2[np.arange(b - a), p2] >= DRONE_FRAME_Z)), 2),
+                         f0_sd=round(f_sd, 4), ratio_sd=round(r_sd, 4),
+                         locked=f_sd >= DRONE_LOCK_MOVE and r_sd < DRONE_LOCK_SHARE * f_sd)
                 q["halves_db"] = _drone_halves(Gp, g, F)
                 cands.append(q)
                 if q["z2"] >= DRONE_Z2 and q["present2"] >= DRONE_PRESENT2:
                     passed.add("second")
-                    pieces.append(q)
-                    break
+                    pieces.append(q)                # a locked pair is judged with the others below, then dropped
+                    if not q["locked"]:
+                        break
             # this comb stands but is no rotor of a multirotor (held still, a known family, the level's swing, or no
             # second comb): its members are masked and the next comb is looked for under it (a DVIDS quadcopter clip's
             # steady 59.34-Hz camera hum, z 28, stood over the drone's own comb in every piece)
@@ -4886,6 +4899,20 @@ def drones(x, fams=None, fs=FS, seed=0):
             Zp = (_drone_sum(Gp, g, sh)[1] - mu) / sd
         for k_ in passed:
             gates[k_] += 1
+    # a pair of combs whose ratio holds while both move is one machine geared to itself (an MQ-1's engine and its
+    # propeller through a 2.43:1 gearbox: 0.8233, 0.8228 and 0.8234 in three pieces while the engine went 57-61 Hz),
+    # not two rotors, whose speeds a flight controller sets apart
+    geared = {i for i, q in enumerate(pieces) if q["locked"]}
+    for i, qi in enumerate(pieces):
+        mates = [j for j, qj in enumerate(pieces) if abs(np.log(qj["ratio"] / qi["ratio"])) <= DRONE_LOCK_ACROSS]
+        fs_ = [np.log(pieces[j]["f0_hz"]) for j in mates]
+        if len(mates) >= DRONE_LOCK_PIECES and max(fs_) - min(fs_) >= DRONE_LOCK_SPAN:
+            geared.update(mates)
+    if geared:
+        gates["geared"] = len(geared)
+        cands += [dict(pieces[j], locked=True) for j in sorted(geared)]
+        pieces = [q for j, q in enumerate(pieces) if j not in geared]
+    gates["second"] = len({(q["t0_s"]) for q in pieces})
     out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1), gates=gates,
                near=sorted((q for q in cands if q not in pieces), key=lambda q: -q["z2"])[:3])
     if pieces:

@@ -2157,6 +2157,17 @@ def test_a_multirotor_is_heard():
                     ("white noise", lambda s: np.random.default_rng(s).normal(size=20 * FS).astype(np.float32))):
         found = sum(bool((A.drones(mk(seed)) or {}).get("multirotor")) for seed in range(5))
         check(found == 0, f"{lab}: no multirotor", f"{found} of 5")
+    geared = 0
+    for seed in range(3):                           # an engine and its propeller through a gearbox (an MQ-1's 2.43:1):
+        rng = np.random.default_rng(seed)           # two combs wandering together at a fixed ratio
+        n = 20 * FS
+        F1 = 60.0 * (1 + _walk(n, rng, 0.03))
+        ph = 2 * np.pi * np.cumsum(F1) / FS
+        x = sum(10 ** (-3 * (k - 1) / 20) * (np.sin(k * ph) + np.sin(k * (2 / 2.43) * ph + 1.0)) for k in range(1, 13))
+        x = (x + rng.normal(0, x.std() * 10 ** 0.5, n)).astype(np.float32)
+        geared += bool(A.drones(x)["multirotor"])
+    check(geared == 0, "two combs locked in one ratio while they wander (a geared engine and propeller) are not",
+          f"{geared} of 3")
     x, _ = multirotor(seed=1, snr_db=-25)
     check(not A.drones(x)["multirotor"], "a multirotor 25 dB under the noise is not claimed")
     check(A.drones(np.zeros(1000, np.float32)) is None, "a record shorter than a frame: no reading")
