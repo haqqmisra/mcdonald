@@ -2666,6 +2666,17 @@ def one_comb(seconds=20.0, f0=120.0, wander=0.03, snr_db=-10.0, seed=0, steady=F
     return x.astype(np.float32)
 
 
+def _suborders_of(x, f0):
+    """The reading's sub-order measure (`_drone_suborders`) on a drawn record, about its middle, near f0."""
+    from scipy import ndimage
+    t, g, G, lev = A._drone_frames(x)
+    Gc = ndimage.maximum_filter1d(np.clip(G, 0, A.DRONE_CAP), 2 * A.DRONE_TOL_CELLS + 1, axis=1)
+    Fg, Sal = A._drone_sum(Gc, g, A._drone_shifts())
+    mu, sd = np.median(Sal, axis=0), 1.4826 * np.median(np.abs(Sal - np.median(Sal, axis=0)), axis=0) + 1e-6
+    a = len(t) // 2 - 12
+    return A._drone_suborders((Sal - mu) / sd, Gc, g, Fg, a, a + 24, f0, len(t))
+
+
 def test_a_multirotor_is_heard():
     """A small multirotor (round 5, `drones`): four rotors a few percent apart, each wandering as a flight controller
     drives it, are heard as two wandering combs, and the first comb sits on a rotor's shaft rate or its two-bladed
@@ -2704,6 +2715,24 @@ def test_a_multirotor_is_heard():
         geared += bool(A.drones(x)["multirotor"])
     check(geared == 0, "two combs locked in one ratio while they wander (a geared engine and propeller) are not",
           f"{geared} of 3")
+    engine = 0
+    for seed in range(3):                           # a machine near the microphone (Argyle): every order of a 12.7-Hz
+        rng = np.random.default_rng(seed)           # shaft, the 8th and 9th loudest, all wandering together
+        n = 20 * FS
+        g0 = 12.7 * (1 + _walk(n, rng, 0.02))
+        ph = 2 * np.pi * np.cumsum(g0) / FS
+        x = sum((1.0 if k in (8, 9, 16, 18, 24, 27) else 0.35) * np.sin(k * ph + rng.uniform(0, 6.3)) for k in range(3, 160))
+        x = (x + rng.normal(0, x.std() * 10 ** 0.25, n)).astype(np.float32)
+        engine += bool(A.drones(x)["multirotor"])
+        if seed == 0:
+            sub_engine = _suborders_of(x, 8 * 12.7)
+    check(engine == 0, "a slower shaft's orders (an engine's dense comb, 8th and 9th loudest) are not two rotors",
+          f"{engine} of 3")
+    xq, base = multirotor(seed=1)
+    sub_quad = _suborders_of(xq, 2 * float(np.median(base)))
+    check(sub_engine[0] is not None and sub_engine[0] >= A.DRONE_SUB_DB and sub_quad[0] is not None
+          and sub_quad[0] < A.DRONE_SUB_DB, "its sub-orders stand (a slower shaft); a two-bladed quadrotor's do not",
+          f"engine {sub_engine}, quadrotor {sub_quad}")
     x, _ = multirotor(seed=1, snr_db=-25)
     check(not A.drones(x)["multirotor"], "a multirotor 25 dB under the noise is not claimed")
     check(A.drones(np.zeros(1000, np.float32)) is None, "a record shorter than a frame: no reading")
@@ -2716,6 +2745,28 @@ def test_a_multirotors_comb_on_a_known_family_is_that_familys():
     check(A._drone_known(120.0, dict(mains=dict(f0_hz=60.0))) == "mains", "120 Hz on 60-Hz mains: the mains'")
     check(A._drone_known(133.33, dict(bus=dict(f0_hz=400.0))) == "bus", "400/3 Hz on a 400-Hz bus: the bus'")
     check(A._drone_known(93.3, dict(mains=dict(f0_hz=60.0), bus=dict(f0_hz=399.7))) is None, "93.3 Hz: no family's")
+
+
+def test_a_multirotor_that_is_a_passing_aircraft():
+    """A multirotor's combs that a passing aircraft's Doppler-shifted tones explain are that aircraft's (Argyle: a
+    propeller aircraft at ~3 km, 93 m/s, its nine tones on the comb's members): the piece is refused; a slow pass (a
+    drone flying by is slower than DRONE_PASS_V), a pass far from the piece, and a pass whose tones miss the comb are not."""
+    print("a multirotor that is a passing aircraft")
+    def reading():
+        q = dict(t0_s=270.0, t1_s=276.25, f0_hz=74.83, second_hz=66.19, z=12.7, z2=6.4, halves_db=-0.4, comb=1)
+        return dict(pieces=[q], multirotor=True, gates={}, f0_hz=74.83, second_hz=66.19)
+    fac = float(A.doppler(np.array([273.1]), 1.0, 93.4, 2980.0, 299.35 - 2980.0 / A.SOUND_C)[0])
+    tones = [k * 74.83 / fac for k in range(2, 8)]
+    ps = [dict(v_ms=93.4, r0_m=2980.0, cpa_s=299.35, span_s=(237.75, 299.94), tones_hz=tones, called=True, c=A.SOUND_C)]
+    d = A.drones_vs_passes(reading(), ps)
+    check(not d["multirotor"] and d["aircraft_pieces"] and d["aircraft_pieces"][0]["aircraft"]["tones_on"] == 6,
+          "a pass at 93 m/s whose six tones lie on the comb takes the piece", f"{d.get('aircraft_pieces')}")
+    slow = [dict(ps[0], v_ms=15.0)]
+    check(A.drones_vs_passes(reading(), slow)["multirotor"], "a pass at 15 m/s (a drone's own flyby speed) does not")
+    far = [dict(ps[0], span_s=(500.0, 560.0), cpa_s=560.0)]
+    check(A.drones_vs_passes(reading(), far)["multirotor"], "nor a pass heard minutes away from the piece")
+    off = [dict(ps[0], tones_hz=[(k + 0.5) * 74.83 / fac for k in range(2, 8)])]
+    check(A.drones_vs_passes(reading(), off)["multirotor"], "nor a pass whose tones fall between the comb's members")
 
 
 def test_the_window_says_a_multirotor():
@@ -2988,6 +3039,7 @@ def main():
               test_a_shots_echo_is_counted_with_it, test_syllables_are_not_shots,
               test_speech_is_optional_and_said_plainly, test_a_multirotor_is_heard,
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
+              test_a_multirotor_that_is_a_passing_aircraft,
               test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
