@@ -2747,6 +2747,28 @@ def test_a_multirotors_comb_on_a_known_family_is_that_familys():
     check(A._drone_known(93.3, dict(mains=dict(f0_hz=60.0), bus=dict(f0_hz=399.7))) is None, "93.3 Hz: no family's")
 
 
+def test_a_multirotor_that_is_a_passing_aircraft():
+    """A multirotor's combs that a passing aircraft's Doppler-shifted tones explain are that aircraft's (Argyle: a
+    propeller aircraft at ~3 km, 93 m/s, its nine tones on the comb's members): the piece is refused; a slow pass (a
+    drone flying by is slower than DRONE_PASS_V), a pass far from the piece, and a pass whose tones miss the comb are not."""
+    print("a multirotor that is a passing aircraft")
+    def reading():
+        q = dict(t0_s=270.0, t1_s=276.25, f0_hz=74.83, second_hz=66.19, z=12.7, z2=6.4, halves_db=-0.4, comb=1)
+        return dict(pieces=[q], multirotor=True, gates={}, f0_hz=74.83, second_hz=66.19)
+    fac = float(A.doppler(np.array([273.1]), 1.0, 93.4, 2980.0, 299.35 - 2980.0 / A.SOUND_C)[0])
+    tones = [k * 74.83 / fac for k in range(2, 8)]
+    ps = [dict(v_ms=93.4, r0_m=2980.0, cpa_s=299.35, span_s=(237.75, 299.94), tones_hz=tones, called=True, c=A.SOUND_C)]
+    d = A.drones_vs_passes(reading(), ps)
+    check(not d["multirotor"] and d["aircraft_pieces"] and d["aircraft_pieces"][0]["aircraft"]["tones_on"] == 6,
+          "a pass at 93 m/s whose six tones lie on the comb takes the piece", f"{d.get('aircraft_pieces')}")
+    slow = [dict(ps[0], v_ms=15.0)]
+    check(A.drones_vs_passes(reading(), slow)["multirotor"], "a pass at 15 m/s (a drone's own flyby speed) does not")
+    far = [dict(ps[0], span_s=(500.0, 560.0), cpa_s=560.0)]
+    check(A.drones_vs_passes(reading(), far)["multirotor"], "nor a pass heard minutes away from the piece")
+    off = [dict(ps[0], tones_hz=[(k + 0.5) * 74.83 / fac for k in range(2, 8)])]
+    check(A.drones_vs_passes(reading(), off)["multirotor"], "nor a pass whose tones fall between the comb's members")
+
+
 def test_the_window_says_a_multirotor():
     """The window's words for a multirotor: plain, no trade words, the rotors' speed given both ways."""
     print("the window says a multirotor")
@@ -3017,6 +3039,7 @@ def main():
               test_a_shots_echo_is_counted_with_it, test_syllables_are_not_shots,
               test_speech_is_optional_and_said_plainly, test_a_multirotor_is_heard,
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
+              test_a_multirotor_that_is_a_passing_aircraft,
               test_a_ch53e_by_its_tail_rotor, test_a_comb_on_the_codecs_frame_rate, test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,

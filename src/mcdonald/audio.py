@@ -6782,6 +6782,16 @@ def drones(x, fams=None, fs=FS, seed=0):
     gates["second"] = len({(q["t0_s"]) for q in pieces})
     out = dict(pieces=pieces, best=best, multirotor=bool(pieces), read_s=round(len(x) / fs, 1), gates=gates,
                near=sorted((q for q in cands if q not in pieces), key=lambda q: -q["z2"])[:3])
+    return _drone_summary(out)
+
+
+def _drone_summary(out):
+    """`multirotor`, and where named the combs' median fundamentals (each piece brought to one octave), the span heard
+    and whether the comb is a two-bladed blade-pass, from out["pieces"] (again after pieces are taken away)."""
+    pieces = out["pieces"]
+    out["multirotor"] = bool(pieces)
+    for k in ("f0_hz", "second_hz", "heard_s", "halves_db", "two_bladed"):
+        out.pop(k, None)
     if pieces:
         # the follower may take a rotor's shaft-rate comb in one piece and its two-bladed blade-pass (an octave up) in
         # another (a drawn quadrotor: 159.7, 153.1, 76.0 and 74.9 Hz): each piece is brought to the octave of the
@@ -6797,6 +6807,54 @@ def drones(x, fams=None, fs=FS, seed=0):
                    heard_s=(pieces[0]["t0_s"], pieces[-1]["t1_s"]), halves_db=round(hv, 2),
                    two_bladed=hv >= DRONE_HALF_DB)
     return out
+
+
+DRONE_PASS_V = 30.0      # m/s: a pass called this fast is an aircraft's: the pass reading's own floor (PASS_V, over a road's
+                         # traffic); a small multirotor near enough to be heard flies slower (DroneNoise's flyovers 15 m/s;
+                         # small multirotors' top speeds are about 20-25 m/s)
+DRONE_PASS_TURNS = 1.0   # a pass's fitted curve speaks for its tones' heard stretch widened by this many turnovers (r0 / v)
+                         # either side: where it was followed, and where its fit still predicts the tones' Doppler factor
+DRONE_PASS_TOL = 0.015   # a pass's rest tone, times its Doppler factor at a named piece's middle, lies on a drone comb's
+                         # member k F (k = 1..DRONE_K) within this share of F (the comb's own wander over the piece is
+                         # ~1 %, a pass's rest tone is fitted to 0.1-0.3 %); by chance a tone falls so on either comb
+                         # about 6 % of the time
+DRONE_PASS_TONES = 2     # tones a pass needs on the combs, and at least half of its tones: then the combs ARE the passing
+                         # aircraft's tones (Argyle: a propeller aircraft at ~3 km, 93 m/s, its nine tones on the comb's
+                         # 2nd-10th members), not two rotors
+
+
+def drones_vs_passes(d, ps, c=None):
+    """A multirotor's pieces whose combs are an aircraft passing (`passes`, read on the same record): a pass at
+    DRONE_PASS_V or faster, the piece inside its tones' stretch (DRONE_PASS_TURNS), and DRONE_PASS_TONES of its rest
+    tones, Doppler-shifted to the piece's middle, on the combs' members (DRONE_PASS_TOL). Such pieces move to
+    `aircraft_pieces`, with the pass that explains them, and the reading is summed up again from the rest."""
+    if not d or not d.get("pieces") or not ps:
+        return d
+    kept, gone = [], []
+    for q in d["pieces"]:
+        tc, why = 0.5 * (q["t0_s"] + q["t1_s"]), None
+        for p in ps:
+            v, r0, tones = p.get("v_ms") or 0.0, p.get("r0_m") or 0.0, p.get("tones_hz") or []
+            if v < DRONE_PASS_V or not tones or not p.get("span_s"):
+                continue
+            turn = DRONE_PASS_TURNS * r0 / max(v, 1e-9)
+            if not (p["span_s"][0] - turn <= tc <= p["span_s"][1] + turn):
+                continue
+            cc = p.get("c") or c or SOUND_C
+            fac = float(doppler(np.array([tc]), 1.0, v, r0, p["cpa_s"] - r0 / cc, cc)[0])
+            on = [h for h in tones if any(abs(h * fac - k * F) <= DRONE_PASS_TOL * F
+                                          for F in (q["f0_hz"], q["second_hz"]) for k in range(1, DRONE_K + 1))]
+            if len(on) >= DRONE_PASS_TONES and 2 * len(on) >= len(tones):
+                why = dict(v_ms=v, r0_m=r0, cpa_s=p["cpa_s"], factor=round(fac, 4), tones_on=len(on), tones=len(tones),
+                           called=bool(p.get("called")))
+                break
+        (gone if why else kept).append(dict(q, aircraft=why) if why else q)
+    if gone:
+        d["aircraft_pieces"] = gone
+        d.setdefault("gates", {})["aircraft"] = len(gone)
+        d["pieces"] = kept
+        _drone_summary(d)
+    return d
 
 
 def drones_said(d):
@@ -6969,6 +7027,11 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
             fields["passes"] = passes(x)
         except Exception as e:                      # the rest stands without it
             fields["passes"], fields["passes_error"] = None, str(e)
+    try:
+        # a multirotor's combs that a passing aircraft's Doppler-shifted tones explain are that aircraft's
+        drones_vs_passes(fields.get("drones"), fields.get("passes"))
+    except Exception as e:
+        fields["drones_vs_passes_error"] = str(e)
     if rpm:
         fields["shaft"] = dict(rpm=rpm, orders_db=shaft_orders(x, rpm))
     fields["lookalikes"] = lookalike_entries(fields, rate)
