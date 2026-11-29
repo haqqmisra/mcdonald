@@ -4976,7 +4976,7 @@ def _judge(raw, ns, fps, lines, fields, first, out, say, positions, stamps, thum
     ctrl, far = controls_read(ctrl_job)
     fields["controls"], fields["false_alarm"] = ctrl, far
     from . import beatreadings                             # four readings beside the call, which change none of it (method section 59)
-    beatreadings.beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, stamps=stamps, say=say)
+    beatreadings.beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, stamps=stamps, say=say, video=video)
     if nulls:
         fields["injection"] = injected(use, seg, bgs, fps, lines, scale, top)
         fields["slice"] = sliced(use, seg, bgs, fps, lines, scale, top)
@@ -5331,6 +5331,8 @@ def of_member(group, name, folder, track=None):
         npw.append(("flicker", why))
     result = {"object": f"{shown}, {beat['amplitude']:.1%}, {beat['stands']:.0f}x the band, frames {beat['first']}–{beat['last']}",
               "finding": why}
+    from .noisemodel import member_said                     # the PURSUE videos' backgrounds, as the group read them (section 132)
+    notes += member_said(group, name, fields, beats)
     return Found("flicker", result, dict(fields, beat={"object": beat}, beats=beats, finding=why), no_power=npw, notes=notes)
 
 

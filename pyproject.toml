@@ -80,5 +80,5 @@ where = ["src"]
 # the icon (tools/make_icons.py), and the bright stars `sky` and the plate solve read (THIRD_PARTY_NOTICES.md); the
 # vendored sgp4's licence and the verification set it ships (tests/test_satellites.py reads them).
 [tool.setuptools.package-data]
-mcdonald = ["pursue_videos.csv", "controls_beat.csv", "class_envelopes.csv", "bright_stars.csv", "icons/*"]
+mcdonald = ["pursue_videos.csv", "controls_beat.csv", "class_envelopes.csv", "bright_stars.csv", "noise_backgrounds.npz", "icons/*"]
 "mcdonald._vendor.sgp4" = ["LICENSE", "SGP4-VER.TLE", "tcppver.out"]

@@ -799,7 +799,10 @@ The fourth line gives a p-value for every object of the batch, and the false dis
 false discovery rate is the share of the beats found that are noise. Two methods compute it: Benjamini-Hochberg, and
 Benjamini-Yekutieli, which holds when the tests depend on each other. `noise_pass.tsv` has every object's numbers.
 
-These are readings. No call of the flicker stage reads them, and no report quotes them. A p-value says a line stands
+These are readings. No call of the flicker stage reads them. A report quotes one of them. Where the video is one of the
+PURSUE videos, each beat of the object's own gets its centile in the flicker stage's notes. It is read from a table the
+package ships, made from the model in the reference-data folder, with the video's own backgrounds left out. Give
+`--model package` to read a beat against that table yourself. A p-value says a line stands
 out of the noise. It does not say whose line it is: the video's own rhythm and the background's share are the stage's
 to judge. The model in the reference-data folder (`noise/`) is the PURSUE pass's, and method section 63 says how far
 its tail can be trusted.

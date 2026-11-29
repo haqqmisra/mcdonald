@@ -8900,7 +8900,7 @@ and a drawn null of 2,000 curves cannot say a p under 1/2,001. `mcdonald noise` 
 background aperture of a whole pass instead -- the curves `mcdonald batch` (§54) leaves in each object's
 `<tag>_flicker.csv` -- and gives three readings: a beat's strength as a centile of the backgrounds' at its frequency in
 its stratum; a line's p past the corpus's largest, by a fitted tail; and a false discovery rate over the pass's objects.
-**They are readings and tools: no call of the stage and no sentence of the report reads them.**
+**They are readings and tools: no call of the stage reads them.** Since 0.6.0 one sentence of the report does: a beat's centile, for a PURSUE video, in the flicker stage's notes (section 132).
 
 **The data, and its trap.** The model of record (`noise/` in the reference-data folder) is made from session 23's
 catalog run of all 144 PURSUE videos (2026-11-13/14), whose flicker fields were made by abdc399 (main 3459561 + the
@@ -9085,9 +9085,9 @@ here is a line, not a bird.
   CHANCE_P) is the reading for them, and is not built here.
 - *Frame rates other than about 30 a second* have no stratum of ten videos (seven videos of the pass): no centile.
 
-**What it does not do.** It changes no call, no floor and no sentence. Whether a report quotes a beat's centile or its
-p, and whether ABOVE or BIRD_FLOOR is held to the corpus's levels, is the maintainer's: the sentence proposed is in the
-strand's notes. It reads no frame: a model of a pass needs that pass's CSVs, and the planting in real frames (§62) is
+**What it does not do.** It changes no call and no floor. Whether a report quotes a beat's centile or its p, and
+whether ABOVE or BIRD_FLOOR is held to the corpus's levels, was the maintainer's: on 2026-11-28 (open question C4) he
+chose the centile, in the flicker stage's notes for the PURSUE videos, and the floors as they are (section 132). It reads no frame: a model of a pass needs that pass's CSVs, and the planting in real frames (§62) is
 the completeness side of the same question.
 
 ## 64. The pass's objects held against known classes: defects first, then a tail probability per class (ROADMAP 0.6, objective 5; IDEAS T12, P9, Av14, D9; added 2026-11-15)
@@ -15398,3 +15398,93 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 132. A beat's centile against the PURSUE videos' backgrounds, in the report (`noisemodel.corpus`, `corpus_said`, `ship`, `packaged`, `beatreadings.beside`; IDEAS.md S3, E24; added 2026-11-28)
+
+**What it answers, and who decided.** Section 63 built the corpus noise model as readings only: no call and no
+sentence read it. Open question C4 asked whether a report should quote it. The maintainer's answer (2026-11-28, "as
+recommended") is the session-23 strand's recommendation: a report quotes a beat's **centile** against the corpus's own
+backgrounds, in the flicker stage's notes, **for the PURSUE videos only**; ABOVE and BIRD_FLOOR do not follow the
+corpus's levels until a window-level p exists (they are unchanged); and the model is the one built on the **66 videos
+outside the held-out third** (`tools/sweep/holdout.tsv`, which nothing here reads: the model's own `only` list, 69
+folders, is the list used). The line's p (section 63's tail) is not quoted: the question was the centile or the p, and
+the answer is the centile.
+
+**Which clips.** A clip is read against the backgrounds only where the catalog in force is the PURSUE videos'
+(`catalog.CATALOG`, the list the package ships or a mirror of the release) and knows the file by its name
+(`noisemodel.record_id`: the head of its release title, "DOW-UAP-PR41", as `mcdonald batch` names a video). The model's
+backgrounds are those releases' sensors, encoders and overlays, and section 63 found its tail about 1.5 times high on
+another camera (the labelled infrared set): **any other clip gets no field and no sentence**, whatever its look. So
+does a PURSUE file analysed with no catalog (`MCDONALD_CATALOG=none`), and a stage run with no video (the controls
+harness replays saved curves with none: no call and no field of it can move). The clip's own video's backgrounds are
+left out where the model has them; a PURSUE video the model was not made on (the held-out third, a later release) has
+none to leave out. The phrase "other PURSUE videos" is true either way.
+
+**The table the package ships** (`src/mcdonald/noise_backgrounds.npz`, made by `tools/ship_noise.py` =
+`noisemodel.ship` from the data folder's `noise/`; read by `noisemodel.packaged` into the same `Model`, so a centile is
+the same function on the same backgrounds). It holds every background aperture the model keeps at about 30 frames a
+second (1,943 in 61 videos, 8,830 windows of 2 s), with its video folder and record id, its frame rate, length,
+aperture and contrast as they are, and its strongest share in each half-hertz bin from 1.5 to 14.5 Hz (26 bins), over
+its whole stretch and in each window. Dropped, and said in the table's `meta`: the 85 apertures of the 4 videos at 24
+and 25 frames a second, which can never make a stratum of STRATUM_MIN_VIDEOS = 10 (the frame rate is never dropped
+from a stratum), so no reading is held against them; a clip at another rate gets no centile, as section 63 already
+said of the pass. A share is kept in single precision, a part in about 17 million of itself, with nought and "none"
+kept as they are: 130 shares of the model are exactly nought (a bin with no line at all). The table is 1,020,776 bytes. Its
+`meta` names the model's three files by their SHA-256, the date the model was made (2026-11-15) and its 69 folders.
+A 16-bit code of each share's logarithm was tried first (a step of 1.0e-4 decades, 0.023 % of a share; 493 kB). Its
+first form made the 130 noughts "none" and so dropped them from every centile; with that mended, it still moved 3 of
+the 659 beats below by up to 5.8 points and changed 2 of their sentences. A video with one aperture in a stratum turns
+its whole share over when a beat ties one of its values within a step, and one video in 14 is 7 points. So the
+shares are kept as numbers, not codes.
+
+**How close the table is to the model** (the strand's `scripts/fidelity.py`, job 72304). Every beat of an object
+of the model's own videos that gets a centile, 659 of them (session 23's readings of those 69 folders; the held-out
+third's files were not opened), was read against the model of record and against the table, its own video left
+out, by the same `Model.centile`. All 659 give the same centile, interval and stratum to the bit, so all 659
+sentences are the same. `test_noise` holds the table to the model on 480 readings near background values (whole
+tracks and windows), and holds the table made again from the data folder to the shipped one, array by array.
+
+**The reading** (`noisemodel.corpus`, from `beatreadings.beside`, which `flicker._judge` hands the video file). For
+each beat of the stage's own (`strong`), with the inputs the model of record's readings used (`at_beat`; section 63's
+`video_reading` and `pass_pvalues`): the beat's frequency and amplitude as the stage reports them (`fields.beat`), the
+object's contrast (the median of its curve over its stretch, as the stage judged it, over the aperture's area: grey
+levels a pixel), the aperture's radius, the frames the beat was read over, and whether that was a 2-s window (then it
+is held against the backgrounds' windows). `Model.centile` with BOOT = 1,000 resamples of the videos and seed 0, so the
+same case gives the same numbers. The result is `fields["corpus"]`: the record id, the video folder left out, what the
+table was made from, and each beat's centile, interval, stratum, videos, levels and inputs. It changes no call and no
+other field: `test_beat` runs the same drawn curves through `flicker.judge` as a PURSUE video's, as another video's and
+as none, and only `corpus` and one note differ.
+
+**The sentence** (`corpus_said`, in the stage's notes, first among the readings' sentences): only where the beat is
+called the object's own (`beats` True and in `strong`) and a centile was read.
+
+> Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in 14
+> other PURSUE videos. Another set of such videos would put it between 91 and 100 %, nineteen times in twenty.
+
+(PR41's bird, from the package's table; `test_noise` holds it.) The centile is rounded down and the interval outward,
+so neither says more than was measured. Where the interval's lower end is 100 the second sentence goes and the first
+says "stronger than every rhythm that the background alone shows at its rate". A member of a group is named, "Its beat
+(member 2)"; a member followed on its own (`flicker.of_member`) says what its group's case said of it
+(`noisemodel.member_said`). sciencespeak's checker: PASS (19.3 words a sentence, the longest 22, no rare word). The
+command line has it too: `mcdonald flicker` prints each beat's centile, interval, stratum and levels
+(`corpus_printed`), and `mcdonald noise --model package` reads any beat against the table, a record id or a folder
+left out.
+
+**On the 15 reference case files.** REFS
+
+**What was held, and the judgement calls.** The model is section 63's, unchanged: its strata, its validation (planted
+beats in real backgrounds come back at the 90.9th centile for the 90th and the 99.3rd for the 99th) and its four
+judgement lines stay as built and are **judgement calls, to be calibrated**: ten videos a stratum, the contrast edges
+20 and 40, and, for the tail this sentence does not use, the threshold rule and the cautious p. The sentence's own
+words are new and are the maintainer's to read (the coordinator shows them before the release).
+
+**Traps.**
+- *Where the stage names a fundamental under its double*, the bin is the fundamental's and the amplitude the stage's
+  strongest line's, as the model's own validation read them. The backgrounds are redder (stronger at lower rates), so
+  the centile is then low, not high.
+- *A beat un-called after the stage judged it* (an uneven clock, `flicker.measure`): its sentence stays, as the stage's
+  other notes on it do. It says "its beat", not "its own".
+- *The centile of a selected line* (section 63): the beat is the strongest of its band, the backgrounds' bin the
+  strongest of half a hertz.
+- *The model's backgrounds are abdc399's apertures* (section 63): a model made again from a later pass is shipped again
+  with `tools/ship_noise.py`, and test_noise holds the shipped table to the data folder's model where it is there.

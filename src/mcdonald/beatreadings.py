@@ -6,12 +6,16 @@ look-alike band held against the background's apertures (`beatlines`), the shape
 the sensor chain can make (T2, `beatshape`), and the beat in the position (K2, `beatpos`), which needs the track and is
 `flicker.measure`'s. `beside` is the one call `flicker._judge` makes for the first three, `said` the one that puts their
 sentences after everything the stage said before.
+
+A fifth reading stands beside them since 2026-11-28 (docs/method.md section 132; IDEAS.md S3; open question C4): where the
+clip is one of the PURSUE videos, each beat of the object's own is read against the backgrounds beside objects in the
+other PURSUE videos (`noisemodel.corpus`, from the table the package ships), and its centile is said in the notes.
 """
 import numpy as np
 from scipy import ndimage
 
 
-def beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, stamps=None, say=print):
+def beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, stamps=None, say=print, video=None):
     """The readings from the curves, into `fields`: `lookalike_share` and each beat's own (E11); `band_lines`, each
     object's `beatlines.search` against the apertures beside it (its own, where it is a member with apertures of its
     own); and `morphology`, for a beat of the object's own marked with a look-alike the sensor chain or a supply makes
@@ -19,7 +23,8 @@ def beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, sta
     core where the stamps are given. The arguments are `flicker._judge`'s own: the objects measured, those whose beat is
     their own, the curves as the spectra read them (`use`) and each curve's stretch (`seg`), the background apertures and
     each member's own, the brightness the backgrounds are measured in, the codec's lines and the band's top. A reading
-    that cannot be made does not undo the stage's answer: it is said, and left out."""
+    that cannot be made does not undo the stage's answer: it is said, and left out. `video`, the video file, where given:
+    each beat in `strong` read against the PURSUE videos' backgrounds where it is one of them (`noisemodel.corpus`)."""
     from . import beatlines, beatshape, flicker
     table = fields.get("lookalikes") or []
     fields["lookalike_share"] = flicker.marked_share(table, top)
@@ -66,13 +71,21 @@ def beside(fields, obj, strong, use, seg, bgs, mine, scale, fps, lines, top, sta
     fields["band_lines"] = found
     if shape:
         fields["morphology"] = shape
+    if video:
+        try:
+            from . import noisemodel
+            noisemodel.corpus(fields, strong, use, seg, fps, video)
+        except Exception as e:
+            say(f"  ! the beat was not read against the PURSUE videos' backgrounds: {type(e).__name__}: {e}")
 
 
 def said(fields, names, strong, beats, notes, result):
     """The readings' sentences appended to the stage's `notes` and their lines to its `result`, after everything the stage
-    said before: a line a band holds that is not the stage's own beat, and the three readings of a beat's shape."""
-    from . import beatlines, beatshape
+    said before: a beat's centile against the PURSUE videos' backgrounds, a line a band holds that is not the stage's own
+    beat, and the three readings of a beat's shape."""
+    from . import beatlines, beatshape, noisemodel
     several = len(names) > 1
+    notes += noisemodel.corpus_notes(fields, names, strong, beats)
     for n, f in (fields.get("band_lines") or {}).items():
         s = beatlines.said(n, f, several, calls=bool(beats is True and n in strong))
         if s:
@@ -96,8 +109,8 @@ def printed(fields):
     """What `mcdonald flicker` prints of the readings, from the fields (`flicker.said`): the position's rhythm and how the
     camera's motion stood, each band's line with the background apertures' own standing, and the shape of a beat that
     sits on a look-alike."""
-    from . import beatlines, beatpos, beatshape
-    L = []
+    from . import beatlines, beatpos, beatshape, noisemodel
+    L = noisemodel.corpus_printed(fields)
     for name, r in (fields.get("position_beat") or {}).items():
         L.append(f"  {name}, the beat in the position: {beatpos.line_said(r)}")
         wb = (r.get("at_beat") or {}).get("without_brightness") or {}

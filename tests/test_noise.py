@@ -298,6 +298,157 @@ def test_the_reference_model_on_a_reference_case(tmp):
     check(abs(b["hz"] - 6.43) < 0.01 and c["centile"] is not None and abs(c["centile"] - 97.3) < 0.5 and 3e-8 < p < 2e-7,
           "PR41's bird (6.43 Hz, the paper's rule) sits at the 97th centile of the backgrounds' lines and its line's p is about 1e-7",
           f"{b['hz']:.2f} Hz, {100 * b['amplitude']:.1f} %: centile {c['centile']:.1f} ({c['lo']:.1f}-{c['hi']:.1f}), p {p:.2e}")
+    # the report's reading of the same beat (method section 132): from the package's table, with the stage's own inputs
+    # (`at_beat`, from the curve as judged), its sentence as the report writes it
+    seg = {"object": (0, len(o["curve"]))}
+    x = nm.at_beat(F, "object", {"object": list(o["curve"])}, seg, fps)
+    t = nm.packaged()
+    r = t.centile(x["hz"], x["amplitude"], x["contrast"], x["fps"], x["frames"], x["aperture_px"], windows=x["windows"],
+                  leave=t.ids.get("DOW-UAP-PR41"))
+    said = nm.corpus_said("object", r)
+    check(t.ids.get("DOW-UAP-PR41") == "pr41" and abs(x["contrast"] - o["level"] / (np.pi * R * R)) < 1e-12
+          and said == ("Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in "
+                       "14 other PURSUE videos. Another set of such videos would put it between 91 and 100 %, nineteen times in twenty."),
+          "the report's sentence for PR41's bird, read from the package's table with its own video left out",
+          f"{r['centile']:.2f} ({r['lo']:.2f}-{r['hi']:.2f}), {r['videos']} videos: {said}")
+
+
+class _OneRecord:
+    """A catalog of one video, for the report's reading (`noisemodel.record_id` asks the catalog in force)."""
+
+    def __init__(self, name, path, title):
+        self.name, self.path, self.title = name, path, title
+
+    def by_path(self, p):
+        return dict(title=self.title, path=self.path) if Path(p).name == Path(self.path).name else None
+
+
+def test_the_packaged_table(tmp):
+    """The table the package ships (`noisemodel.ship`, tools/ship_noise.py): what it holds and says it was made from, its
+    shares in single precision with nought kept as nought; and, where the data folder has the model of record,
+    the table made again from it is the same, its files are the ones the table names, and a centile read from the table
+    is the model's, on whole tracks and in windows."""
+    m = nm.packaged()
+    meta = (m.meta if m else {}) or {}
+    check(m is not None and meta.get("catalog") == "pursue" and meta.get("rates") == ["about 30 a second"]
+          and meta.get("kept", 0) > 1900 and meta.get("videos") == len({r["folder"] for r in m.bg}) >= 55
+          and len(meta.get("only") or []) == 69 and set(meta.get("sha256") or {}) == {nm.MODEL, nm.BACKGROUNDS, nm.WINDOWS},
+          "the package ships the model's backgrounds at about 30 frames a second, and names the model's files and its 69 folders",
+          f"{meta.get('kept')} apertures in {meta.get('videos')} videos, {meta.get('windows')} windows; dropped {meta.get('dropped')}")
+    if m is None:
+        return
+    z = np.load(nm.PACKAGED, allow_pickle=False)
+    check(z["bins"].dtype == np.float32 and z["windows"].dtype == np.float32 and (np.nan_to_num(z["bins"]) >= 0).all()
+          and ((z["bins"] == 0).any() or (z["windows"] == 0).any()) and len(z["start"]) == meta["kept"] + 1
+          and z["start"][-1] == len(z["windows"]) == meta["windows"],
+          "its shares are kept in single precision, and a share of nought as nought",
+          f"{z['bins'].shape} bins, {z['windows'].shape} windows, {int((z['bins'] == 0).sum() + (z['windows'] == 0).sum())} shares of nought")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import reference_data
+    d = reference_data.root() / "noise"
+    if not (d / nm.MODEL).exists():
+        print(f"  SKIP  the table against the model of record: {d} is not here")
+        return
+    import hashlib
+    sums = {p: hashlib.sha256((d / p).read_bytes()).hexdigest() for p in (nm.MODEL, nm.BACKGROUNDS, nm.WINDOWS)}
+    again = nm.ship(d, tmp / "again.npz", say=quiet)
+    a, b = np.load(nm.PACKAGED, allow_pickle=False), np.load(again, allow_pickle=False)
+    same = sorted(a.files) == sorted(b.files) and all(np.array_equal(a[k], b[k]) for k in a.files)
+    check(same and sums == meta["sha256"],
+          "the table is what tools/ship_noise.py makes from the data folder's model of record, whose files it names",
+          "the same arrays" if same else f"differs: {[k for k in a.files if k not in b.files or not np.array_equal(a[k], b[k])]}")
+    full = nm.open_model(d)
+    rng = np.random.default_rng(11)
+    worst, flips, n = 0.0, 0, 0
+    for i in rng.choice(len(full.bg), 120, replace=False):     # beats near a background's own share, either side of it
+        r = full.bg[i]
+        ok = np.flatnonzero(np.isfinite(full.grey_bins[i]))
+        if nm.rate_class(r["fps"]) != "about 30 a second" or not len(ok):
+            continue
+        j = int(ok[rng.integers(0, len(ok))])
+        hz = float(nm.GRID[j] + 0.25)
+        for share in (r["bins"][j] * 0.9, r["bins"][j] * 1.37):
+            for win in (False, True):
+                c0 = full.centile(hz, share, r["contrast"], r["fps"], r["frames"], r["aperture_px"], windows=win, leave=r["folder"], boot=50)
+                c1 = m.centile(hz, share, r["contrast"], r["fps"], r["frames"], r["aperture_px"], windows=win, leave=r["folder"], boot=50)
+                if c0["centile"] is None:
+                    continue
+                n += 1
+                worst = max(worst, abs(c0["centile"] - c1["centile"]), abs(c0["lo"] - c1["lo"]), abs(c0["hi"] - c1["hi"]))
+                flips += c0["videos"] != c1["videos"] or c0["stratum"] != c1["stratum"]
+    check(n > 300 and worst < 1e-9 and flips == 0,
+          "read from the table, a beat's centile, its interval and its stratum are the model's, whole tracks and windows",
+          f"{n} readings, the largest difference {worst:.2g} points, {flips} in another stratum")
+
+
+def test_the_report_sentence():
+    """`noisemodel.corpus` and its sentence, on drawn backgrounds: a clip that is one of the catalog's videos is read with
+    its own video left out, and its beat's sentence quotes the centile rounded down and the interval outward; every
+    rhythm where the interval is at 100; a member named in a group; a clip of another catalog, or of none, gets no field
+    and nothing said; a frame rate with no stratum, or a beat not the object's own, nothing said."""
+    from mcdonald import catalog
+    rows = drawn_backgrounds(videos=12, each=20, seed=9)
+    for r in rows:
+        r["video"] = "DOW-UAP-PR9" + r["folder"][1:]
+    m = nm.Model(rows, meta=dict(model_made="2026-11-15", kept=len(rows), videos=12))
+    m.ids = {r["video"]: r["folder"] for r in rows}
+    fps, n = 30.0, 200
+    t = np.arange(n) / fps
+    curve = list(1000 * (1 + 0.012 * np.sin(2 * np.pi * 7.2 * t)))
+    fields = dict(aperture_px={"object": 4.0}, beat={"object": dict(hz=7.2, amplitude=0.012, first=1, last=n, source="the whole track")})
+    use, seg = {"object": curve}, {"object": (0, n)}
+    pursue = _OneRecord("pursue", "/somewhere/DOD_000.mp4", "DOW-UAP-PR903, a test")
+    keep = catalog.active()
+    try:
+        catalog.use(pursue)
+        f = dict(fields)
+        got = nm.corpus(f, ["object"], use, seg, fps, "/elsewhere/DOD_000.mp4", table=m)
+        c = (got or {}).get("beats", {}).get("object") or {}
+        contrast = float(np.median(curve)) / (np.pi * 16)
+        check(got is not None and got["video"] == "DOW-UAP-PR903" and got["left_out"] == "v03" and c.get("videos") == 11
+              and abs(c.get("contrast", 0) - contrast) < 1e-9 and c.get("frames") == n and c.get("centile") is not None,
+              "a clip that is one of the catalog's videos: its beat read with its own video's backgrounds left out",
+              f"{got and got['video']}, left out {got and got['left_out']}: {c.get('centile')} ({c.get('lo')}-{c.get('hi')}), {c.get('videos')} videos")
+        s = nm.corpus_notes(f, ["object"], ["object"], True)
+        want = (f"Its beat is stronger than {int(np.floor(c['centile']))} % of the rhythms that the background alone shows at its "
+                f"rate, beside objects in 11 other PURSUE videos. Another set of such videos would put it between "
+                f"{int(np.floor(c['lo']))} and {int(np.ceil(c['hi']))} %, nineteen times in twenty.")
+        check(s == [want] and c["lo"] < 100, "its sentence: the centile rounded down, its interval outward, the videos it was held against",
+              s[0] if s else "nothing said")
+        check(nm.corpus_notes(f, ["object"], ["object"], None) == [] and nm.corpus_notes(f, ["object"], [], True) == [],
+              "a beat the stage does not call the object's own: nothing said")
+        top = dict(c, centile=100.0, lo=100.0, hi=100.0, videos=13)
+        two = nm.corpus_said("member 2", dict(c, centile=97.31, lo=91.96, hi=99.52), several=True)
+        check(nm.corpus_said("object", top) == "Its beat is stronger than every rhythm that the background alone shows at its "
+              "rate, beside objects in 13 other PURSUE videos." and two.startswith("Its beat (member 2) is stronger than 97 % ")
+              and two.endswith("between 91 and 100 %, nineteen times in twenty.") and nm.corpus_said("object", dict(c, centile=None)) is None,
+              "past every background: one sentence; a member named; no centile, no sentence", two)
+        f2 = dict(fields)
+        none = nm.corpus(f2, ["object"], use, seg, fps, "/elsewhere/another.mp4", table=m)
+        catalog.use(_OneRecord("someone else's", "/somewhere/DOD_000.mp4", "DOW-UAP-PR903, a test"))
+        other = nm.corpus(f2, ["object"], use, seg, fps, "/elsewhere/DOD_000.mp4", table=m)
+        catalog.use(pursue)
+        check(none is None and other is None and "corpus" not in f2 and nm.corpus(f2, ["object"], use, seg, fps, None, table=m) is None,
+              "a clip the catalog does not know, a catalog not the PURSUE videos', or no video: no field and nothing said")
+        f3 = dict(fields)
+        got3 = nm.corpus(f3, ["object"], use, seg, 24.0, "/elsewhere/DOD_000.mp4", table=m)
+        c3 = got3["beats"]["object"]
+        check(c3["centile"] is None and "videos in its stratum" in (c3["why"] or "") and nm.corpus_notes(f3, ["object"], ["object"], True) == []
+              and "no centile" in nm.corpus_printed(f3)[0],
+              "a frame rate the backgrounds do not have: no centile, why in the field and the command's line, and nothing said",
+              c3["why"] or "")
+        line = nm.corpus_printed(f)
+        check(len(line) == 1 and "DOW-UAP-PR903's own left out" in line[0] and "th centile" in line[0],
+              "the command's line gives the centile, its interval and stratum, and whose backgrounds were left out", line[0] if line else "")
+        group = dict(corpus=dict(got, beats={"member 1": c}))
+        mf, quiet_f = {}, {}
+        said = nm.member_said(group, "member 1", mf, True)
+        check(said == [nm.corpus_said("object", c)] and mf["corpus"]["beats"] == {"object": c} and mf["corpus"]["video"] == "DOW-UAP-PR903"
+              and nm.member_said(group, "member 2", quiet_f, True) == [] and not quiet_f and nm.member_said(group, "member 1", {}, None) == [],
+              "a member followed on its own says what its group's case says of it, and a member the group did not read says nothing",
+              said[0] if said else "")
+    finally:
+        catalog.use(keep)
 
 
 def test_the_p_values_with_the_video_left_out():
@@ -379,6 +530,15 @@ def test_the_command(tmp):
     res = d.get("results") or {}
     check(code == 0 and res.get("corpus", {}).get("m") == 3 and "0.05" in res.get("corpus", {}),
           "--fdr gives the rate over the batch's rows, three ways", str({k: res.get(k, {}).get("m") for k in ("corpus", "drawn", "stage")}))
+    # the package's table, as a report reads it: PR41's bird by its reference case file's numbers (method section 63's example)
+    code, d = run("--model", "package", "--hz", "6.426", "--share", "0.1159", "--contrast", "20.87", "--frames", "737",
+                  "--aperture", "12", "--leave", "DOW-UAP-PR41", "--standing", "2.676")
+    c = (d.get("results") or {}).get("centile") or {}
+    said = " ".join((d.get("results") or {}).get("said") or [])
+    check(code == 0 and c.get("centile") is not None and abs(c["centile"] - 97.3) < 0.05 and c.get("videos") == 14
+          and "p" not in d["results"] and "no p" in said,
+          "--model package reads the package's table, a record id left out as its folder; it holds no tail, and says so",
+          f"{c.get('centile')} ({c.get('lo')}-{c.get('hi')}), {c.get('videos')} videos; {said[:200]}")
 
 
 def main():
