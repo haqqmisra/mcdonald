@@ -535,8 +535,10 @@ def write_csv(record, prefix):
                 + ",".join(f"f{i:02d}" for i in range(FIELDS)) + "\n")
         for r in record["rows"]:
             dx, dy = upright(r["shift_long"], r["shift_short"], rot)
+            # format(lux, '.6g'), not a nested f-string reusing the quotes: that is Python 3.12's (PEP 701), and on
+            # 3.10 and 3.11 this file did not compile, so measuring stopped here (0.5.0-0.5.10; a tester, 2026-11-28)
             f.write(f"{r['frame']},{r['t_s']:.6f},{r['zoom']:.17g},{r['shift_long']:.6g},{r['shift_short']:.6g},"
-                    f"{dx:.6g},{dy:.6g},{r['exposure_s']:.6g},{'' if r['lux'] is None else f'{r['lux']:.6g}'},"
+                    f"{dx:.6g},{dy:.6g},{r['exposure_s']:.6g},{'' if r['lux'] is None else format(r['lux'], '.6g')},"
                     + ",".join(f"{v:.9g}" if isinstance(v, float) else str(v) for v in r["fields"]) + "\n")
     return str(path)
 
