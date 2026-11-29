@@ -15441,7 +15441,7 @@ shares are kept as numbers, not codes.
 of the model's own videos that gets a centile, 659 of them (session 23's readings of those 69 folders; the held-out
 third's files were not opened), was read against the model of record and against the table, its own video left
 out, by the same `Model.centile`. All 659 give the same centile, interval and stratum to the bit, so all 659
-sentences are the same. `test_noise` holds the table to the model on 480 readings near background values (whole
+sentences are the same. `test_noise` holds the table to the model on 452 readings near background values (whole
 tracks and windows), and holds the table made again from the data folder to the shipped one, array by array.
 
 **The reading** (`noisemodel.corpus`, from `beatreadings.beside`, which `flicker._judge` hands the video file). For
@@ -15470,7 +15470,7 @@ command line has it too: `mcdonald flicker` prints each beat's centile, interval
 (`corpus_printed`), and `mcdonald noise --model package` reads any beat against the table, a record id or a folder
 left out.
 
-**On the 15 reference case files.** REFS
+**On the 15 reference case files.** Rerun at 36b326e against the same files rerun at the base (1bc8809; array 72511 against 72054, `compare_ref.py`), the only differences are the new note and its field (`stages.flicker.fields.corpus`): 22 objects gain the sentence, on pr077 (2), pr079, pr085, pr088 (2), pr089, pr097 (5), pr099 (2), pr135 (6), pr41 and pr44. No other note, line, number, figure or verdict moves. pr113 and pr43 are not among the model's videos, and pr141, pr144 and pr149 have no beat of the object's own, so they gain nothing. All suites pass on 36b326e (job 72512; test_noise 29 -> 43, test_beat 75 -> 77, golden 305).
 
 **What was held, and the judgement calls.** The model is section 63's, unchanged: its strata, its validation (planted
 beats in real backgrounds come back at the 90.9th centile for the 90th and the 99.3rd for the 99th) and its four
