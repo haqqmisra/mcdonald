@@ -126,6 +126,12 @@ def _about(seconds):
 OFF_AT_FIRST = {"integrity"}
 
 
+def _given(field):
+    """Whether a field of the Measure form has something in it: a line typed in, or a tick (a row of `stages.KNOWN` whose
+    kind is bool, such as --still-camera)."""
+    return field.isChecked() if isinstance(field, QtWidgets.QCheckBox) else bool(field.text().strip())
+
+
 class MeasurePanel(QtWidgets.QFrame):
     """The form, the button, and what is said while the case is made."""
     said = QtCore.Signal(str)                     # a line for the person, from the measuring thread
@@ -197,6 +203,15 @@ class MeasurePanel(QtWidgets.QFrame):
         form = QtWidgets.QFormLayout()
         self.fields, self.rulers = {}, {}
         for k in stages.KNOWN:
+            if k.kind is bool:                            # a yes or nothing (--still-camera): a tick, kept for the video as the others
+                tick = QtWidgets.QCheckBox()
+                tick.setToolTip(stages.tip(k))
+                tick.toggled.connect(self._say_known)
+                if k.name in stages.AFTER + stages.LATER:
+                    tick.toggled.connect(lambda _=False, name=k.name: self._keep(name))
+                self.fields[k.name] = tick
+                form.addRow(k.term or k.label, tick)
+                continue
             edit = QtWidgets.QLineEdit()
             edit.setToolTip(stages.tip(k))
             edit.setPlaceholderText(k.help if k.kind is str else k.unit)
@@ -301,7 +316,7 @@ class MeasurePanel(QtWidgets.QFrame):
         edit.setFocus()
 
     def _say_known(self, *_):
-        n = sum(1 for e in self.fields.values() if e.text().strip())
+        n = sum(1 for e in self.fields.values() if _given(e))
         self.known_toggle.setText("Provide additional information about this video (optional)" + (f" — {n} given" if n else ""))
 
     def show_known(self, known):
@@ -310,13 +325,21 @@ class MeasurePanel(QtWidgets.QFrame):
         for name in stages.AFTER + stages.LATER:
             v, edit = known.get(name), self.fields[name]
             edit.blockSignals(True)
-            edit.setText("" if v is None else f"{v:.15g}" if isinstance(v, float) else str(v))
+            if isinstance(edit, QtWidgets.QCheckBox):
+                edit.setChecked(bool(v))
+            else:
+                edit.setText("" if v is None else f"{v:.15g}" if isinstance(v, float) else str(v))
             edit.blockSignals(False)
         self._say_known()
 
     def _keep(self, name):
         """A field of what is known, typed here: kept for the video, as the segment step and the report card keep it."""
         k = next(k for k in stages.KNOWN if k.name == name)
+        if k.kind is bool:
+            value = True if self.fields[name].isChecked() else None
+            if value != self.window_.known_values.get(name):
+                self.window_.set_known({name: value})
+            return
         text = self.fields[name].text().strip()
         try:
             value = k.kind(text) if text else None
@@ -403,6 +426,10 @@ class MeasurePanel(QtWidgets.QFrame):
         ValueError naming the field that cannot be read."""
         out = {}
         for k in stages.KNOWN:
+            if k.kind is bool:                            # a tick: given, or not
+                if self.fields[k.name].isChecked():
+                    out[k.name] = True
+                continue
             text = self.fields[k.name].text().strip()
             if not text:
                 continue

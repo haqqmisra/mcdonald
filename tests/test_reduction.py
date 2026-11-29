@@ -4718,6 +4718,34 @@ def test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_i
           "in plain words (sciencespeak's glossary: the object, a feature, the video, never a thing or a clip)", words[:80])
 
 
+def test_a_phone_said_to_stand_still_is_not_held_in_a_hand():
+    """KN1 (D1; method section 131): the hand-held guard reads a phone's path in the picture as the hand's and the object's
+    together. A person who says the camera stood still (`--still-camera`: a tripod or a fixed mount, not a hand) takes that
+    reason away, so the guard is lifted and the case reads as a sensor's whose picture held still. Where the pixels disagree
+    with the word, the guard stands, and the disagreement is said in its place."""
+    print("\nreport: a phone said to stand still on a tripod is not read as held in a hand")
+    from mcdonald import stages
+    from mcdonald.report import NOTHING_BEHIND
+    rows = lambda c: {r["key"]: r for r in c.checklist()}
+    phone_, sensor, tripod = _phone_case(), _phone_case(overlay=True), _phone_case()
+    tripod.stages["kinematics"]["fields"]["still_camera"] = stages.platform_of(None, tripod.stages["layers"]["fields"], True)
+    check(phone_.nothing_behind() and not tripod.nothing_behind() and tripod.still_holds(),
+          "given that it stood still, the guard is lifted: no hand to shake it")
+    t, s = rows(tripod), rows(sensor)
+    check(NOTHING_BEHIND not in tripod.bottom_line() and t["moves"]["answer"] == s["moves"]["answer"]
+          and t["camera"]["said"] == s["camera"]["said"] + "; it was given that it stood still"
+          and "It was given that the camera stood still and did not turn, so its own speed is 0." in tripod.bottom_line(),
+          "it reads as a sensor whose picture held still, with the person's word beside the camera's row and in the paragraph",
+          t["camera"]["said"][-60:])
+    shaken = _phone_case(under=(3, 7, False))
+    shaken.stages["kinematics"]["fields"]["still_camera"] = stages.platform_of(None, shaken.stages["layers"]["fields"], True)
+    st = shaken.still_camera()
+    check(st["contradicts"] and shaken.nothing_behind() and NOTHING_BEHIND in shaken.bottom_line()
+          and "Nothing here tells which, so the report does not take the camera to have stood still." in shaken.bottom_line(),
+          "blocks of frames that read the background moving: the word and the pixels disagree, the guard stands, and both are said",
+          st["saw"])
+
+
 def test_the_thermal_set_does_not_weigh_a_phone_clip():
     """IDEAS AM5 (method section 106): on clip A, one of seven phone clips sent to the maintainer, the conclusion rested
     partly on "On 432 labelled tracks of thermal infrared video, it was about 2.7 times as common on aircraft, drones and

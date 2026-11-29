@@ -240,7 +240,8 @@ mcdonald symbology CLIP.mp4 --method hue             # the pointer by its colour
 # motion models survive as a 90 % model confidence set (a line, constant velocity in projection, a steady turn); beside
 # the band, its jitter read with no model (a beat it misses); two readings against a sourced table of known kinds
 # (class_envelopes.csv; method section 61): the speed in body lengths a second as a lower bound (--size-px) and the turn
-# as a load-factor curve (<tag>_load.png), each NO POWER where the camera moved; and which of the four unknowns would
+# as a load-factor curve (<tag>_load.png), each NO POWER where the camera moved or may have turned (in `run`, a camera
+# on a tripod or a fixed mount is said with --still-camera; method section 131); and which of the four unknowns would
 # settle the most of a stated question about the speed, under two measures
 mcdonald kinematics CLIP.mp4 --track track.csv --ladder
 
@@ -711,7 +712,7 @@ the first that will open.
   aside without the question. What the person knows of the video that its pixels cannot say --
   the horizontal field of view, the distance to the object, a reference of known
   length in the picture (its length in pixels measured on the player), the speeds a
-  report gave -- is asked on the segment step too, folded under the count, in the
+  report gave, whether the camera stood still (a tick: `run --still-camera`, method section 131) -- is asked on the segment step too, folded under the count, in the
   units they think in (`known_qt.KnownForm`; remembered for the video, and what
   the Measure form's fields show, so the one press and the queue use it). Where
   a report could not give a real speed, its card says in one sentence what is missing
@@ -1071,7 +1072,7 @@ mcdonald report CASE.json --height 2000m --horizon 120,640,388 --visibility 12mi
 
 `report` takes `run`'s options that change nothing but that arithmetic (`--fov`,
 `--graticule`, `--lens-k1`, `--lens-k2`, `--pixel-aspect`, `--range`, `--range-max`, `--ref-px`, `--ref-m`, `--range-ratio`,
-`--size-px`, `--ground-speed`, `--own-ship`, `--line-of-sight`; `stages.AFTER`): the scale and kinematics steps
+`--size-px`, `--ground-speed`, `--own-ship`, `--line-of-sight`, `--still-camera`; `stages.AFTER`): the scale and kinematics steps
 are done again from the case's track, on the frames it was measured on
 (`--workdir`), with what the case already knew and these over it, the figures
 drawn again, and nothing else touched. The numbers are the ones `run` gives when
