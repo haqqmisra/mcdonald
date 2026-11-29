@@ -5,6 +5,12 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (dev-0.6)
 
+- **Fixed: closing the window while it asked which part of a video to open left the program running with no
+  window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
+  window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
+  such programs had run for five and seven days on the maintainer's computer, one with its video reader still going.
+  Closing the window now ends a video still opening, as opening another video already did. test_gui holds it, and
+  fails with the fix taken out.
 - **The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary
   in the window's right-hand column. Under its label it repeated the first paragraph of the full report, which ran to
   75 words on PR169. It now gives one sentence of 20 words or fewer: the finding the label rests on, with its number.

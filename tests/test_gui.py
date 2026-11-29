@@ -1579,6 +1579,25 @@ def drive_getting_in(td):
     on_chooser(lambda m: seen.append((m.chosen(), m.count.value())) or m.reject())
     check(keep[1](clip, w0) is None and seen == [((12, 40), 3)],
           "opened again, the player starts on the part chosen last time and the count said then; and Cancel opens nothing", str(seen))
+    # The window closed while its chooser asks (a long video opened from the file manager, then the window closed):
+    # the chooser's own loop ends with no answer, so the program can end. Before 2026-11-28 it waited for ever with no
+    # window; two such programs had run for five and seven days. A timer answers in its place if it does not, so a
+    # failure fails here and does not hang the suite.
+    w1 = mark_qt.QtMarker(cases=str(cases))
+    w1.show()
+    rescued = []
+
+    def close_when_asked():
+        if w1.chooser is not None and w1.stack.currentWidget() is w1.chooser:
+            w1._closing = True                        # no unsaved marks to ask about; the close itself is what is tested
+            w1.close()
+            QtCore.QTimer.singleShot(3000, lambda: w1.chooser is not None and (rescued.append(1), w1.chooser.reject()))
+        else:
+            QtCore.QTimer.singleShot(60, close_when_asked)
+    QtCore.QTimer.singleShot(60, close_when_asked)
+    check(keep[1](clip, w1) is None and not rescued and w1.chooser is None and not w1.isVisible(),
+          "the window closed while it asks which part: the question ends with nothing opened, so the program can end",
+          f"rescued by the timer: {bool(rescued)}")
     mark_qt.settings().remove(f"objects/{clip.video.name}")
     w0._closing = True
     from mcdonald import catalog as cat

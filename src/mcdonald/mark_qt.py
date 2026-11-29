@@ -4295,6 +4295,14 @@ class QtMarker(QtWidgets.QMainWindow):
         if not (self._closing or self.settle_unsaved()):
             e.ignore()
             return
+        # A video still on its way in goes with the window, as it does when another is opened (`stop_opening`). Its
+        # segment chooser waits in a loop of its own until it is answered, and a page is not closed with its window:
+        # a long video opened from the file manager, its window then closed while it asked which part, left the
+        # program running with no window for days (two such, found 2026-11-28).
+        if self._opening is not None:
+            self._opening.cancel(None)
+        elif self.chooser is not None:
+            self.chooser.reject()
         if self.clip is not None:
             self._stop_all()
         if self._addon is not None:
