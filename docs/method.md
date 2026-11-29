@@ -15398,3 +15398,273 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 134. T3 from several cameras, its open rules measured: which camera leads, a camera that did not listen at the beat's rate, a camera that set a beat aside, the whole track's beat, and the checklist's "No" over a band cut short (`drift.lead_camera`, `drift.test_beat_cameras`, `report.Case.checklist`; IDEAS.md N20, TB6, N12; added 2026-11-28)
+
+**What was asked.** The maintainer's question C6 (2026-11-28): drift's open rules, each measured first and brought
+back as a multiple choice, before 0.6.0. This section holds the measurements for the beat (T3, section 34) and the
+report's beat row (section 38); section 135 holds those for T1, the route from the ranges and the route from an
+aircraft's own track. Nothing here was decided when it was written: each rule's choices and the candidates built for
+them are in the strand's record (`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`), and the decisions, when the
+maintainer makes them, go at the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
+release says.
+
+**The data.** Two populations whose answer is known, neither of which beats as a wing or a rotor does:
+- the drift paper's 239 objects (80 aircraft, 119 clouds, 40 mismatched pairs; sections 66-69, development data),
+  with the 513 `flicker` envelopes made with the jitter control (section 69), in the paper's T3 order (the longest
+  track first);
+- the standing test's set part (173 objects, 321 clips; sections 97-98), with the envelopes of its run at dev-0.6
+  (fb24e83). Its score part was not read.
+T3 made again from every object's envelopes by the base of the 0.6 round (1bc8809) gives back the recorded outcome
+and reading on 239 of 239 and 173 of 173 objects (arthur job 72136). drift is not a stage of `run`: no rule of this
+section moves a reference report or a PURSUE clip, except the beat row of item 4, which is the report's.
+
+**1. Which camera a pass leads with.** A several-camera pass opens with one camera's band and floor ("no beat of its
+own between 1.5 and 4.8 Hz; only a beat over 2% of its brightness would have shown (camera 1, of 2 cameras)") and
+carries that camera's fields (`smallest_beat_seen`); every camera's band and floor follow where they differ. Until
+now the lead is the first camera that passes.
+
+| | the drift paper's 239 | the set part's 173 |
+|---|---|---|
+| several-camera passes | 196 | 126 |
+| the lead's band cut short (frames read as a cadence; 4.8-5.3 Hz) | 50 | 21 |
+| of those, another passing camera listened further | 38 (to 24.0 Hz on 36, 5.3 on 2) | 17 (24.0 on 16, 5.3 on 1) |
+| of those, the furthest camera's floor is the higher | 31 | 10 |
+
+Led by the camera that listened furthest (`drift.lead_camera`), those 38 and 17 readings open with the wider band,
+and on 31 and 10 of them with a higher floor (the full-band camera's track is shorter or noisier); T3's `finding` and
+`smallest_beat_seen` are the lead camera's, so they follow it. No outcome, verdict or other field moves (job 72227: T3 made again by the candidate; 72226 with N20 too). Led by the lowest floor instead, most of them would
+go back to the camera cut short. The cameras' list after the lead says every band and floor either way.
+
+**2. A camera that did not listen at the beat's rate (N20).** A beat that holds across one camera's video is taken
+back where another camera could have seen a third of it and does not. "Could have" reads that camera's floor, not
+its band. Measured: every held beat in either population and every other camera beside it.
+
+| | the 239 | the set part |
+|---|---|---|
+| beats that hold across a camera's video, with another camera | 1 (an aircraft, 2.91 Hz at 43 %) | 2 (a cloud, 3.03 Hz at 17 %; an aircraft, 2.22 Hz at 29 %) |
+| other cameras beside them | 1 | 4 |
+| taken back by a camera that listened at that rate | 1 (heard to 24.0 Hz) | 1 (heard to 4.8 Hz) |
+| other camera could not see a third of it | 0 | 3 (the aircraft: T3 fails, section 98) |
+| a camera whose band stops under the beat's rate | 0 | 0 |
+
+So N20 as a rule moves nothing in hand: their held beats lie at 2.2-3.0 Hz, under every camera's top. Where it would
+act, a camera heard to 4.8 Hz no longer takes back a 9-Hz beat, and T3 fails unless a camera that listened at that
+rate takes it back. Its cost is a false fail where a held beat above 5 Hz is a single camera's artefact: of the 834
+envelopes, none holds a beat above 3.1 Hz; the one beat above 5 Hz (6.0 Hz, a set-part cloud) is in one stretch
+and does not hold.
+
+**3. A camera that set a beat aside (TB6).** Since decision 13 (2026-11-17), a camera whose beat `flicker` gave to the
+track's jitter takes another camera's held beat back only where that beat is three times as strong as the one set
+aside (and as its floor). `flicker` judges a curve's strongest beat, so under a beat set aside a weaker one of the
+object's own is not judged (IDEAS.md N22), and the general rule asks a camera to have been able to see a third of the
+held beat: three times the beat set aside is that rule with the floor raised to it. Measured: of the 834 envelopes,
+11 set a beat aside (8 of the 239's, 3 of the set part's); none of them sits beside another camera's held beat. The
+rule meets no object in hand, as built or changed. The factor follows from the code rather than from a measurement:
+`flicker` reports one beat a curve, its clearest, and makes no second pass under a beat it sets aside (N22: such a
+pass was found fragile), so a camera that set aside a beat of strength g would have reported an object's own beat
+only where that beat was the clearer; the general rule asks for a third of the held beat; so the held beat must be
+3g or more. The one judgement left is reading "clearer" as "stronger": the pick is the window that stands furthest
+over its own continuum, not the one with the largest amplitude. A drawn study of how strong a hidden beat must be to
+be reported would measure that, and was not made.
+
+**N12: the whole track's beat against the clearest window's.** Where the whole track beats (`whole_passes`), `flicker`
+reports the clearest window that passes where it stands over the whole track: its rate and strength are what T3
+quotes and compares across cameras, while what held across the video is the whole track's beat, and another camera's
+floor is a whole-track measure. The envelopes do not record the whole track's beat beside the pick, so the 15 clips
+whose envelope beats or set a beat aside (9 of the 239's, 6 of the set part's) were run again by the base's `flicker`
+with it recorded (a measurement copy, not built; array 72235). Every pick came back as recorded. Where the whole
+track beats, its beat is 3-10 times weaker than the clearest window's: 2.96 Hz at 11.8 % under a window's 2.91 Hz at
+43.5 %, and 3.01 Hz at 5.7 % under 3.03 Hz at 16.8 %, for the two held beats; 0.7-3.3 % under 4.4-18.8 % on the six
+clips whose beat was set aside, on four of them at another rate (2.85 Hz under 4.16 on the clip IDEAS N12 was seen on;
+a seventh reports the whole track itself). Compared at the whole track's strength, the two held beats in hand can no
+longer be taken back, since a third of them is under the other camera's floor (4.5 % and 4.2 %): T3 fails both. One
+is the 239's aircraft (its verdict stays not drifting, by T2); the other is a set-part cloud seen by two cameras,
+whose verdict moves from drifting (tentative) to not drifting, a miss (the standing test's clouds 14 / 44 / 0 would
+read 13 / 44 / 1). So reading the whole track's beat is the consistent comparison (a whole-track beat against a
+whole-track floor) and, on what is in hand, it costs one cloud of 177 a false fail and catches nothing.
+
+**4. The checklist's "No" where the band was cut short.** The beat row answers "No" ("no rhythm of its own between
+1.5 and 6.1 times a second stands out above the background beside it") where `flicker` found no beat on a track that
+could have shown a bird's (`beat_power` at or under BIRD_FLOOR), and since 0.5.8 it names the band and why it stops
+short. A wingbeat's rate is 2-25 Hz (WINGBEAT_HZ), so a band cut to 5 Hz misses most of that range in hertz. But so
+does the full band of a 30-frame video (1.5-12 Hz), and what the row's "No" claims is narrower: that a beat strong
+enough to name a bird would have been found. Measured under the base (job 72163), every case's beat row and the band
+its `flicker` recorded:
+
+| | objects | beat rows "No" | of them, the band cut short (its top) |
+|---|---|---|---|
+| the 15 reference case files | 32 | 1 | 0 |
+| the PURSUE videos through `batch` (99 videos, session 23's run) | 786 | 204 | 13 (4.2 Hz on 1; 6.0-6.2 on 7; 9.3-9.6 on 5) |
+
+Where the labelled set's birds beat (`controls/svanstrom_tracks.csv`, the 31 named at 30 frames a second): 29 of 31
+at 2.0-3.9 Hz, 2 near 8 Hz. A band to 4.2 Hz holds 29 of the 31 (94 %), and so does one to 6.2; one to 9.3 holds all.
+So by the birds the stage has named, every cut band in hand would have heard nearly every bird's beat; the "No" is
+what the labelled set measured it to be. What this cannot say: the labelled set is one infrared sensor at 30 frames a
+second, and a small bird beating 10-25 times a second is named in it seldom or never, so its birds' rates are the
+large birds' (gulls, crows, waterfowl). A band to 4 Hz would miss a pigeon's 8.
+
+**Left to the maintainer** (2026-11-28; each with the strand's recommendation; the candidates are on branch
+`s06-drift` or, where said, a patch in the strand's scratch folder):
+- *Which camera a pass leads with:* (a) the first that passes, as now; (b) the one that listened furthest, its band's
+  top the highest (candidate C6-1(b)) **(recommended)**: the opening clause then names the widest band any camera
+  covered, and the list after it says every other camera's band and floor; (c) the one with the lowest floor.
+- *N20:* (a) a camera whose band stops under the beat's rate cannot take it back (candidate C6-2(a)) **(recommended)**:
+  it moves nothing in hand and closes a hole the words already show; (b) words only, as now.
+- *TB6:* (a) confirm the threefold rule as built **(recommended)**: it is the general rule with the floor raised to the
+  beat set aside, and meets nothing in hand; (b) a camera that set a beat aside takes nothing back; (c) its plain floor,
+  as before decision 13.
+- *N12:* (a) compare the clearest window's beat, as now **(recommended)**; (b) the whole track's beat where the whole
+  track beats (needs a field from `flicker`): on what is in hand it turns one cloud of 177 from drifting to not
+  drifting.
+- *The checklist's "No" over a band cut short:* (a) keep "No", with the band and why it stops said, as since 0.5.8
+  **(recommended)**: every cut band in hand reaches 4.2 Hz or more and would have heard 29 of the 31 named birds'
+  beats; (b) "Can't tell" wherever the band was cut short (13 of the 204 PURSUE "No" rows; a patch); (c) "Can't tell"
+  where the band stops under the named birds' median beat, 3.16 Hz (none in hand; a patch).
+
+## 135. T1 between its two thresholds, the route from the ranges, and a misfit gate for the route from an aircraft's own track, measured (`drift.test_vertical_track`, `drift.test_vertical`, `drift.test_wind`, `sightlines.asked`; IDEAS.md TB4, DR10, DR13, FL2, TB1; added 2026-11-28)
+
+**What was asked.** The rest of the maintainer's question C6 (2026-11-28; section 134 has the beat): T1's words
+between its two thresholds (TB4); a sourced airspeed band for the route from the ranges (DR10), that route's allowance
+by separation (DR13) and planted fliers on it (FL2), which his decision 17 of 2026-11-18 had put after the drift
+paper; and whether a null for a misfit gate on the route from an aircraft's own track can be built from what is in
+hand (handoff-misfit item 4). Each measured; nothing decided when this was written. The drift paper cites 0.5.9, and
+nothing here changes what that release says.
+
+**1. T1 between its two thresholds (TB4).** T1 fails a climb faster than VERTICAL_MAX (8 m/s) by two errors, and
+passes the rest, with the words "no faster than a balloon" from the lines of sight ("as a sounding balloon does" from
+the ranges). Between |climb| > 8 and |climb| - 2 errors <= 8 the words contradict the fit. Read from the drift files
+of 0.5.9's run of the 239 and of the set part's run at 0.5.9 (section 98), against each object's triangulated climb:
+
+| | the 239 | the set part |
+|---|---|---|
+| T1 passes between the thresholds | 7 of 80 aircraft (fitted 8.0-12.4 m/s; errors 0.5-3.3) | 11 of 70 aircraft (8.3-12.1; 0.6-3.4) |
+| of them, truly climbing faster than a balloon | 7 (10.1-13.8 m/s) | 11 (8.3-14.9) |
+| clouds, mismatched pairs, other objects there | 0 of 159 | 0 of 103 |
+| T1 passes "no faster than a balloon" with a fitted climb under 8 m/s, but truly faster | 6 aircraft | 6 aircraft |
+
+No verdict turns on T1 here (T2 fails all 150 aircraft), and T1's pass is not a strong test. With T1 "cannot say"
+between the thresholds (the candidate), those 18 aircraft's T1 moves from pass to cannot say, its reason joins what
+could not decide (`no_power`), and no other field moves; with words alone, the 18 readings change. The six aircraft under 8 m/s by the fit but faster in truth show the band is
+the fit's errors at work, not a fault of the band's edge: a rule that passes unless excluded passes them, and says
+nothing false of them.
+
+**2. A sourced airspeed band for the route from the ranges (DR10).** The Yemen clip's known answer is run with
+`--airspeed-kn 0,240`, a band chosen by hand. Sources for the MQ-9A: a cruise of 150-170 kn (Collinson 2011, p. 495, as
+the Wikipedia article on the MQ-9 cites it), 169 kn cruise and 260 kn at most (the US Air Force's fact sheet of
+2010, as the same article quotes it; the fact sheet itself refused an automated fetch), and "speeds of 240 KTAS"
+(General Atomics' own page, read 2026-11-28). No source gives a least airspeed; 150 kn is the low end of the cruise.
+The clip's drifter needs the aircraft at 179-191 kn, inside every band, so its T2 passes as before under 150-240 and
+150-260 (job 72217). On the drawn cases of section 68 (the tool's own cases, each pass made again from its recorded
+shortfall, tolerance and airspeeds; odd-numbered stations; job 72211):
+
+| body (per cent passing; failing) | 0-240 kn (as given) | 150-240 kn | 150-260 kn |
+|---|---|---|---|
+| a drifter, three cells x 24 hours (the Yemen run's shape) | 95.6; 0.0 | 73.6; 0.0 | 76.9; 0.0 |
+| bodies at 5 / 10 m/s | 93.3 / 80.9 | 71.1 / 59.0 | 75.1 / 64.6 |
+| bodies at 25 / 50 m/s, every direction | 26.8 / 12.7 (fail 22.7 / 72.2) | 11.2 / 0.0 (the same fails) | 16.3 / 0.7 |
+| bodies at 25 / 50 m/s along the heading, either way | 68.9 / 49.7 | 25.2 / 0.0 | 39.2 / 2.4 |
+| a drifter, the station's cell at three hours | 98.5 | 94.2 | 94.2 |
+| bodies at 25 / 50 m/s along the heading, one cell | 77.4 / 49.3 | 42.0 / 0.1 | 55.9 / 8.1 |
+
+These are the cases whose drawn true airspeed lies in the sourced band (150-220 kn of the tool's 120-220; 33,869
+drifters and 270,952 bodies a speed on the odd-numbered stations, three cells). The tool, run again at the base
+(job 72211, 11 minutes on 9 CPUs), gives both golden tables (`wind_model_soundings.csv`, `wind_model_t2_ranges.csv`)
+to the digit; the recorded fields are rounded (0.1 kn, 0.01 m/s), so 0.02 % of the cases' passes made again from them
+come out the other way at a band's edge. What the band does: the fail does not read it, so no fail moves; a pass
+needs the drifter's airspeed in the band at every one of the samples, so a band costs a drifter where the samples
+spread (three cells over a day: 96 -> 74 in 100) and costs little where they do not (one cell: 98.5 -> 94); its power
+is against a body flying along the heading, which no other part of the rule sees (at 50 m/s, 50 in 100 pass at 0-240
+and none at 150-240). The pass carries no verdict (section 68), so no verdict moves anywhere.
+
+**3. The allowance by separation (DR13).** `WIND_DIFF_ERR` (4.8 m/s) is the 90th percentile of the
+model's error on the wind difference across a heading, set at the Yemen clip's own pair of heights (3,695 and 7,488 m,
+3.8 km apart) with its files' three levels (700, 600, 400 hPa). The same tool's cases, by separation above 3,695 m, at
+the hour before the sounding, the even-numbered stations (where it is set) and the odd (held out; job 72211):
+
+| separation | every level: 90th percentile, set; held | 4.8 covers (held) | the Yemen files' levels: set; held | 4.8 covers (held) |
+|---|---|---|---|---|
+| 0.5 km | 3.35; 3.43 | 97.2 % | 3.34; 3.42 | 97.1 % |
+| 1 km | 4.51; 4.36 | 92.3 % | 4.68; 4.59 | 91.4 % |
+| 2 km | 4.61; 4.57 | 91.4 % | 6.05; 5.94 | 82.3 % |
+| 3 km | 5.02; 5.01 | 88.8 % | 5.33; 5.35 | 86.7 % |
+| 3.8 km (the clip's) | 4.80; 4.69 | 90.6 % | 4.84; 4.77 | 90.2 % |
+| 5 km | 5.38; 5.51 | 86.1 % | 7.95; 8.22 | 70.7 % |
+| 6 km | 4.99; 4.93 | 89.1 % | 11.59; 12.00 | 54.9 % |
+
+With every level the allowance a nine-in-ten rule asks runs from 3.4 m/s at 0.5 km to 5.5 at 5 km. With the Yemen
+files' levels it grows to 8-12 m/s at 5-6 km, where the upper height lies above the files' highest level (400 hPa,
+about 7.5 km) and the model's wind there is that level's held. So the levels a file holds matter more than the
+separation. The only case in hand on this route is the Yemen clip, at the separation and levels the constant was set
+on: a table gives it 4.84 for 4.8, and no number of its file moves. A table would change T2 for a case at other
+heights: narrower near the aircraft's height (passes fewer, fails more), wider far from it; with the files' levels
+not reaching a height, an allowance of 8-12 m/s says more plainly that the model's wind there is not read.
+
+**4. Planted fliers on the route from the ranges (FL2).** Planted on the Yemen clip's own geometry (job 72217): its
+fitted relative motion, its heading (144.9 deg), its 72 wind samples; each plant rides the case's own motion and adds
+an airspeed in one of eight directions from the heading, with an error drawn from the fit's east and north errors, 50
+plants a direction. Per cent passing; failing:
+
+| airspeed (m/s) | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 |
+|---|---|---|---|---|---|---|---|---|---|
+| `--airspeed-kn 0,240` | 100; 0 | 76; 0 | 63; 0 | 60; 12 | 50; 31 | 23; 40 | 13; 50 | 13; 75 | 13; 75 |
+| `--airspeed-kn 150,240` | 100; 0 | 77; 0 | 63; 0 | 53; 12 | 37; 33 | 11; 39 | 0; 50 | 0; 75 | 0; 75 |
+
+Across the heading a flier of 10 m/s no longer passes (45-135 deg from it) and from 15-20 m/s it fails; along the
+heading every flier passes at any speed with the band 0-240, since only the airspeed it asks of the aircraft moves, and
+with a sourced band none passes from 30 m/s. So the route's power on this case is a flier crossing the heading at 15
+m/s or more; a body flying 5-10 m/s passes nearly as often as a drifter, as section 68 found on balloons. The plants
+ride the model's winds as truth: the model's own error on the difference (WIND_DIFF_ERR) is in the tolerance and not
+in the plants, so a real drifter passes less often than these (96.8 in 100 on the stations of section 68).
+
+**5. A misfit gate for the route from an aircraft's own track (TB1's open part).** The route from an aircraft's own track (the lanterns,
+PR051's second leg) has no misfit gate (section 92 built it for cameras that each have their own pointing). Its
+reading would be the same: the path fitted again with a constant offset added to every azimuth and one to every
+depression, each held to what is taken as known of it (`--az-ref-err`, by default the azimuth's error given, 0.3 deg;
+the depression's 0.1), and the larger offset asked, in units of what is known (`sightlines.asked` with the aircraft as
+the one camera). What is in hand to make a null of single bodies seen this way:
+- *the standing test's set part and the 239*: rays from cameras on the ground, each with its own pointing. They are
+  real single bodies with real errors, but not of this route's kind: an aircraft's display has one reference, which
+  moves with the aircraft, and a ground camera's error is its own. Fitted with one shared reference
+  (`reference="shared"`, as the aircraft's route is fitted; known 0.7 and 0.4 deg; 327 objects, job 72185), the
+  reading is 2.7 at the median, 9.9 at the 90th percentile and 25 at the 99th (largest 48): the cameras' own
+  disagreement, which one shared offset cannot take up, not a display's;
+- *ADS-B tracks*: a transponder gives an aircraft's path, not the lines of sight its camera would have printed, so it
+  gives the platform and none of the errors a null must hold;
+- *the route's two known answers*, whose platforms are real aircraft. A null drawn on each (job 72184): the body on
+  the case's own fitted path, each line of sight with the case's own miss at that reading (its sign drawn afresh,
+  enlarged for the six parameters, as `fliers` plants), a constant error in the azimuth and in the depression drawn at
+  the size taken as known, 2,000 draws; then mismatches made from the same draws, the rays from the middle reading on
+  following a second body 0.3-3 km away and moving 5-20 m/s differently, 300 draws each:
+
+| | the lanterns (39 readings; the aircraft's path 855 m off a line) | PR051's second leg (23 readings; 94 m) |
+|---|---|---|
+| the known answer's own reading | 0.73 | 0.0002 |
+| drawn single bodies: median; 99th; 99.9th percentile; largest | 0.53; 1.78; 2.02; 2.61 | 0.0007; 0.0024; 0.0027; 0.0029 |
+| made mismatches over the 99.9th percentile (by distance and speed) | 95-99.7 % (median reading 11-70) | 91-100 % (median 0.04-12) |
+
+The two scales lie a factor of 750 apart: PR051's rays fit about a hundred times closer than the errors given (IDEAS
+DR3), and the offsets asked are in units of what is known, not of the rays' own scatter. So no one threshold serves
+the route, as MISFIT 19 serves the cameras; a threshold drawn for each case from its own platform would refuse most
+made mismatches on both and neither known answer, at a rate that is the drawing's (the case's own misses, its stated
+reference error), not one measured on real displays. A real null needs aircraft-borne video of known single bodies
+with the display's own position and pointing: AARO's resolved cases with a readable position block are the nearest in
+hand, and only the lanterns among them has been read. Each drawn null takes about 30 s on one of arthur's CPUs (2,000
+fits of 16 ms).
+
+**Left to the maintainer** (2026-11-28; as in section 134):
+- *TB4:* (a) the words as they are; (b) the words alone corrected, T1 still passing (a patch); (c) T1 cannot say
+  between its thresholds, and says why (candidate C6-5(c)) **(recommended)**: all 18 bodies there climb faster than a
+  balloon, no cloud is there, and no verdict moves.
+- *DR10:* (a) leave `--airspeed-kn` as the user gives it and the Yemen recipe at 0-240 **(recommended for 0.6.0)**:
+  the pass carries no verdict, and a band costs drifters a quarter of their passes with three cells over a day; (b)
+  give the Yemen known answer and its recipe the sourced 150-240 kn (its file does not move); (c) 150-260 kn.
+- *DR13:* (a) one constant, as now, with this table in the method note **(recommended)**: no case in hand moves;
+  (b) the allowance from this table by separation, for files with every level; (c) by separation and by the levels a
+  file holds, and "cannot say" where a height lies above the file's top level.
+- *FL2:* (a) after 0.6.0, built as `fliers.plant_line` with its method note, drawn test and golden
+  **(recommended)**: its numbers for the one case in hand are above; (b) now.
+- *The misfit gate for an aircraft's own track:* (a) none, as now, said in the words (`unfixed` asks the cameras'
+  gate only) **(recommended)**, until aircraft-borne video of known single bodies with the display's own errors is in
+  hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
+  threshold: no value serves both known answers.
