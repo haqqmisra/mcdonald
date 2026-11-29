@@ -617,6 +617,92 @@ def test_segment(td):
           f"stages {sorted(case['stages'])}; {d['rows'][0]['seconds']} s")
 
 
+def test_files_reach_the_disk_before_their_name(td):
+    print("\na file is on the disk before it has its name (KA6)")
+    calls, real_fsync, real_replace = [], batch.os.fsync, batch.os.replace
+
+    def fsync(fd):
+        calls.append(("fsync", os.path.isdir(f"/proc/self/fd/{fd}") if sys.platform.startswith("linux") else None))
+        return real_fsync(fd)
+
+    def replace(a, b):
+        calls.append(("replace", Path(b).name))
+        return real_replace(a, b)
+    batch.os.fsync, batch.os.replace = fsync, replace
+    try:
+        f = batch.write_json(Path(td) / "durable.json", dict(a=1, b=[1, 2]))
+    finally:
+        batch.os.fsync, batch.os.replace = real_fsync, real_replace
+    kinds = [c[0] for c in calls]
+    check(kinds[:2] == ["fsync", "replace"] and json.loads(f.read_text(encoding="utf-8")) == dict(a=1, b=[1, 2])
+          and not list(Path(td).glob(".durable.json.*")),
+          "write_json sends the file to the disk (fsync) before it renames it, and leaves no part behind", str(calls))
+    if sys.platform != "win32":
+        check(kinds == ["fsync", "replace", "fsync"] and (calls[2][1] in (True, None)),
+              "and then the folder's entry for it", str(calls))
+    w = Path(td) / "w00.json"
+    for text, why in ((b"", "empty"), (b"\0" * 64, "empty"), (b'{"window": "w00", "n0": 1, "n1": 4', "unreadable"),
+                      (json.dumps(dict(window="w01", n0=1, n1=40, proposals=[])).encode(), "not this window's"),
+                      (json.dumps(dict(window="w00", n0=1, n1=40)).encode(), "not this window's")):
+        w.write_bytes(text)
+        got = batch.window_file(w, "w00", 1, 40)
+        check(got == (None, why), f"a window's file that is {why} ({len(text)} bytes) is not taken as searched", str(got))
+    w.write_bytes(json.dumps(dict(window="w00", n0=1, n1=40, proposals=[])).encode())
+    check(batch.window_file(w, "w00", 1, 40)[0] == dict(window="w00", n0=1, n1=40, proposals=[]) and
+          batch.window_file(Path(td) / "w99.json", "w99", 1, 40) == (None, "missing"),
+          "a window searched with nothing in it reads back as searched; one with no file is missing")
+
+
+def test_resumed_after_a_crash(td):
+    print("\na video taken up again after its computer died: files left with a name and no data (KA6)")
+    vids = Path(td) / "videos"
+    v = drawn(vids, "crash", [(60, 60, 3.0, 1.0, 1, 120, 120, 5.0)], n=120, seed=17)
+    whole, died, done = Path(td) / "crash-whole", Path(td) / "crash-died", Path(td) / "crash-done"
+    opts = ("--window", "60", "--overlap", "10", "--only", "track,report", "--most", "2")
+    rc, out, err = mcdonald(v, "--out", whole, *opts, td=td)
+    dw, rw = table(whole)
+    rec = json.loads((whole / "crash" / "crash_batch.json").read_text(encoding="utf-8"))
+    check(rc == 0 and len(rec["windows"]) == 3 and len(rw) == 1 and rw[0]["object"] == 1 and rw[0]["followed_frames"],
+          "left alone, the video's three windows give one object, followed", f"exit {rc}; {len(rec['windows'])} windows; {rw}")
+    # as a computer that died during Find's second window leaves it: the first two files named and empty or cut short,
+    # the unit's state "running" for a process that is gone, nothing after Find
+    shutil.copytree(whole, died)
+    u = died / "crash"
+    for p in list(u.glob("object-*")) + list(u.glob("crash_objects.*")) + list(u.glob("crash_batch.mcdonald")) + list(u.glob("*.png")):
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+    keep = ("format", "make", "unit", "video", "picture", "frames", "size", "fps", "windows", "frames_mb")
+    (u / "crash_batch.json").write_text(json.dumps({k: v for k, v in rec.items() if k in keep}), encoding="utf-8")
+    st = json.loads((u / "batch_state.json").read_text(encoding="utf-8"))
+    st.update(state="running", step="Find, window 2 of 3 (frames 51-110)", finished=None, pid=2 ** 22 + 7, host="a-computer-that-died")
+    (u / "batch_state.json").write_text(json.dumps(st), encoding="utf-8")
+    w0, w1 = (whole / "crash" / "find" / "w00.json").read_bytes(), (whole / "crash" / "find" / "w01.json").read_bytes()
+    (u / "find" / "w00.json").write_bytes(b"")
+    (u / "find" / "w01.json").write_bytes(w1[:len(w1) // 2])
+    rc, out, err = mcdonald("--out", died, td=td)
+    said = out + err
+    dd, rd = table(died)
+    again = json.loads((u / "crash_batch.json").read_text(encoding="utf-8")).get("searched_again") or []
+    diff = [(k, x[k], y[k]) for x, y in zip(rw, rd) for k in SAME if x[k] != y[k]]
+    check(rc == 0 and [(x["window"], x["why"]) for x in again] == [("w00", "empty"), ("w01", "unreadable")]
+          and "is empty: the window is searched again" in said and "is unreadable: the window is searched again" in said,
+          "taken up again, a window whose file is empty or cut short is searched again, and the run says so",
+          f"exit {rc}; {again}")
+    same_files = [(batch.read_json(u / "find" / n) or {}).get("proposals") == json.loads(b)["proposals"]
+                  for n, b in (("w00.json", w0), ("w01.json", w1))]
+    check(all(same_files) and len(rd) == len(rw) == 1 and not diff and "searched again" in (dd["rows"][0]["note"] or ""),
+          "and the table is the one the video left alone gives, every label and number; its row says what was searched again",
+          f"{same_files}; {diff[:3]}; note {dd['rows'][0]['note']}")
+    # a unit whose state reached the disk as done and whose record did not
+    shutil.copytree(whole, done)
+    (done / "crash" / "crash_batch.json").write_bytes(b"")
+    rc, out, err = mcdonald("--out", done, td=td)
+    dn, rn = table(done)
+    diff = [(k, x[k], y[k]) for x, y in zip(rw, rn) for k in SAME if x[k] != y[k]]
+    check(rc == 0 and "does not read back whole: it is taken up again" in out + err and len(rn) == 1 and not diff,
+          "a video whose state says done but whose record is empty is taken up again, and gives the same table",
+          f"exit {rc}; {diff[:3]}")
+
+
 def main():
     if shutil.which("ffmpeg") is None:
         print("SKIP  ffmpeg is not here")
@@ -624,9 +710,11 @@ def main():
     test_rules()
     test_the_pool_tells_each_video_how_many_share_the_card()
     with tempfile.TemporaryDirectory(prefix="mcdonald-batch-test-") as td:
+        test_files_reach_the_disk_before_their_name(td)
         a, b, vids = test_stop_and_go(td)
         test_folder(a, b, vids, td)
         test_segment(td)
+        test_resumed_after_a_crash(td)
     print(f"\n{'ALL PASS' if not FAIL else 'FAILED: ' + '; '.join(FAIL)}")
     return 1 if FAIL else 0
 

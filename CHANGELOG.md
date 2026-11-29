@@ -5,6 +5,15 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **Fixed: a batch taken up again after its computer died could lose a stretch of a video without saying so** (KA6;
+  the maintainer's A6; method section 124). `mcdonald batch` keeps each step's results in small files, so that a run
+  that stops goes on from where it was. On 2026-11-20 a computer on Harvard's cluster died during a batch. Files it had
+  written in its last seconds were left with their names and no data. Taken up again, the batch read an empty file of
+  Find's as a stretch of 400 frames searched with nothing in it. Every spot in that stretch would have been lost, and
+  no table would have said so. Now each file reaches the disk before it gets its name. When a video is taken up again,
+  each of Find's files is read back first. One that is empty, cut short or unreadable is searched again, and the
+  video's log and its row in the table say so. A video marked done whose record is empty is taken up again too. No
+  number changes: a small batch of real videos gives the same table with and without the fix, and after a crash.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

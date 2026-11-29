@@ -15398,3 +15398,48 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 124. A batch that loses nothing when its computer dies, and the batch's rule, version 2: Find's join (`batch.write_text`, `batch.window_file`, `batch.status`, `batch.RULE`, `batch.make_of`; IDEAS.md KA6, TU1, BA1, BA2; added 2026-11-28)
+
+**What was lost (KA6).** A unit of `mcdonald batch` (section 54) keeps every step's product in a small file, written
+under another name and renamed, so that a reader never meets half a file and a unit taken up again goes on from what
+it finished. A rename alone does not say that the data reached the disk. On 2026-11-20 a Cannon node died at 10:09
+during the standing test's measure G (rank-ka2, job 62346909). On Lustre the files written in its last seconds kept
+their names and held no data: the rename had reached the disk and the data had not. Of 312 files written from 10:04 to
+10:20, two Find window files (`find/w00.json`, `find/w03.json` of two objects' clips) were empty, and the resumed batch
+took each as a window searched with nothing in it, because a window was taken as searched where its file existed.
+Every spot of those 400 frames would have been missing from the table, and no row would have said so. The runner of
+the standing test found them by size and by parsing, and ran the four damaged objects again from nothing.
+
+**The fix, in two parts.**
+
+- *Each file reaches the disk before it has its name* (`write_text`, `write_json`, `_sync_folder`). The file is
+  written under another name, flushed and sent to the disk (`os.fsync`), renamed over the old one, and the folder's
+  entry for it is sent to the disk after (POSIX; on Windows a folder cannot be opened for it, and the rename is left to
+  the system). A computer that dies then leaves the old file or the new one, never a name with no data, on a file
+  system that keeps its promise to `fsync`. The bytes written are the same: only when they reach the disk changes.
+- *A unit taken up again reads each window's file back* (`window_file`). It is taken as searched only where it parses
+  as the JSON of that window (its name, first and last frame) with a list of proposals. A file that is missing is
+  searched as before; one that is empty (nothing but zero bytes or white space), unreadable (it does not parse: cut
+  short, or not text) or not this window's is searched again, and the unit says so three ways: a line in its log
+  ("Find's file of window 1 of 3 (frames 1-400) is empty: the window is searched again"), its record
+  (`<tag>_batch.json`'s `searched_again`: the window, why, when) and its row's note. A unit whose state says done and
+  whose record does not read back is not done (`status`, `run_unit`): it is taken up again, from the windows and
+  objects whose files are whole. An audit file that does not read back is drawn again (`audit_object`); its draw is
+  seeded, so it is the same draw.
+
+What is not read back: an object's case. `several.measured` already loads each case before it is taken as measured,
+and one that does not load is measured again; the case file (`share.make`) and the index are made again on every
+resume.
+
+**Held to.** tests/test_batch.py: `write_json` calls `fsync` on the file before the rename and on the folder after;
+`window_file` refuses an empty file, one of zero bytes, one cut short, one of another window and one with no list,
+and takes a window searched with nothing in it. A drawn video of three windows run to its end; its folder copied and
+damaged as the node left its folders (the state "running" for a process that is gone, nothing after Find, the first
+window's file empty and the second's cut in half); taken up again, both windows are searched again, the run says so,
+the two files are again the ones the video left alone gave, and the table is the same, every label and number. And a
+copy whose record was left empty with its state done is taken up again and gives the same table. Each check fails
+with its part of the fix taken out (three mutants, Cannon job 64600650). **No number changes**: a small batch of real
+clips (PR113 400-420, PR149 1-158, PR135 1180-1449, every stage, windows of 150 frames so that each part is two)
+gives the same Find files, the same rows and the same cases, to a part in a billion, by the code before the fix and
+after it, and after the crash taken up again (Cannon job 64600537).

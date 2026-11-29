@@ -118,20 +118,43 @@ def _now():
 
 
 def write_json(path, data):
-    """`data` as JSON at `path`, by way of another name: a reader never meets half a file."""
-    path = Path(path)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.part")
-    tmp.write_text(json.dumps(data, indent=1, default=_plain), encoding="utf-8")
-    os.replace(tmp, path)
-    return path
+    """`data` as JSON at `path`, by way of another name, on the disk before it has its name (`write_text`)."""
+    return write_text(path, json.dumps(data, indent=1, default=_plain))
 
 
 def write_text(path, text):
+    """`text` at `path`, by way of another name: a reader never meets half a file, and a computer that dies leaves the
+    old file or the new one, never a name with no data (IDEAS KA6). The file is written under another name and sent to
+    the disk (`os.fsync`) before it is renamed, and the folder's entry for it after (`_sync_folder`). A rename alone is
+    not enough: on 2026-11-20 a Cannon node that died left files written in its last seconds with their names and no
+    data, because the rename had reached the disk and the data had not, and a resumed batch took an empty Find window
+    as searched."""
     path = Path(path)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.part")
-    tmp.write_text(text, encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
+    _sync_folder(path.parent)
     return path
+
+
+def _sync_folder(folder):
+    """A folder's entries sent to the disk, where the system lets a folder be opened for it (Linux, macOS); elsewhere
+    (Windows) the rename is the system's to keep."""
+    if sys.platform == "win32":
+        return
+    try:
+        fd = os.open(str(folder), os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def read_json(path, default=None):
@@ -139,6 +162,30 @@ def read_json(path, default=None):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
+
+
+def window_file(f, wtag, n0, n1):
+    """(Find's file of one window as it was written, None) where `f` reads back whole and is that window's; else (None,
+    why not): "missing", "empty", "unreadable" (it does not parse: cut short, or not text), or "not this window's" (it
+    parses, and names other frames or has no list). A unit taken up again searches every window whose file is not whole
+    (KA6): a file left empty by a computer that died is not a window searched with nothing in it."""
+    f = Path(f)
+    try:
+        raw = f.read_bytes()
+    except FileNotFoundError:
+        return None, "missing"
+    except OSError:
+        return None, "unreadable"
+    if not raw.strip(b"\0 \t\r\n"):
+        return None, "empty"
+    try:
+        d = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None, "unreadable"
+    if (not isinstance(d, dict) or d.get("window") != wtag or d.get("n0") != n0 or d.get("n1") != n1
+            or not isinstance(d.get("proposals"), list)):
+        return None, "not this window's"
+    return d, None
 
 
 def _plain(v):
@@ -757,8 +804,9 @@ def audit_object(thing, video, file, clip=None, n=AUDIT):
     and `<tag>_audit.png` (the sheet), in its folder. None where the object was not followed."""
     track_csv = Path(f"{thing.prefix}_autotrack.csv")
     js = Path(f"{thing.prefix}_audit.json")
-    if js.exists():
-        return read_json(js)
+    a = read_json(js) if js.exists() else None
+    if isinstance(a, dict) and isinstance(a.get("drawn"), list):
+        return a                                         # made already; one that does not read back whole is drawn again (KA6)
     if not track_csv.exists():
         return None
     try:
@@ -948,7 +996,7 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     # 2 the frames, whole and once -- only where a later step still needs them
     wd = frames_dir(out, u)
     whole = vf.Clip(video, wd, u["n0"], u["n1"], extract=False)
-    need = (not rec.get("windows") or any(not (folder / FIND / f"{w[0]}.json").exists() for w in rec["windows"])
+    need = (not rec.get("windows") or any(window_file(folder / FIND / f"{w}.json", w, a, b)[0] is None for w, a, b in rec["windows"])
             or not rec.get("measured") or not rec.get("audited"))
     if need and not whole.extracted():
         step(f"frames {whole.n0}-{whole.n1}")
@@ -976,8 +1024,13 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     told_where = False                                       # where Find searched, said once a unit (`propose.search_on`)
     for i, (wtag, a, b) in enumerate(rec["windows"], 1):
         f = folder / FIND / f"{wtag}.json"
-        if f.exists():
+        got, why = window_file(f, wtag, a, b)
+        if got is not None:
             continue
+        if why != "missing":                                 # a window's file not whole: searched again, and said (KA6)
+            say(f"  ! Find's file of window {i} of {len(rec['windows'])} (frames {a}-{b}) is {why}: the window is searched again")
+            rec.setdefault("searched_again", []).append(dict(window=wtag, n0=a, n1=b, why=why, when=_now()))
+            write_json(info_path, rec)
         step(f"Find, window {i} of {len(rec['windows'])} (frames {a}-{b})")
         with _clock(secs, "find"):
             p = at(f"window {i} of {len(rec['windows'])}")
@@ -999,7 +1052,7 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
                 write_json(f, dict(window=wtag, n0=a, n1=b, proposals=[], error=f"{type(e).__name__}: {e}"))
 
     # 4 the objects
-    read = {w[0]: read_json(folder / FIND / f"{w[0]}.json") or {} for w in rec["windows"]}
+    read = {w: window_file(folder / FIND / f"{w}.json", w, a, b)[0] or {} for w, a, b in rec["windows"]}
     windows = {k: v.get("proposals", []) for k, v in read.items()}
     rec["find_failed"] = [dict(window=k, error=v["error"]) for k, v in read.items() if v.get("error")]
     kept, refused = long_lived(windows)
@@ -1169,6 +1222,9 @@ def run_unit(out, k, say=print, progress=None, stop=None):
     folder = out / u["folder"]
     folder.mkdir(parents=True, exist_ok=True)
     was = read_state(folder)
+    if was.get("state") == "done" and not isinstance(read_json(folder / f"{u['tag']}_batch.json"), dict):
+        say(f"{u['name']}: its state says done, and its record ({u['tag']}_batch.json) does not read back whole: it is taken up again")
+        was = dict(was, state="stopped")                   # KA6: what a computer that died left with a name and no data
     if was.get("state") == "done":
         if not opt.get("keep_frames"):
             shutil.rmtree(frames_dir(out, u), ignore_errors=True)
@@ -1263,6 +1319,11 @@ def rows_of(out, u, state=None, rec=None):
     if failed:
         notes.append(f"Find failed on {len(failed)} of {len(rec.get('windows') or [])} windows ({failed[0]['error']}): "
                      "those frames were not searched")
+    again = rec.get("searched_again") or []
+    if again:
+        notes.append(f"{len(again)} window{'s' if len(again) != 1 else ''} of Find's were searched again when the video was taken up "
+                     f"again, because {'their files were' if len(again) != 1 else 'its file was'} not whole "
+                     f"({', '.join(sorted({x['why'] for x in again}))})")
     if (rec.get("case_file") or {}).get("error"):
         notes.append(f"no case file was made ({rec['case_file']['error']})")
     elif (rec.get("case_file") or {}).get("left_out"):
@@ -1593,6 +1654,9 @@ def status(out):
         age = lock.age()
         if state == "running" and lock.dead():
             state = "stalled"
+        if state == "done" and not isinstance(read_json(folder / f"{u['tag']}_batch.json"), dict):
+            state = "stopped"                              # KA6: its record has a name and no data; the next run takes it up
+            st = dict(st, error=f"its record ({u['tag']}_batch.json) does not read back whole; the next run takes it up again")
         rows.append(dict(k=u["k"], name=u["name"], folder=u["folder"], id=u["id"], state=state, step=st.get("step") or None,
                          error=st.get("error"), make_same=(st.get("make") == this) if st.get("make") else None,
                          mcdonald=(st.get("make") or {}).get("mcdonald"), started=st.get("started"), finished=st.get("finished"),
