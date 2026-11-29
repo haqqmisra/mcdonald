@@ -4029,8 +4029,10 @@ def test_files_are_utf8_whatever_the_locale():
         except locale.Error:
             print("  SKIP  no C locale here")
             return
-        strict = "utf" not in locale.getencoding().lower() and not sys.flags.utf8_mode
-        print(f"  (the default encoding is now {locale.getencoding()}{'' if strict else ': a weak check'})")
+        # locale.getencoding() is Python 3.11's; on 3.10 getpreferredencoding(False) is the same outside UTF-8 mode
+        encoding = (locale.getencoding() if hasattr(locale, "getencoding") else locale.getpreferredencoding(False))
+        strict = "utf" not in encoding.lower() and not sys.flags.utf8_mode
+        print(f"  (the default encoding is now {encoding}{'' if strict else ': a weak check'})")
         with tempfile.TemporaryDirectory() as td:
             c = report.Case("t", "/tmp/x.mp4")
             c.identified({10: "agent: the θ of the line → 5°"}, 1)

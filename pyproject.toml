@@ -37,7 +37,14 @@ dependencies = [
     # meta-package: QtCore/QtGui/QtWidgets is all it uses, and the rest is another ~350 MB.
     # PySide6 is LGPL. Do not substitute PyQt, which is GPL or commercial and would decide this
     # package's licence for it.
-    "PySide6-Essentials>=6.6",
+    "PySide6-Essentials>=6.6; python_version >= '3.12'",
+    # Below Python 3.12, 6.11 at most. PySide6 6.12.0 drops one of None's references on every Qt call that returns
+    # nothing (a top-level widget's parentWidget(), focusWidget() with no focus, findChild() that finds none), and on
+    # 3.10 and 3.11, where None is freed when its count reaches zero, Python aborts after about five thousand such
+    # calls ("Fatal Python error: none_dealloc"): test_gui did, and the window would. 6.11.3 keeps the count. From
+    # 3.12 None is never freed, so 6.12 is harmless there. Measured 2026-11-28; the same bug as PYSIDE-2660 (fixed in
+    # 6.8.0). The suites' oldest-python job checks the count: lift this cap when a later PySide6 passes it.
+    "PySide6-Essentials>=6.6,<6.12; python_version < '3.12'",
 ]
 
 [project.optional-dependencies]
