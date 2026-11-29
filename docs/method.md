@@ -15419,7 +15419,7 @@ detector's boxes and known to be aircraft by their transponders (the maintainer,
 - It reads the set part only, always: `--part score`, an `--only` of a score-part object and `make_class` itself each
   refuse. The score part is the class's test.
 - The table lives in the private kit (`/models/data/galileo_project/nevada/standing/class/standing_aircraft.tsv`, with a
-  README; Cannon `GalileoProject/jacob/nevada/standing/s06-rank/class/`), never in the repository or the data folder.
+  README; Cannon `GalileoProject/jacob/nevada/standing/class/`), never in the repository or the data folder.
   Given alone, `rank`'s classes are its one class, cut into two strata at the class's own median contrast (97.5 grey
   levels; 72 clips in each); E5's range is the class's in each stratum, widened by a tenth: 1-10 px wide, 26-222 grey
   levels, 60 frames a second. A video at 30 frames a second therefore has NO POWER against it, so no list of the PURSUE
