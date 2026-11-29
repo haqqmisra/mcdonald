@@ -545,7 +545,8 @@ def press_clip(table, row, out, run="first", held_ok=False, folder=None, pack_it
 
 def submit(table, rows, out, run, held_ok, cpus=1, mem="4G", hours="1:00:00", nice=1000, throttle=6, constraint=None):
     """`press --slurm`: one array task a clip (tools/known_set.sbatch), each a row of the table by its index. One CPU:
-    the press keeps about one busy (AARO's five, 2026-11-28: 73-109 % of a CPU when given four)."""
+    the press keeps about one busy (AARO's five, 2026-11-28: 73-109 % of a CPU when given four), and on PR-007 and the
+    Atmospheric Wakes' first sensor one CPU gave the same case files as four."""
     out = Path(out).resolve()
     (out / "logs").mkdir(parents=True, exist_ok=True)
     cmd = ["sbatch", "-n", "1", "-c", str(cpus), f"--mem={mem}", f"--time={hours}", f"--nice={nice}",

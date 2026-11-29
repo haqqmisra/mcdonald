@@ -15440,7 +15440,9 @@ measures nothing new: it fixes who knows what, and when, and reads the package's
    Before anything runs, the video is held to its sha256, so a run always reads the table's file. Every command goes to
    the run folder's `commands.txt` before it runs, and the folder is packed as one shared case file,
    `<clip>_<run>.mcdonald` (`share make`). `--slurm` submits the set as an array, a clip a task, six at once
-   (`tools/known_set.sbatch`); `--index` is the task's row.
+   (`tools/known_set.sbatch`); `--index` is the task's row. A task asks for one CPU, the press keeping about one busy
+   (73-109 % of one when given four, on the five AARO runs below), and on PR-007 and the Atmospheric Wakes' first
+   sensor one CPU gave the same case files as four.
 4. *The judgement* (`judge`). Which object each run followed, the described one or another, is judged from Find's
    strips with the truth unread, one row an object folder in `<table>_followed.tsv` (clip, run, object, yes or no,
    why). `judge` lists the folders still to judge, with the row of Find's list each came from, and reads nothing of

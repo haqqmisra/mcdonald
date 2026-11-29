@@ -12,8 +12,8 @@
 # Each run is the package's one press over the clip's segment (Find, then `run --each` on the rows it takes), on the CPU,
 # which is the reference. It keeps about one CPU busy, hence one: AARO's runs on arthur (2026-11-28, given four CPUs)
 # took 1-1.5 min for PR-007, the Atmospheric Wakes' first sensor and Mt. Etna's 200 frames, 5.7 min for Puerto Rico's
-# 600 and 7.4 min for PR-006's 633 frames of 1080p video, at 73-109 % of one CPU and 0.9-2.7 GB at most. No --account
-# or --partition here.
+# 600 and 7.4 min for PR-006's 633 frames of 1080p video, at 73-109 % of one CPU and 0.9-2.7 GB at most. On PR-007 and
+# the Wakes' first sensor one CPU gave the same case files as four. No --account or --partition here.
 
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
