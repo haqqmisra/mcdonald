@@ -16541,9 +16541,11 @@ carries EXACT and ROUNDING, so no template measured before is read back.
 **What was asked.** The maintainer's question C6 (2026-11-28): drift's open rules, each measured first and brought
 back as a multiple choice, before 0.6.0. This section holds the measurements for the beat (T3, section 34) and the
 report's beat row (section 38); section 135 holds those for T1, the route from the ranges and the route from an
-aircraft's own track. Nothing here was decided when it was written: each rule's choices and the candidates built for
-them are in the strand's record (`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`), and the decisions, when the
-maintainer makes them, go at the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
+aircraft's own track. Each rule was measured first and its choices put to the maintainer; the strand's record is
+`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`. **He decided them on 2026-11-29, each as recommended**
+(docs/open-questions.md E15-E24): the camera that listened furthest leads, N20 is a rule, TB6 stands as built, N12
+keeps the clearest window, and the checklist keeps its "No" with the band said. The choices as they were put follow at
+the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
 release says.
 
 **The data.** Two populations whose answer is known, neither of which beats as a wing or a rotor does:
@@ -16641,8 +16643,8 @@ what the labelled set measured it to be. What this cannot say: the labelled set 
 second, and a small bird beating 10-25 times a second is named in it seldom or never, so its birds' rates are the
 large birds' (gulls, crows, waterfowl). A band to 4 Hz would miss a pigeon's 8.
 
-**Left to the maintainer** (2026-11-28; each with the strand's recommendation; the candidates are on branch
-`s06-drift` or, where said, a patch in the strand's scratch folder):
+**The choices as put to the maintainer** (2026-11-28; each with the strand's recommendation, which he took on
+2026-11-29; the candidates taken are in this release, the patches not taken stay in the strand's scratch folder):
 - *Which camera a pass leads with:* (a) the first that passes, as now; (b) the one that listened furthest, its band's
   top the highest (candidate C6-1(b)) **(recommended)**: the opening clause then names the widest band any camera
   covered, and the list after it says every other camera's band and floor; (c) the one with the lowest floor.
@@ -16789,7 +16791,9 @@ with the display's own position and pointing: AARO's resolved cases with a reada
 hand, and only the lanterns among them has been read. Each drawn null takes about 30 s on one of arthur's CPUs (2,000
 fits of 16 ms).
 
-**Left to the maintainer** (2026-11-28; as in section 134):
+**The choices as put to the maintainer** (2026-11-28; as in section 134; he took each recommendation on 2026-11-29:
+T1 cannot say between its thresholds, DR10 0-240, DR13 one constant with the table above, FL2 after 0.6.0, no misfit
+gate for an aircraft's own track yet):
 - *TB4:* (a) the words as they are; (b) the words alone corrected, T1 still passing (a patch); (c) T1 cannot say
   between its thresholds, and says why (candidate C6-5(c)) **(recommended)**: all 18 bodies there climb faster than a
   balloon, no cloud is there, and no verdict moves.
