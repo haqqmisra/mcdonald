@@ -1,0 +1,161 @@
+{
+ "format": "known-set-seal/1",
+ "set": "aaro",
+ "table": "aaro.tsv",
+ "table_sha256": "8d32bb0dee9be71cb0c80d528ee8c02830c7d1155b0a6083d2a295c23a1873ea",
+ "seed": 20261128,
+ "share": "0",
+ "sealed": "2026-11-28",
+ "by": "the route strand of the 0.6.0 round (an AI agent)",
+ "note": "Every case of this set was run blind and its scorecard read on 2026-11-07, before the route existed, so no part of it can be put aside now: the seal holds nothing back, and fixes the table as it stands.",
+ "blocks": [
+  {
+   "block": "PR-016",
+   "truth": "birds",
+   "objects": [
+    "PR-016"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-002",
+   "truth": "migratory birds",
+   "objects": [
+    "PR-002"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-004",
+   "truth": "balloon",
+   "objects": [
+    "PR-004"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-005",
+   "truth": "balloon",
+   "objects": [
+    "PR-005"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-006",
+   "truth": "balloon",
+   "objects": [
+    "PR-006"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-009",
+   "truth": "balloon",
+   "objects": [
+    "PR-009"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-010",
+   "truth": "balloon",
+   "objects": [
+    "PR-010"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Middle East Red Balloon",
+   "truth": "foil balloon",
+   "objects": [
+    "Middle East Red Balloon"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Al Taqaddum",
+   "truth": "balloon cluster",
+   "objects": [
+    "Al Taqaddum"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Mt. Etna",
+   "truth": "balloon",
+   "objects": [
+    "Mt. Etna"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Puerto Rico",
+   "truth": "sky lanterns",
+   "objects": [
+    "Puerto Rico"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Go Fast",
+   "truth": "not anomalous (wind-borne)",
+   "objects": [
+    "Go Fast"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Western United States",
+   "truth": "aircraft",
+   "objects": [
+    "Western United States"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Atmospheric Wakes (South Asian object)",
+   "truth": "aircraft + sensor artefact",
+   "objects": [
+    "Atmospheric Wakes (South Asian object)"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "PR-007",
+   "truth": "not anomalous (aircraft-like)",
+   "objects": [
+    "PR-007"
+   ],
+   "part": "open"
+  },
+  {
+   "block": "Middle East Object",
+   "truth": "not anomalous (unidentified)",
+   "objects": [
+    "Middle East Object"
+   ],
+   "part": "open"
+  }
+ ],
+ "held": [],
+ "open": [
+  "PR-016",
+  "PR-002",
+  "PR-004",
+  "PR-005",
+  "PR-006",
+  "PR-009",
+  "PR-010",
+  "Middle East Red Balloon",
+  "Al Taqaddum",
+  "Mt. Etna",
+  "Puerto Rico",
+  "Go Fast",
+  "Western United States",
+  "Atmospheric Wakes (South Asian object)",
+  "PR-007",
+  "Middle East Object"
+ ],
+ "reading": null
+}

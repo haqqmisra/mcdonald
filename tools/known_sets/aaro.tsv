@@ -1,0 +1,49 @@
+# The table of truth of AARO's resolved cases, the first set through tools/known_set.py (docs/method.md sections 46 and 123).
+#
+# One row a video: every video the All-domain Anomaly Resolution Office (AARO) has published with a stated resolution
+# (14 known answers, the Atmospheric Wakes case on two sensors, and 2 weak ones), from the data folder's
+# aaro/resolved_cases.csv, checked by hand against AARO's case-resolution reports. PR-003 is left out: AARO's table says
+# resolved, its own page unresolved. Only public sources: AARO's imagery and case-resolution pages (aaro.mil), the
+# videos' DVIDS descriptions, and the sha256 of each video as the data folder's aaro/index.csv gives it.
+#
+# The segments and counts were fixed before the runs of 2026-11-07 (tools/aaro_blind.py's SEGMENTS until 2026-11-28): a
+# video of 35 s or less opened whole; a longer one on 20 s chosen from a 40-tile overview, where the description's object
+# is in view and the picture steady, or where the description points. The count is the description's (Puerto Rico 2,
+# "splitting into two objects"; Al Taqaddum, Mt. Etna, the Middle East red balloon and Go Fast 1). No description gives
+# a field of view, a distance or a size, so no row has inputs. AARO's assessed speeds (4 to 92 mph, on four cases) are
+# the object's speed with the wind, not the speed across the line of sight a report gives, so no number is scored. No
+# run followed something other than the description's object, so no row needed a second run, and none has marks.
+#
+# The rule was fixed before AARO's answers were read (2026-11-07; method section 46). A bird's beat agrees with birds and
+# disagrees with any other class; a speed under the speed of sound agrees with any prosaic class (every class here);
+# one over it disagrees; every other label is the report declining (no power). The rule is tools/aaro_blind.py's
+# verdict of 2026-11-07, written as a table's rule; tests/test_controls.py holds the two equal on every label.
+#
+# set: aaro
+# about: AARO's resolved cases run blind (docs/method.md section 46; ROADMAP 0.5.0), 2026-11-07. Each object's label is its case file's conclusion; on_object and why are the judgement, made from Find's strips before AARO's answers were read, of whether the run followed the object the public description is about. tools/aaro_blind.py scores it; tests/test_golden.py --aaro holds it.
+# blind: aaro/blind
+# skip: layers,integrity
+# rule: Beats like a bird | birds, bird, migratory birds | agree, informative | disagree
+# rule: Subsonic motion | * | agree, consistent | agree, consistent
+# rule: Supersonic motion | * | disagree | disagree
+# rule: * | * | no power | no power
+# order: disagree; agree, informative; agree, consistent; no power
+# names: objects=cases object=case truth=aaro_class answer=aaro_answer
+set	object	clip	video	sha256	n0	n1	count	truth	confidence	answer	source	use	group	range_m	range_err_m	range_source	size_m	size_err_m	size_source	speed_m_s	speed_err_m_s	speed_source	marks	inputs
+aaro	PR-016	pr-016	aaro/videos/DOD_111415209.mp4	46feabb6b4474f56677384c3f49b99522c81f3d5777fc8140a1eb2a21cad611c				birds	high	the objects depict birds (Resolved as Birds)	aaro.mil, the imagery page's title: PR-016, Resolved as Birds, Europe 2023	known												
+aaro	PR-002	pr-002	aaro/videos/DOD_111216951.mp4	50c2885fb4b30cb77b5ed92f0f7d04334b1fc8c41ab76afad36aee694e36352c	1	600		migratory birds	high (>=95%)	almost certainly a group of migratory birds; morphology and known migration routes; an IC partner concurred	aaro.mil, the imagery page's title: PR-002, Resolved as Migratory Birds, Africa 2024	known												
+aaro	PR-004	pr-004	aaro/videos/DOD_111300649.mp4	ce26576240139e57088b4b68dd6f127fb8288b2a0047b0e01dc68fc0c85f0867				balloon	high (>=95%)	almost certainly a balloon; morphology and drift at wind speed and direction	aaro.mil, the imagery page's title: PR-004, UAP Report Resolved as a Balloon, Europe 2022	known												
+aaro	PR-005	pr-005	aaro/videos/DOD_111311850.mp4	a2c0b426e16c61d3e301d282c31196bd00b2e41929486097a02a246430e28487				balloon	high (>=95%)	almost certainly a balloon	aaro.mil, the imagery page's title: PR-005, UAP Report Resolved as a Balloon, Europe 2022	known												
+aaro	PR-006	pr-006	aaro/videos/DOD_111311856.mp4	a4a7c7815bedeb4cc03771742c86cdd6b2ca336bcfc4bb4a4bd8cdfe7eda77bc				balloon	high (>=95%)	almost certainly a balloon	aaro.mil, the imagery page's title: PR-006, UAP Report Resolved as a Balloon, Europe 2022	known												
+aaro	PR-009	pr-009	aaro/videos/DOD_111311872.mp4	2dd3fbfe07dad868fe8b4200a8f18d16295a2828c61160aba84167109d5af3ec				balloon	high (>=95%)	almost certainly a balloon	aaro.mil, the imagery page's title: PR-009, UAP Report Resolved as a Balloon, Europe 2022	known												
+aaro	PR-010	pr-010	aaro/videos/DOD_111294469.mp4	080c71477c0494b2433f77c5d9909a67a3556561ae4f9de3b0faf5ed0559459b	5000	5599		balloon	high (>=95%)	almost certainly a balloon	aaro.mil, the imagery page's title: PR-010, UAP Report Resolved as a Balloon, Europe 2022	known												
+aaro	Middle East Red Balloon	merb	aaro/videos/DOD_111038535.mp4	79e5abf8587da136d6cc4acf7bcafb32dd5d58ff648067748cada4e35896dd6e	900	1499	1	foil balloon	high (>=95%)	almost certainly a consumer-grade reflective foil balloon; morphology and correlation with recorded wind	aaro.mil, the imagery page's title: Middle East Red Balloon 2024	known												
+aaro	Al Taqaddum	altaqaddum	aaro/videos/DOD_110956846.mp4	bcc1e5ec01547553037d3cced3348df48796aebcb37107a513da4d31ec4d60ab	1611	2210	1	balloon cluster	high	consistent with a cluster of fully and partially inflated balloons	aaro.mil, the imagery page's title: Al Taqaddum Object; the case resolution, AARO_Al_Taqaddam_Case_Resolution_Final.pdf	known												
+aaro	Mt. Etna	mtetna	aaro/videos/DOD_110692791.mp4	e5c9b1f48fa4422e806aee1708c7a8a9a7b2018ebb8f467f6de75b4bd12cb54d	5050	5249	1	balloon	moderate (balloon); high (not anomalous)	a balloon about 170 km from the caldera moving with the wind; optical effects of the plume made it appear to transit it	aaro.mil, the imagery page's title: Mt. Etna Object; the case resolution, Mt-Etna-Object.pdf	known												
+aaro	Puerto Rico	puertorico	aaro/videos/DOD_110692805-1920x1080-9000k.mp4	91d5622531990ae91095638c9acad6c21e210146514a66bd250fdafea1543d3a	4400	4999	2	sky lanterns	moderate (lanterns); high (two objects; not anomalous)	a pair of sky lanterns drifting at wind speed; split = view angle; ocean entry = thermal crossover	aaro.mil, the imagery page's title: Puerto Rico Object; the case resolution, AARO_Puerto_Rico_UAP_Case_Resolution.pdf	known												
+aaro	Go Fast	gofast	aaro/videos/DOD_110886776.mp4	33ca85e10aeb1b0afe3a5efd7d5ba476213d65d0fc433d108884f2090b4e0e0b			1	not anomalous (wind-borne)	high	did not move at anomalous speeds; performance consistent with historical winds; identity not stated	aaro.mil, the imagery page's title: "Go Fast" Object; the case resolution, AARO_GoFast_Case_Resolution_Card_Methodology_Final.pdf	known												
+aaro	Western United States	westernus	aaro/videos/DOD_109670991.mp4	bea5b8c45a849daa2bce16acacee7314e0ce1dcc77ab24a391299da8f7d5cbe0	1	600		aircraft	almost certain	commercial aircraft on established air corridors up to 300 nmi away; shape changes from sensor vibration and autofocus	aaro.mil, the imagery page's title: Western U.S. Objects; the case resolution, Case_Resolution_of_Western_United_States_Uap_508-02262024.pdf	known												
+aaro	Atmospheric Wakes (South Asian object)	wakes-s1	aaro/videos/DOD_109584436.mp4	1726dbccc2d0f9102cf5183db3ea8baa7e46636ed9b4289eb1c2f8373a133ff7				aircraft + sensor artefact	high (wake is artefact)	likely a commercial aircraft; the trailing 'wake' is a sensor artefact of video compression	aaro.mil, the imagery page's title: Atmospheric Wake - South Asian Object (Sensor #1); the case resolution, Case_Resolution_of_Atmospheric_Wakes_508-02262024.pdf	known												
+aaro	Atmospheric Wakes (South Asian object)	wakes-s2	aaro/videos/DOD_109584439.mp4	ce88c721034bf78d25cc00f0003e2bd1c1f84a58212c02c40f7a6b62cd9b3e0f	1600	2199		aircraft + sensor artefact	high (wake is artefact)	likely a commercial aircraft; the trailing 'wake' is a sensor artefact of video compression	aaro.mil, the imagery page's title: Atmospheric Wake - South Asian Object (Sensor #2); the case resolution, Case_Resolution_of_Atmospheric_Wakes_508-02262024.pdf	known												
+aaro	PR-007	pr-007	aaro/videos/DOD_111311861.mp4	275e40c096123c5da61fe5ee50cea1b9a76c476630f6dbe8503ed9691af8680f				not anomalous (aircraft-like)	high	performance consistent with a prosaic aircraft; type not determined	aaro.mil, the imagery page's title: PR-007, UAP Report Closed as Not Anomalous, Europe 2022	weak												
+aaro	Middle East Object	meo	aaro/videos/DOD_109584445.mp4	030f45a791b5e8d3fe2c28c96fd65dbd5fc318fcd390493061d426f8296fecba				not anomalous (unidentified)	not stated	not exhibiting anomalous behaviour; remains unidentified	aaro.mil, the imagery page's title: Middle East Object	weak												
