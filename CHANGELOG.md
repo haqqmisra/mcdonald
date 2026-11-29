@@ -29,6 +29,17 @@ Every version that went out, newest first. The version is written in one place,
   their size changes along the track. It did not tell the project's three usable filmed birds from aircraft. A video
   at 30 frames a second cannot be held against it, so no report, list or number of the package changes. The part kept
   for scoring is read once, at the release.
+- **The report says how a beat compares with the background of the PURSUE cameras themselves** (`noisemodel.corpus`,
+  `tools/ship_noise.py`; method section 132; IDEAS.md S3; open question C4). The flicker stage holds an object's beat
+  against four small circles of background beside it. In 0.5.7 `mcdonald noise` measured the background beside every
+  object of the PURSUE videos, but no report used it. Now the flicker stage's notes use it, for the PURSUE videos alone.
+  They say where each beat of the object's own stands among those backgrounds. This is what PR41's bird now reads:
+  "Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in 14
+  other PURSUE videos. Another set of such videos would put it between 91 and 100 %, nineteen times in twenty." The
+  backgrounds come from the 66 videos outside the held-out third, and the video's own are left out. The package ships
+  the table it reads, so no data folder is needed. Any other video says nothing new. No label, call or other number
+  moves, and the stage's floors stay as they were. The flicker command prints the same reading, and `mcdonald noise
+  --model package` reads any beat against the same table.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

@@ -933,7 +933,10 @@ centile). `--model` gives a beat's centile (each video weighing the same, an int
 (empirical, past the threshold the Pareto; `p_cautious` with the shape at its interval's top). `--fdr` gives every
 object's p (its own video left out) and Benjamini-Hochberg, Benjamini-Yekutieli and one-test-a-video over the batch's
 rows, on four p's (the model's, the cautious one, the drawn continuum null over the whole stretch, the stage's own). The
-PURSUE pass's model is in the reference-data folder's `noise/`. Readings only: no call and no report sentence reads them.
+PURSUE pass's model is in the reference-data folder's `noise/`. No call reads them. Since 0.6.0 the report's flicker
+notes quote a beat's centile where the clip is a PURSUE video (method §132): `noisemodel.corpus` reads it against the
+table the package ships (`src/mcdonald/noise_backgrounds.npz`, made from `noise/` by `tools/ship_noise.py`), the
+video's own backgrounds left out, and `--model package` reads any beat against that table.
 
 ### A batch's objects against known classes (`rank`)
 
