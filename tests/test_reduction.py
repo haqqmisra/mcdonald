@@ -2618,8 +2618,8 @@ def test_a_rate_over_a_picture_that_held_still_is_the_cameras_hold():
     label, head = c.conclusion()
     bottom = c.bottom_line()
     check(label == report.INDETERMINATE
-          and head.startswith("The object crossed the view at about 0.091° a second, as the camera held it. The picture behind it held "
-                              "still on screen, so its motion against the background is not measured. It is 21 pixels across (0.29°). "
+          and head.startswith("The object crossed the view at about 0.091° a second, as the camera held it. No motion of the background "
+                              "behind it was found, so its motion against the background is not measured. It is 21 pixels across (0.29°). "
                               "What it is depends on how far away it is. As a bird (0.2–2 m), it would be 39–390 m away. As a party "
                               "balloon or a small drone (0.3–1 m), it would be 59–200 m away. As a weather balloon (2 m), it would be "
                               "390 m away. As a balloon cluster (2–5 m), it would be 390–980 m away. As a tethered aerostat (a moored "
