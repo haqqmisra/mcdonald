@@ -423,7 +423,7 @@ def test_checklist_on_the_case_files():
         print(f"  SKIP  no case files in {folder}")
         SKIP.append("checklist on the case files")
         return
-    seen, bad, tables, graded = {}, [], 0, {}
+    seen, bad, tables, graded, by_blocks = {}, [], 0, {}, set()
     with tempfile.TemporaryDirectory() as td:
         for path in files:
             with zipfile.ZipFile(path) as z:
@@ -435,6 +435,8 @@ def test_checklist_on_the_case_files():
                     rows = c.checklist()
                     seen[f"{path.stem}/{name.split('/')[-2]}"] = {r["key"]: r for r in rows}
                     graded[f"{path.stem}/{name.split('/')[-2]}"] = (c.conclusion()[0], c.grade(), c.reasons())
+                    if c.against_blocks():                # a file made since 0.6.0: its rate against the blocks (method 129)
+                        by_blocks.add(f"{path.stem}/{name.split('/')[-2]}")
                     bad += [f"{path.stem}: {r}" for r in rows if r["answer"] not in ANSWERS or not r["said"] or "|" in r["said"]
                             or r["test"] != CHECKS[r["key"]]]
                     md = c.markdown()
@@ -448,11 +450,18 @@ def test_checklist_on_the_case_files():
     # 15-21 px a frame on 3 of 4 blocks, under the pattern that held the templates, so the picture did not hold still: the camera
     # moved (it was Can't tell, "held still on screen"), and the object's motion against the background is Can't tell (it was Yes,
     # "about 103 pixels a second across the picture, which held still")
-    want = dict(video=NO, camera=YES, moves=CANT, straight=NO, closing=CANT, beat=YES, lookalike=YES, flash=NO, added=CANT, real=NO, chosen=CANT, checked=NOT_YET)
+    # ... and since 0.6.0 (open question C2, "take the blocks' rate"; method section 129), in a file made with that code, the
+    # object's motion against the background is Yes, against the blocks' reading: a file made before keeps its Can't tell
+    remade = "pr135/object-1" in by_blocks
+    want = dict(video=NO, camera=YES, moves=YES if remade else CANT, straight=NO, closing=CANT, beat=YES, lookalike=YES, flash=NO, added=CANT,
+                real=NO, chosen=CANT, checked=NOT_YET)
     want["with"] = YES
+    moves_said = pr135.get("moves", {}).get("said", "")
     check(all(pr135.get(k, {}).get("answer") == a for k, a in want.items()) and pr135.get("beat", {}).get("said", "").startswith("7.8 times a second")
-          and pr135.get("moves", {}).get("said") == "it moves about 103 pixels a second across the picture, but so did the background, and its rate "
-                                                    "against the background was not measured"
+          and (moves_said.startswith("about ") and moves_said.endswith(" pixels a second against the background, read from whole blocks of frames")
+               if remade else
+               moves_said == "it moves about 103 pixels a second across the picture, but so did the background, and its rate "
+                             "against the background was not measured")
           and pr135.get("camera", {}).get("said") == "the background moved across the picture at about 569 pixels a second, read from whole blocks of "
                                                      "frames under a pattern fixed on the camera's sensor",
           "PR135 object 1: the camera moved (the background crossed the picture at about 569 pixels a second by its blocks of frames; until "
@@ -467,7 +476,8 @@ def test_checklist_on_the_case_files():
                     "pr135/object-6", "pr41/object-1", "pr44/object-1"]
           and held == ["pr097/object-1", "pr097/object-2", "pr097/object-3", "pr097/object-4", "pr097/object-5", "pr097/object-8", "pr141/object-1",
                        "pr141/object-2"]
-          and all(seen[k]["camera"]["answer"] == YES and seen[k]["moves"]["answer"] == CANT for k in moved)
+          and all(seen[k]["camera"]["answer"] == YES and seen[k]["moves"]["answer"] == (YES if k in by_blocks else CANT) for k in moved)
+          and by_blocks <= set(moved)
           and all(seen[k]["camera"]["answer"] == CANT for k in held),
           "the 18 objects whose blocks read the background moving under the sensor's pattern say the camera moved (PR089's, PR088's object 2 "
           "followed into the second part of its recording, since 2026-11-18), and the 8 with no such "

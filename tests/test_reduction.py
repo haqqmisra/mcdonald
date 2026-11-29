@@ -5027,7 +5027,7 @@ def test_with_blocks_of_frames_the_rate_is_against_the_background():
                      "the blocks instead (method 129)")
     ab = dict(median=830.4, p16=759.0, p84=929.0, min=700.0, max=950.0, windows=380, read_share=0.95, blocks_read=13)
 
-    def case(blocks=True, still=0.976, read=13, scale=False):
+    def case(blocks=True, still=0.976, read=13, scale=False, windows=True):
         c = report.Case("t", "/tmp/x.mp4")
         c.clip = dict(width=1280, height=720, fps=30.0)
         c.add("track", {"frames": 600}, fields=dict(frames=600, first=1, last=600, object_size_px=9.0))
@@ -5035,7 +5035,7 @@ def test_with_blocks_of_frames_the_rate_is_against_the_background():
             report.Found("scale", {"k": "4102 px/rad"}, fields=dict(k_px_per_rad=4102.0, fov_deg=15.0)).into(c)
         report.Found("kinematics", {"v_px": "27 px/s"}, fields=dict(v_px_per_s=27.4, omega_rad_per_s=27.4 / 4102.0 if scale else None)).into(c)
         sc = dict(blocks=13, read=read, speed_px_frame=dict(median=26.8, min=24.7, max=31.3), velocity_px_frame=[-26.4, -4.9], block_frames=60)
-        f = dict(tracked=True, names={"striated": "striated"}, px_per_s={"all": dict(median=27.4)},
+        f = dict(tracked=True, names={"striated": "striated"}, px_per_s={"all": dict(median=27.4) if windows else None},
                  over_track={"all": dict(median=27.4, windows=20, read_share=0.98)},
                  held_still=dict(over_frames=5, share_of_pairs=0.976, again_over_frames=30, still_again_share=still, unmoved_share=0.0),
                  scene=sc)
@@ -5071,6 +5071,12 @@ def test_with_blocks_of_frames_the_rate_is_against_the_background():
           and "it would move at least 0.20 × R meters a second across the line of sight" in bottom and "no floor on its speed" not in bottom,
           "with a scale: the headline's angle across the view stays the camera's, with the rate against the background beside it; "
           "the bottom line's turn across the view is against the background", head[:160] + " | " + bottom[:0])
+    c = case(windows=False)                              # PR079: no one-second window of the templates' own
+    check(c.rate() == (830.4, "against the background") and c.conclusion()[1].startswith(
+              "The object moved about 830 pixels a second against the background. The background behind it moved")
+          and {r["key"]: r for r in c.checklist()}["moves"]["answer"] == report.YES,
+          "and where the templates' pairs gave no one-second window of their own (PR079), the same: the rate is the blocks'",
+          c.conclusion()[1][:100])
     for what, c, rate in (("blocks that stand for part of the track", case(still=0.517, read=3), 27.4),
                           ("a case file from before 0.6.0, with no such field", case(blocks=False), 27.4)):
         rows = {r["key"]: r for r in c.checklist()}

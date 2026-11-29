@@ -200,7 +200,9 @@ And a rotor's look (2026-10-25, from the uap repository's analysis/sweeps/svanst
     beat, item 8, ROTOR_COHERENCE or more) or sat off the object's middle (the fold's offset, item 7, ROTOR_OFFSET_PX or
     more) on 6 of 8 calls; 0 of 7 airplanes, 0 of 30 of its birds and 1 of 20 known-beat birds (Galileo flyer 2, coherence
     0.77) did. A rotor disc, or the air it drives, reaches past the body; a bird's wings do not. It is said beside the
-    headline, as the flame's look-alike is, and changes no call: the thresholds were chosen on those calls.
+    headline, as the flame's look-alike is, and changes no call: the thresholds were chosen on those calls. That count
+    was of 2026-10-25; the report's sentence quotes the labelled set's record instead (`report.ROTOR_RECORD`, counted by
+    tools/controls/rotor_count.py and held to it by test_controls; method section 130, IDEAS N26).
 
 And the camera's own shake (2026-10-31, agent aot: five known aircraft named birds on a shaking camera):
 

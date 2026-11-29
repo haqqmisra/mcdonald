@@ -15398,3 +15398,137 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 129. The object's rate against whole blocks of frames, and the first line where no motion of the background was found (`layers.over_blocks`, `report.Case.against_blocks`, `Case.as_held`, `Case.blocks_said`, `Case.blocks_bottom`, `Case.not_against_said`, `Case.HELD_STILL_SAID`; IDEAS.md GL7, GL9; added 2026-11-28)
+
+**Why it exists.** A pattern fixed on the sensor holds the match between frames at no shift while the scene streams
+past (section 41). Since 2026-11-13 the layers step reads the scene there by whole blocks of frames, and where they
+say it moved, the report says so (`layers.scene_state`, "under"; IDEAS GL4). The maintainer's choice of 2026-11-02 had
+put that reading beside the step's NO POWER, not in its place, so the object's rate stayed the one as the camera held
+it: its motion in the picture, which is not its motion against the background. Session 23's scene strand measured what
+the rate against the blocks would be (IDEAS GL7: PR41 830 px/s against the 27 the report gave, PR135's six 544-551
+against 93-132), and on 2026-11-28 the maintainer chose to take it (open question C2: "take the blocks' rate").
+
+**What is measured** (`layers.over_blocks`, the stage's field `against_blocks`). At every k-frame pair of the track
+that starts inside a block that was read: the object's velocity in the picture over the pair, less that block's
+velocity (`scene.velocity`, the upper band's where it stands, times the frame rate). One-second windows of those, as
+the step's own rates are made (`forensics.windowed`, 80 % of a window's pairs needed), and their median, 16-84 % and
+range, px/s, with `read_share` (the share of the track's pairs inside read blocks) and `blocks_read`. Only the pairs
+inside read blocks count: no velocity is carried across a block that was not read, or past the ends, as `over_track`
+carries the templates' readings. *A judgement call:* a block not read may be one the scene crossed too fast to read
+(section 41's "at the edge of the search"), and a velocity carried across it would be a guess. The arithmetic is the
+scene strand's (`against_blocks.py`, session 23), which held it to the templates' own readings: where the templates
+did read a motion inside a read block (49 pairs on three reference objects), they agree with the block's velocity to
+0.97-1.03 in speed and under a degree in direction. A block gives its steadiest velocity over its 60 frames, not each
+second's, so a scene whose speed changes inside a block is read at its middle; and where a block found two places
+(`layer2`, two layers), the rate is against the first.
+
+**Where the report takes it** (`Case.against_blocks`). Where the step's state is "under" and the blocks stand for
+most of the track (`most`: half the blocks asked were read, and the templates were left still on nine pairs in ten):
+`Case.rate()` is then the median against the blocks, "against the background". Where the blocks stand for part of the
+track only (PR44's pan of six seconds in a track of fourteen; PR077 object 1, PR099 object 2), the rate stays the one
+as the camera held it, as before. *A judgement call:* a rate over part of a track is not the track's, and the words
+for it would need a part of their own; the maintainer is asked. A case file written before 0.6.0 has no such field,
+and reads as it did.
+
+**What the report says.**
+- The first line and the card: "The object moved about N pixels a second against the background." Then
+  (`blocks_said`): "The background behind it moved across the picture at about M pixels a second, read from whole
+  blocks of frames. A pattern fixed on the camera's sensor hid that motion from the match between single frames."
+- The bottom line (`blocks_bottom`): the rate against the background over each second inside the blocks that read it;
+  the blocks' sentences as before; what the speed is against and over how much of the track; and the object's motion
+  in the picture alone, as the camera held it, beside it.
+- The checklist's "Does the object move against the background?": Yes, "about N pixels a second against the
+  background, read from whole blocks of frames" (it was Can't tell). The camera's row is as before: Yes, it moved.
+- With a scale: the bottom line's turn across the view is against the background, as for a background the templates
+  read. The headline's angle across the view stays the track's, as the camera held it, and builds no speed at a
+  distance; the rate against the background is said beside it (`not_against_said`). *A judgement call*, to keep the
+  headline's speeds where the templates read the background; the maintainer is asked.
+- Downstream: `batch`'s table takes `rate_is` "against the background" for these objects (it reads `Case.rate()`),
+  and `rank`'s `rate_scene` axis with it.
+
+**The first line where no motion of the background was found** (IDEAS GL9). Where neither the pairs nor the blocks
+found the background moving, the first line said "The picture behind it held still on screen, so its motion against
+the background is not measured." Three things give that reading: a picture that held still, a camera following the
+object over an empty sky, and a background crossing faster than either search can follow (PR051's 4X hold, over 200
+pixels a picture on its data bar, past `layers`' reach and the blocks' 30 reduced pixels a frame). Since 0.6.0 the
+first line says what was found, not which of the three it was: "No motion of the background behind it was found, so
+its motion against the background is not measured." The bottom line names the three, as before. The checklist's rows
+keep their words ("the picture behind it held still on screen"), which say what the match between frames found.
+
+**Held to.** test_reduction's `test_with_blocks_of_frames_the_rate_is_against_the_background` (the stage's arithmetic
+on a drawn track and blocks; the first line, card, bottom line and checklist; part of a track and a file from before
+as they were; no motion found), which fails with the change taken out (NOTES); the 15 reference case files measured
+again (below); exercise pages 1 and 4; the suites.
+
+**What it changed on the reference case files** (the 15 files measured again, `--strict`, against the base's own rerun;
+the strand's NOTES give the jobs). The rate moved on the 15 objects whose blocks read the background across most of
+the track, and on no other:
+
+| object | the rate before, px/s ("in the picture, as the camera held it") | against the blocks, px/s | the track's pairs inside read blocks |
+|---|---|---|---|
+| PR41 | 27 | 830 | 98 % |
+| PR077 object 2 | 60 | 638 | 100 % |
+| PR079 | 24 (across the picture: its templates had no one-second window) | 297 | 99 % |
+| PR085 | 27 | 87 | 71 % |
+| PR088 object 1 | 26 | 269 | 100 % |
+| PR088 object 2 | 73 | 659 | 83 % |
+| PR089 | 54 | 488 | 65 % |
+| PR099 object 1 | 31 | 187 | 79 % |
+| PR099 object 3 | 38 | 801 | 91 % |
+| PR135 objects 1-6 | 103, 108, 93, 132, 122, 117 | 547, 545, 550, 553, 549, 548 | 100 % |
+
+Where the blocks stand for part of the track the rate is as it was: PR077 object 1 (135; against its blocks 512),
+PR099 object 2 (76; 149), PR44 (33; 155, on a fifth of its track). PR141 object 1 has one block read of three, which is
+not the scene (section 41's count), and keeps its words. On those 15 objects the first line, the card's sentence, the
+bottom line and the checklist's row of the object's motion change (Can't tell to Yes); the labels do not. The first
+line's new words where no motion of the background was found change 8 more objects' first lines (PR097 objects 1-5 and
+8, PR141's two). Exercise 1 (PR169) quotes them; exercise 4 (PR135) quotes eight first lines of rates against the blocks
+(526-558 px/s, against 85-142 as the camera held them).
+
+## 130. The group sentences from `places`, an integrity flag on the card, and the rotor sentence's count from the record (`report.Case.group_places`, `Case.group_row_said`, `Case.flame_said`, `Case._concluded`, `report.ROTOR_RECORD`, `Case.rotor_said`, `tools/controls/rotor_count.py`; IDEAS.md RG3, TU12, N26; added 2026-11-28)
+
+Three report-changers the maintainer approved on 2026-11-28 (open questions C1, B8 and C5).
+
+**The group sentences follow `places`** (C1: "places"; IDEAS RG3). The bottom line's flame sentence and the
+checklist's "Is it a single object?" row said whether a group keeps its shape from `groups`' `rigid`. Section 60 built
+two calibrated readings beside it. On drawn formations carrying the detector's real errors `rigid` was true for 71 %
+and "neither" for the rest, and it called 8-14 % of turning rigid bodies a flock; `places` kept 99.7-99.9 %, whatever
+the jitter, and called none of 32,640 that had not moved wandering. So the sentences now read `places`
+(`Case.group_places`):
+- keep their places: "The group keeps its shape, as lanterns drifting on one wind would, so a flame is not ruled out."
+  The row: "..., keeping their places as the parts of one body would".
+- wander, with nothing to say one rigid body turning would do it: "The group does not keep its shape. A flock
+  rearranges, while lanterns drifting on one wind would keep their places." The row: "..., changing places as a flock
+  does".
+- wander, where one rigid body that turns is not ruled out (`places.one_body_not_ruled_out`: fewer than five members,
+  or the other reading did not say several; a turning body's distances in the picture wander 28-58 % of the time):
+  "The group's shape changes in the picture, while lanterns drifting on one wind would keep their places. One rigid
+  body that turns would change it too." The row: "..., changing places as a flock does, though one rigid body that
+  turns would look the same".
+- cannot say: "Whether the group keeps its shape cannot be told, and nothing else here decides it." The row says only
+  how many move together.
+A case file from before the reading (no `places`) reads `rigid` as it did. The nine sentence forms of section 60 were
+held to sciencespeak's checker (PASS); the four sentences over 25 words (what is left after the best rigid body, 26-27
+words) were split at their comma, "flexes" became "bends", and a count of one takes the singular.
+
+**An integrity flag on the card** (B8: "yes"; handoff-tune decision 12; IDEAS TU12). The card's one sentence
+(`Case.in_short`, method section 111) is about what the label says. Where an integrity check flags the object as
+possibly added to the video, that is now the card's sentence, whatever the label: "N integrity checks flag it as
+possibly added to the video." Nothing else on the card matters as much if the object may not be in the scene. The
+headline still names the checks. The one press skips integrity, so the window shows it after Advanced Mode's Measure
+with integrity ticked. No reference case file has a flag (their integrity checks pass, or could not decide).
+
+**The rotor sentence's count** (C5: "count again"; IDEAS N26). The bottom line's sentence for a rotor's look (flicker's
+item 14) quoted "6 of 8 helicopters whose beat would have named a bird showed this, against 1 of 50 birds", a count of
+2026-10-25 (30 of the labelled set's birds and 20 Galileo birds outside it) that the record of 2026-11-07 had left
+behind. The count now comes from the labelled set's table of record (`tools/controls/rotor_count.py`): the calls in
+`controls/svanstrom_tracks.csv`, judged again with each release's code, and the marks in `controls/set/*/stage.json.gz`,
+which need the frames. It is kept in `report.ROTOR_RECORD`, which test_controls holds to that count. On 2026-11-28 it
+is 3 of the 7 helicopter tracks whose beat would have named a bird (IR_HELICOPTER_054 object 1 and IR_HELICOPTER_055
+objects 0 and 1, all three "off its middle", none by the coherence), against 0 of the 31 such bird tracks. The set's
+55 helicopter clips and the 32 others with a track called a bird were also measured again from their frames at this
+code (115 tracks, `tools/controls/run_set.py`): the same calls and the same marks, track for track. The sentence now
+says "In a labelled infrared set, 3 of 7 helicopters whose beat would have named a bird showed this, against 0 of 31
+birds whose beat did." The 20 Galileo birds of the first count are in no table of the data folder, and are not
+counted. PR088's object 2 is the one reference report with the sentence.

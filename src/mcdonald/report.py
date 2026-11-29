@@ -1279,10 +1279,10 @@ class Case:
         (`against_blocks`, since 0.6.0); else its rate across the picture; (None, None) with no track."""
         lf = self.stages.get("layers", {}).get("fields") or {}
         per = lf.get("px_per_s") or {}
+        ab = self.against_blocks() if lf.get("tracked") else None
+        if ab:                                   # also where the templates had no window of their own (PR079)
+            return ab["median"], "against the background"
         if lf.get("tracked") and (per.get("all") or {}).get("median"):
-            ab = self.against_blocks()
-            if ab:
-                return ab["median"], "against the background"
             return self.as_held(), self.AS_HELD if self.behind_held_still() else "against the background"
         v = (self.stages.get("kinematics", {}).get("fields") or {}).get("v_px_per_s")
         return (v, "across the picture") if v is not None else (None, None)

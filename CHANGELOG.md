@@ -5,6 +5,41 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **Where whole blocks of frames read the background moving, the report gives the object's rate against them**
+  (`layers.over_blocks`, `report.Case.against_blocks`; method section 129; IDEAS.md GL7, GL9; the maintainer's choice
+  of 2026-11-28, open question C2). Some sensors put a fixed pattern on every picture. That pattern holds the match
+  between single frames at no motion while the scene streams past. Since 0.5.7 the layers step reads the scene there by
+  whole blocks of frames, and the report said the background moved. But the object's rate stayed its motion in the
+  picture, "as the camera held it", which is not its motion against the background. Now, where the blocks read the
+  background across most of the track, the rate is the object's against them, frame by frame inside the blocks. PR41's
+  object moved about 830 pixels a second against the background, where the report said 27. The first line, the card's
+  sentence, the bottom line and the checklist all say so. The checklist's "Does the object move against the background?"
+  answers Yes there, where it answered Can't tell. Where the blocks read only part of the track, the report is as
+  before. A case file made before this has no such reading and reads as it did. And where no motion of the background
+  was found at all, the first line now says just that: "No motion of the background behind it was found, so its motion
+  against the background is not measured." It said that the picture held still on screen. But a background that crosses
+  faster than either search can follow gives no motion too, as on PR051's 4X hold. On the 15 reference case files the
+  rate moves on 15 of the 32 objects (PR135's six birds from 93-132 to 545-553 pixels a second), and the words alone on 8
+  more; no label moves. Exercise pages 1 and 4 quote the new first lines.
+- **A group's sentences follow whether its members keep their places** (`report.Case.group_places`; method section
+  130; IDEAS.md RG3; the maintainer's choice of 2026-11-28, open question C1). The bottom line's flame sentence and the
+  checklist's "Is it a single object?" row said whether a group keeps its shape from the groups step's older reading,
+  `rigid`. On drawn formations with the detector's real errors, that reading could not decide on 29 % of them. It also
+  called 8 to 14 % of turning rigid bodies a flock. They now read the calibrated `places` reading of 0.5.7, which
+  kept 99.7-99.9 % of those formations. Where one rigid body that turns would change the members' distances too, the
+  sentences say so, not "as a flock does". The words of the groups step's two readings were also mended: four sentences
+  of 26 or 27 words were split, and a count of one takes the singular. No reference case file holds a group, so none
+  of their reports changes.
+- **An integrity flag is the card's one sentence** (`report.Case.in_short`; method section 130; IDEAS.md TU12; the
+  maintainer's choice of 2026-11-28, open question B8). Where an integrity check flags the object as possibly added to
+  the video, the window's card now says that, whatever the label: "1 integrity check flags it as possibly added to the
+  video." Before, only the full report said it. No reference case file has such a flag.
+- **The rotor sentence's count comes from the labelled set's record** (`report.ROTOR_RECORD`,
+  `tools/controls/rotor_count.py`; method section 130; IDEAS.md N26; the maintainer's choice of 2026-11-28, open
+  question C5). A beat with a rotor's look gets a sentence beside the conclusion. It said "6 of 8 helicopters whose beat
+  would have named a bird showed this, against 1 of 50 birds", a count of 2026-10-25. Counted again on the labelled
+  infrared set's measurements, it is 3 of 7 helicopters and 0 of 31 birds. The count is now kept beside the sentence, and
+  test_controls holds it to the set's table. One reference report shows the sentence, PR088's object 2.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
