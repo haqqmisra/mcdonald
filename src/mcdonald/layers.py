@@ -713,6 +713,37 @@ def over_track(trk, vel, k, fps, half):
     return {n: rel[i] for i, n in enumerate(a)}, float(np.mean(np.isin(a, hn)))
 
 
+def over_blocks(trk, blocks, k, fps, n0, n1, half, need):
+    """The object's rate against the background where the match between frames found no motion of it and whole blocks
+    of frames read it moving (`scene`, method section 41; IDEAS GL7; method section 129; Jacob, 2026-11-28, open
+    question C2: "take the blocks' rate"): at every k-frame pair of the track that starts inside a block that was read,
+    the object's velocity in the picture less that block's velocity (`scene.velocity`), in one-second windows as this
+    step's own rates are (`forensics.windowed`, `need` pairs a window), and their spread (`_spread`, px/s), with
+    `read_share`, the share of the track's pairs inside read blocks, `blocks_read`, and `windows`. Only the pairs inside
+    read blocks: no velocity is carried across a block that was not read. None without a track, a read block or a
+    window. The arithmetic is session 23's (the scene strand's `against_blocks.py`), measured then on the reference
+    files: PR41 830 px/s against the 27 of its rate as the camera held it. Where the templates' own pairs did read a
+    motion inside a read block (49 pairs on three reference objects), they agree with the block's velocity to 0.97-1.03
+    in speed and under a degree in direction. A block gives its steadiest velocity over its two seconds, not each
+    second's: a scene whose speed changes inside a block is read at its middle."""
+    a = sorted(n for n in trk if n + k in trk)
+    vb = {}
+    for b in blocks or ():
+        if b.get("passed"):
+            v = np.asarray(whole.velocity(b), float) * fps
+            for n in range(int(b["start"]), int(b["start"]) + int(b["frames"])):
+                vb[n] = v
+    if not a or not vb:
+        return None
+    fk = fps / k
+    rel = {n: (np.array(trk[n + k], float) - np.array(trk[n], float)) * fk - vb[n] for n in a if n in vb}
+    sp = _spread(vf.windowed(rel, n0, n1, k, half, need)) if rel else None
+    if not sp:
+        return None
+    return dict(sp, read_share=float(len(rel) / len(a)), blocks_read=int(sum(bool(b.get("passed")) for b in blocks)),
+                of="the object against the scene's velocity in each block of frames read")
+
+
 # What the scene did where the templates did not follow it (2026-11-13, IDEAS.md GL4). `layers`' NO POWER -- over
 # SCENE_SHARE of the pairs left STILL -- says the templates found no motion; it was worded "the scene is held still on
 # screen", and the report took that for its first line. A pattern fixed on the sensor holds templates at no shift over a
@@ -998,6 +1029,8 @@ def measure(clip, masks, rows=None, track=None, k=5, step=1, max_shift=45.0, nam
         blocks, _ = read_scene_under(clip, masks, rows, trk, how, k, reach, size, longer, made_from, procs=procs, fresh=fresh, say=say,
                                      progress=progress, stop=stop)
         fields["scene"] = whole.summary(blocks)
+        if trk:                                          # the object against the blocks' reading (method section 129)
+            fields["against_blocks"] = over_blocks(trk, blocks, k, clip.fps, clip.n0, clip.n1, half, need)
         if out:
             whole.write_csv(f"{out}_scene.csv", blocks)
             written.append(f"{out}_scene.csv")
@@ -1043,6 +1076,11 @@ def measure(clip, masks, rows=None, track=None, k=5, step=1, max_shift=45.0, nam
     under = whole.reported(fields.get("scene"))
     if under:
         result["the scene under the sensor's pattern"] = under
+    ab = fields.get("against_blocks")
+    if ab:
+        result["object against the scene's blocks of frames"] = (
+            f"median {ab['median']:.0f} px/s (16-84 %: {ab['p16']:.0f}-{ab['p84']:.0f}; {ab['windows']} one-second windows, "
+            f"{ab['read_share']:.0%} of the track's pairs inside the {ab['blocks_read']} blocks read; method 129)")
     if fields.get("dense"):
         from . import dense as dn
         result["dense field"] = dn.described(fields["dense"])
@@ -1051,7 +1089,8 @@ def measure(clip, masks, rows=None, track=None, k=5, step=1, max_shift=45.0, nam
         npw.append(("layers", f"the templates found no motion of the scene even over {longer} frames in {hs['still_again_share']:.0%} of pairs, "
                               f"but the scene moved {UNDER_WORDS}: whole blocks of frames read it at about {state['px_per_frame']:.0f} px a "
                               f"frame on {state['read']} of {state['blocks']} blocks (method 41). A background rate from the pairs is the "
-                              "pattern's, not the scene's, so the object's rate against the background is not measured"))
+                              "pattern's, not the scene's, so the object's rate against the background is "
+                              + ("read against the blocks instead (method 129)" if state["most"] and ab else "not measured")))
     elif hs["still_again_share"] > SCENE_SHARE:
         npw.append(("layers", f"the scene is held still on screen even over {longer} frames in "
                               f"{hs['still_again_share']:.0%} of pairs: a background rate there is an upper limit, "
@@ -1128,6 +1167,11 @@ def said(fields):
                  + (f"; {e['ridge_share']:.0%} of the templates sure only across a ridge" if e["ridge_share"] >= 0.05 else ""))
     if fields.get("scene"):
         L += whole.said(fields["scene"])
+    ab = fields.get("against_blocks")
+    if ab:
+        L.append(f"  the object against the scene's velocity in each block read: median {ab['median']:.0f}  16-84 %: "
+                 f"{ab['p16']:.0f}-{ab['p84']:.0f} px/s  ({ab['windows']} windows; {ab['read_share']:.0%} of the track's pairs "
+                 "inside the blocks read; method 129)")
     if fields.get("dense"):
         from . import dense as dn
         L += dn.said(fields["dense"])

@@ -1010,6 +1010,28 @@ def test_known_answers_rank():
               "a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)")
 
 
+def test_rotor_record():
+    """The report's rotor sentence (`report.Case.rotor_said`) quotes `report.ROTOR_RECORD`: among the labelled set's
+    helicopters and birds whose beat would have named a bird, how many carry a rotor's look. It is held here to the
+    count `tools/controls/rotor_count.py` makes from the table of record -- the calls in svanstrom_tracks.csv, the marks
+    in set/<track>/stage.json.gz (IDEAS N26; method section 130). Until 0.6.0 the sentence said "6 of 8 helicopters ...
+    against 1 of 50 birds", a count of 2026-10-25 that the record of 2026-11-07 had left behind."""
+    print("\nthe rotor sentence's count: the table of record's")
+    from mcdonald import report
+    from rotor_count import count
+    root = reference_data.controls()
+    if not (root / "svanstrom_tracks.csv").exists() or not (root / "set").exists():
+        print(f"  SKIP  {root}'s table and set are not on this computer")
+        SKIP.append("the rotor sentence's count")
+        return
+    got = count(root / "set", root / "svanstrom_tracks.csv")
+    want = report.ROTOR_RECORD
+    check(all((got[k]["marked"], got[k]["of"]) == tuple(want[k]) for k in ("helicopters", "birds")),
+          f"the rotor sentence's counts are the table's: helicopters {got['helicopters']['marked']} of {got['helicopters']['of']}, "
+          f"birds {got['birds']['marked']} of {got['birds']['of']}",
+          "; ".join(got["helicopters"]["tracks"]) + f" (the report says {want['helicopters']}, {want['birds']})")
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -1027,6 +1049,7 @@ def main():
     test_find_replay()
     test_known_answers()
     test_known_answers_rank()
+    test_rotor_record()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")

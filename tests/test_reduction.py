@@ -2634,10 +2634,11 @@ def test_a_rate_over_a_picture_that_held_still_is_the_cameras_hold():
           "and the bottom line says whose motion the layers' rate is, and builds no floor on it", bottom[:200])
     label, head = case(scale=False).conclusion()
     check(label == "No physical conclusion"
-          and head == ("The object moved about 30 pixels a second in the picture, as the camera held it. The picture behind it held still "
-                       "on screen, so its motion against the background is not measured. Its real speed and size cannot be found "
-                       "from this video alone."),
-          "without a scale: pixels a second as the camera held it, and why that is not its motion against the background", head[:150])
+          and head == ("The object moved about 30 pixels a second in the picture, as the camera held it. No motion of the background "
+                       "behind it was found, so its motion against the background is not measured. Its real speed and size cannot "
+                       "be found from this video alone."),
+          "without a scale: pixels a second as the camera held it, and why that is not its motion against the background (since "
+          "0.6.0 in words that say what was found, not that the picture held still: method section 129)", head[:150])
     label, head = case(held_still=False).conclusion()
     before = case(held_still=False)
     check(head.startswith("The object crossed the view at about 0.091° a second. It is 21 pixels across (0.29°). What it is depends on how far "
@@ -2746,14 +2747,14 @@ def test_a_background_that_moved_under_the_sensors_pattern_did_not_hold_still():
           "words say part", rows["camera"]["said"][:110])
     c = case(old, read=1, blocks=3)
     rows = {r["key"]: r for r in c.checklist()}
-    check(c.moved_under() is None and "The picture behind it held still on screen" in c.conclusion()[1] and rows["camera"]["answer"] == report.CANT
+    check(c.moved_under() is None and "No motion of the background behind it was found" in c.conclusion()[1] and rows["camera"]["answer"] == report.CANT
           and rows["moves"]["answer"] == report.CANT
           and rows["moves"]["said"] == "about 27 pixels a second across the picture, but the picture behind it held still on screen, so its "
                                        "motion against the background is not measured",
           "one block of three is not the scene: the picture held still on screen, as before (and since 2026-11-22, decision 8, "
           "the object's motion Can't tell in the camera row's words, where it was Yes, 'which held still')")
     c = case(old, blocks=0)
-    check(c.moved_under() is None and "The picture behind it held still on screen" in c.conclusion()[1]
+    check(c.moved_under() is None and "No motion of the background behind it was found" in c.conclusion()[1]
           and "nothing here can tell the two apart. A background that crosses the picture faster than the search can follow looks the same too."
           in c.bottom_line(),
           "and a case with no block reading reads as before -- with one sentence more under it: a background too fast for the search "
@@ -4800,7 +4801,7 @@ def test_a_held_sensor_picture_cannot_say_the_object_moves_against_the_backgroun
     check(not held.consumer() and r["camera"]["answer"] == CANT and r["moves"]["answer"] == CANT
           and r["moves"]["said"] == "about 21 pixels a second across the picture, but the picture behind it held still on screen, so its "
                                     "motion against the background is not measured"
-          and held.HELD_STILL_SAID == "The picture behind it held still on screen, so its motion against the background is not measured."
+          and held.HELD_STILL_SAID == "No motion of the background behind it was found, so its motion against the background is not measured."
           and r["moves"]["stage"] == "kinematics" and "held still on screen (in 94% of the frame pairs" in r["camera"]["said"],
           "a sensor's picture that held still: the camera Can't tell, and the object's motion Can't tell, in the camera row's words "
           "and the first line's",
@@ -4915,6 +4916,199 @@ def test_a_display_must_hold_across_a_consumer_clip():
     check(rb["camera"]["answer"] == report.CANT and rb["moves"]["answer"] == report.CANT
           and "nothing behind it could be measured against" in rb["moves"]["said"] and report.NOTHING_BEHIND in blob.bottom_line(),
           "and it then gets the hand-held guard's rows and bottom line", rb["moves"]["said"][-70:])
+
+
+def test_with_a_group_the_report_reads_whether_its_members_keep_their_places():
+    """Open question C1 (IDEAS RG3; method section 129; Jacob, 2026-11-28: "places"): the report's group sentences -- the
+    flame's in the bottom line and the checklist's "Is it a single object?" -- read the groups stage's `places` reading
+    (method section 60) in place of its `rigid`. On drawn formations carrying the detector's real errors `rigid` was
+    "neither" for 29 % of them and called 8-14 % of turning rigid bodies a flock; `places` kept 99.7-99.9 %. A wander that
+    one rigid body turning would make too (`places.one_body_not_ruled_out`: fewer than five members, or the other reading
+    not "several") is said so, not "as a flock does". A reading that cannot say is said so. A case file from before the
+    reading (no `places`) reads `rigid` as it did. With the change taken out, `rigid` decides: the first two fail."""
+    print("\nreport: a group's sentences follow whether its members keep their places")
+    from mcdonald import groups
+    check(report.PLACES_KEEP == groups.KEEP and report.PLACES_WANDER == groups.WANDER,
+          "the report's names for the reading's outcomes are the stage's own")
+    lantern = [dict(hz=6.7, what="a sky lantern's flame, which puffs at 4.7-8.7 Hz with its own phase", source="sky lantern",
+                    band=[[4.7, 8.7]], covers=False)]
+    members = {f"member {i}": dict(hz=hz, double_hz=None, first=1240, last=1389, amplitude=0.15, stands=90.0, lookalike=lantern)
+               for i, hz in enumerate((7.85, 7.38, 7.11), 1)}
+
+    def said(**gf):
+        c = report.Case("t", "/tmp/x.mp4")
+        report.Found("flicker", {"finding": "out of step"}, fields=dict(beats=True, beat=members, finding="out of step")).into(c)
+        report.Found("groups", {"finding": "-"}, fields=dict(several=True, members_followed=3, finding="-", **gf)).into(c)
+        rows = {r["key"]: r for r in c.checklist()}
+        return c.bottom_line(), rows["single"]["said"], report.Case.group_places(c.stages["groups"]["fields"])
+    flame = "being out of step cannot tell a flame from a wingbeat. "
+    forms = {   # what was given: (the flame's sentence after `flame`, the row, the reading)
+        "kept, where rigid said nothing": (dict(rigid=None, places=dict(outcome=groups.KEEP)),
+                                           "The group keeps its shape, as lanterns drifting on one wind would, so a flame is not ruled out.",
+                                           "3 objects move together, keeping their places as the parts of one body would", "keep"),
+        "wandering, where rigid said kept": (dict(rigid=True, places=dict(outcome=groups.WANDER, one_body_not_ruled_out=False)),
+                                             "The group does not keep its shape. A flock rearranges, while lanterns drifting on one wind "
+                                             "would keep their places.", "3 objects move together, changing places as a flock does", "flock"),
+        "wandering as one turning body would": (dict(rigid=False, places=dict(outcome=groups.WANDER, one_body_not_ruled_out=True)),
+                                                "The group's shape changes in the picture, while lanterns drifting on one wind would keep "
+                                                "their places. One rigid body that turns would change it too.",
+                                                "3 objects move together, changing places as a flock does, though one rigid body that turns "
+                                                "would look the same", "turns"),
+        "cannot say": (dict(rigid=True, places=dict(outcome=groups.CANNOT)),
+                       "Whether the group keeps its shape cannot be told, and nothing else here decides it.", "3 objects move together",
+                       "cannot"),
+        "from before the reading, rigid": (dict(rigid=True), "The group keeps its shape, as lanterns drifting on one wind would, so a "
+                                           "flame is not ruled out.", "3 objects move together, keeping their places as the parts of one body would",
+                                           "keep"),
+        "from before the reading, not rigid": (dict(rigid=False), "The group does not keep its shape. A flock rearranges, while lanterns "
+                                               "drifting on one wind would keep their places.",
+                                               "3 objects move together, changing places as a flock does", "flock"),
+        "from before the reading, not read": (dict(rigid=None), "Whether the group keeps its shape was not read, and nothing else here "
+                                              "decides it.", "3 objects move together", None)}
+    for what, (gf, sentence, row, reading) in forms.items():
+        bottom, got_row, got = said(**gf)
+        check(flame + sentence in bottom and got_row == row and got == reading,
+              f"a group {what}: the flame's sentence and the checklist's row", f"{got}; {got_row}; {bottom[-150:]}")
+    check(report.Case.group_places(dict(several=False, places=dict(outcome=groups.KEEP))) is None
+          and report.Case.group_places(None) is None and report.Case.group_places(dict(several=True)) is None,
+          "one object, or no stage, has no reading of places")
+
+
+def test_with_an_integrity_flag_the_card_says_so_whatever_the_label():
+    """Open question B8 (handoff-tune decision 12; method section 130; Jacob, 2026-11-28: "yes"): where an integrity check
+    flags the object as possibly added to the video, that is the card's one sentence (`Case.in_short`), whatever the label
+    -- a bird named, a speed, or pixels a second alone. Nothing else on the card matters as much if the object may not be in
+    the scene. The headline still says which checks flagged it; a pass, or no check that decided, leaves the card as it
+    was. With the change taken out the card says the label's finding: the first three fail."""
+    print("\nreport: an integrity flag is the card's one sentence")
+    bird = dict(hz=7.1, double_hz=None, first=1, last=300, amplitude=0.12, stands=80.0, resolution_hz=0.5)
+
+    def case(verdicts=None, beat=False, speed=None):
+        c = report.Case("t", "/tmp/x.mp4")
+        report.Found("kinematics", {"v_px": "604 px/s"}, fields=dict(v_px_per_s=604.0, relative_speed_m_per_s=speed)).into(c)
+        if beat:
+            report.Found("flicker", {"finding": "it beats"}, fields=dict(beats=True, beat={"object": bird}, finding="it beats")).into(c)
+        if verdicts:
+            report.Found("integrity", {"object_verdicts": verdicts}).into(c)
+        return c
+    one = "1 integrity check flags it as possibly added to the video."
+    two = "2 integrity checks flag it as possibly added to the video."
+    got = {k: (c.conclusion()[0], c.in_short(), c.conclusion()[1]) for k, c in (
+        ("pixels", case({"ela": "FLAG", "noise": "PASS"})), ("bird", case({"ela": "FLAG"}, beat=True)),
+        ("speed", case({"ela": "FLAG", "noise": "FLAG"}, speed=40.0)), ("passed", case({"ela": "PASS"})),
+        ("bird passed", case({"ela": "PASS"}, beat=True)), ("none", case()))}
+    check(got["pixels"][:2] == ("No physical conclusion", one) and "1 integrity check flags it as possibly added to the video: ela." in got["pixels"][2],
+          "pixels a second and a flag: the card says the flag; the headline says which check", str(got["pixels"][:2]))
+    check(got["bird"][:2] == (report.BIRD, one) and got["bird"][2].startswith("A bird is the leading explanation."),
+          "a bird named and a flag: the label is the bird's, the card's sentence the flag", str(got["bird"][:2]))
+    check(got["speed"][1] == two and "2 integrity checks flag it as possibly added to the video: ela, noise." in got["speed"][2],
+          "a speed given and two flags: the card says both checks flag it", got["speed"][1])
+    check(got["passed"][1] == got["none"][1] == "The object moved about 604 pixels a second across the picture."
+          and got["bird passed"][1] == "Its brightness rises and falls 7.1 times a second, the rate of a wingbeat.",
+          "a pass, or no check that decided: the card as it was", f"{got['passed'][1]} | {got['bird passed'][1]}")
+    check(not report.short_breaks(one) and not report.short_breaks(two), "the flag is one short sentence")
+
+
+def test_with_blocks_of_frames_the_rate_is_against_the_background():
+    """Open question C2 (IDEAS GL7, GL9; method section 129; Jacob, 2026-11-28: "take the blocks' rate"). Where the layers
+    step found no motion pair by pair and its blocks of frames read the background moving under a pattern fixed on the
+    sensor across most of the track, the report's rate is the object's against that reading (`layers.over_blocks`, the
+    field `against_blocks`), said as such, in place of "as the camera held it": the first line, the card, the bottom line
+    and the checklist's row of the object's motion (Yes). PR41's 27 pixels a second as the camera held it was about 830
+    against the blocks. Where the blocks stand for part of the track only, and in a case file from before (no field), the
+    rate and the words are as they were. And where no motion of the background was found at all, the first line says
+    that, not that the picture held still: a background crossing faster than either search can follow gives no motion
+    too (PR051's 4X hold). With the change taken out, every check but the stage's arithmetic and the old file's fails."""
+    print("\nreport: a rate against the background where whole blocks of frames read it")
+    from mcdonald import layers
+    npw = ("layers", "the templates found no motion of the scene even over 30 frames in 98% of pairs, but the scene moved under a pattern "
+                     "fixed on the sensor: whole blocks of frames read it at about 27 px a frame on 13 of 13 blocks (method 41). A background "
+                     "rate from the pairs is the pattern's, not the scene's, so the object's rate against the background is read against "
+                     "the blocks instead (method 129)")
+    ab = dict(median=830.4, p16=759.0, p84=929.0, min=700.0, max=950.0, windows=380, read_share=0.95, blocks_read=13)
+
+    def case(blocks=True, still=0.976, read=13, scale=False):
+        c = report.Case("t", "/tmp/x.mp4")
+        c.clip = dict(width=1280, height=720, fps=30.0)
+        c.add("track", {"frames": 600}, fields=dict(frames=600, first=1, last=600, object_size_px=9.0))
+        if scale:
+            report.Found("scale", {"k": "4102 px/rad"}, fields=dict(k_px_per_rad=4102.0, fov_deg=15.0)).into(c)
+        report.Found("kinematics", {"v_px": "27 px/s"}, fields=dict(v_px_per_s=27.4, omega_rad_per_s=27.4 / 4102.0 if scale else None)).into(c)
+        sc = dict(blocks=13, read=read, speed_px_frame=dict(median=26.8, min=24.7, max=31.3), velocity_px_frame=[-26.4, -4.9], block_frames=60)
+        f = dict(tracked=True, names={"striated": "striated"}, px_per_s={"all": dict(median=27.4)},
+                 over_track={"all": dict(median=27.4, windows=20, read_share=0.98)},
+                 held_still=dict(over_frames=5, share_of_pairs=0.976, again_over_frames=30, still_again_share=still, unmoved_share=0.0),
+                 scene=sc)
+        if blocks:
+            f["against_blocks"] = ab
+        report.Found("layers", {}, fields=f, no_power=[npw]).into(c)
+        return c
+    c = case()
+    label, head = c.conclusion()
+    check(c.rate() == (830.4, "against the background") and c.as_held() == 27.4 and c.against_blocks() is ab
+          and head == ("The object moved about 830 pixels a second against the background. The background behind it moved across the "
+                       "picture at about 804 pixels a second, read from whole blocks of frames. A pattern fixed on the camera's sensor "
+                       "hid that motion from the match between single frames. Its real speed and size cannot be found from this video alone.")
+          and c.in_short() == "The object moved about 830 pixels a second against the background." and label == "No physical conclusion",
+          "the first line and the card: about 830 pixels a second against the background, and how the background was read", head[:150])
+    bottom = c.bottom_line()
+    check(("Against the background, the object moves about 830 pixels a second, its typical speed over each second inside the blocks of "
+           "frames that read it. The background behind the object moved across the picture at about 804 pixels a second while it was "
+           "tracked. That speed was read from whole blocks of 60 frames. It comes from 13 of the 13 blocks where the match between single "
+           "frames found no motion. A pattern fixed on the camera's sensor held that match at no motion in 98% of the frame pairs. So the "
+           "speed above is against the background, at each frame inside the blocks that were read: 95% of the track. In the picture alone, "
+           "the object moved about 27 pixels a second, as the camera held it.") in bottom and "not measured" not in bottom,
+          "the bottom line: the rate against the blocks, what it rests on, and its motion as the camera held it beside it", bottom[:160])
+    rows = {r["key"]: r for r in c.checklist()}
+    check(rows["moves"]["answer"] == report.YES and rows["moves"]["said"] == "about 830 pixels a second against the background, read from "
+          "whole blocks of frames" and rows["moves"]["stage"] == "layers" and rows["camera"]["answer"] == report.YES,
+          "the checklist: the object moves against the background (Yes, it was Can't tell), and the camera moved, as before",
+          f"{rows['moves']['answer']}: {rows['moves']['said']}")
+    head, bottom = case(scale=True).conclusion()[1], case(scale=True).bottom_line()
+    check(head.startswith("The object crossed the view at about 0.38° a second, as the camera held it. Against the background, it moved "
+                          "about 830 pixels a second. Whole blocks of frames read that background crossing the picture at about 804 pixels "
+                          "a second.") and "moving at least" not in head
+          and "it would move at least 0.20 × R meters a second across the line of sight" in bottom and "no floor on its speed" not in bottom,
+          "with a scale: the headline's angle across the view stays the camera's, with the rate against the background beside it; "
+          "the bottom line's turn across the view is against the background", head[:160] + " | " + bottom[:0])
+    for what, c, rate in (("blocks that stand for part of the track", case(still=0.517, read=3), 27.4),
+                          ("a case file from before 0.6.0, with no such field", case(blocks=False), 27.4)):
+        rows = {r["key"]: r for r in c.checklist()}
+        check(c.rate() == (rate, c.AS_HELD) and c.against_blocks() is None and "as the camera held it" in c.conclusion()[1]
+              and rows["moves"]["answer"] == report.CANT,
+              f"{what}: the rate as the camera held it, and the words, as before", c.conclusion()[1][:120])
+    # the stage's arithmetic: a track crossing the picture at 3 px a frame over a scene the blocks read at -20 px a frame
+    trk = {n: (100.0 + 3.0 * n, 200.0) for n in range(1, 301)}
+    blocks = [dict(start=1, frames=60, passed=True, vx=-20.0, vy=0.0, down=1), dict(start=61, frames=60, passed=False, vx=-20.0, vy=0.0, down=1),
+              dict(start=121, frames=60, passed=True, vx=-20.0, vy=0.0, down=1)]
+    got = layers.over_blocks(trk, blocks, 5, 30.0, 1, 300, 15, 24)
+    check(got is not None and abs(got["median"] - 690.0) < 1e-6 and abs(got["read_share"] - 120 / 295) < 1e-9 and got["blocks_read"] == 2
+          and layers.over_blocks(trk, [dict(blocks[1])], 5, 30.0, 1, 300, 15, 24) is None and layers.over_blocks({}, blocks, 5, 30.0, 1, 300, 15, 24) is None,
+          "the stage: 3 px a frame in the picture against a scene read at -20 is 23 px a frame, 690 pixels a second, on the pairs inside "
+          "the two blocks read; none without a read block or a track", str(got and {k: got[k] for k in ("median", "read_share", "windows")}))
+    held = case(blocks=False, read=0)
+    check(held.HELD_STILL_SAID == "No motion of the background behind it was found, so its motion against the background is not measured."
+          and held.HELD_STILL_SAID in held.conclusion()[1] and "held still" not in held.conclusion()[1]
+          and "A background that crosses the picture faster than the search can follow looks the same too." in held.bottom_line(),
+          "no motion found at all: the first line says so, not that the picture held still, and the bottom line names a background "
+          "too fast for the search (PR051's 4X hold)", held.conclusion()[1][:140])
+
+
+def test_with_counts_of_record_the_rotor_sentence_is_built():
+    """Open question C5 (IDEAS N26; method section 130; Jacob, 2026-11-28: "count again"): the bottom line's sentence for a
+    rotor's look quoted "6 of 8 helicopters whose beat would have named a bird showed this, against 1 of 50 birds", a count
+    of 2026-10-25 that the record had left behind (3 of the 8 then, all "off its middle"). The count is now made by
+    `tools/controls/rotor_count.py` from the labelled set's measurements of record and kept in `report.ROTOR_RECORD`, which
+    test_controls holds to that table; the sentence is built from it. With the change taken out the old count is said."""
+    print("\nreport: the rotor sentence's count is the record's")
+    rec = report.ROTOR_RECORD
+    said = report.Case.rotor_said([("object", dict(marked=["off its middle"], offset_px=4.1))], False)
+    h, b = rec["helicopters"], rec["birds"]
+    check(said.startswith("The light that beats sits 4.1 pixels off its middle, as a helicopter's rotor does.")
+          and f"In a labelled infrared set, {h[0]} of {h[1]} helicopters whose beat would have named a bird showed this, against "
+              f"{b[0]} of {b[1]} birds whose beat did." in said
+          and "6 of 8" not in said and "not a test" in said,
+          "the sentence carries the record's counts, not the count of 2026-10-25", said[-220:])
 
 
 def test_with_every_conclusion_goes_one_short_sentence():
