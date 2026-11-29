@@ -970,6 +970,28 @@ The controls' table is made by `tools/rank_controls.py` from known objects put t
 code as the corpus (the labelled infrared set's 365 clips, the Galileo flyers, AARO's resolved segments), each batch
 object matched to its labelled box.
 
+### Videos of known objects, run blind (`tools/known_set.py`)
+
+A set of videos whose objects are known goes in by one route (ROADMAP 0.6 item 2; method §123). A table of truth
+comes first, one row a video. It says what the object is and where that answer comes from, gives the video's sha256
+and the part opened, and says what is known of its range, size and speed. The table's header fixes the scoring rule
+before anything runs. A seal then sets part of the set aside before anyone looks, and fixes the table. Each video is
+run blind by the window's one press from the command line. A person judges from Find's strips which object each run
+followed, and the scorecard reads the reports back with nothing measured again. AARO's resolved cases are the first set
+(`tools/known_sets/aaro.tsv`), and `tools/aaro_blind.py` is a thin caller of the route.
+
+```bash
+python3 tools/known_set.py check TABLE.tsv --videos             # the table is whole, and each video is the one it names
+python3 tools/known_set.py seal TABLE.tsv --by NAME             # a third set aside (--share), the table fixed
+python3 tools/known_set.py press TABLE.tsv --all --out runs --slurm     # every open video, blind, one Slurm task each
+python3 tools/known_set.py judge TABLE.tsv --blind runs --write # the objects still to judge, to fill in
+python3 tools/known_set.py score TABLE.tsv --blind runs --out card      # scorecard.json and scorecard.md
+python3 tools/known_set.py score tools/known_sets/aaro.tsv --json       # AARO's: tests/golden/aaro_blind.json exactly
+```
+
+The part set aside is run only with `--held` and scored only with `--read-held-once`. That reading is written into
+the seal file, and a second one is refused.
+
 ### Sharing an analysis (`share`)
 
 One file to send someone, so that they go on where you left off (Jacob, 2026-10-15): a zip ending in `.mcdonald`

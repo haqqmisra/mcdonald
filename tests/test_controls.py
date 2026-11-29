@@ -34,7 +34,11 @@ is, and what it must give, is `tests/golden/controls.csv`:
   on the ground, a drifter and a flier run through `drift --rays` by the runner's own command line, made-up outputs of
   `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part; its measure G
   (`rank`) on drawn batch objects against drawn classes, by the real `rank` command and the runner's own matching. The
-  real sample is private (the Galileo Project's data) and is never read here.
+  real sample is private (the Galileo Project's data) and is never read here;
+- **the route in for sets of known objects** (`tools/known_set.py`, method section 123), on a drawn table: a table that
+  is not whole refused, the seal's draw the same for the same seed with no group split, a held part refused without its
+  flag and read once, the rule and the numbers scored on drawn reports, the one press's commands, and AARO's rule the
+  `verdict` of record on every label.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -1010,6 +1014,271 @@ def test_known_answers_rank():
               "a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)")
 
 
+def _aaro_verdict_of_record(label, aaro_class):
+    """tools/aaro_blind.py's `verdict` as written on 2026-11-07 (method section 46), before it became a table's rule."""
+    bird = aaro_class.strip().lower() in ("bird", "birds", "migratory birds")
+    if label == "Beats like a bird":
+        return "agree, informative" if bird else "disagree"
+    if label == "Subsonic motion":
+        return "agree, consistent"
+    if label == "Supersonic motion":
+        return "disagree"
+    return "no power"
+
+
+DRAWN_HEAD = """# A drawn set for test_controls (tools/known_set.py)
+# set: drawn
+# about: a drawn set
+# skip: layers,integrity
+# rule: Beats like a bird | bird, birds | agree, informative | disagree
+# rule: Subsonic motion | * | agree, consistent | agree, consistent
+# rule: Supersonic motion | balloon | disagree | disagree
+# rule: * | * | no power | no power
+# order: disagree; agree, informative; agree, consistent; no power
+# tolerance: range 0.2, speed 0.2, size x1.5
+"""
+
+
+def _drawn_table(path, extra_rows=(), head=DRAWN_HEAD, drop=None):
+    """A drawn table of truth: 12 objects of three classes (two clips of one object; a group of two objects), the
+    numbers known on two, marks on one, inputs on one."""
+    import hashlib
+    cols = ("set object clip video sha256 n0 n1 count truth confidence answer source use group range_m range_err_m "
+            "range_source size_m size_err_m size_source speed_m_s speed_err_m_s speed_source marks inputs").split()
+    rows = []
+    for i in range(12):
+        cls = ("bird", "balloon", "aircraft")[i % 3]
+        r = dict(set="drawn", object=f"obj{i:02d}", clip=f"c{i:02d}", video=f"drawn/c{i:02d}.mp4",
+                 sha256=hashlib.sha256(f"c{i}".encode()).hexdigest(), truth=cls, confidence="high", answer=f"a {cls}",
+                 source="drawn", use="weak" if i == 11 else "known", count="1" if i == 4 else "")
+        if i in (6, 7):
+            r["group"] = "g67"
+        if i == 0:
+            r.update(n0="10", n1="99", marks="12=100.5,200 20=110,205")
+        if i == 3:
+            r.update(speed_m_s="50", speed_err_m_s="2", speed_source="ADS-B", size_m="30", size_source="type", range_m="9000",
+                     range_source="ADS-B", inputs="--fov 2.5")
+        if i == 9:
+            r.update(range_m="4000", range_err_m="100", range_source="laser", speed_m_s="10", speed_source="drawn",
+                     inputs="--range 4000")
+        rows.append(r)
+    rows.insert(2, dict(rows[1], clip="c01b", video="drawn/c01b.mp4"))
+    rows += list(extra_rows)
+    for r in rows:
+        if drop:
+            r.pop(drop, None)
+    lines = [head + "\t".join(cols)] + ["\t".join(r.get(c, "") for c in cols) for r in rows]
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return rows
+
+
+def test_known_set():
+    """The route in for sets of known objects (tools/known_set.py, method section 123), on a drawn table and with no
+    footage: a table that is not whole is refused (no sha256, no rule, no rule for the other labels, a known number with
+    no source or no tolerance); the seal's draw is the same for the same seed, holds a share of each class's blocks and
+    never splits a group, is made once, and refuses a table changed after it; a held clip is not pressed without --held
+    and the held part is scored only with --read-held-once, once, the reading recorded; the scorecard counts drawn
+    labels by the table's rule, refuses an object not judged, and scores the numbers within the tolerance; the one
+    press's commands are the protocol's (method section 46); and AARO's table's rule is the `verdict` of record on every
+    label and class."""
+    print("\nthe route in for sets of known objects (tools/known_set.py), on a drawn table")
+    import contextlib
+    import io
+    import json
+    import tempfile
+    import zipfile
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_set as K
+    refused = lambda f: _refused(f, K.Refused)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        _drawn_table(td / "t.tsv")
+        T = K.read_table(td / "t.tsv")
+        check(len(T["rows"]) == 13 and len(T["objects"]) == 12 and T["skip"] == "layers,integrity"
+              and T["rows"][0]["segment"] == (10, 99) and T["rows"][0]["mark_set"] == ["object@12=100.5,200", "object@20=110,205"]
+              and T["rows"][4 + 1]["n_objects"] == 1 and T["rows"][3 + 1]["run_inputs"] == ["--fov", "2.5"],
+              "a drawn table read whole: 13 clips of 12 objects, its segment, count, marks and inputs",
+              f"{len(T['rows'])} clips, {len(T['objects'])} objects")
+        bad = {}
+        _drawn_table(td / "b1.tsv", extra_rows=[dict(set="drawn", object="x", clip="x", video="v", sha256="", truth="bird",
+                                                     source="s", use="known")])
+        bad["a row with no sha256"] = refused(lambda: K.read_table(td / "b1.tsv"))
+        _drawn_table(td / "b2.tsv", head="".join(ln + "\n" for ln in DRAWN_HEAD.splitlines() if "# rule:" not in ln))
+        bad["no rule"] = refused(lambda: K.read_table(td / "b2.tsv"))
+        _drawn_table(td / "b3.tsv", head=DRAWN_HEAD.replace("# rule: * | * | no power | no power\n", ""))
+        bad["no rule for the labels it does not name"] = refused(lambda: K.read_table(td / "b3.tsv"))
+        _drawn_table(td / "b4.tsv", extra_rows=[dict(set="drawn", object="y", clip="y", video="v", sha256="0" * 64,
+                                                     truth="bird", source="s", use="known", size_m="3")])
+        bad["a known size with no source"] = refused(lambda: K.read_table(td / "b4.tsv"))
+        _drawn_table(td / "b5.tsv", head=DRAWN_HEAD.replace("# tolerance: range 0.2, speed 0.2, size x1.5\n", ""))
+        bad["a known number with no tolerance"] = refused(lambda: K.read_table(td / "b5.tsv"))
+        _drawn_table(td / "b6.tsv", head=DRAWN_HEAD.replace("# order: disagree;", "# order:"))
+        bad["an order without disagree"] = refused(lambda: K.read_table(td / "b6.tsv"))
+        _drawn_table(td / "b7.tsv", drop="sha256")
+        bad["no sha256 column"] = refused(lambda: K.read_table(td / "b7.tsv"))
+        check(all(bad.values()), f"a table that is not whole is refused: {', '.join(bad)}",
+              ", ".join(k for k, v in bad.items() if not v))
+
+        # the seal: the same draw for the same seed, a share of each class, groups whole, once, the table fixed
+        draws = {seed: K.draw(T, seed, K.SHARE) for seed in (1, 1, 2, 3)}
+        a1 = [(b["block"], b["part"]) for b in K.draw(T, 1, K.SHARE)]
+        held_by = {}
+        for b in K.draw(T, 1, K.SHARE):
+            held_by.setdefault(b["truth"], []).append(b["part"] == "held")
+        g = [b for b in K.draw(T, 1, K.SHARE) if b["block"] == "g67"]
+        check(a1 == [(b["block"], b["part"]) for b in draws[1]] and len({str(v) for v in draws.values()}) > 1
+              and all(sum(v) == round(len(v) / 3) for v in held_by.values()) and len(g) == 1 and g[0]["objects"] == ["obj06", "obj07"],
+              "the seal's draw: the same for the same seed, another for another; a third of each class's blocks held; "
+              "a group held or open whole", str(held_by))
+        s = K.seal(T, by="test", seed=1, when="2026-11-28")
+        again = refused(lambda: K.seal(T, by="test", seed=1))
+        check(s["table_sha256"] == T["sha256"] and s["seed"] == 1 and sorted(s["held"] + s["open"]) == sorted(T["objects"])
+              and s["held"] and again and json.loads(K.seal_path(T).read_text())["reading"] is None,
+              f"the seal file: the table's sha256, the seed, the draw ({len(s['held'])} held, {len(s['open'])} open); a "
+              "second seal refused")
+        held_row = next(r for r in T["rows"] if r["object"] in s["held"])
+        open_row = next(r for r in T["rows"] if r["object"] in s["open"])
+        no_press = refused(lambda: K.press_clip(T, held_row, td / "out"))
+        video_missing = refused(lambda: K.press_clip(T, open_row, td / "out"))
+        check(no_press and "held part" in no_press and video_missing and "is not here" in video_missing,
+              "a clip of the held part is not pressed without --held; an open one goes on to its video", no_press)
+        changed = td / "t.tsv"
+        changed.write_text(changed.read_text() + "\n", encoding="utf-8")
+        moved = refused(lambda: K.read_seal(K.read_table(changed)))
+        check(moved and "changed since it was sealed" in moved, "a table changed after its seal is refused", moved)
+        changed.write_text(changed.read_text()[:-1], encoding="utf-8")
+
+        # the scorecard on drawn reports (read_case stood in for: nothing here has footage)
+        blind = td / "blind"
+        blind.mkdir()
+        label = {"c00": "Beats like a bird", "c01": "Subsonic motion", "c01b": "Supersonic motion", "c02": "No physical conclusion",
+                 "c03": "Subsonic motion", "c04": "Beats like a bird", "c05": "Subsonic motion", "c06": "No physical conclusion",
+                 "c07": "Subsonic motion", "c08": "Subsonic motion", "c09": "Subsonic motion", "c10": "Beats like a bird",
+                 "c11": "Beats like a bird"}
+        nums = {"c03": dict(range=9000.0, size=40.0, speed=59.0), "c09": dict(range=4000.0, size=None, speed=None)}
+        cases = {}
+        judged = ["clip\trun\tobject\ton_object\twhy"]
+        for r in T["rows"]:
+            c = r["clip"]
+            (blind / f"{c}_first.mcdonald").write_bytes(b"")
+            two = c == "c02"                                 # object-2 beside the object: not counted
+            objs = {"object-1": dict(label=label[c], head="", checklist={}, numbers=nums.get(c, dict(range=None, size=None, speed=None)))}
+            if two:
+                objs["object-2"] = dict(label="Beats like a bird", head="", checklist={}, numbers={})
+            cases[f"{c}_first.mcdonald"] = (objs, 5)
+            judged += [f"{c}\tfirst\tobject-1\t{'no' if c == 'c08' else 'yes'}\tdrawn"] + ([f"{c}\tfirst\tobject-2\tno\tbeside"] if two else [])
+        (td / "t_followed.tsv").write_text("\n".join(judged) + "\n", encoding="utf-8")
+        real = K.read_case
+        K.read_case = lambda path, numbers=False: cases[Path(path).name]
+        try:
+            rows, summary, card = K.scorecard(T, blind, part="all")
+            by = {r["object"]: r for r in rows}
+            want = {"obj00": "agree, informative", "obj01": "disagree", "obj02": "no power", "obj03": "agree, consistent",
+                    "obj04": "disagree", "obj05": "agree, consistent", "obj06": "no power", "obj07": "agree, consistent",
+                    "obj08": "Find failed", "obj09": "agree, consistent", "obj10": "disagree"}
+            got = {o: by[o]["scored"] for o in want}
+            check(got == want and by["obj11"]["scored"] is None and summary["known"] == 11 and summary["tally"]["disagree"] == 3
+                  and summary["answered"] == 8 and summary["agree"] == 5 and summary["informative"] == 1
+                  and summary["tally"]["no power"] == 2 and summary["tally"]["Find failed"] == 1
+                  and card["objects"][1]["rows"] == "1 of 5; 1 of 5" and card["objects"][4]["rows"] == "1 of 5 (count 1)",
+                  "the scorecard by the table's rule: a bird's beat on a bird agrees, on a balloon disagrees; a run's "
+                  "disagreement wins; an object beside the described one does not count; none on it is Find failed; a "
+                  "weak object is not scored", str({o: v for o, v in got.items() if v != want[o]}))
+            n3 = card["objects"][3]["runs"]["first"]["files"]["c03_first.mcdonald"]["object-1"]["numbers"]
+            n9 = card["objects"][9]["runs"]["first"]["files"]["c09_first.mcdonald"]["object-1"]["numbers"]
+            check({q: x["outcome"] for q, x in n3.items()} == dict(range="within", size="within", speed="within")
+                  and {q: x["outcome"] for q, x in n9.items()} == dict(range="given", speed="no number")
+                  and summary["numbers"]["speed"]["within"] == 1 and summary["numbers"]["speed"]["no number"] == 1
+                  and not K.within(61.0, 50.0, 0.0, ("rel", 0.2)) and K.within(61.0, 50.0, 2.0, ("rel", 0.2))
+                  and K.within(44.0, 30.0, 0.0, ("factor", 1.5)) and not K.within(19.0, 30.0, 0.0, ("factor", 1.5)),
+                  "the numbers: within the tolerance plus the truth's error (59 m/s on 50 +- 2 within 20 %; 40 m on 30 "
+                  "within a factor of 1.5); a range given is not scored; no number is said", str(n3) + " " + str(n9))
+            cases["c05_first.mcdonald"][0]["object-2"] = dict(label="Subsonic motion", head="", checklist={}, numbers={})
+            unjudged = refused(lambda: K.scorecard(T, blind, part="all"))
+            del cases["c05_first.mcdonald"][0]["object-2"]
+            check(unjudged and "not judged" in unjudged, "an object folder not judged is not scored", unjudged)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                rc_open = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--json"])
+                open_card = json.loads(out.getvalue())
+                rc_no_flag = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "all"])
+                rc_read = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "all", "--read-held-once", "--by", "test"])
+                rc_again = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "held", "--read-held-once"])
+            reading = json.loads(K.seal_path(T).read_text())["reading"]
+            check(rc_open == 0 and {c["object"] for c in open_card["objects"]} == set(s["open"]) and rc_no_flag == 2
+                  and rc_read == 0 and reading and reading["part"] == "all" and reading["by"] == "test"
+                  and len(reading["scorecard_sha256"]) == 64 and rc_again == 2,
+                  "the held part: left out of a score of the open part, refused without --read-held-once, read once with "
+                  "it (the reading recorded in the seal file), a second reading refused",
+                  f"exits {rc_open}, {rc_no_flag}, {rc_read}, {rc_again}; reading {reading}")
+        finally:
+            K.read_case = real
+
+        # judge: the object folders still to judge, with Find's row, from a case file (nothing of the truth or the label)
+        blind2 = td / "blind2"
+        blind2.mkdir()
+        with zipfile.ZipFile(blind2 / "c00_marked.mcdonald", "w") as zf:
+            zf.writestr("case/object-1/x_case.json", "{}")
+            zf.writestr("case/mark-1.json", json.dumps({"inputs": {"why": "row 2 of 5 of look --propose (fair, ...)"}}))
+        left = K.to_judge(T, blind2)
+        check(left == [("c00", "marked", "object-1", "row 2 of 5")],
+              "judge lists the object folders still to judge, with the row of Find's list each came from", str(left))
+
+        # the one press's commands (method section 46), with the commands stood in for
+        calls = []
+
+        class P:
+            def __init__(self, out):
+                self.stdout, self.returncode = out, 0
+
+        look = {"results": {"proposals": [dict(strength="strong", says="a spot", to_accept="mark --set object@5=1,2 --set object@9=3,4"),
+                                          dict(strength="weak", says="weak", to_accept="mark --set object@6=1,1"),
+                                          dict(strength="fair", says="fair", to_accept="mark --set object@7=2,2")]}}
+        real_call = K._call
+        K._call = lambda cmd, log, out_json=None: calls.append([str(c) for c in cmd]) or P(json.dumps(look) if "look" in cmd else "")
+        try:
+            taken = K.press("v.mp4", td / "p", (10, 99), None, "layers,integrity", ["--fov", "2.5"])
+            first = [c[3:] for c in calls]
+            calls.clear()
+            K.marked("v.mp4", td / "m", T["rows"][0]["mark_set"], (10, 99), "layers,integrity", why="the table's marks")
+            second = [c[3:] for c in calls]
+        finally:
+            K._call = real_call
+        p = str(td / "p")
+        check(taken == [1, 3] and first[0] == ["look", "v.mp4", "--propose", "--n0", "10", "--n1", "99", "--out", p + "/find", "--json"]
+              and first[1][:11] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99", "--set", "object@5=1,2", "--set", "object@9=3,4"]
+              and first[1][-3:] == ["--out", p + "/object-1", "--json"] and "row 1 of 3 of look --propose (strong, a spot)" in first[1][-4]
+              and first[2][-3:] == ["--out", p + "/object-2", "--json"] and "row 3 of 3" in first[2][-4]
+              and first[3] == ["run", "v.mp4", "--each", p, "--n0", "10", "--n1", "99", "--skip", "layers,integrity", "--fov", "2.5", "--json"]
+              and second[0][:7] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99"]
+              and second[0][7:11] == ["--set", "object@12=100.5,200", "--set", "object@20=110,205"]
+              and second[1][:3] == ["run", "v.mp4", "--each"] and "--skip" in second[1],
+              "the one press's commands (method section 46): look over the segment, a mark for row 1 and each row not weak, "
+              "run --each with the skip and the inputs; a second run marks the table's marks", str(first[-1]))
+
+    # AARO's table: its rule is the verdict of record on every label and class
+    A = K.read_table(ROOT / "tools" / "known_sets" / "aaro.tsv")
+    labels = ("Beats like a bird", "Subsonic motion", "Supersonic motion", "No physical conclusion", "Indeterminate, range needed",
+              "Indeterminate, angle needed", "No conclusion", "No conclusion yet", "Tentative conclusion", "Conclusion", None)
+    classes = sorted({r["truth"] for r in A["rows"]} | {"bird", " Birds ", "Bird"})
+    differ = [(lab, c) for lab in labels for c in classes if K.outcome(lab, c, A["rules"]) != _aaro_verdict_of_record(lab or "", c)]
+    seal = json.loads(K.seal_path(A).read_text())
+    check(not differ and A["order"] == ["disagree", "agree, informative", "agree, consistent", "no power"]
+          and len(A["rows"]) == 17 and len(A["objects"]) == 16 and seal["table_sha256"] == A["sha256"] and not seal["held"],
+          f"AARO's table: its rule gives tools/aaro_blind.py's verdict of record on {len(labels)} labels and {len(classes)} "
+          f"classes, and its seal fixes the table ({len(A['rows'])} videos of {len(A['objects'])} cases) and holds nothing "
+          "back (every case was read on 2026-11-07)", str(differ[:3]))
+
+
+def _refused(f, exc):
+    """The message where f() is refused (exc), else ''."""
+    try:
+        f()
+    except exc as ex:
+        return str(ex.code if isinstance(ex.code, str) else ex) or "refused"
+    return ""
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -1027,6 +1296,7 @@ def main():
     test_find_replay()
     test_known_answers()
     test_known_answers_rank()
+    test_known_set()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")

@@ -15398,3 +15398,124 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 123. One route in for footage of known objects: a table of truth, a seal, a blind run and a scorecard (`tools/known_set.py`; ROADMAP 0.6, item 2; IDEAS.md KS1-KS4; added 2026-11-28)
+
+**What it is for.** ROADMAP 0.6 asks that new footage of known objects go in by one route and be run blind. Until
+now each set had its own tool: AARO's resolved cases `tools/aaro_blind.py` (section 46), the triangulated objects
+`tools/known_answers.py` (section 97), Svanström's clips `tools/find_bench.py` and its split (section 78). The route
+is the one way a new set goes in, the classes of ROADMAP 0.6 item 3 first, and AARO's cases are its first set. It
+measures nothing new: it fixes who knows what, and when, and reads the package's own reports back.
+
+**The steps, in their order.** Each step is a subcommand of `tools/known_set.py`, and each refuses to run out of order.
+
+1. *The table of truth* (`check`). One tab-separated row a clip of a known object, written before any run: the set;
+   the object (what is scored; an object seen in two videos is two rows); the clip's name (the run's and its case
+   file's); the video, by its path under the data folder and its sha256; the segment opened (`n0`, `n1`, or the whole
+   video); the count of objects the description gives; what the object is (`truth`, the class the rule reads), the
+   source's answer in brief, its confidence and where it is said; whether it is a known answer or a weak one; a
+   `group` for clips that must fall in one part (clips of one recording); and, where known, the range, the size across
+   and the speed across the line of sight, each with its error and source. Two columns serve the runs: `marks`, the
+   object's place on a few frames, used only for a second run, and `inputs`, the known quantities of `stages.KNOWN`
+   the description gives (`--fov 2.5`), passed to `run` as a person holding the description would. The header fixes
+   the **scoring rule** before any run: a line a label (`# rule: LABEL | CLASSES | IF THE TRUTH IS ONE OF THEM | IF
+   NOT`, with `*` for every class or every other label), the order in which a run's outcomes give way to each other,
+   the stages every run skips, and a tolerance for each known number (relative, or a factor). A table without a rule,
+   without a rule for the labels it does not name, without each video's sha256, its truth or its source, with a known
+   number that has no source or no tolerance, or with an object whose rows disagree, is refused.
+2. *The seal* (`seal`), before anyone looks. The draw is `tools/find_bench_split.py`'s: blocks never split (a `group`,
+   else an object alone), within each class of truth shuffled by a fixed seed (`random.Random("<seed>-<set>-<class>")`),
+   and a share of them held, a third by default, rounded. The seal file beside the table (`<table>.seal.json`) keeps the
+   table's sha256, the seed, the share, the draw, the date and who sealed it. A set is sealed once; a table changed
+   after its seal is refused by every later step, so a new set goes in as a new table. The held part is pressed only
+   with `--held` and scored only with `--read-held-once`, which writes the reading (its time, the part, who read it,
+   the scorecard's sha256) into the seal file and refuses a second. That is the rule of the Find benchmark's held-out
+   third and of the standing test's score part, kept by the tool instead of by a person.
+3. *The blind run* (`press`), section 46's protocol. The first run is the window's one press from the command line
+   (`look --propose` over the segment; the rows `propose.one_press_rows` takes, the count's likeliest where one is
+   given, else row 1 and every row not weak, each an object folder by `mark --no-window --set` at the row's seeds,
+   recorded as an agent's; then `run --each`), with the table's skip and inputs. Its code is `tools/aaro_blind.py`'s
+   press, moved into the route, not copied: the same commands, the same reason recorded with each mark. Where the
+   first run followed something other than the described object, `--marked` makes a second run from the table's marks.
+   Before anything runs, the video is held to its sha256, so a run always reads the table's file. Every command goes to
+   the run folder's `commands.txt` before it runs, and the folder is packed as one shared case file,
+   `<clip>_<run>.mcdonald` (`share make`). `--slurm` submits the set as an array, a clip a task, six at once
+   (`tools/known_set.sbatch`); `--index` is the task's row. A task asks for one CPU, the press keeping about one busy
+   (73-109 % of one when given four, on the five AARO runs below), and on PR-007 and the Atmospheric Wakes' first
+   sensor one CPU gave the same case files as four.
+4. *The judgement* (`judge`). Which object each run followed, the described one or another, is judged from Find's
+   strips with the truth unread, one row an object folder in `<table>_followed.tsv` (clip, run, object, yes or no,
+   why). `judge` lists the folders still to judge, with the row of Find's list each came from, and reads nothing of
+   the truth or of the report's label. Nothing is scored while a folder is unjudged. The judgement is the place where
+   what an operator knows can enter (section 46, "Blind in its inputs, not in its operator"); splitting the table's
+   writer from the operator who presses and judges, linear sequential unmasking, is how a set keeps it out.
+5. *The scorecard* (`score`). Each case file's reports are read back (`Case.load`; nothing is measured). Each object's
+   conclusion label is scored by the table's rule against its truth, and each run takes the first outcome of the
+   table's order among its objects on the described object; a run with none on it is **Find failed**. An object is
+   scored by its second run where it has one, else its first. A weak object is reported, not scored. The summary is
+   section 46's: the outcomes as they are, coverage, accuracy on the answered, agreement informative and consistent
+   apart, each with its exact 95 % interval. Where the table knows a number, each report of the described object gives
+   its own: the range it worked out (`Case.ranged`; a range given as an input is counted as given, not scored), the
+   speed across the line of sight (kinematics' omega R, or the speed from a reference of known size) and the size
+   across (the image extent times R over k, never from the tracker's default spot). Each is within the tolerance of
+   the truth widened by the truth's own error, outside it, or no number. The scorecard is JSON (`--json`, `--out`) and
+   Markdown. Its keys can keep the names of a set's record made before the route (`# names:`).
+
+**AARO's cases through it** (`tools/known_sets/aaro.tsv`, `aaro.seal.json`, `aaro_followed.tsv`). The table is the 17
+videos of section 46's 16 cases, with tools/aaro_blind.py's segments and counts of 2026-11-07, AARO's class, confidence
+and answer as the scorecard of record gives them, the sources (AARO's imagery and case-resolution pages) and each
+video's sha256 from the data folder's index: public sources only. No row has inputs or marks, and no number is known:
+AARO's assessed speeds are the object's speed with the wind, not a speed across the line of sight. The rule is section
+46's, written as four lines of the table: a bird's beat agrees, informatively, with birds and disagrees with any other
+class; "Subsonic motion" agrees, consistently, with every class; "Supersonic motion" disagrees; every other label is no
+power. test_controls holds it equal to `aaro_blind.verdict` as written on 2026-11-07, on every label and class. The
+seal holds nothing back (share 0, seed 20261128): every case was run blind and read on 2026-11-07, before the route,
+so no part of the set can be put aside now. It fixes the table. The judgement file is the record's (54 object folders;
+51 on the described object, 3 beside it).
+
+What it was held to:
+- **The scorecard of record to the byte.** `known_set.py score tools/known_sets/aaro.tsv --json`, from the 17 case files
+  in the data folder's `aaro/blind`, prints `tests/golden/aaro_blind.json` exactly (17,129 bytes; 14 known answers, every
+  one no power, coverage 0 of 14, 0-23 %). test_golden's AARO check holds it, beside its object-by-object check.
+- **tools/aaro_blind.py the same.** It is now a thin caller of the route (its table, its rule, its press). Its scorecard
+  (`--json`) and its table (`--markdown`) are byte for byte what the code before the route printed (1bc8809, arthur).
+- **The blind run the same.** Five cases were run blind again on arthur, each by the code before the route
+  (`tools/aaro_blind.py press` at 1bc8809) and by the route (`known_set.py press --slurm`), on four CPUs, with the
+  same package code: PR-007; the Atmospheric Wakes' first sensor; Mt. Etna, a segment with a count of 1; PR-006, the
+  whole video, five rows taken; and Puerto Rico, a segment with a count of 2. Their ten objects' case files are the
+  same by the comparison `share rerun --strict` makes (`rerun.compare_cases`: a number to one part in a billion, a path
+  by its file name, every other string to the letter), and every one tracked its object. Each folder holds the same
+  files, every table, figure and contact sheet the same byte for byte, and the same commands, the route adding only
+  its `share make`. The rest (each folder's `look.json`, its list of objects, each object's `case.md` and log) differ
+  only by the folder's path and the time of writing.
+- **The tests.** test_controls' `test_known_set` holds the route with no footage, on a drawn table of 12 objects in
+  three classes (13 checks). A table that is not whole is refused, seven ways. The seal's draw is the same for the same
+  seed and another for another, holds a third of each class's blocks and keeps a group whole; a second seal is
+  refused, and so is a table changed after it. A clip of the held part is not pressed without `--held`. The held part
+  is left out of a score of the open part, refused without `--read-held-once`, read once with it (the reading in the
+  seal file), and a second reading is refused. On drawn reports the rule gives each outcome it should (a run's
+  disagreement wins, an object beside the described one does not count, none on it is Find failed, a weak object is
+  not scored), the numbers fall within or outside their tolerance as drawn, an unjudged object stops the score, `judge`
+  lists what is left with Find's row, and the one press's commands are section 46's. AARO's table's rule is the
+  verdict of record on 11 labels and 14 classes. Each check was seen to fail with its fix taken out: the seal's guard
+  made a no-op (two checks fail), the rows said without the count (test_golden's byte check fails), "Subsonic
+  motion" scored no power in AARO's table (the rule check fails). The last is the one only the rule check catches:
+  every AARO label is "No physical conclusion", so the record could not have.
+
+**A new set, step by step.**
+1. Whoever has the truth writes the table (`tools/known_sets/<set>.tsv`): its rows, its rule, its tolerances and its
+   skip, and `known_set.py check TABLE --videos` until it passes. Its videos go in the data folder.
+2. `known_set.py seal TABLE --by WHO`, before anyone runs or opens a video of it. Commit the table and the seal file
+   together: the commit is the record of what was fixed, and when.
+3. `known_set.py press TABLE --all --out RUNS --slurm`, best by an operator who has not read the table's truth.
+4. `known_set.py judge TABLE --blind RUNS --write`, then the operator fills each row from Find's strips (the
+   `find/` sheet and each object's strip in the case file), with the reports' labels unread. Where a first run
+   followed none of the described object, the table's marks give a second run (`press --marked`), judged the same way.
+5. `known_set.py score TABLE --blind RUNS --out CARD`, the open part, as often as wanted. The held part is scored once,
+   at a release, with `--part all --read-held-once`, and the seal file with its reading is committed.
+
+**What it does not do.** It does not make the operator blind: that is a matter of who writes the table and who runs
+it, and the route only keeps the truth out of what `press` and `judge` read. It scores the numbers a report gives, but
+no AARO row knows one, so that part is held by the drawn table alone until a set with a known range, size or speed
+comes in. It keeps one rule a set; a set whose answers call for another kind of rule (a count of objects, a time) would
+need a new kind of rule line.

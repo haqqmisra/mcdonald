@@ -521,7 +521,9 @@ def test_aaro_blind():
     again: each blind case file's reports read back (`Case.load`), every object's conclusion label the one the
     scorecard of record (tests/golden/aaro_blind.json) says, each run's verdict by the rule fixed before the runs
     (tools/aaro_blind.py `verdict`), and the agreement of record with its exact interval. A change to the report's
-    conclusion that moves one of these labels fails here, and the scorecard and the method's table move with it."""
+    conclusion that moves one of these labels fails here, and the scorecard and the method's table move with it. Since
+    2026-11-28 the scorecard is made by the route for sets of known objects (tools/known_set.py, method section 123), and
+    the route's scorecard of AARO's table is held to the record to the byte."""
     print("\nAARO's resolved cases, run blind: the scorecard read back from the case files")
     sys.path.insert(0, str(HERE.parent / "tools"))
     import aaro_blind
@@ -536,7 +538,7 @@ def test_aaro_blind():
         print(f"  SKIP  the blind case files are not in {folder}")
         SKIP.append("AARO blind")
         return
-    rows, summary = aaro_blind.scorecard(folder, record)
+    rows, summary = aaro_blind.scorecard(folder)
     moved, n = [], 0
     for case, row in zip(record["cases"], rows):
         for run, r in case["runs"].items():
@@ -559,6 +561,16 @@ def test_aaro_blind():
           f"the scorecard of record over the 14 known answers: " + ", ".join(f"{v} {k}" for v, k in summary["tally"].items())
           + f"; coverage {summary['answered']} of 14 ({pc(summary['coverage'])}), accuracy on those {pc(summary['accuracy'])}, "
           f"informative agreement {summary['informative']} of 14 ({pc(summary['informative_interval'])})", f"recorded {want}")
+    # since 2026-11-28 the route every set of known objects goes in by (tools/known_set.py, method section 123): AARO's
+    # table of truth, its seal and its judgement file, scored from the same case files, give the record to the byte
+    import known_set
+    card = known_set.card_json(known_set.scorecard(known_set.read_table(aaro_blind.TABLE), folder)[2])
+    text = aaro_blind.RECORD.read_text(encoding="utf-8")
+    check(card == text, f"the route (tools/known_set.py score tools/known_sets/aaro.tsv) gives the scorecard of record to the "
+                        f"byte: {len(text)} bytes, {len(record['cases'])} cases",
+          "" if card == text else next((f"first difference at byte {i}: {card[i:i + 60]!r} for {text[i:i + 60]!r}"
+                                        for i in range(min(len(card), len(text))) if card[i] != text[i]),
+                                       f"{len(card)} bytes for {len(text)}"))
 
 
 def test_pr135_flock():
