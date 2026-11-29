@@ -1844,6 +1844,16 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
   named two settings, which the next rule ends); mixing at one level of each pair (K = 1, five sets): right readings
   through the harness's phone 793 -> 1,093, through the release encode 1,186 -> 1,224, no new wrong; the cost, 10 right
   readings, each a cut read from the floor above members that still stand.
+  - *A codec frame line on the lines' paths* (agent rotors, after r9d; `_line_sd`, `_series_sd`, `LINE_REFINE_SD`
+    0.0029 Hz): a lone line within CODEC_COMB_SIGMAS (2) of its own uncertainty of a codec frame rate is the
+    encoder's frame line, whether or not the record's lines read that codec's family (a lone line has no other member
+    for a family to be read from); a series is refused within CODEC_COMB_SIGMAS of its own uncertainty where the family
+    is read, as the search's comb already is. The line's uncertainty is its spread over its windows over their root
+    (one window: 1 / WIN_S), in quadrature with the between-bin refinement's own bias (steady tones placed every
+    0.0125 Hz from 46.75 to 47.00 Hz read up to 0.005 Hz off, rms 0.0029). It ends a CH-53E named by a lone line at
+    46.878 Hz on the lead's validation set (a small UAS under AARO's DOD_110692805 at -24 dB) and changes no name in
+    613 development pairs (every pair on the five short or framed tracks, every CH-53E and UH-1N span), the CH-53 and
+    UH-1N sets, real, or airframes.
   - *A propeller in the window* (`shaft_in_window`, `SEARCH_SHAFT_FREED`). The fundamental was the one test that told a
     rotor's comb from a propeller's shaft orders there, and `shaft_of` asks only at the comb's own F: a C-130J cabin
     (held-out 2026-11-25, DVIDS 826391 from 78 s) mixed 18 dB over NASA D024 read a 25-Hz cut, and its shaft orders on
@@ -1855,8 +1865,10 @@ holds the naming paths and the record's low cut; passes and small multirotors fo
     readings (K = 1) no name changed, and in the 682 pairs on the tracks that carry a cut (16,320 readings) one: that
     pair, H-60 -> nothing. It costs the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333
     rpm on PR36's track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's
-    blade-pass, its other orders standing by chance); a version that asks the propeller's own second tone instead was
-    measured after r9c and is not in this code.
+    blade-pass, its other orders standing by chance). A version that asks the propeller's own second tone instead (agent
+    phone, 9e4222b) recovers those 2 but let a C-130 cabin be named an Osprey at 333 rpm at +24 dB on the lead's
+    validation set (no Osprey in the span's label text): one wrong reading against two right ones, so this code keeps
+    the form above.
   - Tried and withdrawn: the long comb read over the cut only (a cut read at 72 Hz dropped x1-x4 though x2-x4 stood); a
     comb under the cut read from above whether or not its bottom was taken (it named a 333-rpm Osprey beside the 397); a
     comb freed only where no member under the cut stands (it gave up a third to a half of the gains); a comb freed only
