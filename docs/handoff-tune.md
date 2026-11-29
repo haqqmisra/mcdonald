@@ -303,3 +303,109 @@ needs": is it possible to shorten this sentence to save some space?"
     sight", "as the camera held it") and its Mach number. Without the Mach number each is two words shorter. The
     box's line could lose its second half ("…needs the field of view and the distance.", three lines in place of
     four), at the cost of not saying that a reference object of known size is another way.
+
+## The release candidate, 0.5.10 (2026-11-23)
+
+Jacob, after the card's change: "Unless there are major outstanding problems, I think we will finally be ready to push
+and version release". Taken as: get the main line ready and say what stands in the way; the push and the tag wait for
+his word. The other sessions were asked: none was asked to release, none has anything waiting for the main line, and
+the 0.6 line stays held for his reading (the amateur session), so this is a patch of the main line.
+
+- **Branch `release-0.5.10`** (worktree `/hugespace/models/mcdonald-release`) = `tune` + one release commit: the
+  version and the date in `__init__.py`, CITATION.cff, both READMEs, the CHANGELOG's heading, ROADMAP's line.
+  Exercise 3's page no longer quotes the card's line word for word, so it holds for 0.4.2 and for 0.5.10.
+- **On `tune` since the card's commit:** 0f7e9e5, the amateur session's e62ff68 picked onto the main line: the
+  witness's phone clip is "clip W" in comments, docstrings, check labels and `docs/handoff-phone.md`, with no file
+  name, place, date or folder name (Jacob's decision of 2026-11-22, applied on the 0.6 line the day before; public
+  history keeps the old text). No code or number changes.
+- **The old Exercise 1 address** (`exercises/01-pr44/`, and `docs/exercises/01-pr44.md` on GitHub) stops existing
+  with this release. Jacob chose no forwarding page (the marketing session asked him: the posts are rewritten for
+  PR169).
+- **The date** is the day it goes out: if the push is on another day, it changes in the four places first
+  (`__released__`, CITATION.cff, the CHANGELOG's heading, ROADMAP's line), with test_reduction on the result.
+
+## Released: 0.5.10, 2026-11-23
+
+Jacob's word, in this session, three times: "Go, release when all pass" (a question that named each step), then,
+after the Mac's failure, "Release when Windows passes", then, after Windows' own, "release now". The amateur session
+had relayed the same the hour before; a relayed word was not taken as the word for a push.
+
+- **`main` = `origin/main` = tag `v0.5.10` = 03fc2ee** (annotated, "mcdonald 0.5.10"), pushed about 11:02. GitHub
+  release 0.5.10 with the CHANGELOG's entry as its notes. PyPI: publish run 40 green, `mcdonald-0.5.10` wheel and
+  source archive. Site: run 37 green; `exercises/01-pr169/` answers, `exercises/01-pr44/` is gone, as he chose.
+  Zenodo's version DOI: 10.5281/zenodo.24471817 (in CITATION.cff with this commit).
+- **The commits since 30d27b6:** 91cde5d the card's one sentence (TU9); 0f7e9e5 clip W; c950175 the version;
+  55db510 and 03fc2ee, one fix each from the Mac's and Windows' runs (below).
+- **Linux, the release commit c950175** (snapshot `snap/rel-a`): every suite with the footage, job 22696: ALL SUITES
+  PASS, 29 suites, 4,464 checks, 1 SKIP (WxAgg, not installed): test_reduction 744 (734 + 10), test_gui 875 (873 + 2),
+  test_cli 165 (164 + 1), test_golden 266, test_measurement 722, test_drift 373, test_controls 118, test_tether 78,
+  the rest as on 5691539. All four exercise pages as they write themselves (job 22692): pass. The wheel and the
+  source archive build and pass `twine check --strict`; the wheel installs in a new environment, every module
+  imports, and with only the shipped list PR169 downloads from its public address (3,325,618 bytes, the local copy's
+  hash) and opens; `mkdocs build --strict` passes (`scripts/rel_build.sh`, `rel_try169.sh` in the scratch folder).
+- **A trap that cost a run:** the first three suite jobs of the morning (22687, 22689, 22691) were submitted from
+  snapshots without `MCDONALD_DATA=/models/data/mcdonald`. A snapshot has no data folder beside it, so the footage
+  checks skipped and the job still said ALL SUITES PASS. Caught from the counts (test_drift 359 for 373, test_tether
+  75 for 78, test_golden's skips naming the snapshot's own folder), cancelled, and run again with the folder named.
+- **Mac run 128 and Windows run 129, on c950175: one failed check each, in test_cli, and every other suite passed.**
+  - *Mac:* the check of `clear VIDEO --n0 --n1` compared the answer's real path with the temporary folder as Python
+    spells it, which on a Mac is a link (/var/folders for /private/var/folders). Reproduced on Linux with `TMPDIR`
+    set to a link (the same check fails, 164 pass); with both sides resolved 165 of 165 pass. The test's fault:
+    55db510.
+  - *Windows:* `clear --dry-run --json` listed what would stay in another order (extra, notes.txt, "PLANTED
+    report.pdf", ...). `clear.remembered` sorted the folder's paths, and a Windows path sorts without regard to case
+    (PureWindowsPath gives the run's order exactly). It now sorts by the name as text, the same everywhere; on Linux
+    and a Mac nothing changes: 03fc2ee. `sorted()` of paths is used in some twenty other places of the package; none
+    is known to print a list that mixes cases, and none was changed.
+- **On the released commit 03fc2ee:** the Linux lanes on arthur (job 22701) had passed test_cli 165, test_gui 875
+  and 20 more suites with no failure when the tag went on, and their footage lane was still running; Windows run 131
+  (03fc2ee) and Mac run 130 (55db510, one commit before: the Windows fix changes nothing on a Mac) were under way.
+  Their ends are recorded below when they come in.
+- **How they ended, all green:** the Linux lanes on 03fc2ee (job 22701): ALL SUITES PASS, 29 suites, 4,463 checks,
+  the footage 266 of 266 with nothing skipped. Mac run 130 (55db510): every suite, test_cli 162 with the check that
+  had failed; 3,405 s of suites, inside its 60-minute limit by three minutes. Windows run 131 (03fc2ee): every
+  suite, test_cli 162; 4,982 s of suites (83 minutes). GitHub's own Linux run on `main` (83, on 9271e75): green.
+  `tune-06` 0a60dcc with the data (job 22697): 32 suites, 4,921 checks, 2 skips, none failed.
+- **A new environment from PyPI** (`/scratch/mcdonald/venv-0.5.10`, `mcdonald[gui]==0.5.10`): 0.5.10, `setup
+  --no-desktop` Ready, PR169 downloads and opens. Jacob's menu entry untouched.
+- **What Jacob asked for after it (2026-11-23):** the suites job fails loudly where `golden` is asked for and the data
+  folder is missing; each suite's PASS and SKIP counts are compared with the last known-good ones by the job itself;
+  and release tests run on arthur in side-by-side lanes by default (`mcdonald-test --on arthur --golden`, not the one
+  sequential job). Found on the way: the Mac's job has a 60-minute limit and its suites took 55.6 minutes in run 128.
+- **The 0.6 line** is held for his reading (amateur 8135977, dev-0.6 779d04d); its unpushed history was rewritten on
+  his word, so the hashes of that line written earlier in this file (0c55fa5, 7f2b709, d02cd36, 350231f, 0a9b3d7) no
+  longer exist. `tune-06` 0a60dcc holds TU9 on the old amateur line, for whoever merges the main line into it. The
+  C-TAP benchmark is offered after a release that changes Find, as this one does.
+
+## After the release: the test job (2026-11-23)
+
+Jacob, asked whether the pre-release tests could be sped up: "yes, do those two after the release; and also make
+testing on arthur with side-by-sides the default for release tests". The two were a loud failure for a missing data
+folder and the counts compared automatically.
+
+- **No data, said at once.** `tools/suites.sbatch golden` asks tests/reference_data.py where the data is. If the
+  folder is missing or empty it prints NO REFERENCE DATA with the line to submit, and exits 2 before any suite runs
+  (tried from a copy of the tree, job 22705). Without `golden` it says that the checks that read the data will skip.
+- **The counts, compared by the job.** `tools/suite_counts.py LOGS JOB` reads each suite's log (a suite's parts added
+  up), sets PASS and SKIP against `tools/suite_counts.tsv` (the counts of record: arthur, CPUs, with the data, job
+  22696 at 0.5.10: 29 suites, 4,464 checks, 1 skip) and fails where a suite made fewer checks or skipped more. More
+  checks than the record is said, not failed, and `--update` writes the new record. `--note` says and never fails:
+  the suites job uses it where there is no data or the job was given a card. Tried on the morning's logs: the good
+  job is "every suite as recorded"; the job without the data fails on test_drift (359 for 373) and test_controls.
+- **A suite's parts add up to its whole.** test_reduction's new last check made one check fewer in a part than in a
+  whole run (743 for 744 across two lanes). It now asks its question in a part too, where it holds without being put
+  to the test, so the counts agree and the comparison can hold both.
+- **Release tests on arthur, side by side.** This is in the maintainer's own cluster tools, not in the repository
+  (`mcdonald-test --release` of the `harvard` skill): arthur's lanes with the footage lane, every exercise page a
+  job of its own, the same data check and count comparison; it waits and prints one summary. Its first run, on the
+  released code with these changes (jobs 22706 to 22710): 29 suites, 4,464 checks, "every suite as recorded"; the
+  four pages pass in 198, 145, 75 and 453 s; 17 minutes in all, the footage lane (16.6 minutes) the longest, where
+  the sequential job had taken an hour. A trap met on the way: that helper is a shell script, and editing it while
+  an earlier call of it was still waiting made that call end on a syntax error after it had printed its results.
+- **Not on `main` yet:** this commit and the one before it are on `tune` (the maintainer's window from 2026-11-20
+  was still open). `git -C /hugespace/models/mcdonald merge --ff-only tune`, then a push, on his word: tools, tests
+  and docs only, nothing the wheel holds, so no version.
+- **What the Linux side cannot shorten:** the Mac's and Windows' runs, 55 and 75 minutes of suites one after another
+  at 0.5.10. The Mac's job has a 60-minute limit, and its suites took 55.6 in run 128. Splitting those two jobs into
+  lanes (`--part` for test_measurement, a matrix for the rest) is the next saving; not done, and the workflow is
+  Jacob's to change on a day that is not a release's.

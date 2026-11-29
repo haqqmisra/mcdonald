@@ -7,10 +7,14 @@
 #SBATCH --output=logs/%x_%j.out
 # The test suites, on a machine with a queue: they start process pools (and test_gui an X server of its
 # own, Xvfb), so they are not something to run on a login node or beside someone else's work.
-#     mkdir -p logs && sbatch tools/suites.sbatch                 # the fourteen that need no video data
+#     mkdir -p logs && sbatch tools/suites.sbatch                 # the suites; those that need no video data run whole
 #     sbatch tools/suites.sbatch golden                           # and test_golden, which needs the footage:
 #         it reads the reference-data folder ($MCDONALD_DATA, else data/mcdonald beside the repository; see
-#         tests/reference_data.py) and skips, saying so, any case whose video is not there.
+#         tests/reference_data.py). With `golden` and no such folder the job stops at once and says so (since
+#         2026-11-23): from a copy of the tree, name it -- MCDONALD_DATA=/path sbatch tools/suites.sbatch golden.
+# At its end the job sets each suite's PASS and SKIP counts against the counts of record (tools/suite_counts.py and
+# tools/suite_counts.tsv) and fails where a suite made fewer checks or skipped more: ALL SUITES PASS alone does not
+# say that the checks ran.
 # On four CPUs (2026-09-26): measurement ~4 min, reduction ~1, published and tether seconds, cli ~1.5, gui ~3.5, golden ~5 with the frames on disk.
 #
 # On a graphics card (2026-11-12): the same suites with the card's arithmetic where a stage has it (docs/method.md, the
@@ -37,7 +41,25 @@ export MCDONALD_FIGURE_CLASHES="$SLURM_SUBMIT_DIR/logs/figure_clashes_${SLURM_JO
 rm -f "$MCDONALD_FIGURE_CLASHES"
 
 python3 -c "from mcdonald import gpu; print('==', gpu.said())"
-suites="test_measurement test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_zoom test_edits test_horizon test_focus test_haze test_streak test_camera test_beat test_gpu test_unknowns test_plant test_noise test_gui test_rank test_stars test_phone test_sky test_satellites"
+
+# The reference data (tests/reference_data.py: $MCDONALD_DATA, else data/mcdonald beside the repository). A job
+# submitted from a copy of the tree finds none beside the copy, every check that reads it says SKIP, and the job
+# still passes: three jobs did on 2026-11-23. So with `golden` no data is an error, said before anything runs; without
+# it the job says so, and its counts are then compared without failing it (they are lower by design).
+data=$(python3 -c "import sys; sys.path.insert(0, 'tests'); import reference_data; print(reference_data.root())")
+have_data=1; [ -d "$data" ] && [ -n "$(ls -A "$data" 2>/dev/null)" ] || have_data=0
+if [ $have_data = 1 ]; then
+    echo "== reference data: $data"
+elif [ "${1:-}" = "golden" ]; then
+    echo "== NO REFERENCE DATA at $data"
+    echo "   \`golden\` asks for the checks that read the footage, and they would all be skipped."
+    echo "   Name the folder: MCDONALD_DATA=/path/to/data sbatch tools/suites.sbatch golden"
+    echo "FAILED: no reference data"
+    exit 2
+else
+    echo "== reference data: none at $data -- the checks that read it will say SKIP (MCDONALD_DATA names the folder)"
+fi
+suites="test_measurement test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_zoom test_edits test_breaks test_horizon test_focus test_haze test_streak test_camera test_beat test_gpu test_unknowns test_plant test_noise test_gui test_rank test_stars test_phone test_sky test_satellites"
 [ "${1:-}" = "golden" ] && suites="$suites test_golden"
 failed=""
 for s in $suites; do
@@ -51,5 +73,10 @@ if [ -s "$MCDONALD_FIGURE_CLASHES" ]; then
     sort "$MCDONALD_FIGURE_CLASHES" | uniq -c | sort -rn | head -20
     failed="$failed figure-clashes"
 fi
+# each suite's counts against the counts of record (tools/suite_counts.py): a suite that skipped its checks passes
+# too, and this is what says so. Said without failing the job where the counts differ by design: no reference data
+# here, or a graphics card given to the job (test_gpu then makes more checks, and some suites fewer on the CPU's side).
+note=""; { [ $have_data = 0 ] || [ -n "${CUDA_VISIBLE_DEVICES:-}" ]; } && note="--note"
+python3 tools/suite_counts.py logs "$SLURM_JOB_ID" $note || failed="$failed counts-below-the-record"
 [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }
 echo "ALL SUITES PASS"

@@ -4948,10 +4948,13 @@ def test_with_every_conclusion_goes_one_short_sentence():
           and not report.short_breaks("It moves at least 6,800 m/s across the line of sight (Mach 0.5)."),
           "the rule itself: a second sentence, a clause on a colon, no full stop or too many words break it; numbers do not")
     labels = set(SHORTS.values())
-    if len(SHORTS) > 40:                             # the whole suite in one run: every label was made (a part of it makes fewer)
-        every = {report.BIRD, report.SUBSONIC, report.SUPERSONIC, report.INDETERMINATE, report.ANGLE_NEEDED,
-                 "No physical conclusion", "No conclusion", "No conclusion yet", "Conclusion", "Tentative conclusion"}
-        check(every <= labels, "and they cover every label the conclusion has", ", ".join(sorted(every - labels)))
+    whole = len(SHORTS) > 40                         # the whole suite in one run: every label was made (a part of it makes fewer)
+    every = {report.BIRD, report.SUBSONIC, report.SUPERSONIC, report.INDETERMINATE, report.ANGLE_NEEDED,
+             "No physical conclusion", "No conclusion", "No conclusion yet", "Conclusion", "Tentative conclusion"}
+    # asked in a part of the suite too, where it holds without being put to the test: the parts' counts must add up to a
+    # whole run's (`main`), which tools/suite_counts.py holds every run to
+    check(not whole or every <= labels, "and they cover every label the conclusion has"
+          + ("" if whole else " (asked of a whole run; this is a part of one)"), ", ".join(sorted(every - labels)) if whole else "")
 
 
 def main(argv=None):

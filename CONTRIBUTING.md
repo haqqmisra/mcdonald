@@ -51,6 +51,13 @@ The version is written once, in `src/mcdonald/__init__.py`. A release adds an en
 status lines of both READMEs. `tests/test_reduction.py` fails until all four agree. The release then
 pushes a tag `vX.Y.Z` matching that version, which publishes it to PyPI.
 
+Before the tag, the maintainer runs every suite with the reference data, each exercise page as its page
+writes it, and the suites on a Mac and on Windows (`.github/workflows/platforms.yml`). Two rules hold the
+test job itself. With `golden`, `tools/suites.sbatch` stops at once if it cannot find the reference data,
+because a suite that skips its checks still passes. And every run sets each suite's PASS and SKIP counts
+against the counts of record (`tools/suite_counts.py`, `tools/suite_counts.tsv`) and fails below them. A
+change that adds checks writes the new counts in the same commit (`tools/suite_counts.py LOGS JOB --update`).
+
 ## Use of AI tools
 
 mcdonald is developed with an AI coding agent (Claude Code). Commits made with its help say so

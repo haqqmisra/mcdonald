@@ -2053,8 +2053,11 @@ def test_audio_cases():
         fr = fam.get("frame") or {}
         check(fr.get("ntsc") and fr.get("field_hz") and abs(fr["field_hz"] - 59.944) < 0.01,
               "PR113: its NTSC frame clock and field rate (59.944) are heard", f"{fr.get('hz')}, {fr.get('field_hz')}")
-        check(fam.get("bus") is None and fam.get("bus_possible") is not None,
-              "PR113: its 400-Hz power is possible, not shown (x3, x6, x9 are the field comb's)")
+        cl = [(c["f0_hz"], (c.get("named") or {}).get("pulled_down")) for c in fam.get("clocks", [])]
+        check(fam.get("bus") is None and fam.get("bus_possible") is None
+              and any(abs(F - 998.97) < 0.02 and pd for F, pd in cl),
+              "PR113: no 400-Hz power; a steady family on 998.97 Hz (x1-x4), fitting 1000 Hz slowed by 1.001, holds the "
+              "lines once read as its possible 399.587-Hz power (completion round, 2026-11-24)", f"{cl}")
         check(not _airframes(f), "PR113: its 68.92-Hz line is no airframe", f"{_airframes(f)}")
     flir = reference_data.root() / "aaro" / "videos" / "DOD_110872545-1920x1080-9000k.mp4"
     if not flir.exists():
@@ -2072,6 +2075,117 @@ def test_audio_cases():
         m = fam.get("mains") or {}
         check(m.get("grid") is False and abs(m.get("f0_hz", 0) - 60.32) < 0.02,
               "FLIR (AARO): an odd-harmonic power hum at 60.32 Hz, not a grid's", f"{m.get('f0_hz')}, grid {m.get('grid')}")
+        c = [(q["f0_hz"], q.get("kind"), q.get("related")) for q in fam.get("clocks", [])]
+        check(any(abs(q[0] - 399.095 / 4) < 0.002 and q[1] == "power" for q in c),
+              "FLIR (AARO): a family at a quarter of its 400-Hz power", f"{c}")
+        g = fam.get("framed") or []
+        un = [L["hz"] for L in f.get("lines", []) if not L.get("is")]
+        check(any(abs(q["f0_hz"] - 42.667) < 0.01 and len(q["members"]) >= 25 for q in g) and len(un) <= 4
+              and not any(abs(h - 401.27) < 0.05 for h in un) and not (r.get("second") or None),
+              "FLIR (AARO): its clock on 42.667 Hz heard through the frame rate holds the lines left unexplained "
+              "(401.27 Hz among them: no second supply)", f"{[(q['f0_hz'], len(q['members'])) for q in g]}; unexplained {un}")
+    # electronic clocks (2026-11-22): held as a crystal holds them, with a mark a turning machine does not make
+    def clocks_of(f):
+        return [(c["f0_hz"], c.get("kind"), c.get("signs")) for c in (f.get("families") or {}).get("clocks", [])]
+    path, why = have_clip("PR166")
+    if path is None:
+        print(f"  SKIP  {why}")
+        SKIP.append("audio PR166")
+    else:
+        f = _audio(path)
+        c = clocks_of(f)
+        has = lambda F, tol, sign: any(abs(q[0] - F) < tol and q[1] == "electronic" and sign in q[2] for q in c)
+        check(has(1000 / 51, 0.002, "long") and has(10000 / 39, 0.01, "no_low"),
+              "PR166: its 19.61-Hz family (1000/51, held to x100 and more) and 256.41 Hz (10000/39, from x5) are electronic "
+              "clocks", f"{c}")
+        check(not any(s.get("propeller") for s in (f.get("families") or {}).get("series", [])) and not _airframes(f),
+              "PR166: nothing is read as turning, and no airframe", f"{[s['f0_hz'] for s in f['families']['series']]}")
+    path, why = have_clip("PR111")
+    if path is None:
+        print(f"  SKIP  {why}")
+        SKIP.append("audio PR111")
+    else:
+        f = _audio(path)
+        c = clocks_of(f)
+        check(any(abs(q[0] - 243.779) < 0.005 and q[1] == "electronic" and "odd_only" in q[2] for q in c)
+              and any(abs(q[0] - 199.802) < 0.005 and q[1] == "power" for q in c),
+              "PR111: an odd-harmonic electronic clock at 243.78 Hz, and a 199.80-Hz family at half its 400-Hz power", f"{c}")
+        e = f.get("edge") or {}
+        b = e.get("background") or {}
+        check(e.get("reading") == "content" and b.get("reading") == "earlier" and abs((b.get("edge_hz") or 0) - 11200) < 200,
+              "PR111: its clipped, keyed speech runs past the background's earlier wall (about 11.2 kHz, as PR106's and "
+              "PR107's): the band edge of the background is read apart (completion round)", f"{e.get('edge_hz')}, {b}")
+    for rid in ("PR117", "PR118", "PR119"):
+        path, why = have_clip(rid)
+        if path is not None:
+            f = _audio(path)
+            check(not (f.get("families") or {}).get("clocks"), f"{rid}: the propellers are no clock", f"{clocks_of(f)}")
+    # a clock's phase (2026-11-22): PR113's sound rejoined every 20 s, about 0.74 ms lost at each join, on lines of
+    # independent sources; PR111's dropouts are loud events, not cuts
+    path, why = have_clip("PR113")
+    if path is not None:
+        r = _audio(path).get("timing") or {}
+        st = [q for q in r.get("steps", []) if q["timing"]]
+        pr = r.get("period") or {}
+        check(len(st) == 8 and all(0.6 <= q["dt_ms"] <= 0.9 for q in st) and abs(pr.get("p_s", 0) - 20.0) < 0.1
+              and pr.get("missing") == 0,
+              "PR113: joined every 20.0 s (8 of 8 marks), 0.6-0.9 ms lost at each, on lines of two sources",
+              f"{[(q['t_s'], q['dt_ms'], q['families']) for q in st]}; {pr}")
+    path, why = have_clip("PR111")
+    if path is not None:
+        r = _audio(path).get("timing") or {}
+        check(r and not any(q["timing"] for q in r.get("steps", [])) and r.get("floor_ms", 9) < 0.2,
+              "PR111: no timing step over its floor (under 0.2 ms) where its clocks are clear",
+              f"{r and (r.get('steps'), r.get('floor_ms'), r.get('clear_share'))}")
+    # the targeted search (2026-11-22): spans the lines miss, found by the comb summed over the record; none on PURSUE
+    for name, kw, frame, what in (("dvids_971765.m4a", dict(t0=400, seconds=300), "CH-47", "CH-47 cabin and ramp, five minutes (held out)"),
+                                  ("dvids_749465.m4a", dict(t0=36, seconds=64), "MV-22/CV-22", "MV-22 door gunner, 396 rpm"),
+                                  ("dvids_1016683.m4a", dict(t0=226, seconds=90), "C-2A", "C-2A in flight, its blade-pass wandering 0.2-0.3 %")):
+        p = reference_data.aircraft_audio() / name
+        if not p.exists():
+            SKIP.append(f"audio search {name}")
+            continue
+        f = _audio(p, **kw)
+        hits = [q["airframe"].split()[0] for q in (f.get("families") or {}).get("searched", []) if q["identified"]]
+        check(not _airframes(f) and hits == [frame], f"{what}: no line names it; the targeted search finds {frame}",
+              f"lines {_airframes(f)}, search {hits}")
+    for rid in ("PR113", "PR166", "PR39", "PR106", "PR111"):
+        path, why = have_clip(rid)
+        if path is not None:
+            hits = [q["airframe"] for q in (_audio(path).get("families") or {}).get("searched", []) if q["identified"]]
+            check(not hits, f"{rid}: the targeted search names no airframe", f"{hits}")
+    # impulses (2026-11-22): the AC-130J's live fire in bursts under the GAU-23/A's rate; PR117 cut mid-sound at both ends
+    from mcdonald import audio as _a
+    p = reference_data.aircraft_audio() / "dvids_826283.m4a"
+    if p.exists():
+        r = _a.impulses(_a.decode(p, 62, 158))
+        reg = [b for b in r["bursts"] if b["regular"]]
+        check(len(reg) >= 3 and r["within"] and "GAU-23" in r["within"][0]
+              and all(120 <= b["per_min"] <= 215 for b in reg),
+              "AC-130J live fire (DVIDS 826283): regular bursts at 130-210 a minute, within the GAU-23/A's rate",
+              f"{[(b['per_min'], b['n']) for b in reg]}, {r['within']}")
+    path, why = have_clip("PR117")
+    if path is not None:
+        r = _audio(path).get("impulses") or {}
+        check(r.get("edges", {}).get("start") and r.get("edges", {}).get("end") and not [b for b in r.get("bursts", []) if b["regular"]],
+              "PR117: cut mid-sound at both ends, and no gun fires in it", f"{r.get('edges')}, {r.get('bursts')}")
+    # the band edge (2026-11-22): a wall under the release encoder's 14.8-15.1 kHz is an earlier, narrower encode
+    edges = [("PR106", "earlier", (11000, 11400), "brick wall"), ("PR166", "earlier", (3850, 3990), "brick wall"),
+             ("PR113", "final", (14800, 15100), "brick wall"), ("PR107", "final", (14700, 15100), "brick wall"),
+             ("PR39", "final", (14800, 15100), "brick wall"), ("PR117", "content", (9000, 13000), "gradual")]
+    for rid, reading, (lo, hi), kind in edges:
+        path, why = have_clip(rid)
+        if path is None:
+            print(f"  SKIP  {why}")
+            SKIP.append(f"audio edge {rid}")
+            continue
+        from mcdonald import audio
+        e = audio.band_edge(path) or {}
+        check(e.get("reading") == reading and e.get("kind") == kind and lo <= (e.get("edge_hz") or 0) <= hi,
+              f"{rid}: its band ends at {lo / 1000:g}-{hi / 1000:g} kHz, a {kind}: {reading}",
+              f"{e.get('edge_hz')}, {e.get('kind')}, {e.get('reading')}, rates {e.get('rates')}")
+        if rid == "PR166":
+            check(8000 in (e.get("rates") or []), "PR166: just under 4 kHz, where an 8-kHz stage (a phone or radio band) cuts")
     path, why = have_clip("PR39")
     if path is None:
         print(f"  SKIP  {why}")
@@ -2089,7 +2203,21 @@ def test_audio_cases():
                 ("dvids_1012745.m4a", dict(seconds=38), None, None, "C-130J on the ground at idle"),
                 ("nasa_d026_0-900s.m4a", dict(), None, None, "Apollo 14 debriefing tape (mains sidebands at 67.7 Hz)"),
                 ("dvids_878819.m4a", dict(), "H-60", 4.611, "UH-60 in flight, aerial gunnery"),
-                ("dvids_776121.m4a", dict(), None, None, "MQ-9 heard from the ground (blade-pass over a T56's, second tone 9.00x)")]
+                ("dvids_776121.m4a", dict(), None, None, "MQ-9 heard from the ground (blade-pass over a T56's, second tone 9.00x)"),
+                # the rotorcraft added 2026-11-22 (the audio paper): blade-pass from the 4-s lines, second tone at its ratio
+                ("dvids_909460.m4a", dict(t0=60, seconds=33), "CH-47", 61.44, "CH-47 cabin in flight, night (11.24 Hz)"),
+                ("dvids_951831.m4a", dict(t0=40, seconds=36), "CH-47", 61.44, "CH-47 cabin and ramp in flight"),
+                ("dvids_970010.m4a", dict(t0=24, seconds=19), "CH-47", 61.44, "CH-47 cabin in flight"),
+                ("dvids_892553.m4a", dict(seconds=17), "CH-47", 61.44,
+                 "CH-47 cabin, night: its 102.14-Hz comb heard from x2 with a tone at 5.39x is no C-130J"),
+                ("dvids_971765.m4a", dict(t0=140, seconds=160), "CH-47", 61.44, "CH-47 hovering with a sling load (held out)"),
+                ("dvids_846222.m4a", dict(seconds=155), "MV-22/CV-22", 55.49, "MV-22 cockpit, airplane mode (16.6 Hz, not "
+                                                                               "50-Hz hum with sidebands)"),
+                ("dvids_1009490.m4a", dict(t0=265, seconds=136), "MV-22/CV-22", 55.49, "MV-22 cockpit, refuelling, airplane mode"),
+                ("dvids_431732.m4a", dict(t0=5, seconds=79), "MV-22/CV-22", 55.49, "MV-22 ramp gunner, rotors at 396 rpm"),
+                ("dvids_1009490.m4a", dict(t0=30, seconds=75), None, None, "MV-22 at 409 rpm on takeoff and landing: not in "
+                                                                          "the table, no reading"),
+                ("dvids_778962.m4a", dict(t0=24, seconds=216), "C-2A", 3.749, "C-2A cabin, ramp open, in flight (NP2000, 147.5 Hz)")]
     for name, kw, frame, ratio, what in controls:
         path = reference_data.aircraft_audio() / name
         if not path.exists():
@@ -2100,7 +2228,7 @@ def test_audio_cases():
         if frame is None:
             check(not a, f"{what}: no reading", f"{a}")
         else:
-            check(len(a) == 1 and a[0][0] == frame and a[0][2] and abs(a[0][2] - ratio) < 0.01,
+            check(len(a) == 1 and a[0][0] == frame and a[0][2] and abs(a[0][2] - ratio) < 0.01 * max(1.0, ratio / 8),
                   f"{what}: read as {frame}, its second tone at {ratio:.2f}x", f"{a}")
 
 

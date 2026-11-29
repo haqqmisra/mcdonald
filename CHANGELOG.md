@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased (dev-0.6)
+## Unreleased (0.6.0)
 
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
@@ -11,112 +11,6 @@ Every version that went out, newest first. The version is written in one place,
   such programs had run for five and seven days on the maintainer's computer, one with its video reader still going.
   Closing the window now ends a video still opening, as opening another video already did. test_gui holds it, and
   fails with the fix taken out.
-- **The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary
-  in the window's right-hand column. Under its label it repeated the first paragraph of the full report, which ran to
-  75 words on PR169. It now gives one sentence of 20 words or fewer: the finding the label rests on, with its number.
-  - Under "Beats like a bird": "Its brightness rises and falls 5.9 times a second, the rate of a wingbeat."
-  - Where a speed is given or bounded, the speed: "At the given 3 km, it moves at least 6,800 m/s across the line of
-    sight (Mach 20)."
-  - Where only the picture's rate is known: "The object moved about 72 pixels a second across the picture."
-  - The other sentences of the conclusion are in the full report, one press away. These are the look-alikes, a feature
-    that moves with the object, what the integrity checks found, and the object's size at a given distance.
-  - The box that asks for what you know is shorter too: "Its real speed needs the field of view and the distance, or a
-    reference object of known size." The button beside it still says "Add what you know".
-  - On PR169 the card is about a quarter shorter: 629 pixels tall, from 827.
-  - `mcdonald run --json` and `report --json` carry the sentence as `conclusion.in_short`, beside `label` and
-    `headline`. The report itself is unchanged.
-- **Every tooltip in the window is one short sentence** (2026-11-22; IDEAS.md TU7). A tooltip is the small box that
-  appears when the pointer rests on a button or a row. Many had grown to two or three sentences, and the longest ran
-  to 47 words. Each now says what the control does in 15 words or fewer. Nothing that mattered is lost.
-  - Each menu entry keeps its full line of help in the status bar and under Help → Keys and mouse.
-  - The rows of the report's card now say what each number is. How each was found, or how to find it, is in the full
-    report. Help → Getting started says so.
-  - A mark's row in the table of marks says who placed it. Its whole record stays in the marks file and the report.
-  - The boxes for what you know of the video say what to type. What the report does with each is in `mcdonald run
-    --help` and the technical README.
-  - Edit → Preferences… now says under the CPU cores box that the answers are the same with any number.
-  - On the segment step, the Shortcuts button still shows its table of keys when pressed.
-- **Find lists an object once where it turns** (2026-11-22; method section 110; IDEAS.md TU1). Find builds its list from
-  short runs of steady motion. An object that turns slows down as it turns, and Find loses it there, so one object
-  could come out as two or three rows. PR169 is a 14-second infrared video of one bird that turns twice. Find listed it
-  as three spots, and the one-press run wrote three reports. Find now asks the Follow step about such rows. It starts
-  at the end of the earlier row and follows the spot forward, frame by frame, with nothing to guide it. If it arrives
-  on the first mark of the later row, and the same holds going backward, the two rows are one object. The better row
-  then takes the other's frames, and the other leaves the list. The row says so: "found 3 separate times (frames 3–39,
-  68–251, 261–406) and taken as one object, because the spot can be followed from each into the next". Its marks are
-  placed in each of those stretches. PR169 is now one row, one track over 396 of its 408 frames, and one report. On
-  441 labelled test clips the step joined 25 pairs of rows, and each pair was one object. No labelled object moved
-  down a list. Find takes about 4 % longer. Rows more than 60 frames apart stay separate. So do rows with frames
-  between them where the spot cannot be seen. `mcdonald batch` does not use the step yet. New in
-  `look --propose --json`: each row's `pieces`, the stretches of frames it was found in.
-- **Exercise 1 is now PR169** (2026-11-22; IDEAS.md TU5; `docs/exercises/01-pr169.md`). It is still called
-  Birdwatching. PR169 is 14 seconds long, and the whole exercise takes 5 to 10 minutes. PR44's took 25 to 35. The page
-  also shows a bird that Find sees three separate times and lists once. PR44's page is gone from the list.
-- **The list of PURSUE videos has release 08's three** (2026-11-22): PR166, PR168 and PR169 can be opened by name.
-  LLE-UAP-PR004's title follows the release's own change, from "October 2023" to "January 2024".
-- **The report's page is white, and its plots sit in it** (2026-11-22; IDEAS.md TU8). The window is dark, and the
-  report's plots are drawn on white. On the dark page each plot stood in a white box, as if pasted in. The full report
-  now opens as a sheet of paper in the window: dark text on white, as the saved PDF has always been. A plot's white
-  is the page's white, so nothing frames it. Each picture sits in the middle of the page, with its caption close under
-  it in smaller, quieter type. The list of objects and the sound's page are on paper too. Help and the rest of the
-  window stay dark. No report's words or numbers change.
-- **The window draws its figures as files, on Linux too** (2026-11-22). While the window measured a video on a Linux
-  desktop, the plotting library built a hidden window of its own for every figure, on the thread that measures. Such
-  windows may only be made on the window's own thread, so this could leave a run hanging. Figures are now drawn
-  straight to files inside the window, as they always were on a Mac and on Windows. No figure changes.
-- **A beat's picture keeps its title on the page** (2026-11-22). Where a beat had a double, the title over the right
-  panel ("5.93 Hz (double 11.86)") ran off the figure's edge. It now ends at the panel's edge.
-- **Two found objects can be said to be the same one** (2026-11-22; method section 112; IDEAS.md TU6). Find lists
-  what it saw. An object seen twice, with frames between where it was not seen, is listed as two rows, and each row
-  gets its own folder and report. Until now only the program could decide that two were one, where their tracks lay
-  on the same pixels.
-  - *In the window, after a run:* each object's card has a quiet **Same object as…** button. It opens one line in the
-    card: "This is the same object as", a choice of the other objects, **Join them** and **Cancel**. No dialog opens.
-    On **Join them** the marks of both become one object's, the one with the lower number, and it is followed and
-    measured again. The line under the button then says which objects are now which, and where the old folders went.
-  - *In the window, at Find's list:* with two or more rows ticked, **They are one object** sits beside **Follow and
-    measure the ticked ones**. It takes the marks of all the ticked rows as one object and follows it.
-  - *On the command line:* `mcdonald run VIDEO --each DIR --same 1,2` does the same before it measures, and `--json`
-    says what was joined.
-  - *What is kept:* each mark still says how it was placed. The marks file records who said the objects are one, and
-    when. The old folders are set aside in `earlier/<date>_<time>/` inside the results folder. Nothing is deleted.
-  - *What the report says:* above its conclusion, that the objects were made one because a person said so. It then
-    says what the track did where the marks of one meet the marks of the next. Either the track passes through the
-    marks of both, or "The track does not join them", with the frames. Your word decides, and the report does not hide
-    what the track found. No other report changes.
-- **A case can be started over** (2026-11-22; method section 111; IDEAS.md TU3). A case's results folder holds what
-  the next run goes on from: the marks, the track, the reports and each object's folder. Until now, only deleting
-  files by hand made mcdonald forget them.
-  - *In the window:* a quiet **Start over** button sits at the foot of the Measure the object box whenever something
-    is saved for the open segment. File → Start this segment over… does the same. The box asks first: "Start over? The
-    marks, tracks and reports saved for this segment will be set aside in a folder named earlier. Nothing is deleted,
-    and the video stays open." On **Start over** the results are set aside, and the window is as it was when the video
-    was first opened. One line then says where the results went. **Keep them** changes nothing. No dialog opens.
-  - *On the command line:* `mcdonald clear DIR` does the same for a results folder. `mcdonald clear VIDEO --n0 A --n1 B`
-    finds a segment's folder as every command does. `--dry-run` lists what would be set aside and changes nothing.
-    `--delete` removes the results for good. `--json` prints what moved and where.
-  - *What is set aside:* every file named for the case, and every `object-N` folder. They go into
-    `earlier/<date>_<time>/` inside the results folder. To bring a result back, move it out of that folder.
-  - *What stays:* the video, its saved frames, other segments' folders and files not named for the case. The zoom
-    states that `mcdonald zoom` wrote stay too, because a later run reads them, and so does a shared file's thread. A
-    file made by `mcdonald share` leaves the `earlier` folder out.
-- **The one press keeps to the number of objects you say** (2026-11-22; method section 111; IDEAS.md TU2). On the
-  segment step you can say how many objects you are looking for. Where results were already saved, the one button
-  ignored that number and measured the saved objects again. On PR169 it had followed one bird as three objects, and
-  it measured all three again after the count was set to 1. The press now compares the count with what is saved.
-  Where the saved objects were the press's own choice, made for another count, the button says **Begin** and the press
-  starts over by itself. It sets the old results aside, looks again, and takes as many objects as you said. When it
-  ends, the box says where the old results went. With the same count, **Measure again** measures the saved objects again, as before. Objects that a
-  person chose are never set aside this way: marks placed by hand, a row chosen from Find's list, or rows ticked
-  there. The press goes on from them as before, and **Start over** is there to press. One more thing changed in the box. A
-  video opened again whose folder already held several objects showed **Begin** with its three lights off. It now
-  shows **Measure again** with the lights lit, which is what the press does there. No report changes.
-- **The window's report card no longer lists the tests** (2026-11-22; IDEAS.md TU4). The card in the right column
-  showed each test of the report as a question, with its answer in a word, above the numbers. A case has up to 15 such
-  rows, and a video with several objects has a card for each, so the column grew long. The card now shows the
-  conclusion, the numbers found and More, which still holds the reasoning. The table of tests is where it was in the
-  full report, under the conclusion's sentence. Press Full report on the card to read it. No report changes, and
-  `run --json` and `report --json` keep their `checklist` field. Help → Getting started says the same.
 - **Amateur clips: every frame's own time, and the rate the frames really come at** (`clip.read_clock`, `clip.Rate`,
   `clip.picture_rate`; method sections 100 and 101; IDEAS.md AM1, S9). A video file gives its frame rate in its header.
   It also stores the time at which each frame is shown. Until now the stages took the header's rate. Four of the seven
@@ -603,6 +497,192 @@ letter, and a rerun in another folder "differed" in each of its files. A string 
 case's list of figures, is now a path whatever it looks like (`rerun.PATH_KEYS`). Every other string is still held to
 the letter, each sentence among them. On the fourteen reference cases nothing changes, since all their paths are
 absolute. The old rule and the new find the same differences on their 31 objects.
+
+## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
+
+The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
+ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
+signals planted in the 35 PURSUE and AARO sound tracks long enough to read, through the release's own encode
+(docs/method.md §11; the studies are in the PURSUE analysis repository). It goes out with its paper in Acta Acustica.
+
+**An electronic clock is not something turning.** A digital circuit makes a comb of lines, as a propeller does. PR166's
+"harmonic series on 19.61 Hz" was read as "something turning steadily". A family is now an electronic clock when its
+lines are held as a crystal holds them (at least 45 % of a member's nearby power in one steady tone's width) and it
+shows a mark a turning machine does not make: its lowest harmonics missing, odd harmonics only, a comb held past its
+40th harmonic, or a fit to a round clock such as 10000/n Hz that chance would rarely give. Held but unmarked is said
+as "an electronic clock or a machine, not decided". PR166 now carries two electronic clocks, on 19.608 and 256.409 Hz.
+
+**The band edge.** A brick wall well under the file's own encoder's (AWS Elemental's 14.8-15.1 kHz on every PURSUE
+and AARO file) was made by an earlier, narrower stage; a wall just under half a common sample rate names it. PR106's
+sound passed an earlier encode (11.18 kHz), and PR166's an 8-kHz stage (3.92 kHz).
+
+**Cuts and joins from a clock's phase.** A cut moves every steady line's phase by 2 pi f dt. The stage now reads each
+clock's lines for steps, judges them jointly, and says a step is timing only when two independent sources agree.
+Each step says the period it is known modulo. A muted passage is a gap, not a zero. PR113 was joined every 19.99 s,
+losing 0.74 ms at each join (not the 0.12 ms first measured).
+
+**Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
+sourced gun rates, and only on an aircraft.
+
+**More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
+with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
+harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage names 16 correctly,
+none wrongly, and nothing on 13 spans of airframes not in the table. Guards set by false namings: a series needs its
+fundamental, a series inside a denser comb names nothing, and a rotor's comb is not mains with sidebands.
+
+**Faint mains.** Where no line rule finds the mains, the stage looks for its higher harmonics as lines, its comb summed
+over the record, and its harmonics wandering together. On ENF-WHU (130 recordings with mains, 50 without) it finds the
+mains in 98 and in none of the 50 (55 before).
+
+**An outdoor microphone.** On 100 hours of the Galileo Project's Argyle microphone it names no airframe, clock, supply,
+or codec family; each such false reading of an earlier version is now a rule.
+
+**In the window.** The sound page's plain sentences carry the clocks, the band edge, the joins, and the bursts, and its
+figure marks the clock lines.
+
+**The completion round (2026-11-23/24).** Every rule below was found on a planted study, the outdoor microphone, or
+the PURSUE/AARO tracks, checked on all of them, and then read once on a new held-out set sealed before it reached the
+code (docs/method.md §11, "The completion round"):
+- *Fewer false namings.* A lone line on a finer comb heard above it names nothing (a CH-47 cabin heard through a phone
+  had been named a T56 C-130). A second tone must beat the record's own rate of peaks in a band as wide beside it. The
+  targeted search reads its fundamental from the harmonics' own peaks, tries its three best, wants its tone and
+  fundamental to peak inside their windows, and gives a comb at a rational ratio of another comb to that comb.
+- *More found.* The search's loud-fundamental rule is for fixed-wing propellers only: weak CH-47 and MV-22 cabins are
+  now found far more often.
+- *The mains.* Two steady lines that agree make the mains (a quiet microphone outdoors hears only the grid's 6th and
+  10th); `mains_track` follows the mains frame by frame (the two harmonics that wander together; on ENF-WHU it dates a
+  recording against the grid's record within 5 s in 115 of 130 cases).
+- *Clocks.* A clock heard through the video's frame rate is read as such (AARO's FLIR video: 29 of 31 unexplained lines;
+  its "second 400-Hz supply" was one of them). A possible 400-Hz supply yields to a clock family that holds its lines
+  and more (PR113: a 998.97-Hz family, 1000 Hz slowed by 1.001).
+- *The band edge* of the background is read apart from the loud passages', and said only where the background stops at a
+  brick wall the loud passages run at least 1 kHz past (PR111's clipped speech over an 11.22-kHz wall); two steep edges
+  a few hundred hertz apart are one filter heard at two loudnesses (Gimbal, NASA D010).
+- *A pass's speed and range* say whether they are measurements: not where the curve turns over faster than the window,
+  the range sits at a bound, or other rest tones fit as well.
+- Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
+  aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
+## 0.5.10 (2026-11-23)
+
+**The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary
+in the window's right-hand column. Under its label it repeated the first paragraph of the full report, which ran to
+75 words on PR169. It now gives one sentence of 20 words or fewer: the finding the label rests on, with its number.
+- Under "Beats like a bird": "Its brightness rises and falls 5.9 times a second, the rate of a wingbeat."
+- Where a speed is given or bounded, the speed: "At the given 3 km, it moves at least 6,800 m/s across the line of
+  sight (Mach 20)."
+- Where only the picture's rate is known: "The object moved about 72 pixels a second across the picture."
+- The other sentences of the conclusion are in the full report, one press away. These are the look-alikes, a feature
+  that moves with the object, what the integrity checks found, and the object's size at a given distance.
+- The box that asks for what you know is shorter too: "Its real speed needs the field of view and the distance, or a
+  reference object of known size." The button beside it still says "Add what you know".
+- On PR169 the card is about a quarter shorter: 629 pixels tall, from 827.
+- `mcdonald run --json` and `report --json` carry the sentence as `conclusion.in_short`, beside `label` and
+  `headline`. The report itself is unchanged.
+
+**Every tooltip in the window is one short sentence** (2026-11-22; IDEAS.md TU7). A tooltip is the small box that
+appears when the pointer rests on a button or a row. Many had grown to two or three sentences, and the longest ran
+to 47 words. Each now says what the control does in 15 words or fewer. Nothing that mattered is lost.
+- Each menu entry keeps its full line of help in the status bar and under Help → Keys and mouse.
+- The rows of the report's card now say what each number is. How each was found, or how to find it, is in the full
+  report. Help → Getting started says so.
+- A mark's row in the table of marks says who placed it. Its whole record stays in the marks file and the report.
+- The boxes for what you know of the video say what to type. What the report does with each is in `mcdonald run
+  --help` and the technical README.
+- Edit → Preferences… now says under the CPU cores box that the answers are the same with any number.
+- On the segment step, the Shortcuts button still shows its table of keys when pressed.
+
+**Find lists an object once where it turns** (2026-11-22; method section 110; IDEAS.md TU1). Find builds its list from
+short runs of steady motion. An object that turns slows down as it turns, and Find loses it there, so one object
+could come out as two or three rows. PR169 is a 14-second infrared video of one bird that turns twice. Find listed it
+as three spots, and the one-press run wrote three reports. Find now asks the Follow step about such rows. It starts
+at the end of the earlier row and follows the spot forward, frame by frame, with nothing to guide it. If it arrives
+on the first mark of the later row, and the same holds going backward, the two rows are one object. The better row
+then takes the other's frames, and the other leaves the list. The row says so: "found 3 separate times (frames 3–39,
+68–251, 261–406) and taken as one object, because the spot can be followed from each into the next". Its marks are
+placed in each of those stretches. PR169 is now one row, one track over 396 of its 408 frames, and one report. On
+441 labelled test clips the step joined 25 pairs of rows, and each pair was one object. No labelled object moved
+down a list. Find takes about 4 % longer. Rows more than 60 frames apart stay separate. So do rows with frames
+between them where the spot cannot be seen. `mcdonald batch` does not use the step yet. New in
+`look --propose --json`: each row's `pieces`, the stretches of frames it was found in.
+
+**Exercise 1 is now PR169** (2026-11-22; IDEAS.md TU5; `docs/exercises/01-pr169.md`). It is still called
+Birdwatching. PR169 is 14 seconds long, and the whole exercise takes 5 to 10 minutes. PR44's took 25 to 35. The page
+also shows a bird that Find sees three separate times and lists once. PR44's page is gone from the list.
+
+**The list of PURSUE videos has release 08's three** (2026-11-22): PR166, PR168 and PR169 can be opened by name.
+LLE-UAP-PR004's title follows the release's own change, from "October 2023" to "January 2024".
+
+**The report's page is white, and its plots sit in it** (2026-11-22; IDEAS.md TU8). The window is dark, and the
+report's plots are drawn on white. On the dark page each plot stood in a white box, as if pasted in. The full report
+now opens as a sheet of paper in the window: dark text on white, as the saved PDF has always been. A plot's white
+is the page's white, so nothing frames it. Each picture sits in the middle of the page, with its caption close under
+it in smaller, quieter type. The list of objects and the sound's page are on paper too. Help and the rest of the
+window stay dark. No report's words or numbers change.
+
+**The window draws its figures as files, on Linux too** (2026-11-22). While the window measured a video on a Linux
+desktop, the plotting library built a hidden window of its own for every figure, on the thread that measures. Such
+windows may only be made on the window's own thread, so this could leave a run hanging. Figures are now drawn
+straight to files inside the window, as they always were on a Mac and on Windows. No figure changes.
+
+**A beat's picture keeps its title on the page** (2026-11-22). Where a beat had a double, the title over the right
+panel ("5.93 Hz (double 11.86)") ran off the figure's edge. It now ends at the panel's edge.
+
+**Two found objects can be said to be the same one** (2026-11-22; method section 112; IDEAS.md TU6). Find lists
+what it saw. An object seen twice, with frames between where it was not seen, is listed as two rows, and each row
+gets its own folder and report. Until now only the program could decide that two were one, where their tracks lay
+on the same pixels.
+- *In the window, after a run:* each object's card has a quiet **Same object as…** button. It opens one line in the
+  card: "This is the same object as", a choice of the other objects, **Join them** and **Cancel**. No dialog opens.
+  On **Join them** the marks of both become one object's, the one with the lower number, and it is followed and
+  measured again. The line under the button then says which objects are now which, and where the old folders went.
+- *In the window, at Find's list:* with two or more rows ticked, **They are one object** sits beside **Follow and
+  measure the ticked ones**. It takes the marks of all the ticked rows as one object and follows it.
+- *On the command line:* `mcdonald run VIDEO --each DIR --same 1,2` does the same before it measures, and `--json`
+  says what was joined.
+- *What is kept:* each mark still says how it was placed. The marks file records who said the objects are one, and
+  when. The old folders are set aside in `earlier/<date>_<time>/` inside the results folder. Nothing is deleted.
+- *What the report says:* above its conclusion, that the objects were made one because a person said so. It then
+  says what the track did where the marks of one meet the marks of the next. Either the track passes through the
+  marks of both, or "The track does not join them", with the frames. Your word decides, and the report does not hide
+  what the track found. No other report changes.
+
+**A case can be started over** (2026-11-22; method section 111; IDEAS.md TU3). A case's results folder holds what
+the next run goes on from: the marks, the track, the reports and each object's folder. Until now, only deleting
+files by hand made mcdonald forget them.
+- *In the window:* a quiet **Start over** button sits at the foot of the Measure the object box whenever something
+  is saved for the open segment. File → Start this segment over… does the same. The box asks first: "Start over? The
+  marks, tracks and reports saved for this segment will be set aside in a folder named earlier. Nothing is deleted,
+  and the video stays open." On **Start over** the results are set aside, and the window is as it was when the video
+  was first opened. One line then says where the results went. **Keep them** changes nothing. No dialog opens.
+- *On the command line:* `mcdonald clear DIR` does the same for a results folder. `mcdonald clear VIDEO --n0 A --n1 B`
+  finds a segment's folder as every command does. `--dry-run` lists what would be set aside and changes nothing.
+  `--delete` removes the results for good. `--json` prints what moved and where.
+- *What is set aside:* every file named for the case, and every `object-N` folder. They go into
+  `earlier/<date>_<time>/` inside the results folder. To bring a result back, move it out of that folder.
+- *What stays:* the video, its saved frames, other segments' folders and files not named for the case. The zoom
+  states that `mcdonald zoom` wrote stay too, because a later run reads them, and so does a shared file's thread. A
+  file made by `mcdonald share` leaves the `earlier` folder out.
+
+**The one press keeps to the number of objects you say** (2026-11-22; method section 111; IDEAS.md TU2). On the
+segment step you can say how many objects you are looking for. Where results were already saved, the one button
+ignored that number and measured the saved objects again. On PR169 it had followed one bird as three objects, and
+it measured all three again after the count was set to 1. The press now compares the count with what is saved.
+Where the saved objects were the press's own choice, made for another count, the button says **Begin** and the press
+starts over by itself. It sets the old results aside, looks again, and takes as many objects as you said. When it
+ends, the box says where the old results went. With the same count, **Measure again** measures the saved objects again, as before. Objects that a
+person chose are never set aside this way: marks placed by hand, a row chosen from Find's list, or rows ticked
+there. The press goes on from them as before, and **Start over** is there to press. One more thing changed in the box. A
+video opened again whose folder already held several objects showed **Begin** with its three lights off. It now
+shows **Measure again** with the lights lit, which is what the press does there. No report changes.
+
+**The window's report card no longer lists the tests** (2026-11-22; IDEAS.md TU4). The card in the right column
+showed each test of the report as a question, with its answer in a word, above the numbers. A case has up to 15 such
+rows, and a video with several objects has a card for each, so the column grew long. The card now shows the
+conclusion, the numbers found and More, which still holds the reasoning. The table of tests is where it was in the
+full report, under the conclusion's sentence. Press Full report on the card to read it. No report changes, and
+`run --json` and `report --json` keep their `checklist` field. Help → Getting started says the same.
+
 ## 0.5.9 (2026-11-19)
 
 **`mcdonald drift` refuses lines of sight that no single straight path passes through** (2026-11-19; method section
