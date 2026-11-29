@@ -135,6 +135,32 @@ def test_t1_height_from_stepped_readouts():
     check(out["outcome"] == drift.CANNOT and d is None, "no ranges: cannot say")
 
 
+def test_t1_between_its_two_thresholds():
+    """IDEAS.md TB4 (C6, 2026-11-28, a candidate): T1 fails a climb faster than VERTICAL_MAX by two errors, and passed
+    one faster than it by the fit but not by two errors, saying "no faster than a balloon". On known objects every body
+    there is an aircraft that climbs faster than a balloon (18 of 18; no cloud). Now T1 cannot say there, by either
+    route; on each side of that band it is as it was."""
+    print("\nT1: between its two thresholds (TB4)")
+    path = lambda c, e: dict(climb_m_s=c, climb_err_m_s=e, height_m=4000.0, above_ground_m=3400.0, depression_deg=10.0,
+                             boots=2000, boots_of=2000, readings=200, path_gate=True, range_bound=0.01)
+    got = {(c, e): drift.test_vertical_track(path(c, e)) for c, e in ((9.4, 1.5), (-12.35, 3.34), (8.03, 0.5), (11.5, 1.6),
+                                                                      (6.0, 1.5), (0.5, 0.4), (8.0, 1.0))}
+    check(all(got[k]["outcome"] == drift.CANNOT for k in ((9.4, 1.5), (-12.35, 3.34), (8.03, 0.5)))
+          and got[(9.4, 1.5)]["reading"] == ("it climbs or sinks at +9.4 +- 1.5 m/s: faster than a balloon rises or sinks "
+                                             "(8 m/s), but not by two errors, so this test cannot say"),
+          "a fitted climb over 8 m/s within two errors of it: T1 cannot say, and says why", got[(9.4, 1.5)]["reading"])
+    check(got[(11.5, 1.6)]["outcome"] == drift.FAIL and got[(6.0, 1.5)]["outcome"] == drift.PASS
+          and "no faster than a balloon" in got[(6.0, 1.5)]["reading"] and got[(0.5, 0.4)]["outcome"] == drift.PASS
+          and "holds its height" in got[(0.5, 0.4)]["reading"] and got[(8.0, 1.0)]["outcome"] == drift.PASS,
+          "beyond two errors it fails, at or under 8 m/s it passes, holding its height it says so: as before")
+    up = flight(climb_m_s=9.5, seed=3)
+    out, _ = drift.test_vertical(up["slant"], up["horiz"], up["own"], FPS)
+    check(out["outcome"] == drift.CANNOT and abs(out["climb_m_s"]) > drift.VERTICAL_MAX
+          and abs(out["climb_m_s"]) - 2 * out["climb_err_m_s"] <= drift.VERTICAL_MAX and "cannot say" in out["reading"],
+          "from the ranges too: a body drawn climbing 9.5 m/s cannot be told from a balloon by two errors",
+          f"{out['climb_m_s']} +- {out['climb_err_m_s']} m/s: {out['reading']}")
+
+
 # ---------------------------------------------------------------- T2
 def test_t2_the_line_in_space_is_recovered():
     print("\nT2: the straight line, from ranges and bearings")
@@ -2179,18 +2205,33 @@ def test_t3_says_the_band_it_listened_in():
           "one band from every camera does not say that every one passes where one could not say", t["reading"][-70:])
     t = drift.test_beat_cameras([a, b])
     check(t["outcome"] == drift.PASS and t["reading"] == (
-              "no beat of its own between 1.5 and 4.8 Hz; only a beat over 1% of its brightness would have shown (camera 1 "
-              "(hideout-1), of 2 cameras). The cameras' bands: camera 1 (hideout-1) between 1.5 and 4.8 Hz only, camera 2 "
-              "(sphere-2) between 1.5 and 24.0 Hz (it passes too: only a beat over 2% would have shown). Camera 1 listened no "
+              "no beat of its own between 1.5 and 24.0 Hz; only a beat over 2% of its brightness would have shown (camera 2 "
+              "(sphere-2), of 2 cameras). The cameras' bands: camera 1 (hideout-1) between 1.5 and 4.8 Hz only (it passes too: "
+              "only a beat over 1% would have shown), camera 2 (sphere-2) between 1.5 and 24.0 Hz. Camera 1 listened no "
               "higher because 78% of its frames nearly repeat the one before in a steady pattern: its picture is new only 12.1 "
               "times a second")
           and [e["reading"] for e in t["each"]] == [drift.test_beat(a)["reading"], drift.test_beat(b)["reading"]],
           "one camera cut short and one that listened to the frame rate's top: each camera's band, that the other passes too "
           "and what it could have shown, why the first stops, and no gap claimed; each camera's own reading is whole", t["reading"])
+    # which camera the pass leads with (C6, 2026-11-28, a candidate): the one that listened furthest, where until then the
+    # first that passed (here the camera cut short to 4.8 Hz, whose floor is 1%); of cameras that listened as far, the first
+    u = drift.test_beat_cameras([b, a])
+    w = drift.test_beat_cameras([b, _heard(24.0, video="w.mp4")])
+    x = drift.test_beat_cameras([a, c, b])
+    check(t["smallest_beat_seen"] == u["smallest_beat_seen"] == drift.test_beat(b)["smallest_beat_seen"] == 0.02
+          and t["reading"].split(" (camera")[0] == u["reading"].split(" (camera")[0]
+          and w["reading"].startswith("no beat of its own between 1.5 and 24.0 Hz; only a beat over 2% of its brightness would "
+                                      "have shown (camera 1 (sphere-2), of 2 cameras)")
+          and "(camera 3 (sphere-2), of 3 cameras)" in x["reading"] and drift.lead_camera([0, 1, 2], [None, None, None]) == 0
+          and drift.lead_camera([1, 2], [drift.beat_band(a), drift.beat_band(c), drift.beat_band(a)]) == 1
+          and t["outcome"] == u["outcome"] == x["outcome"] == drift.PASS,
+          "the pass leads with the camera that listened furthest, in whatever order the cameras are given, and carries its "
+          "floor; of cameras that listened as far, or that record no band, the first", f"{t['smallest_beat_seen']}, {x['reading'][:120]}")
     t = drift.test_beat_cameras([a, c])
-    check("The cameras' bands: camera 1 (hideout-1) between 1.5 and 4.8 Hz only, camera 2 (wildhorse-5) between 1.5 and 5.3 Hz "
-          "only (it passes too: only a beat over 1% would have shown). Camera 1 and camera 2 listened no higher because 78% and 76% of their frames nearly repeat the one before in a "
+    check("The cameras' bands: camera 1 (hideout-1) between 1.5 and 4.8 Hz only (it passes too: only a beat over 1% would have "
+          "shown), camera 2 (wildhorse-5) between 1.5 and 5.3 Hz only. Camera 1 and camera 2 listened no higher because 78% and 76% of their frames nearly repeat the one before in a "
           "steady pattern: their pictures are new only 12.1 and 13.2 times a second. A source that delivers" in t["reading"]
+          and "(camera 2 (wildhorse-5), of 2 cameras)" in t["reading"]
           and t["reading"].endswith("This test cannot tell which, so a beat faster than 5.3 Hz may have gone unheard"),
           "every camera cut short: both makers are said, and that a beat faster than the higher top may have gone unheard",
           t["reading"][-150:])
@@ -2205,14 +2246,19 @@ def test_t3_says_the_band_it_listened_in():
           "and with no band recorded by any camera the reading is as it was", old["reading"])
     for cams in ([a, b], [a, c], [b, a, c]):
         t, was = drift.test_beat_cameras(cams), drift.test_beat_cameras([bare(e) for e in cams])
-        strip = lambda t: {k: v for k, v in t.items() if k not in ("reading", "each")}
-        if strip(t) != strip(was) or [e["outcome"] for e in t["each"]] != [e["outcome"] for e in was["each"]]:
-            check(False, "several cameras: nothing but the readings differs with the band recorded", str(strip(t)))
+        # since 2026-11-28 (C6, a candidate) the band chooses the camera the pass leads with, and so whose floor it carries
+        strip = lambda t: {k: v for k, v in t.items() if k not in ("reading", "each", "smallest_beat_seen")}
+        lead = drift.lead_camera(range(len(cams)), [drift.beat_band(e) for e in cams])
+        if (strip(t) != strip(was) or [e["outcome"] for e in t["each"]] != [e["outcome"] for e in was["each"]]
+                or t["smallest_beat_seen"] != drift.test_beat(cams[lead])["smallest_beat_seen"]):
+            check(False, "several cameras: nothing but the readings and the lead camera's floor differs with the band recorded",
+                  str(strip(t)))
             break
     else:
-        check(True, "several cameras: nothing but the readings differs with the band recorded")
-    # a beat one camera holds, taken back by another that could have seen a third of it: the pass says the bands, and
-    # says so where the beat's rate is above the band the other camera listened in (IDEAS.md N20: the rule does not ask)
+        check(True, "several cameras: nothing but the readings and the lead camera's floor differs with the band recorded")
+    # a beat one camera holds, taken back by another that could have seen a third of it: the pass says the bands. Where
+    # the beat's rate is above the band the other camera listened in, that camera cannot take it back (IDEAS.md N20; a
+    # candidate of C6, 2026-11-28: until then it did, and the reading said that rate was above its band)
     held = dict(hz=3.0, amplitude=0.05, whole_passes=True, comes_back=True, windows_passing=10, windows=40, windows_apart=5)
     low = _heard(24.0, beats=True, beat={"object": held}, video="one.mp4")
     high = _heard(24.0, beats=True, beat={"object": dict(held, hz=9.0)}, video="one.mp4")
@@ -2220,13 +2266,20 @@ def test_t3_says_the_band_it_listened_in():
         e["results"]["finding"] = f"it beats at {e['results']['beat']['object']['hz']:.2f} Hz"
     other = _heard(4.84, rate=12.1, held=0.78, video="two.mp4")
     t, u = drift.test_beat_cameras([low, other]), drift.test_beat_cameras([high, other])
-    check(t["outcome"] == u["outcome"] == drift.PASS and "is its own view" in t["reading"] and "above the" not in t["reading"]
+    full = _heard(24.0, video="three.mp4")
+    v = drift.test_beat_cameras([high, other, full])
+    check(t["outcome"] == drift.PASS and "is its own view" in t["reading"] and "above the" not in t["reading"]
           and "The cameras' bands: camera 1 (one) between 1.5 and 24.0 Hz (its beat is its own view), camera 2 (two) between 1.5 "
-              "and 4.8 Hz only (it passes too: only a beat over 1% would have shown). Camera 2 listened no higher" in t["reading"]
-          and "would have shown (but that rate is above the 4.8 Hz this camera listened to, where no beat could have shown)" in u["reading"]
-          and u["outcome"] == drift.test_beat_cameras([bare(high), bare(other)])["outcome"],
-          "a beat taken back by another camera: the bands are said; where its 9 Hz is above the 4.8 Hz the other listened "
-          "to, the reading says that camera could not have shown it (the outcome is the rule's, as before)", u["reading"][:330])
+              "and 4.8 Hz only (it passes too: only a beat over 1% would have shown). Camera 2 listened no higher" in t["reading"],
+          "a beat taken back by another camera: the bands are said", t["reading"][:330])
+    check(u["outcome"] == drift.FAIL and u["reading"].endswith(
+              "(camera 1 (one); no other camera could have seen a beat a third as strong; camera 2 (two) listened only up to "
+              "4.8 Hz, under that rate, so it could not have seen it)")
+          and drift.test_beat_cameras([bare(high), bare(other)])["outcome"] == drift.PASS
+          and v["outcome"] == drift.PASS and "camera 3 (three), watching at the same time, sees no beat at that rate" in v["reading"]
+          and "camera 2" not in v["reading"].split(". The cameras' bands")[0],
+          "N20: a 9-Hz beat is not taken back by a camera heard only to 4.8 Hz (T3 fails, and says why); one that listened to "
+          "24 Hz still takes it back; an envelope that records no band is read as before", u["reading"][-200:])
 
 
 def _given(hz=1.72, amp=0.21, kept=0.08, top=24.0, floor=0.05, video=None, back=True, whole=False, **more):
@@ -2318,7 +2371,8 @@ def test_t3_a_beat_given_to_the_track():
           "led by the camera whose beat went to its track: its floor is not quoted", t["reading"][:120])
     lower = _heard(4.84, rate=12.1, held=0.78, floor=0.03, video="hideout-7.mp4")
     t = drift.test_beat_cameras([lower, aside, _given(hz=2.44, amp=0.05, kept=0.27, video="wildhorse-1.mp4")])
-    check("camera 2 (sphere-3) between 1.5 and 24.0 Hz (it passes too: the beat it saw was given to its track)" in t["reading"]
+    check("camera 3 (wildhorse-1) between 1.5 and 24.0 Hz (it passes too: the beat it saw was given to its track)" in t["reading"]
+          and "(camera 2 (sphere-3), of 3 cameras)" in t["reading"]          # led by the camera that listened furthest (C6)
           and "only a beat over 5% would have shown" not in t["reading"] and t["reading"].count("Jitter is the small scatter") == 1
           and "Camera 3 (wildhorse-1) saw a beat at 2.44 Hz, 5% of its brightness" in t["reading"]
           and len(t.get("cameras_given_to_track") or ()) == 2,

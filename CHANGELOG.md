@@ -131,6 +131,26 @@ Every version that went out, newest first. The version is written in one place,
   flock. Each point of a group that was followed on 60 frames or more is now measured as an object of its own, with
   its own folder and row. `--no-members` leaves the groups whole. The points are not in the video's shared case file,
   which measures each object again alone: a point's beat was measured beside the other points of its group.
+- **`drift`: Test 1 cannot say where a climb is faster than a balloon's but within its errors** (IDEAS.md TB4; method
+  section 135; the maintainer's question C6). Test 1 asks whether the object holds its height or rises as a balloon
+  does, at 8 metres a second or less. It fails a climb faster than that by two errors. A climb faster than 8 m/s but
+  within two errors of it passed, with the words "no faster than a balloon". On the triangulated objects, 18 aircraft
+  fell there, and every one truly climbs faster than a balloon. No cloud did. Test 1 now cannot say there, by both
+  routes, and says why. No verdict moves: the wind test fails all 18 aircraft.
+- **`drift`: a camera that did not listen at a beat's rate can no longer explain that beat away** (IDEAS.md N20;
+  method section 134; the maintainer's question C6). A beat that holds in one camera's video fails Test 3, unless
+  another camera watching at the same time could have seen it and did not. That second camera was judged by the
+  faintest beat it could have shown. Its band, the slowest to the fastest rhythm it listened for, was not asked. So a camera that
+  listened only up to 4.8 beats a second could explain away a beat of 9 a second. Now such a camera does not count,
+  and the reading says why. None of the drift paper's 239 objects and none of the standing test's 173 is affected.
+- **`drift`'s wind test from several cameras now leads its brightness reading with the camera that listened furthest**
+  (`drift.lead_camera`; method section 134; the maintainer's question C6). Test 3 asks whether the object's brightness
+  beats, as a wing or a rotor would. With several cameras, its reading opens with one camera's band: the slowest
+  to the fastest rhythm that camera listened for. It used the first camera that passed. Where that camera's pictures repeated in a
+  steady pattern, it could hear only up to about 5 beats a second. The reading then opened with that narrow band,
+  though another camera had listened up to 24 beats a second. Now it opens with the camera whose band reaches
+  highest, and lists the others after it, as before. On the drift paper's 196 objects seen by several cameras, the
+  opening changes on 38. On the standing test's 126 it changes on 17. No outcome and no verdict moves.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
