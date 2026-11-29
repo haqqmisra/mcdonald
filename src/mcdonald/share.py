@@ -184,7 +184,8 @@ def make(out, video, folder=None, part=None, look=(), note="", by="", agent=Fals
     does; `attach` is more files to send (a figure). `objects` is {k: label} for the objects' names, if any.
     A folder an opened shared file was unpacked into carries its thread on: the new note is added to it.
     `leave_out` is file-name patterns (`*_all_frames*.jpg`) of results not to put in, for a folder too large to
-    send whole (`mcdonald batch`: a long video's track sheets); the file then lists them as `left_out`."""
+    send whole (`mcdonald batch`: a long video's track sheets), or patterns of their paths in the folder
+    (`object-7/*`: `mcdonald batch`'s members of groups); the file then lists them as `left_out`."""
     video = Path(video)
     ident = identity or video_identity(video)
     tag = (ident.get("catalog") or {}).get("id", "").lower() or video.stem.lower()
@@ -195,7 +196,7 @@ def make(out, video, folder=None, part=None, look=(), note="", by="", agent=Fals
     files = _case_files(folder) if folder else []
     if leave_out:
         from fnmatch import fnmatch
-        files = [(rel, p) for rel, p in files if not any(fnmatch(p.name, pat) for pat in leave_out)]
+        files = [(rel, p) for rel, p in files if not any(fnmatch(p.name, pat) or ("/" in pat and fnmatch(rel, pat)) for pat in leave_out)]
     old_attached = [(rel, p) for rel, p in files if rel.startswith("attached/")]
     files = [(rel, p) for rel, p in files if not rel.startswith("attached/")]
     att = [(f"attached/{Path(a).name}", Path(a)) for a in attach] + old_attached

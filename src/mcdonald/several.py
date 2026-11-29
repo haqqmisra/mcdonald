@@ -300,12 +300,14 @@ def children(found, k):
     return [t for t in found if t.group and t.group.get("object") == k]
 
 
-def split_group(clip, t, base, asked, say=print):
+def split_group(clip, t, base, asked, say=print, how=None):
     """Object `t`, a group of points: each member followed long enough for a beat (`flicker.MIN_FRAMES`,
     60 frames; PR135's birds found again after the group's track jumps, 32 frames each, are not made
     objects twice) becomes an object of its own under `base` -- the next folders -- with the member's
     positions as its track, marks every MARK_EVERY frames of it for the record (what it was chosen as,
-    and by what), and <tag>_group.json naming the group. Nothing is measured here. Returns the new things."""
+    and by what), and <tag>_group.json naming the group. Nothing is measured here. Returns the new things.
+    `how` is what the marks are recorded as, with {member}, {object} and {members} in it, where another
+    rule than the count asked for made the members objects (`mcdonald batch`'s second pass)."""
     from . import flicker
     tracks = {i: tr for i, tr in member_tracks(f"{t.prefix}_members.csv").items() if len(tr) >= flicker.MIN_FRAMES}
     made = []
@@ -313,9 +315,10 @@ def split_group(clip, t, base, asked, say=print):
         ns = sorted(tr)
         marks = {n: tr[n] for n in ns[::MARK_EVERY]}
         marks[ns[-1]] = tr[ns[-1]]
-        how = (f"member {i} of object {t.k}, one of the {len(tracks)} points of that group followed on their own because "
-               f"{asked} object{'s were' if asked != 1 else ' was'} looked for and fewer things were found")
-        m = place(clip, t.tag, base, marks, how, video=clip.video, seen=(ns[0], ns[-1]))
+        said = (how.format(member=i, object=t.k, members=len(tracks)) if how else
+                f"member {i} of object {t.k}, one of the {len(tracks)} points of that group followed on their own because "
+                f"{asked} object{'s were' if asked != 1 else ' was'} looked for and fewer things were found")
+        m = place(clip, t.tag, base, marks, said, video=clip.video, seen=(ns[0], ns[-1]))
         with open(m.folder / f"{t.tag}_autotrack.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["frame", "x", "y"])
@@ -405,7 +408,7 @@ def tally(found, asked=None):
 
 
 def run_each(video, base, workdir=None, n0=None, n1=None, clip=None, masks=None, pad_seconds=PAD_SECONDS, again=False,
-             say=print, progress=None, stop=None, told=None, sheet=None, objects=None, **kw):
+             say=print, progress=None, stop=None, told=None, sheet=None, objects=None, ks=None, **kw):
     """Every thing under `base`, linked from its marks and measured, one after another.
 
     `video` is a path or a record id, as for `run_case`, and `kw` is `run_case`'s own: what is
@@ -426,17 +429,19 @@ def run_each(video, base, workdir=None, n0=None, n1=None, clip=None, masks=None,
     is written again after each, so that it is true whenever the queue stops. `objects` is how
     many the person is looking for, if they said: held against what was followed on the list,
     and, where fewer things were found than that, a thing found to be a group of points has its
-    members made objects of their own (`split_group`) and measured after the rest. Returns the
-    things, each with its state."""
+    members made objects of their own (`split_group`) and measured after the rest. `ks`, where
+    given, is the numbers of the things to measure (`mcdonald batch`: the objects of Find's rule,
+    then the members of groups); the others are left as they are. Returns the things, each with
+    its state."""
     base = Path(base)
     found = things(base)
     if not found:
         raise vf.Stop(f"{base}: no folder object-1, object-2 ... with the marks of one object in it. Put each object's marks "
                       f"in its own: mcdonald mark VIDEO --set object@FRAME=X,Y ... --out {base}/object-1", vf.EXIT_NOTHING)
     outer = clip if clip is not None else vf.Clip(vf.resolve(str(video))[0], workdir, n0, n1, extract=False)
-    todo = [t for t in found if again or not measured(t)]
+    todo = [t for t in found if (ks is None or t.k in ks) and (again or not measured(t))]
     for t in found:
-        if t not in todo:
+        if t not in todo and (ks is None or t.k in ks):
             t.state = "done"
             t.case = Case.load(t.case_json)
     asked = int(objects) if objects else None

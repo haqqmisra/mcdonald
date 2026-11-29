@@ -551,12 +551,16 @@ A list is a text file with one video a line: a path, a record id or a release's 
 only part of a video, add its first and last frame (`PR113 400-420`; on the command line,
 `PR113:400-420`).
 
-In each video it searches every frame with Find, 400 frames at a time. It keeps each spot that Find
-saw on 40 frames or more, with background all round it, and that is not part of a scrolling tape. A
-spot seen in two stretches of 400 frames is one spot. The spots are ordered by Find's own score, and
-the first twelve (`--most M`) each become an object: a folder `object-N`, marks at Find's own
-positions, then `run --each` as above. The rest are listed and not measured. `--quick` leaves out
-the two long steps, `layers` and `integrity`. To stop after the link, give `--only track,report`:
+In each video it searches every frame with Find, 400 frames at a time. Where Find saw one spot at
+different times, and the spot can be followed from one time to the next, the two are taken as one
+spot. A bird that turns is such a spot. The batch keeps each spot that Find saw on 40 frames or
+more, with background all round it, and that is not part of a scrolling tape. A spot seen in two
+stretches of 400 frames is one spot. Each spot it keeps becomes an object: a folder `object-N`, marks
+at Find's own positions, then `run --each` as above. To measure only the most likely few, give
+`--most M`. The first M by Find's own score are then measured, and the rest are listed. Some objects
+are groups of points that move together, such as a flock. Each point of a group that was followed
+on 60 frames or more then becomes an object of its own, with its own folder and row. `--no-members`
+leaves the groups whole. `--quick` leaves out the two long steps, `layers` and `integrity`. To stop after the link, give `--only track,report`:
 each object is followed and nothing is measured. To stop after Find, give `--most 0`: the spots
 are listed and none is followed. Find keeps 30 spots in each stretch, and `--keep N` keeps more.
 
@@ -569,9 +573,10 @@ that alone) and `brief_longest`. For a short event, use `look --propose` on the 
 "taken by `mcdonald batch` ... with nobody looking". Every report says an agent chose the object,
 and every report is provisional. A row of the table is a spot that lasted. It is not an object
 anyone has identified: it may be a wave, a feature of the ground or a symbol on the display.
-One object can have several rows, where Find lost it and found it again. One row can be several
-objects, where Find listed a group as one spot: its `several` is true and `members` says how many
-were followed. So count labels as reports, not as objects. Nothing a batch writes should be
+One object can have several rows, where Find lost it for a long time and found it again. A group of
+points is a row, and so is each of its points followed on its own. The point's row names its group
+(`member_of`, `member`). The group's row says how many points became objects (`members_split`).
+So count labels as reports, not as objects. Nothing a batch writes should be
 quoted before a person has looked at the object's track sheet.
 
 **What it leaves in `--out`.** One folder a video (`runs/pr113/`; a part of a video in
@@ -591,14 +596,16 @@ With `--json`, `results.units[]` has each video's `name`, `state` (`waiting`, `r
 `stopped`, `failed`, `done`), `step`, `error`, `make_same` and `wall_s`, and `results.tally` the
 counts: `by_outcome`, `by_label`, `by_grade`, `no_power_by_stage`, `other_make`. Each row of
 `batch.json` has the video (`id`, `file`, `first`, `last`), how Find saw the object (`found_strength`,
-`found_score`, `found_frames`), how far it was followed (`followed_frames`, `followed_first`,
+`found_score`, `found_frames`, and `found_pieces`, the times it was seen and joined), a group's points
+(`members_split`, and for a point's own row `member_of` and `member`), how far it was followed (`followed_frames`, `followed_first`,
 `followed_last`), the report's `label`, `headline` and `grade`, `rate_px_per_s`, `beat_hz`,
-`checklist` (each test's answer), `reasons`, `no_power_by_stage`, `seconds`, and `mcdonald` and
-`make`, the version and options that made it.
+`checklist` (each test's answer), `reasons`, `no_power_by_stage`, `seconds`, and `mcdonald`, `make` and
+`rule`: the version, the options and the version of the batch's rule that made it.
 
 **It can be stopped and started again.** A video that is done is not done twice. One that was
 stopped half way goes on from the stretches and objects it had finished. Options that change
-results (`--most`, `--quick`, `--window`) are kept with each video. A video done with other
+results (`--most`, `--quick`, `--window`, `--no-members`) are kept with each video, and so is the version of the
+batch's rule for what is one object (the column `rule`). A video done with other
 options, or by another version, is left as it is. The status and every row say so. To do it
 again, give `--again`: its old folder is moved aside. To take only some videos, give
 `--units NAMES`, and to take all but some, `--except NAMES`. A line about the batch, given with

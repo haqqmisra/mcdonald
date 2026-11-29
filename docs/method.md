@@ -7367,7 +7367,8 @@ together (a scrolling tape). Two proposals are one object where they share 5 fra
 lie under 15 px apart on the frames they share (the median); the one seen longest leads. The objects are then put in
 order of Find's own score, the best an object had in any window, highest first (ties: seen on more frames, then
 earlier), and the first twelve (`--most`) are measured; the rest are listed in the video's `<tag>_batch.json` with why
-not. How deep a unit goes is an option, and part of its make: every stage by default; `--quick` without `layers` and
+not. (So until the rule's version 2, 2026-11-28: since then every object is measured by default, after Find's join,
+and the members of groups are objects too; sections 124 and 125.) How deep a unit goes is an option, and part of its make: every stage by default; `--quick` without `layers` and
 `integrity`; `--only track,report` to the link and no further (each object followed, nothing measured); `--most 0` to
 Find alone (the objects listed, none followed). `--keep` keeps more of Find's rows a window than the 30 a person is
 shown, for a planted object low on the list. **These numbers are the sweep's, and are judgement with a record, not thresholds from a null**: they found the bird
@@ -7429,12 +7430,14 @@ marks and measured, with nobody looking. Read it so:
   in the sky.
 - Two rows can be one object, and seven can. Followed twice from two of Find's rows, the second says so (`same_as`,
   section 9's rule). Lost and found again, it is a row each time: two proposals are joined only where they share 5
-  frames. In the pilot PR088's seven rows named a bird are one bird of the bird paper's Table 1 in seven pieces, each
+  frames (until the rule's version 2, which first joins the pieces Find saw at different times where the link follows
+  the spot from one into the next, section 124). In the pilot PR088's seven rows named a bird are one bird of the bird paper's Table 1 in seven pieces, each
   on its recorded track to under a pixel.
 - A row can be several objects. Where Find lists a group of points as one spot, the row is the group, measured member
   by member (section 9), and its label is the group's; `several` and `members` say so. PR135's flock is two such rows
   over the frames of the paper's six, each "Beats like a bird". The members become objects of their own only where a
-  count is given (`run --each --objects N`), which a batch has none of.
+  count is given (`run --each --objects N`), which a batch has none of -- until the rule's version 2, whose second
+  pass makes each member followed on 60 frames or more an object (section 125).
 - "Nothing found" means Find proposed nothing that lasted, by the rule above. It does not mean the video is empty.
 - A label is the report's, by the stage's own rules and the toolkit's defaults: the stage's beat rule, no aperture
   chosen, no other object kept clear of. The reference case files of the two papers were measured the papers' way
@@ -14148,8 +14151,9 @@ until then.
   step takes such rows as one where their outlines in the picture are one patch: section 128.)
 - A link can go from one object to another where they cross. For a false join it must do so going forward and going
   back. None was seen in the 566 pairs; flocks whose members cross are where to look.
-- `mcdonald batch` asks for its lists without the step (`join=False`): what is one object in a batch is its own rule
-  (`long_lived`, `merged`), recorded with what it made, and the tables made so far are held to it.
+- `mcdonald batch` asked for its lists without the step (`join=False`) until its rule's version 2 (2026-11-28, the
+  maintainer's B5; section 124): what is one object in a batch is its own rule (`long_lived`, `merged`), recorded with
+  what it made, so turning the step on there is a new version of that rule, and each table says which made it.
 - The lists shown while a search goes on are not joined; the last is.
 
 ## 111. Starting a case over, and the count the one press keeps to (`mcdonald clear`, `clear.set_aside`, `auto_qt.AutoRun.outdated`; IDEAS.md TU2, TU3; added 2026-11-22)
@@ -15522,6 +15526,201 @@ it, and the route only keeps the truth out of what `press` and `judge` read. It 
 no AARO row knows one, so that part is held by the drawn table alone until a set with a known range, size or speed
 comes in. It keeps one rule a set; a set whose answers call for another kind of rule (a count of objects, a time) would
 need a new kind of rule line.
+
+## 124. A batch that loses nothing when its computer dies, and the batch's rule, version 2: Find's join (`batch.write_text`, `batch.window_file`, `batch.status`, `batch.RULE`, `batch.make_of`; IDEAS.md KA6, TU1, BA1, BA2; added 2026-11-28)
+
+**What was lost (KA6).** A unit of `mcdonald batch` (section 54) keeps every step's product in a small file, written
+under another name and renamed, so that a reader never meets half a file and a unit taken up again goes on from what
+it finished. A rename alone does not say that the data reached the disk. On 2026-11-20 a Cannon node died at 10:09
+during the standing test's measure G (rank-ka2, job 62346909). On Lustre the files written in its last seconds kept
+their names and held no data: the rename had reached the disk and the data had not. Of 312 files written from 10:04 to
+10:20, two Find window files (`find/w00.json`, `find/w03.json` of two objects' clips) were empty, and the resumed batch
+took each as a window searched with nothing in it, because a window was taken as searched where its file existed.
+Every spot of those 400 frames would have been missing from the table, and no row would have said so. The runner of
+the standing test found them by size and by parsing, and ran the four damaged objects again from nothing.
+
+**The fix, in two parts.**
+
+- *Each file reaches the disk before it has its name* (`write_text`, `write_json`, `_sync_folder`). The file is
+  written under another name, flushed and sent to the disk (`os.fsync`), renamed over the old one, and the folder's
+  entry for it is sent to the disk after (POSIX; on Windows a folder cannot be opened for it, and the rename is left to
+  the system). A computer that dies then leaves the old file or the new one, never a name with no data, on a file
+  system that keeps its promise to `fsync`. The bytes written are the same: only when they reach the disk changes.
+- *A unit taken up again reads each window's file back* (`window_file`). It is taken as searched only where it parses
+  as the JSON of that window (its name, first and last frame) with a list of proposals. A file that is missing is
+  searched as before; one that is empty (nothing but zero bytes or white space), unreadable (it does not parse: cut
+  short, or not text) or not this window's is searched again, and the unit says so three ways: a line in its log
+  ("Find's file of window 1 of 3 (frames 1-400) is empty: the window is searched again"), its record
+  (`<tag>_batch.json`'s `searched_again`: the window, why, when) and its row's note. A unit whose state says done and
+  whose record does not read back is not done (`status`, `run_unit`): it is taken up again, from the windows and
+  objects whose files are whole. An audit file that does not read back is drawn again (`audit_object`); its draw is
+  seeded, so it is the same draw.
+
+What is not read back: an object's case. `several.measured` already loads each case before it is taken as measured,
+and one that does not load is measured again; the case file (`share.make`) and the index are made again on every
+resume.
+
+**Held to.** tests/test_batch.py: `write_json` calls `fsync` on the file before the rename and on the folder after;
+`window_file` refuses an empty file, one of zero bytes, one cut short, one of another window and one with no list,
+and takes a window searched with nothing in it. A drawn video of three windows run to its end; its folder copied and
+damaged as the node left its folders (the state "running" for a process that is gone, nothing after Find, the first
+window's file empty and the second's cut in half); taken up again, both windows are searched again, the run says so,
+the two files are again the ones the video left alone gave, and the table is the same, every label and number. And a
+copy whose record was left empty with its state done is taken up again and gives the same table. Each check fails
+with its part of the fix taken out (three mutants, Cannon job 64605013). **No number changes**: a small batch of real
+clips (PR113 400-420, PR149 1-158, PR135 1180-1449, every stage, windows of 150 frames so that each part is two)
+gives the same Find files, the same rows and the same cases, to a part in a billion, by the code before the fix and
+after it, and after the crash taken up again: 7 rows, 6 cases and 5 window files each, the same; the run taken up
+again searched its 5 damaged windows again and said so for each (Cannon job 64600537).
+
+**Find's join in the batch: the rule's version 2 (B5; IDEAS TU1's batch half, BA1, BA2).** Until 2026-11-28 the batch
+asked Find for its lists without the join of section 110 (`join=False`): what is one object in a batch is its own
+rule, and the tables made by it were held to it. A bird that turns is then two rows, and where each piece is seen on
+fewer than 40 frames neither is an object at all. The maintainer's B5 (2026-11-28) turned the join on. Each window's
+list is now joined before the rule reads it (`propose.find(join=JOIN)`): a row lent another's frames is seen on the
+frames of both (its `seen_in` is its whole track), and is marked stretch by stretch (`Proposal.seeds`). Nothing else
+of the rule changed: 40 frames seen, background all round on 0.3 of them, no tape, the same object in two windows
+made one where they share 5 frames under 15 px.
+
+So that a table says which rule made it, the rule has a version (`RULE`, 2; `make_of`'s `rule.version` and
+`rule.join`; `rule_of` reads a make with no version as 1), and every row of `batch.tsv` carries it (`rule`). A unit
+made by rule 1 is another make: left as it is, counted apart, and done again only with `--again` (section 54). A
+window file whose list was made without the join (one of rule 1, or one copied in from such a run, as section 62.2
+seeded its Find files) is not taken as searched by rule 2 (`window_file(..., join=True)`: "made without Find's join"),
+and is searched again; the window files of rule 2 say `join` and `keep`. Each object's record keeps how many pieces
+its row was found in (`<tag>_batch.json`'s `pieces`; the table's `found_pieces`).
+
+**What the join changed, on the planted pass** (section 62.1's 80 planted videos, 3,856 planted objects; both runs
+`--keep 400 --most 40 --only track,groups,report`, one CPU a video on Cannon; the base code 1bc8809 against this one;
+`score_plants.py` in the strand's scratch, after `plant.completeness`). No planted object moved at any level: 1,571
+on Find's list, 1,486 in the rows kept, 818 objects of the rule (21.2 %, 20-23) and 766 followed by their own object
+(19.9 %, 19-21), in both runs. In the joined lists 36 rows were found in two pieces or more, 33 of them objects of the
+rule. Of the 36, 35 lie on nothing planted (the videos' own lasting spots) and one on nothing in one piece and on a
+planted object in the other (PR149 seed 1, frames 184-256 and 257-395); none joins two planted objects. The objects
+of the rule went from 1,108 to 1,093, those on no planted path from 295 to 280, and the controls' from 25 to 23 in
+7,900 frames. So the plants say that the join takes nothing away from what the batch found; they cannot say what it
+adds, because no planted object was found in pieces that the link could join: the draw's paths (section 62) are
+straight, wander about a line, or are recorded tracks moved elsewhere, and the join is for an object that turns and
+slows as it turns, as PR169's bird does. Find took 25.9 hours of one
+CPU against 24.3 (+6.5 %: the link's questions).
+
+**What it changed on real footage** (a sample of the 144-video pass: ten videos drawn with
+`random.Random('s06-batch-b5-2026-11-28')` from the 67 outside the held-out third of 6,000 frames or fewer, and PR088
+and PR135 named; 32,325 frames; Find and the rule only, `--most 0`; the base code against this one). The objects of
+the rule went from 92 to 83: 78 are the same one to one, and 14 became 5 (PR149 2 to 1, found in three pieces; PR134
+2 to 1; PR088 4 to 1, 4 to 1 and 2 to 1). None is new, none was lost, none was split. PR088 is the bird paper's: its
+Table 1 bird of frames 5300-8857 (the reference case file's object 2) was 11 objects of the rule on its recorded track
+(each 0.8-0.9 px from it at the median) and is 6, each joined object on the recorded track to 0.9 px over all its
+frames; the two objects that cross those frames off the track stayed apart, and the paper's other bird is two objects
+in both. Find took 31,649 s of one CPU against 29,671 (+6.7 %).
+
+**Held to** (tests/test_batch.py). A make says its rule's version, and one made before versions were kept reads as
+version 1; a window file of rule 1 is not taken as searched by rule 2. Test_measurement's turning spot drawn as a video
+(a spot 7 px wide that slows to a third of a pixel a frame as it turns a right angle): Find sees it as two rows of
+fewer than 40 frames, which rule 1 refused as brief; by rule 2 it is one object, found in two pieces and followed
+over 70 frames through the turn, and neither piece is left on the list. A folder whose window was searched without
+the join, taken up by rule 2, is searched again and gives rule 2's table. Each check fails with its part taken out
+(the join off; the window file's join unchecked: Cannon job 64601686).
+
+## 125. The batch's second pass: each member of a group an object, and every object measured (`batch._unit` step 5b, `batch.MOST`, `batch.MEMBER_HOW`, `batch.case_file`, `several.split_group`, `several.run_each(ks=)`; IDEAS.md BA3; added 2026-11-28)
+
+**What the batch left out.** Section 54's batch measured, by default, every stage `mcdonald run` has (the s23 strand
+chose the full run over `--quick`, its decision 8) -- but not of every object. Two kinds had no case:
+
+- *The objects past the cap.* The first twelve by Find's score were measured; the rest were listed. In the catalog
+  run of 2026-11-13/14, 786 were measured and 929 more were listed, in 44 videos.
+- *The members of a group.* Where Find lists a group of points as one spot (PR135's flock), the row is the group,
+  measured member by member inside its own case (section 9), and its label is the group's. The members became
+  objects of their own only where a person said how many objects to look for (`run --each --objects N`), which a
+  batch never does. In the catalog run 100 rows were groups; their cases followed 1,944 member tracks, 996 of them on
+  60 frames or more.
+
+And four stages never run in a batch, by construction rather than by its rule: co-motion, the horizon, the haze and
+the focus (`stages.OPTIONAL`) run only where a known quantity is given (a diameter, the camera's height, the
+visibility or a dark reference, the camera's band), and a batch is given none. `stars` runs where `stars.wanted` says
+the sky is dark and the background gave nothing (section 118), as in `run`. A member's case leaves out the groups
+stage (a member is one point) and takes its beat from the group's flicker stage, where it was measured beside its
+fellows (`flicker.of_member`).
+
+**What the maintainer chose (D2, 2026-11-28): now, both.** By default every object of the rule is measured
+(`MOST = None`; `--most M` keeps a cap, `--most all` lifts one a plan has), and a second pass makes each member of a
+group an object of its own.
+
+**The second pass** (step 5b of a unit). After the objects of Find's rule are measured, each whose case found it to be
+a group (`several.is_group`: the groups stage says several, with two members followed or more, and their tracks
+written) has each member followed on `flicker.MIN_FRAMES` = 60 frames or more made an object of its own
+(`several.split_group`, as `run --each --objects N` makes one): a folder `object-N` after the others, the member's
+positions as its track (not linked again, so the link cannot wander to a neighbour), marks every ten frames for the
+record, recorded as an agent's with the rule as the reason (`MEMBER_HOW`), and `<tag>_group.json` naming its group.
+Each is then measured (`several.run_each(ks=...)`: the members only) with every stage asked for but groups, its beat
+read from the group's, and its fellows known to the tether stage. No new threshold: which objects are groups is the
+groups stage's own call, and which members are long enough is flicker's. Which groups were split is recorded before
+any member is measured (`split`, `split_made`), and a pass stopped half way is taken up from there: members not
+measured are measured, the others left. `--no-members` leaves the groups whole; it is part of the make.
+
+In the table a member is a row of its own: `member_of` (its group's object number) and `member` (the member's number
+in the group's tracks); the group's row says how many members became objects (`members_split`). A member and an object
+found on its own can be on one track (a bird Find also listed alone): `same_as` says so, as for any two objects
+(`several.same_things`, which counts a member before a thing found on its own).
+
+**The case file leaves the members out** (`case_file`; `share.make`'s `leave_out` now also takes a path pattern,
+`object-7/*`). `share rerun` measures each object again by the `mcdonald run` its report records, alone. A member's
+beat was read from its group's case, measured with its fellows, which `mcdonald run` cannot be told to do; so a member
+in the file would not measure again to its numbers. The members stay in the folder and the table, and the file's note
+says how many were left out and why. (A choice for the maintainer: teach `share rerun` to measure a member with its
+fellows.)
+
+**What the second pass changed, on the planted pass** (the same two runs as section 124's; the members' tracks are
+the groups stage's, so a member is followed where some row of the table has a track within 6 px of it on half its
+frames or more). A planted object's own levels do not move: 818 objects of the rule and 766 followed by their own
+object in both runs. What moves is the members of planted groups. Followed by any row of the table, 793 planted
+objects before (20.6 %, 19-22) and 1,072 after (27.8 %, 26-29); none lost. The members of planted flocks went from
+179 to 322 of 1,082 (16.5 to 29.8 %, 27-33), those of formations from 177 to 313 of 1,054 (16.8 to 29.7 %, 27-33);
+every other kind is as it was (plain bright points that move 172 of 255 in both). The groups with a member followed
+are the same 86 of 240 flocks and 84 of 240 formations: the pass follows more members of the groups the batch
+already had, not more groups.
+
+The pass made 1,776 members objects, in 392 groups. 1,119 lie on a planted member of a flock or a formation, none on
+a planted single object, and 657 on nothing planted: the points of the videos' own groups. 904 lie on
+the track of another row (`same_as`): a member of two overlapping group rows, split twice, or a member that Find also
+listed alone. With `--only track,groups,report` a member costs its report and little else; the pass took 4.0 of the
+run's 56.7 unit-hours (one CPU a unit), and the run 6 % more than the base's (53.6), most of it the join. With every
+stage a member costs about two thirds of what an object does (below).
+
+**What it costs, every object and every member with every stage** (the defaults; three catalog videos chosen for
+their groups and their objects past the old cap, PR22, PR135 and PR101, each a unit at 4 CPUs on arthur and on
+Cannon's shared nodes; `cost_analysis.py` in the strand's scratch). The old default's share is the same unit's time
+less what the objects past the twelfth and the members took.
+
+| video | frames | objects of the rule (past 12) | members | arthur: the unit (the old default) | Cannon: the unit (the old default) |
+|---|---:|---|---:|---|---|
+| PR22 | 426, 1080p | 6 (0) | 29 | 1.09 h (0.34 h: 3.2 times) | 1.71 h (0.52 h: 3.3 times) |
+| PR135 | 1,798, 720p | 14 (2) | 51 | 1.81 h (0.63 h: 2.9 times) | 2.88 h (0.96 h: 3.0 times) |
+| PR101 | 3,132, 720p | 19 (7) | 5 | 0.67 h (0.44 h: 1.5 times) | 0.99 h (0.65 h: 1.5 times) |
+
+At 4 CPUs an object took 122 s and a member 82 s on arthur at the mean, 180 s and 133 s on Cannon. Sized by the catalog
+run's own counts (929 objects past the cap of twelve and 996 members followed on 60 frames or more, in 56 videos),
+measuring them all would add about 54 unit-hours on arthur (217 CPU-hours at 4 CPUs) and about 83 (333 CPU-hours) on Cannon to a
+pass of the 144 videos. The cost is in few videos: PR063 alone holds 68 objects past the cap and 530 members, about 14
+of those hours on arthur (23 on Cannon), then PR098, PR097, PR087 and PR060 about 2 to 4 hours each; half
+the videos that add anything add under 0.6 hours. These are estimates from three videos and from rule 1's counts:
+rule 2's join leaves a few objects fewer (section 124), and a member's time is that of its own frames, which in a
+group of thousands of points (PR063's) the three did not sample. A video with hundreds of objects runs past its size
+class's time (`classes`, sized for PLANNED = 19 objects) and is taken up again by the next submission; `--most M` and
+`--no-members` bound it.
+
+**What "every object" changed there: nothing.** Neither run had an object on a planted path, or any object, past
+the cap of 40 the plants are run with (section 62.1), so measuring every object takes nothing more and adds nothing.
+
+**Held to** (tests/test_batch.py). A drawn flock (three bright points 20-30 px apart that fly together, each weaving
+2 px about its place at its own period, 120 frames): Find lists one object; its case's groups stage follows three
+members; the second pass makes each an object of its own, a row that names its group, measured with every stage
+asked for but groups (its flicker read from the group's), with its audit and its marks recorded as an agent's by
+the second pass. The case file holds the objects of Find's rule and leaves the members out, and its note says so. A
+unit stopped half way through the members measures the one not finished and leaves the rest, to the same table.
+`--no-members` gives no member rows and another make. By default the plan keeps no cap; `--most M` sets one and
+`--most all` lifts it. Each check fails with its part taken out (no second pass; the members kept in the case file:
+Cannon job 64601686).
 
 ## 126. A class of `rank` for the Galileo Project's cameras: the standing test's own aircraft at 60 frames a second (`tools/known_answers.py --make-class`, `--class`, `make_class`, `CLASS_SNIPPET`, `score_class`; IDEAS.md KA7, KA8, KA9; added 2026-11-28)
 
