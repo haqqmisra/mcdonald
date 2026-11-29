@@ -135,6 +135,32 @@ def test_t1_height_from_stepped_readouts():
     check(out["outcome"] == drift.CANNOT and d is None, "no ranges: cannot say")
 
 
+def test_t1_between_its_two_thresholds():
+    """IDEAS.md TB4 (C6, 2026-11-28, a candidate): T1 fails a climb faster than VERTICAL_MAX by two errors, and passed
+    one faster than it by the fit but not by two errors, saying "no faster than a balloon". On known objects every body
+    there is an aircraft that climbs faster than a balloon (18 of 18; no cloud). Now T1 cannot say there, by either
+    route; on each side of that band it is as it was."""
+    print("\nT1: between its two thresholds (TB4)")
+    path = lambda c, e: dict(climb_m_s=c, climb_err_m_s=e, height_m=4000.0, above_ground_m=3400.0, depression_deg=10.0,
+                             boots=2000, boots_of=2000, readings=200, path_gate=True, range_bound=0.01)
+    got = {(c, e): drift.test_vertical_track(path(c, e)) for c, e in ((9.4, 1.5), (-12.35, 3.34), (8.03, 0.5), (11.5, 1.6),
+                                                                      (6.0, 1.5), (0.5, 0.4), (8.0, 1.0))}
+    check(all(got[k]["outcome"] == drift.CANNOT for k in ((9.4, 1.5), (-12.35, 3.34), (8.03, 0.5)))
+          and got[(9.4, 1.5)]["reading"] == ("it climbs or sinks at +9.4 +- 1.5 m/s: faster than a balloon rises or sinks "
+                                             "(8 m/s), but not by two errors, so this test cannot say"),
+          "a fitted climb over 8 m/s within two errors of it: T1 cannot say, and says why", got[(9.4, 1.5)]["reading"])
+    check(got[(11.5, 1.6)]["outcome"] == drift.FAIL and got[(6.0, 1.5)]["outcome"] == drift.PASS
+          and "no faster than a balloon" in got[(6.0, 1.5)]["reading"] and got[(0.5, 0.4)]["outcome"] == drift.PASS
+          and "holds its height" in got[(0.5, 0.4)]["reading"] and got[(8.0, 1.0)]["outcome"] == drift.PASS,
+          "beyond two errors it fails, at or under 8 m/s it passes, holding its height it says so: as before")
+    up = flight(climb_m_s=9.5, seed=3)
+    out, _ = drift.test_vertical(up["slant"], up["horiz"], up["own"], FPS)
+    check(out["outcome"] == drift.CANNOT and abs(out["climb_m_s"]) > drift.VERTICAL_MAX
+          and abs(out["climb_m_s"]) - 2 * out["climb_err_m_s"] <= drift.VERTICAL_MAX and "cannot say" in out["reading"],
+          "from the ranges too: a body drawn climbing 9.5 m/s cannot be told from a balloon by two errors",
+          f"{out['climb_m_s']} +- {out['climb_err_m_s']} m/s: {out['reading']}")
+
+
 # ---------------------------------------------------------------- T2
 def test_t2_the_line_in_space_is_recovered():
     print("\nT2: the straight line, from ranges and bearings")

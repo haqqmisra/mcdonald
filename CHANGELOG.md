@@ -5,6 +5,12 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **`drift`: Test 1 cannot say where a climb is faster than a balloon's but within its errors** (IDEAS.md TB4; method
+  section 135; the maintainer's question C6). Test 1 asks whether the object holds its height or rises as a balloon
+  does, at 8 metres a second or less. It fails a climb faster than that by two errors. A climb faster than 8 m/s but
+  within two errors of it passed, with the words "no faster than a balloon". On the triangulated objects, 18 aircraft
+  fell there, and every one truly climbs faster than a balloon. No cloud did. Test 1 now cannot say there, by both
+  routes, and says why. No verdict moves: the wind test fails all 18 aircraft.
 - **`drift`: a camera that did not listen at a beat's rate can no longer explain that beat away** (IDEAS.md N20;
   method section 134; the maintainer's question C6). A beat that holds in one camera's video fails Test 3, unless
   another camera watching at the same time could have seen it and did not. That second camera was judged by the

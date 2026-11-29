@@ -352,6 +352,19 @@ def height_steps(slant, horiz, fps):
     return fg, dh, e, Sg, rms
 
 
+def between_said(climb, err):
+    """T1's reading between its two thresholds (IDEAS.md TB4; 2026-11-28, a candidate of the maintainer's C6): the fitted
+    climb is faster than VERTICAL_MAX, and within two errors of it. T1 fails only "by two errors", so there it passed,
+    with the words "no faster than a balloon" (from the lines of sight) or "as a sounding balloon does" (from the
+    ranges), which the fit itself contradicts. Measured on known objects (scratch drift/NOTES.md): every one of the 18
+    bodies that fell there is an aircraft whose triangulated climb is faster than a balloon's (7 of the drift paper's 80
+    aircraft, fitted at 8.0-12.4 m/s, their truth 10.1-13.8; 11 of the standing test's 70, at 8.3-12.1, truth 8.3-14.9),
+    and no cloud (119 and 58), mismatched pair or other object is there. So T1 cannot say there: neither a
+    balloon's climb nor a faster one is excluded."""
+    return (f"it climbs or sinks at {climb:+.1f} +- {err:.1f} m/s: faster than a balloon rises or sinks "
+            f"({VERTICAL_MAX:g} m/s), but not by two errors, so this test cannot say")
+
+
 def test_vertical(slant, horiz, own=None, fps=30.0):
     """T1. `own` = (frames, metres) of the aircraft's own height (sea readings), optional."""
     out = dict(test="T1", question="does it hold its height, or rise as a balloon does?")
@@ -379,6 +392,8 @@ def test_vertical(slant, horiz, own=None, fps=30.0):
         return dict(out, outcome=PASS, reading=(
             f"it holds its height: {climb:+.1f} +- {err:.1f} m/s, the height difference steady to {rms_dh:.1f} m rms "
             f"over {t[-1]:.1f} s; a sounding balloon's {ASCENT:g} m/s climb is {excl:.0f} errors away")), delta
+    if abs(climb) > VERTICAL_MAX:                       # between the two thresholds (IDEAS.md TB4; C6, a candidate)
+        return dict(out, outcome=CANNOT, reading=between_said(climb, err)), delta
     return dict(out, outcome=PASS, reading=f"it climbs at {climb:+.1f} +- {err:.1f} m/s, as a sounding balloon does"), delta
 
 
@@ -1367,6 +1382,8 @@ def test_vertical_track(path, readings=None):
         return dict(out, outcome=FAIL, reading=f"it climbs or dives at {climb:+.1f} +- {err:.1f} m/s, faster than a balloon")
     if abs(climb) <= 2 * err + 1.0:
         return dict(out, outcome=PASS, reading=f"it holds its height: {climb:+.2f} +- {err:.2f} m/s")
+    if abs(climb) > VERTICAL_MAX:                       # between the two thresholds (IDEAS.md TB4; C6, a candidate)
+        return dict(out, outcome=CANNOT, reading=between_said(climb, err))
     return dict(out, outcome=PASS, reading=f"it climbs or sinks at {climb:+.1f} +- {err:.1f} m/s, no faster than a balloon")
 
 
