@@ -275,6 +275,80 @@ machine only. arthur against merlin moves no label, but cannot pass at 1e-9.
 - (a) Add it to both. **(recommended)**
 - (b) Leave it as a test run by hand.
 
+## E. What the nine strands brought back (2026-11-29)
+
+Each strand built what its answer asked and brought these back. Where a strand recommended an option, **that option
+is what is built** (on `rel-0.6`, or on the strand's branch where it says *not merged*), and the question asks
+whether to keep it. The strands' full reports are in `/scratch/mcdonald/rel-0.6-2026-11-28/<strand>/NOTES.md`.
+
+### noise (C4), interim report 2026-11-28
+- **E1** (1). The line's p sentence beside the centile: (a) centile only, as built (rec) (b) add s23's p sentence.
+- **E2** (2). The table's size: (a) float32, ~1.0 MB in the package, every centile as the model's (rec) (b) 16-bit, 0.49 MB, moves 3 of 659 centiles by up to 5.8 points.
+- **E3** (3). Which clips get the sentence: (a) only where the catalog in force is PURSUE's and knows the file (rec) (b) also PURSUE file names with no catalog.
+Sentence (PR41): "Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in 14 other PURSUE videos. Another set of such videos would put it between 92 and 100 %, nineteen times in twenty."
+
+### still (D1, KN1), interim report 2026-11-28
+`--still-camera` (run, report CASE, the window's plain form, the Measure form); refused beside --own-ship. On flyer 4: speed "at least 14 body lengths a second" and the turn's load factor speak (both were NO POWER); v_own = 0; D8 ranks the range first.
+- **E4** (1). Word and pixels disagree (layers reads the background moving): (a) neither reading made, the disagreement said (rec) (b) read on the word, disagreement beside it (c) first set the "moved" line for still cameras from a null of known still cameras.
+- **E5** (2). The hand-held guard given a still camera: (a) lifted (rec) (b) stands.
+- **E6** (3). What else the word changes: (a) v_own = 0 everywhere and the camera hedges dropped (rec) (b) only Av10/Av11.
+- **E7** (4). Checklist camera row: (a) the pixels' answer + "; it was given that it stood still" (rec) (b) "No (given)".
+- **E8** (5). The opening lines' "as the camera held it… nothing here can tell the two apart" before the given sentence: (a) leave (rec) (b) reword where given.
+- **E9** (6). `mcdonald kinematics --still-camera`: (a) not added, both readings already speak there (rec) (b) add it.
+Changed sentences where given: in its report (12 forms; see the strand's final report / method §131).
+
+### route (A8, ROADMAP 0.6 item 2), done 2026-11-29 (s06-route 74f9b99, merged)
+- **E10** (1). AARO's seal holds nothing back (every case read 2026-11-07): (a) share 0 with the reason in the seal file (rec) (b) hold a third anyway, as a formality.
+- **E11** (2). Truth and inputs in one table (the operator can read the answers): (a) as built, blindness by who runs what (§46) (b) split now: inputs file for the operator, truth file fixed by sha256 in the seal, read only by score (c) split with the first new set, in 0.6.x (rec).
+
+### rank (B1 KA7, B2), done 2026-11-29 (s06-rank 54f9c96, merged e3ef6f6)
+Class: 144 clips of 67 aircraft, 11 nights; held out by night 4 % unlike at 0.05 (sound); 3 of 12 clouds unlike; 3 flyers (birds) none unlike; mostly separates by size change along the track.
+- **E12** (1). The score part's G read with KA7's check costs ~155-185 CPU-h: (a) whole at the release on Cannon's test partition (rec) (b) aircraft only, ~80-120 CPU-h (c) on arthur, ~100-115 CPU-h over several hours.
+- **E13** (2). KA9, if the release's A/B finds a moved axis: (a) remake the class (~160-185 CPU-h) before scoring (rec) (b) score against the old class and say so.
+- **E14** (3). KA8, rank ignores speed on still cameras (rate against background missing on 141 of 144): (a) build in 0.6.x, measured first, and remake the reference table (rec) (b) leave rank's axes.
+
+### drift (C6), measured 2026-11-29 (s06-drift: candidates fac733c, f5da19b, 4cf66df; docs 721a64b); drift.py only; no report can move (drift not imported by run/report); 0.5.9 untouched
+- **E15** (1). Which camera a several-camera T3 pass leads with (50 of 196 lead with a band cut to 4.8-5.3 Hz; on 38 another listened further): (a) first that passes, as now (b) the one that listened furthest (rec; fac733c) (c) the one with the lowest floor.
+- **E16** (2). N20, a camera whose band stops below the beat cannot take it back (meets no object): (a) a rule (rec; f5da19b) (b) words only, as now.
+- **E17** (3). TB6, the threefold rule (meets no object): (a) confirm as built (rec) (b) a camera that set a beat aside takes nothing back (c) its plain floor.
+- **E18** (4). The checklist's "No" where the band was cut short (13 of 204 PURSUE "No" rows): (a) keep No, with the band said (rec) (b) Can't tell wherever cut (moves 13 PURSUE rows) (c) Can't tell under the named birds' median beat 3.16 Hz (fires on nothing in hand).
+- **E19** (5). TB4, T1 between its thresholds (7 + 11 aircraft, all truly climbing faster than a balloon): (a) leave (b) correct the words only (c) T1 cannot say there (rec; 4cf66df; no verdict moves, T2 fails them all).
+- **E20** (6a). DR10 the Yemen aircraft's airspeed band (no source gives a least airspeed): (a) keep 0-240, the user's input (rec) (b) 150-240 in the Yemen recipe (c) 150-260.
+- **E21** (6b). DR13 WIND_DIFF_ERR by separation: (a) one constant, publish the table (rec) (b) a table by separation (c) by separation and file levels, cannot say above the top level.
+- **E22** (6c). N12 compare the whole track's beat (3-10x weaker; T3 would then miss a set-part cloud): (a) keep the clearest window (rec) (b) the whole track's.
+- **E23** (6d). FL2 planted fliers on the range route: (a) build after 0.6.0 as fliers.plant_line (rec) (b) build now.
+- **E24** (7). A misfit gate for an aircraft's own track (no null in hand; drawn nulls differ 750x between known answers): (a) no gate for now (rec) (b) a per-case drawn threshold (c) a fixed threshold.
+
+### report (C1, C2+GL9, B8, C5), done 2026-11-29 (s06-report 462e800, merged 0cc2590)
+Moves: the rate against the blocks on 15 of 32 objects (PR41 27 -> 830 px/s; PR135's six ~100 -> ~550); one new field on 19; no label moves; GL9's first line on 8 objects; PR088 object 2's rotor sentence "3 of 7 helicopters ... against 0 of 31 birds whose beat did"; exercise 1 updated (GL9); exercise 4's eight quoted first lines move again.
+- **E25** (1). C2 where the blocks read only part of the track (PR44 155 px/s on 20 %, PR077 o1 512 on 60 %, PR099 o2 149 on 54 %): (a) keep the rate "as the camera held it" with "for at least part of the track" (rec) (b) the rate against the blocks over the stretch they read, said as a part.
+- **E26** (2). C2 with a field of view (headline keeps the angle as the camera held it, the rate against the background beside it): (a) as built for 0.6.0, the speeds from the blocks' rate in 0.6.x behind a check of their own (rec) (b) build the headline's speeds from the blocks' rate now.
+- **E27** (3). GL9 consistency ("No motion of the background behind it was found" in the first line; "held still on screen" kept in the checklist rows and bottom line): (a) leave them (rec) (b) the first line's words everywhere.
+- **E28** (4). Downstream of C2 (batch's rate_is -> rank's rate_scene axis; stars.wanted no longer on a phone clip whose blocks read most of it): (a) remake rank_controls.tsv with the release's code (rec) (b) give the blocks' rate its own rate_is so rank keeps the templates' rate.
+- **E29** (5). C5's count now covers only the labelled set (the 20 Galileo birds of the old count are in no table): (a) as built (rec) (b) add the five flyers' tracks to the table, measured from their frames.
+
+### find (B6), done 2026-11-29 (s06-find 01837a1, merged 6a9f70e)
+Seam test: Find's own link from one object's marks alone; on labelled pairs not one object 7 of 1,971 passed (all 7 on one object at the seam); report sentence "Followed on from object 1's marks alone, the track arrives on object 2's first mark." Body step: two of the first 12 rows seen together >= 3 frames, one outline's box inside the other's on > half of 5 frames; 0 of 117 pairs of two labelled objects taken as one; objects followed twice 16 -> 12; nothing lower on its list.
+- **E30** (1). batch and the body step (rides on Find's join flag, which B5 turns on): (a) both together, one rule for what Find lists as one object (rec) (b) batch takes only the join in time (a separate flag).
+- **E31** (2). Reading the picture instead of groups' "keep their places" (places let 13 of 59 pairs of different objects through): (a) as built (rec) (b) also require places where two rows share 60 frames.
+- **E32** (3). The rate the report quotes: (a) 7 of 1,971 by the benchmark's labels (rec) (b) 0 of 1,971 after reading the 7 by the movers table.
+- **E33** (4). "Passes through the marks of both": (a) dropped where the test was made (rec) (b) keep it beside the test's sentences.
+- **E34** (5). Bodies still listed twice (V_HELICOPTER_029, 030): (a) leave for 0.7 (rec) (b) try outlines at a lower level now.
+
+### batch (A6 KA6, B5, D2), done 2026-11-29 (s06-batch eadb173, merged 626b1a0)
+KA6 no number changes (3 real stretches, crash simulated); B5 rule 2: no planted object moved, 12-video sample 92 -> 83 objects (14 merged into 5, none lost), PR088's bird 11 -> 6 objects, Find +6.7 %; D2: followed by any row 793 -> 1,072 of 3,856 planted (members), cost per video x1.5-3.3, the 144 videos about +54 unit-hours on arthur.
+- **E35** (1). Members in the case file: (a) keep them out (rec for 0.6.0) (b) teach share rerun to measure a member beside its fellows, then put them in.
+- **E36** (2). The default cost: (a) every object and every member by default; --most / --no-members bound it (rec) (b) a default cap of 12 again, with members (c) a cap and no members by default.
+- **E37** (3). Rule 2 reaches other tools (measure G of the standing test, rank's controls call batch with its defaults): (a) remake rank's controls by rule 2 before the next pass is ranked, and G takes rule 2 (higher cost) (rec) (b) pin both with --most 12 --no-members (c) leave them, mixing rules.
+- **E38** (4). Members already on another row's track (904 of 1,776 on the plants): (a) measure them anyway (rec for 0.6.0) (b) skip them (half the members' time; a rule change).
+
+### g92 (B9), done 2026-11-29 (s06-g92 31bbb33, NOT merged)
+Card = CPU to the bit in everything from the matching (15 files + PR49, 33 objects); AGREE retired; the CPU moves: every case file (1,248 fields; most 1e-7 to 1e-5; 21 objects > 1e-4), 12 printed lines on 6 objects (PR41 50 -> 46 px/s; PR097 o6 6 -> 4; PR097 o7 14 -> 13; PR49 16 -> 17; PR144 slope 8.34 -> 8.32), no verdict, word or count; CPU +10 % a case, card faster.
+- **E39** (1). The 12 changed printed lines: (a) accept as built (rec: rates decided by near-tied templates, the numbers card and CPU disagreed on) (b) not in 0.6.0: keep G9 (AGREE) and the old CPU numbers.
+- **E40** (2). flicker's camera-shake pass on the card, the one card/CPU difference left (430 fields on 20 objects, none printed): (a) leave for 0.6.0 (rec) (b) run that pass on the CPU even with a card (+ a few to ~20 s a case) (c) a later strand makes the card's registration exact.
+- **E41** (3). The card line's new sentence ("Where those steps find how far each small patch of a frame moved, the card's numbers are the CPU's exactly."): (a) as built (rec) (b) drop it (c) your own words.
+- **E42** (4). CPU cost +10 % a case: (a) accept (rec) (b) a compiled kernel for the exact sums in 0.6.x.
+
 ## Yours to do (not choices)
 
 - **Your looks L1-L6**: what hangs under PR105, PR28, PR29 and AARO PR-004; the nine gliders (GL2, with GL1 after it);
