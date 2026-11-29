@@ -15398,3 +15398,96 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 131. The camera stood still: a known quantity, weighed against the pixels (`stages.platform_of`, `still_said`; `report.Case.still_camera`, `still_holds`, `camera_speed`, `still_said`, `still_clause`; IDEAS.md KN1, Av10, Av11; added 2026-11-28)
+
+**Why it exists.** Section 61's two readings against the class table, the speed in body lengths a second (Av11) and
+the turn as a load factor (Av10), need a camera that neither moved nor turned. Through `run` the layers step can say
+the camera moved, never that it stood still: a camera following the object over a sky with nothing to read and a
+camera held still over a slow scene both hold a match at zero (`report.Case.behind_held_still`). So `platform_of`
+answered "moved" or "may have turned" on every case with a layers step, and both readings were NO POWER on all 31
+reference objects (section 61). The s23 kin strand's decision 1 asked for a known quantity, and the maintainer chose
+it for 0.6.0 (D1, 2026-11-28). A camera fixed on the ground, as the Galileo Project's are, or on a tripod, is where the
+two readings are worth having.
+
+**What it is.** `--still-camera`, a row of `stages.KNOWN` whose kind is bool: a yes said by the flag alone, or
+nothing (`run.py` and `case_cli.py` make it a `store_true`; `known_of` reads it back off a recorded command by the flag
+alone; `add_known` and `report` write it so in Reproduce). It is in `stages.AFTER`: `mcdonald report CASE
+--still-camera` works the case out again (`stages.add_known`) as `run --still-camera` does from the start, to the last
+digit (test_cli), and `--forget still-camera` takes it away. In the window it is a tick in both forms: the plain one
+on the segment step and the report card ("The camera stood still and did not turn", with "On a tripod or a fixed
+mount, not in a hand or on a vehicle." under it, since a check box does not wrap and the right column is narrow), and
+the Measure form's row (`measure_qt`: a row of kind bool is a tick). It is remembered for the video as the others are.
+Beside `--own-ship` it is refused before anything is measured (`check_known`; the plain form: "give one of them").
+
+**How it is weighed** (`platform_of(own_ship, layers, still)`). The pixels' answer comes first: `_platform_seen`, the
+function as it was. Where that is "nothing says the camera moved" (no layers step: False) or "the picture behind held
+still on screen" (None), the camera did not move, on the person's word: `moving` False, `given` True, and `why` says the
+word and, for a picture that held still, that a still camera draws one too. Where the layers step read the background
+moving across the picture -- still again in half the frame pairs or fewer, or moving by whole blocks of frames under a
+pattern fixed on the sensor (`layers.scene_state` "under", section 41) -- the two disagree: `moving` stays True,
+`contradicts` is True, and `saw` says in words what the pixels showed. There is no new threshold: the line between
+"held" and "moved" is `platform_of`'s own, unchanged since B7 (2026-11-02). The disagreement is said and not settled,
+because a background can move on its own, as clouds in a wind do under a camera that stood still. Both readings are
+then NO POWER, each saying both, and the report nowhere takes the camera to have stood still. The kinematics stage
+keeps the weighed word as its field `still_camera`, only where it was given, so a case without it has no new key.
+
+**What it changes where it holds.**
+- The two readings speak (section 61), and each one's first condition is "the camera stood still, as given".
+- The camera's own speed is 0. The stage's reduction is given v_own 0, so its `missing` (the report's Missing
+  quantities) leaves out "v_own (platform velocity)"; the summary's "platform velocity" row is "0 m/s", "given: the
+  camera stood still"; the four unknowns' v_own row is constrained; D8's table is worked out with v_own 0, as section
+  61.5 already allowed ("0 for a camera that stands still"); the window card's "Camera's speed" is 0 m/s.
+- The paragraph (`Case.track_said`) opens with two sentences, "It was given that the camera stood still and did not
+  turn, so its own speed is 0." and "The object's motion in the picture is then its own, not the camera's." After
+  them the camera's own motion is no longer one of the ways a path bends or misses a straight line: "It is a turn, or
+  the camera's own motion while it followed the object" becomes "It is the object's own turn, since the camera stood
+  still"; "a turn, or the camera moving sideways, or the lens" becomes "a turn, or the lens"; "unless the camera moved"
+  goes; "The camera's motion, or the object's own, is in it" becomes "The object's own motion is in it"; a bend "a hair
+  off straight" is as easily the lens's as the object's. The paragraph's first sentence says "without the range or the
+  field of view", the camera's own speed being known. Where a scale and a range give a speed, "It is a relative speed:
+  it already includes the camera's own motion" becomes "The camera stood still, as given, so that speed is the
+  object's own, not partly the camera's."
+- The hand-held guard (section 106) is lifted: a phone on a tripod is not shaken by a hand, so its case reads as a
+  sensor's whose picture held still.
+- The checklist's camera row keeps the pixels' answer (Can't tell, Yes or Partly) and adds "; it was given that it
+  stood still".
+
+**Where the pixels disagree.** The paragraph opens: "It was given that the camera stood still and did not turn. But
+the background moved across the picture in 64% of the frame pairs. Either the camera moved after all, or the
+background moved on its own, as clouds do in a wind. Nothing here tells which, so the report does not take the camera
+to have stood still." The rest of the report reads as if nothing had been given: both readings NO POWER with the
+disagreement as their why, v_own missing, the hedges kept, the hand-held guard standing. The checklist's camera row
+adds "; it was given that it stood still, which this disagrees with".
+
+**With nothing given** every case is as it was, key for key and sentence for sentence (the 15 reference files rerun
+on this branch against the base, below).
+
+**Held to.** test_unknowns: the weighing (no layers step, a picture held still, the background moving in 64 % of the
+pairs, and PR41's shape of blocks read under a fixed pattern; `check_known`; the KNOWN row; `known_of`), and what it
+lets the two readings say on Galileo flyer 4's vendored track (the readings, v_own, D8, the paragraph, the checklist,
+held still and moved and with no layers step; every other number of the stage the same). test_reduction: the guard
+lifted on a drawn phone case, and standing where blocks of frames read the background moving. test_cli: `report
+--still-camera` against `run --still-camera` to the last digit, `--forget still-camera` back to the stage as it was,
+refused beside `--own-ship`, `run --help`. test_gui: the tick on the segment step (counted among those given, read as
+a yes) and on the report card (refused beside the aircraft's speed; Work out the speed is `report CASE
+--still-camera` to the last digit; the camera's speed 0 on the card; kept for the video and ticked in the Measure
+form, whose tick takes it away again). Each new check fails on the code without it (the strand's NOTES.md).
+
+**On footage.** Galileo flyers 2 and 4 (two birds over a camera that stands still) through `run` on their vendored
+tracks, with nothing given and with `--still-camera`: the layers step held the picture behind still on screen in 100 %
+of the pairs, so the word holds. Both readings were NO POWER and now speak. Flyer 4: at least 14 body lengths a second
+(6.0 px, the camera stage's length), in the range of small and large birds, outside the range of airliners; its loop
+at 0.449 rad/s (0.291-0.607) holds an airliner below 77 m/s and is gentle enough for small birds at any speed. Flyer 2:
+at least 25 lengths a second, birds within; a bend of 20° that limits no class. No bird's own class is excluded by
+either reading on either flyer. The conclusion, its label and the count of tests that could not decide are the same
+with and without it; `report --still-camera` afterwards and `run --still-camera` from the start give the same case,
+number for number. Said wrongly, of three reference cases whose cameras moved, the pixels disagree on all three:
+PR144 and PR149 (the background moved in 100 % of the pairs) and PR135 object 1 (a fixed pattern held the pairs, and
+3 of 4 blocks of frames read the background at about 19 pixels a frame). A camera that followed an object over an
+empty sky would not be caught: there the pixels cannot tell, and the word is taken.
+
+**Judgement calls, to be calibrated.** (1) The disagreement withholds both readings, though a still camera under
+clouds in a wind shows it too. How often a camera known to stand still reads "moved" by `platform_of`'s rule would
+come from a null of still cameras (the five Galileo flyers, the triangulated set's cameras); it was not measured here.
+(2) The hand-held guard is lifted on the word alone.

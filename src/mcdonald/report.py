@@ -88,6 +88,9 @@ KEPT_IN_VIEW = "The camera kept it in view, so its speed is not measured here."
 IN_SHORT_WORDS = 20
 FLAMES = ("sky lantern", "candle flames")   # flicker's bands for a flame (item 11, 2026-10-20): per object, its own phase -- a
                                             # look-alike the members being out of step does not clear, so the bottom line says so
+# how the camera's own speed is known (`Case.camera_speed`): the aircraft's speed given, or a still camera given (section 131)
+CAMERA_SPEED_BY = "given (the aircraft's speed)"
+STILL_SPEED_BY = "given: the camera stood still"
 # The four unknowns of the velocity equation (JAIS Technical Note: omega = v_px f / k, omega R = |v_obj - v_own| sin theta),
 # and for each the datum a release could give that would close it (ROADMAP 0.4, objective 6: the Note's census of what
 # the released videos withhold, made a table of every case, which 1.0 sums over the corpus)
@@ -802,8 +805,8 @@ class Case:
                      f"no closing seen: |Ṙ / R| under {pct(b)} a second (its speed along the track held), so tan θ > ω / that "
                      "-- if it flew straight at a steady speed, which its track fits" if th_low is not None else
                      "needs a range history, a sourced angle, or τ from a size that grows"))
-        rows.append(("platform velocity", "v_own", None if v_own is None else f"{v_own:.0f} m/s",
-                     "given (the aircraft's speed)" if v_own is not None else "needs the aircraft's speed"))
+        v_cam, v_by = self.camera_speed()            # the aircraft's speed given, or 0 for a still camera (section 131)
+        rows.append(("platform velocity", "v_own", None if v_cam is None else f"{v_cam:.0f} m/s", v_by or "needs the aircraft's speed"))
         lb, bar = kf.get("lower_bound_m_per_s"), kf.get("scale_bar_m_per_s")
         top = kf.get("upper_bound_m_per_s") if R_max else None
         if lb is not None:
@@ -1022,7 +1025,8 @@ class Case:
             rows.append(("speed in body lengths", "v / L") + envelopes.lengths_said(self.body_lengths()))
         if kf.get("load_curve") is not None:
             lc = kf["load_curve"]
-            if not lc.get("power") and (lc.get("platform") or {}).get("moving") and self.nothing_behind():
+            if (not lc.get("power") and (lc.get("platform") or {}).get("moving") and not (lc.get("platform") or {}).get("given")
+                    and self.nothing_behind()):
                 # the hand-held guard (AM4): not "the camera moved", which the checklist then could not say; the same NO POWER
                 lc = dict(lc, why="its motion in the picture is the camera's and the object's together, and a camera's own turn "
                                   "bends the track as the object's does")
@@ -1096,6 +1100,50 @@ class Case:
             return None
         return (phone.get("history") or ing.get("history") or {}).get("line")
 
+    # ---- a person's word that the camera stood still (`--still-camera`; D1, method section 131) ----------------------
+    def still_camera(self):
+        """What came of a person's word that the camera stood still and did not turn: the kinematics stage's `still_camera`
+        (`stages.platform_of` with their word: given, moving, why; where the layers step read the background moving across
+        the picture, contradicts and saw). None where it was not given: every such case reads as it did."""
+        return ((self.stages.get("kinematics") or {}).get("fields") or {}).get("still_camera")
+
+    def still_holds(self):
+        """A still camera given, and nothing the pixels show against it: the camera's own speed is then 0 (`camera_speed`),
+        the hand-held guard is lifted (`nothing_behind`: a tripod, not a hand), and the readings against the class table
+        take it (`envelopes`)."""
+        st = self.still_camera()
+        return bool(st and not st.get("contradicts"))
+
+    def camera_speed(self):
+        """The camera's own speed v_own, m/s, and how it is known: the aircraft's speed given (`--own-ship`, the parallax
+        ladder's), or 0 where a person said the camera stood still and the pixels do not disagree (`still_holds`). (None,
+        None) where neither is given."""
+        v = (((self.stages.get("kinematics") or {}).get("fields") or {}).get("parallax") or {}).get("v_own")
+        if v is not None:
+            return v, CAMERA_SPEED_BY
+        return (0.0, STILL_SPEED_BY) if self.still_holds() else (None, None)
+
+    def still_said(self):
+        """The paragraph's first sentences on a still camera given (sciencespeak): its own speed 0, and the object's motion
+        in the picture its own; or, where the layers step read the background moving, the disagreement, said and not
+        settled. [] where it was not given."""
+        st = self.still_camera()
+        if not st:
+            return []
+        if st.get("contradicts"):
+            saw = st.get("saw") or "the pictures show the camera moving"
+            return ["It was given that the camera stood still and did not turn.", f"But {saw}.",
+                    "Either the camera moved after all, or the background moved on its own, as clouds do in a wind.",
+                    "Nothing here tells which, so the report does not take the camera to have stood still."]
+        return ["It was given that the camera stood still and did not turn, so its own speed is 0.",
+                "The object's motion in the picture is then its own, not the camera's."]
+
+    def still_clause(self):
+        """The checklist's camera row's words, added where a still camera was given: the person's word beside what the
+        pixels say, and where the two disagree, that they do."""
+        st = self.still_camera() or {}
+        return "; it was given that it stood still" + (", which this disagrees with" if st.get("contradicts") else "")
+
     def nothing_behind(self):
         """The hand-held guard (IDEAS AM4, method section 106): a phone's or a consumer camera's clip (`consumer`) whose
         background the layers step measured no motion of, to set the object's against -- the picture held still on
@@ -1108,6 +1156,8 @@ class Case:
         read, and the case is as before. False where the layers step did not run, or measured the object against the
         background."""
         if "layers" not in self.stages or not self.consumer():
+            return False
+        if self.still_holds():                        # a person said it stood still: a tripod, not a hand (section 131)
             return False
         if self.rate()[1] == "against the background":
             return False
@@ -1518,9 +1568,9 @@ class Case:
                    if dep and (kf.get("projective") or {}).get("fits") is False else
                    f"; its range changed by less than {pct(dep['rate_max_per_s'])} of itself a second (its speed along the "
                    "track held); with k, omega would bound θ" if dep else ""))
-        v_own = (kf.get("parallax") or {}).get("v_own")
+        v_own, v_by = self.camera_speed()
         if v_own is not None:
-            row("v_own", "platform speed", "constrained", f"{v_own:.0f} m/s", "given")
+            row("v_own", "platform speed", "constrained", f"{v_own:.0f} m/s", "given" if v_by == CAMERA_SPEED_BY else v_by)
         else:
             row("v_own", "platform speed", "missing", None, "not given")
         return rows
@@ -1546,14 +1596,14 @@ class Case:
         lo, hi, _ = self.range_bounds()
         ta = self.tau()
         key = (v, W, k, floor, R, R_assumed, lo, hi, kf.get("theta_deg"), (ta or {}).get("tau_s"), self.depth_rate_max(),
-               (kf.get("parallax") or {}).get("v_own"), kf.get("square_per_px"))
+               self.camera_speed()[0], kf.get("square_per_px"))
         if getattr(self, "_voi", (None, None))[0] != key:
             known_R = R is not None and not R_assumed
             self._voi = (key, value_of_information(
                 v * (kf.get("square_per_px") or 1.0), W, k=k, k_min=floor * 180.0 / math.pi if floor and k is None else None,
                 R=R if known_R else None, R_min=None if known_R else lo, R_max=None if known_R else hi,
                 theta_deg=kf.get("theta_deg"), tau_s=(ta or {}).get("tau_s") if kf.get("theta_deg") is None else None,
-                rate_max=self.depth_rate_max(), v_own=(kf.get("parallax") or {}).get("v_own")))
+                rate_max=self.depth_rate_max(), v_own=self.camera_speed()[0]))
         return self._voi[1]
 
     def _ledger(self):
@@ -2184,7 +2234,9 @@ class Case:
         from .projective import TILT_OWN, TILT_STRAIGHTER
         kf = self.stages.get("kinematics", {}).get("fields") or {}
         tn, pj = (kf.get("turn") or {}, kf.get("projective") or {}) if motion else ({}, {})
-        S, defined = [], []
+        # a still camera given (section 131): said first, and the camera's own motion is then no longer one of the ways
+        # a path bends or misses a straight line (`still`)
+        S, defined, still = self.still_said(), [], self.still_holds()
 
         def jitter():                                # the glossary's term, defined where it first appears
             if defined:
@@ -2204,7 +2256,8 @@ class Case:
             c = like(tn["r_turn_over_D"])
             if c:
                 S.append(f"For comparison, {c[0]} turns on about {c[1]} of its widths.")
-            S.append("It is a turn, or the camera's own motion while it followed the object.")
+            S.append("It is the object's own turn, since the camera stood still." if still else
+                     "It is a turn, or the camera's own motion while it followed the object.")
         elif tn:
             r, taken = tn.get("r_turn_over_D"), bool(tn.get("lens"))
             if tn.get("turned"):
@@ -2218,13 +2271,14 @@ class Case:
                     S.append(f"For comparison, {c[0]} turns on about {c[1]} of its widths.")
                 S.append(f"The turn may be tilted toward or away from the camera, so its true radius is {TILT_OWN[0] * r:,.0f} to "
                          f"{TILT_OWN[1] * r:,.0f} body widths, nine times in ten.")
-                S.append("A straight line at a steady speed draws a straight track at any range, so this is a turn, or the "
-                         "camera moving sideways" + ("." if taken else ", or the lens."))
+                S.append("A straight line at a steady speed draws a straight track at any range, so this is a turn"
+                         + ("" if still else ", or the camera moving sideways") + ("." if taken else ", or the lens."))
             elif tn.get("bent"):
                 S.append(f"Over the {tn['length_px']:.0f} pixels its track spans, the middle of the path sits about "
                          f"{tn['sagitta_px']:.1f} pixels off the straight line between its ends: a turn whose radius is about "
                          f"{r:,.0f} times the object's width.")
-                S.append("That is a hair off straight, as easily the camera's" + ("" if taken else " or the lens's")
+                S.append("That is a hair off straight: nothing that manoeuvres flies that straight." if still and taken else
+                         "That is a hair off straight, as easily the " + ("lens's" if still else "camera's" + ("" if taken else " or the lens's"))
                          + " as the object's: nothing that manoeuvres flies that straight.")
             else:
                 low = tn.get("r_turn_over_D_low")
@@ -2241,7 +2295,8 @@ class Case:
         if pj and pj.get("closing") is not None and pj.get("fits") is False:
             S.append("A straight line at a steady speed follows the track's trend, but misses the track itself by "
                      f"{pj['misfit']:.0f} times {jitter()}.")
-            S.append("The camera's motion, or the object's own, is in it, so the track gives no time to reach the camera.")
+            S.append("The object's own motion is in it, so the track gives no time to reach the camera." if still else
+                     "The camera's motion, or the object's own, is in it, so the track gives no time to reach the camera.")
             if pj.get("depth"):
                 S.append(f"If its trend is a straight flight at a steady speed, its distance changed by less than "
                          f"{pct(pj['depth']['rate_max_per_s'])} a second.")
@@ -2265,7 +2320,7 @@ class Case:
         elif pj:
             S.append("Neither a straight line at a steady speed nor a steady speed across the picture fits the track as well as "
                      "a smooth curve does.")
-            S.append("So the object did not move in a straight line at a steady speed, unless the camera moved.")
+            S.append("So the object did not move in a straight line at a steady speed" + ("." if still else ", unless the camera moved."))
         got = pj.get("lens_could") if pj else None
         if got and got.get("fits") and got["rms_px"] < pj["rms_quad"]:
             S.append(f"A lens that moves the frame's corner {100 * abs(got['corner']):.0f} % {'in' if got['corner'] < 0 else 'out'} "
@@ -2308,7 +2363,8 @@ class Case:
         from . import envelopes                        # the two readings against the class table, where each has power (section 61)
         S += envelopes.lengths_plain(self.body_lengths()) + envelopes.load_plain(kf.get("load_curve"))
         if S:
-            S.insert(0, "The track still says something without the range, the field of view or the camera's own speed.")
+            S.insert(0, "The track still says something without the range or the field of view." if still else
+                     "The track still says something without the range, the field of view or the camera's own speed.")
         return S
 
     # the event study's verdict in the paragraph (method section 51), after the sentence that dates the change
@@ -2375,7 +2431,8 @@ class Case:
         lf = st("layers", "fields")
         com = st("comotion", "result")
         integ = st("integrity", "result")
-        RELATIVE = "It is a relative speed: it already includes the camera's own motion."
+        RELATIVE = ("The camera stood still, as given, so that speed is the object's own, not partly the camera's."   # section 131
+                    if self.still_holds() else "It is a relative speed: it already includes the camera's own motion.")
 
         if "track" in self.stages and not self.stages["track"]["result"]:
             L += ["No object was tracked, so nothing here measures one.", "What follows describes the video."]
@@ -2688,6 +2745,8 @@ class Case:
                 add("camera", "layers", PARTLY, f"the picture held still in {still:.0%} of the frame pairs over {longer} frames, and moved in the rest" + zoom)
         elif "layers" in self.stages and npw("layers"):
             add("camera", "layers", CANT, "the background could not be followed: too little texture in it, or too few frames")
+        if rows and rows[-1]["key"] == "camera" and self.still_camera():
+            rows[-1]["said"] += self.still_clause()     # a person's word beside what the pixels say (section 131)
 
         # the object's motion
         rate, against = self.rate()

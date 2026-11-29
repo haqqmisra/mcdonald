@@ -95,7 +95,10 @@ def main():
                     help="the clip is a black-hot thermal display (hot is dark): the flicker stage looks for a light, which is "
                          "hot, in the darkest pixels")
     for k in KNOWN:                                   # what a person may know: the window's Measure form is made of the same rows
-        ap.add_argument(k.flag, dest=k.name, type=k.kind, help=k.help)
+        if k.kind is bool:                            # a yes said by the flag alone (--still-camera)
+            ap.add_argument(k.flag, dest=k.name, action="store_true", default=None, help=k.help)
+        else:
+            ap.add_argument(k.flag, dest=k.name, type=k.kind, help=k.help)
     ap.add_argument("--no-phone", action="store_true",
                     help="do not read a phone's own record of its clip (an iPhone's LivePhotoInfo track: `mcdonald phone`): "
                          "no k and no zoom from it, and the case says it was refused")

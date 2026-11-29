@@ -9,6 +9,7 @@ Drawn data with known answers, and the vendored tracks of known objects; no vide
   class could have flown it, and the class that could not;
 - the value of information per unknown (D8): one unknown by hand, two against quadrature, both measures; an unknown
   ranked first only where the two measures agree;
+- the camera stood still, given (KN1): weighed against what the pixels show, and what it lets both readings say;
 
     python3 tests/test_unknowns.py        # or: pytest tests/
 """
@@ -340,6 +341,138 @@ def test_a_known_bird_on_a_still_camera():
           "; ".join(f"{r['cls']} to {r['v_max_most_m_s'] or r['v_max_m_s']:.0f} m/s" for r in birds))
     n15 = env.load_factor(c["omega_rad_per_s"], 15.0)
     check(1.0 < n15 < 3.0, "at a bird's 15 m/s the turn takes under 3 times its weight", f"{n15:.2f}")
+
+
+# ------------------------------------------------------------------------------------------ KN1: the camera stood still, given
+HELD = dict(held_still=dict(share_of_pairs=0.97, still_again_share=0.97))        # the picture behind held still on screen
+MOVED = dict(held_still=dict(share_of_pairs=0.4, still_again_share=0.36))        # the background moved in 64 % of the pairs
+
+
+def _flyer4_case(layers, still, own_ship=None):
+    """Galileo flyer 4's vendored track (a bird over a camera that stood still) through the kinematics stage, with the layers
+    step's fields drawn, into a case as `run` makes one."""
+    trk = vf.read_track(GOLDEN / "flyer4_paper_track.csv")
+    f = stages.kinematics(trk, 60.0, 640, "flyer4", None, size_px=9.0, height=512, layers=layers, still=still, own_ship=own_ship)
+    case = Case("flyer4", "flyer4.mp4")
+    case.clip = dict(width=640, height=512, fps=60.0)
+    if layers is not None:
+        case.add("layers", {}, fields=layers, no_power=[("background", "the scene is held still on screen even over 30 frames in "
+                                                                       "97% of pairs")] if layers is HELD else [])
+    case.add("kinematics", f.result, fields=f.fields, no_power=f.no_power, needs=f.needs)
+    return f, case
+
+
+def test_the_camera_stood_still_weighed_against_the_pixels():
+    """KN1 (D1; method section 131): `platform_of` with a person's word that the camera stood still. Where nothing seen says
+    otherwise the camera did not move, on that word; where the layers step read the background moving, the two disagree,
+    and the answer stays "moved" with both said. Without the word it is the pixels' answer, unchanged."""
+    print("\nKN1: the camera stood still, given, weighed against what the pixels show")
+    under = dict(held_still=dict(share_of_pairs=0.96, still_again_share=0.96))
+    from mcdonald import layers as L
+    for lay in (None, HELD, MOVED, under):
+        check(stages.platform_of(None, lay) == stages.platform_of(None, lay, None) == stages._platform_seen(None, lay),
+              f"without the word, the answer is the pixels' alone ({'no layers' if lay is None else lay['held_still']['still_again_share']})")
+    p = stages.platform_of(None, None, True)
+    check(p["moving"] is False and p["given"] and "(--still-camera)" in p["why"] and not p.get("contradicts"),
+          "no layers step: still, on the person's word", p["why"])
+    p = stages.platform_of(None, HELD, True)
+    check(p["moving"] is False and p["given"] and "held still on screen" in p["why"],
+          "a picture that held still on screen, as a still camera's does: still, on the word, and said beside it", p["why"][-80:])
+    p = stages.platform_of(None, MOVED, True)
+    check(p["moving"] is True and p["contradicts"] and p["saw"] == "the background moved across the picture in 64% of the frame pairs"
+          and p["why"].startswith(stages.STILL_GIVEN + ", but") and "clouds" in p["why"],
+          "the background moved in 64 % of the pairs: the two disagree, said, and not settled", p["why"][:120])
+    real = L.scene_state
+    try:                                         # the blocks of frames reading the background under a pattern fixed on the sensor
+        L.scene_state = lambda layers, fps=None: dict(state="under", px_per_frame=27.4, read=13, blocks=13)
+        p = stages.platform_of(None, under, True)
+    finally:
+        L.scene_state = real
+    check(p["moving"] is True and p["contradicts"] and "about 27 pixels a frame, in 13 of 13 blocks" in p["saw"],
+          "and where whole blocks of frames read it moving (PR41's shape), the same", p["saw"])
+    try:
+        stages.check_known(still_camera=True, own_ship="180kt")
+        refused = None
+    except ValueError as e:
+        refused = str(e)
+    check(refused is not None and "--still-camera" in refused and "--own-ship" in refused,
+          "a still camera and the aircraft's speed together are refused, in one sentence", refused or "")
+    row = next((k for k in stages.KNOWN if k.name == "still_camera"), None)
+    check(row is not None and row.flag == "--still-camera" and row.kind is bool and "still_camera" in stages.AFTER,
+          "a row of KNOWN, a yes or nothing, that can be given afterwards: `run`, `report` and both forms have it")
+    case = Case("old", "/x")
+    case.commands = ["mcdonald run v.mp4 --still-camera --fov 30 --n0 1"]
+    check(stages.known_of(case) == {"still_camera": True, "fov": 30.0}, "read back off a recorded command by the flag alone",
+          str(stages.known_of(case)))
+
+
+def test_a_still_camera_lets_both_readings_speak():
+    """The point of KN1 (the s23 kin strand's decision 1): in `run` the layers step can say the camera moved, never that it
+    stood still, so both readings are NO POWER on every clip whose picture behind held still. Given, they speak, the camera's
+    speed is 0 in the four unknowns, and the paragraph says the camera's motion is not in the track. Where the pixels
+    disagree, neither speaks, and the report says why."""
+    print("\nKN1: a still camera given lets the speed in body lengths and the turn's load speak in `run`")
+    f0, c0 = _flyer4_case(HELD, None)
+    f1, c1 = _flyer4_case(HELD, True)
+    f2, c2 = _flyer4_case(MOVED, True)
+    k0, k1, k2 = f0.fields, f1.fields, f2.fields
+    check(not k0["body_lengths"]["power"] and not k0["load_curve"]["power"] and "still_camera" not in k0
+          and "still camera" not in f0.result and "v_own (platform velocity)" in f0.needs,
+          "nothing given, a picture that held still: neither reading speaks, and nothing of the new quantity is in the case")
+    check(k1["body_lengths"]["power"] and k1["load_curve"]["power"] and k1["load_curve"]["how"] == "loop"
+          and k1["still_camera"]["given"] and k1["still_camera"]["moving"] is False
+          and "v_own (platform velocity)" not in f1.needs and f1.result["still camera"].startswith("given (--still-camera)"),
+          "given: both speak (flyer 4's loop), the stage records the word, and the camera's speed is no longer missing",
+          f"{k1['body_lengths'].get('per_s', 0):.2g} lengths a second; {k1['load_curve'].get('omega_rad_per_s', 0):.3f} rad/s")
+    drop = ("body_lengths", "load_curve", "still_camera", "platform", "missing")
+    same = lambda a, b: {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
+    check(same(k0, k1) and same(k0, k2) and k2["missing"] == k0["missing"] == k1["missing"] + ["v_own (platform velocity)"],
+          "every other number of the stage is the same with or without it; only the camera's speed leaves what is missing",
+          str([k for k in set(k0) | set(k1) if k not in drop and k0.get(k) != k1.get(k)]))
+    check(k1["body_lengths"]["conditions"][0] == "the camera stood still, as given"
+          and k1["load_curve"]["conditions"][0] == "the camera stood still and did not turn, as given",
+          "each reading says that what it rests on was given")
+    check(not k2["body_lengths"]["power"] and not k2["load_curve"]["power"] and k2["still_camera"]["contradicts"]
+          and "but the background moved" in k2["load_curve"]["why"] and "but the background moved" in k2["body_lengths"]["why"]
+          and "v_own (platform velocity)" in f2.needs,
+          "given where the background moved: neither speaks, each says that the word and the pixels disagree", k2["load_curve"]["why"][:100])
+    # the report
+    r0, r1, r2 = ({r[0]: r for r in c.summary()} for c in (c0, c1, c2))
+    check(r0["platform velocity"][2] is None and r1["platform velocity"][2:] == ("0 m/s", "given: the camera stood still")
+          and r2["platform velocity"][2] is None,
+          "the summary: the camera's speed 0, given, where the word holds", str(r1["platform velocity"]))
+    v_own = lambda c: next(r for r in c.ledger() if r["symbol"] == "v_own")
+    check(v_own(c0)["status"] == "missing" and v_own(c1)["status"] == "constrained" and v_own(c1)["value"] == "0 m/s"
+          and v_own(c2)["status"] == "missing",
+          "the four unknowns: the camera's speed constrained at 0 where the word holds, missing where the pixels disagree")
+    check(c0.value_of_information()["unknown"] == ["k", "R", "θ", "v_own"] and c1.value_of_information()["unknown"] == ["k", "R", "θ"],
+          "and which missing quantity to ask for first is worked out without it", str(c1.value_of_information()["unknown"]))
+    p0, p1, p2 = (c.track_said() for c in (c0, c1, c2))
+    check(p1[1:3] == ["It was given that the camera stood still and did not turn, so its own speed is 0.",
+                      "The object's motion in the picture is then its own, not the camera's."]
+          and "It is the object's own turn, since the camera stood still." in p1
+          and not any("unless the camera moved" in s or "camera's own motion" in s for s in p1)
+          and any("body lengths a second, if all of the object shows." in s for s in p1)
+          and "This holds for a level turn." in p1 and any("load factor" in s for s in p1),
+          "the paragraph: the word first, the turn the object's own, and both readings, with no hedge on the camera's motion")
+    check("It is a turn, or the camera's own motion while it followed the object." in p0 and not any("given" in s for s in p0)
+          and not any("load factor" in s for s in p0), "nothing given: the paragraph keeps its hedges and has neither reading")
+    check(p2[1:5] == ["It was given that the camera stood still and did not turn.",
+                      "But the background moved across the picture in 64% of the frame pairs.",
+                      "Either the camera moved after all, or the background moved on its own, as clouds do in a wind.",
+                      "Nothing here tells which, so the report does not take the camera to have stood still."]
+          and "It is a turn, or the camera's own motion while it followed the object." in p2 and not any("load factor" in s for s in p2),
+          "the pixels disagree: the paragraph says so, not hidden, and reads on as if nothing were given")
+    words_ok(p1[1:3] + p2[1:5], "the still camera's sentences")
+    cam = lambda c: next((r for r in c.checklist() if r["key"] == "camera"), None)
+    check(cam(c0)["said"].endswith("so whether the camera moved is not measured") and cam(c0)["answer"] == cam(c1)["answer"]
+          and cam(c1)["said"] == cam(c0)["said"] + "; it was given that it stood still"
+          and cam(c2)["said"].endswith("; it was given that it stood still, which this disagrees with"),
+          "the checklist's camera row keeps what the pixels say, and adds the person's word beside it", cam(c2)["said"][-90:])
+    _, c3 = _flyer4_case(None, True)
+    check(c3.still_holds() and cam(c3) is None and c3.camera_speed() == (0.0, "given: the camera stood still"),
+          "with no layers step there is no camera row, and the word holds")
+    check("still_camera" not in c0.json(), "nothing given: the case file carries nothing of it")
 
 
 # ------------------------------------------------------------------------------------------ D8

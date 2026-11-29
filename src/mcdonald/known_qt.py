@@ -44,6 +44,10 @@ FARS = {"kilometers": "km", "miles": "mi"}
 # what kind of camera it was, in plain words, as `run --band` takes it (Jacob's list, 2026-10-29, and short-wave infrared)
 CAMERAS = {"don't know": None, "daylight": "visible", "near infrared": "nir", "short-wave infrared": "swir",
            "heat (mid-wave)": "mwir", "heat (long-wave)": "lwir"}
+# the camera stood still (`run --still-camera`): what its tick says, short enough for the narrow column on one line (a
+# check box does not wrap), and the line under it that says what is meant
+STILL = "The camera stood still and did not turn"
+STILL_MEANS = "On a tripod or a fixed mount, not in a hand or on a vehicle."
 READ_LENGTH = re.compile(r"\s*([0-9]*\.?[0-9]+)\s*(m|ft|km|mi)?\s*", re.I)
 READ_SPEED = re.compile(r"\s*([0-9]*\.?[0-9]+)\s*(m/s|mps|kt|kts|knots?|mph|km/h|kph|kmh)?\s*", re.I)
 SPEED_WORD = {"m/s": "meters a second", "mps": "meters a second", "kt": "knots", "kts": "knots", "knot": "knots",
@@ -51,7 +55,8 @@ SPEED_WORD = {"m/s": "meters a second", "mps": "meters a second", "kt": "knots",
               "kmh": "kilometers an hour"}
 # the names this form asks for, of stages.AFTER and LATER; the rest (the camera's angle marks, the range ratio, the
 # object's length on the screen, a dark reference for the haze) are the Measure form's, in the trade's terms
-ASKED = ("fov", "lens_k1", "lens_k2", "range_m", "range_max_m", "ref_m", "ref_px", "ground_speed", "own_ship", "height", "horizon", "visibility", "band")
+ASKED = ("fov", "lens_k1", "lens_k2", "range_m", "range_max_m", "ref_m", "ref_px", "ground_speed", "own_ship", "still_camera", "height",
+         "horizon", "visibility", "band")
 
 
 def remembered(clip_or_video):
@@ -119,6 +124,8 @@ def describe(known):
             m = READ_SPEED.fullmatch(str(known[key]))
             said.append(f"{what} {m.group(1)} {SPEED_WORD.get((m.group(2) or 'm/s').lower(), 'meters a second')}" if m
                         else f"{what} {known[key]}")
+    if known.get("still_camera"):
+        said.append("the camera stood still")
     words = {v: k for k, v in {**HEIGHTS, **FARS}.items()}
     if known.get("height"):
         m = READ_LENGTH.fullmatch(str(known["height"]))
@@ -158,6 +165,7 @@ class KnownForm(QtWidgets.QWidget):
             "ref_px": "the reference's length in pixels on the screen, measured with the button",
             "ground_speed": "a speed a report gave for the object, measured along the ground",
             "own_ship": "the speed of the aircraft that carried the camera",
+            "still_camera": "tick if the camera stood on a tripod or a mount and did not turn",
             "height": "how high the camera was over the sea, if a source gives it",
             "horizon": "click where the sea meets the sky, on a frame with the object near it",
             "visibility": "how far one could see that day, from a weather report",
@@ -214,6 +222,13 @@ class KnownForm(QtWidgets.QWidget):
             self._sentences(lay)
         lay.addWidget(muted("The two speeds are used together: the report then says how much of the object's speed could "
                             "be the aircraft's own motion."))
+        # the camera's own motion said to be none (`run --still-camera`; method section 131): a tick, not a number
+        self.still = QtWidgets.QCheckBox(STILL)
+        self.still.setToolTip(self.TIPS["still_camera"])
+        self.still.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.still.toggled.connect(lambda *_: self.changed.emit())
+        lay.addWidget(self.still)
+        lay.addWidget(muted(STILL_MEANS))
         lay.addWidget(muted("These say how far away the object can be, with no speed at all: over the sea, in the haze of "
                             "a day, or from how sharp it is."))
         if narrow:
@@ -332,7 +347,8 @@ class KnownForm(QtWidgets.QWidget):
     # -- what it holds -------------------------------------------------------------------------
     def given(self):
         """How many of its rows have something typed in them, or clicked."""
-        return sum(1 for e in self.edits.values() if e.text().strip()) + bool(self.horizon) + bool(CAMERAS[self.camera.currentText()])
+        return (sum(1 for e in self.edits.values() if e.text().strip()) + bool(self.horizon) + bool(CAMERAS[self.camera.currentText()])
+                + self.still.isChecked())
 
     def set_values(self, known):
         """Show `known` (run_case's keywords, in meters and as `run` reads speeds) in the units chosen."""
@@ -370,6 +386,9 @@ class KnownForm(QtWidgets.QWidget):
         self.camera.blockSignals(True)
         self.camera.setCurrentText(next((w for w, b in CAMERAS.items() if b == known.get("band")), "don't know"))
         self.camera.blockSignals(False)
+        self.still.blockSignals(True)
+        self.still.setChecked(bool(known.get("still_camera")))
+        self.still.blockSignals(False)
         self.changed.emit()
 
     def values(self):
@@ -424,6 +443,9 @@ class KnownForm(QtWidgets.QWidget):
                              "screen.")
         if (out["lens_k1"] is not None or out["lens_k2"] is not None) and out["fov"] is None:
             raise ValueError("How much the lens bends is counted in its focal length: give the horizontal field of view too.")
+        out["still_camera"] = True if self.still.isChecked() else None
+        if out["still_camera"] and out["own_ship"] is not None:
+            raise ValueError("The camera stood still, or the aircraft carrying it flew: give one of them.")
         out["horizon"] = self.horizon
         out["band"] = CAMERAS[self.camera.currentText()]
         if (out["height"] is None) != (out["horizon"] is None):

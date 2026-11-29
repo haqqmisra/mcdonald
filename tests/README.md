@@ -776,6 +776,12 @@ Portable, about half a minute; no video data. Three readings added to the kinema
 - **Which unknown to ask for.** The chance that the speed is under 30 m/s, with one unknown, against the formula under
   each of two ways of weighing what is not known; with two unknowns, the bits each would settle against an integral;
   an unknown is ranked first only where the two ways agree. The report's table under the four unknowns.
+- **The camera stood still, given** (`--still-camera`, § 131). The word weighed against what the layers step saw: no
+  layers step and a picture that held still take it; the background moving in most pairs, or by whole blocks of frames
+  under a fixed pattern, disagree, and that is said. On flyer 4's track: both readings speak where it holds, the
+  camera's speed is 0 among the four unknowns and in the table of what to ask for, the paragraph says the word first and
+  drops its hedges on the camera's motion; where the pixels disagree neither reading is made. Nothing given, nothing
+  of it is in the case.
 
 Checks on drawn data that count events state their rate and their draws (`traffic.py`).
 

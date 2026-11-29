@@ -475,8 +475,59 @@ def drive_known_afterwards(video, td, case):
           err.strip().splitlines()[-1][:90] if err.strip() else "")
     rc, out, err = mcdonald("report", "--help")
     check(rc == 0 and all(f"--{f}" in out for f in ("fov", "range", "range-max", "ref-px", "ref-m", "range-ratio", "graticule", "size-px",
-                                                     "pixel-aspect", "ground-speed", "own-ship", "line-of-sight", "forget")),
+                                                     "pixel-aspect", "ground-speed", "own-ship", "line-of-sight", "still-camera",
+                                                     "forget")),
           "report --help lists what can be given afterwards: run's options that change only the speed's arithmetic")
+
+
+def drive_still_camera(video, td, case):
+    """KN1 (D1; method section 131): "the camera stood still", a yes said by the flag alone. Given afterwards (`report
+    --still-camera`) the case is worked out again on that word, as `run --still-camera` works it out from the start, to the
+    last digit; `--forget still-camera` takes it away again; beside the aircraft's speed it is refused in one sentence."""
+    print("\nreport --still-camera: the camera stood still, given to a case already measured")
+    frames, mine = Path(td) / "frames", Path(td) / "still-afterwards"
+    only = "ingest,track,verify,kinematics,report"
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", mine,
+                            "--workdir", frames, "--only", only, "--i-looked", "--json")
+    js = mine / "planted_case.json"
+    if not check(rc == 0 and js.exists(), "a case measured with nothing said of the camera", err[-200:]):
+        return
+    before = json.loads(js.read_text(encoding="utf-8"))
+    rc, out, err = mcdonald("report", js, "--still-camera", "--workdir", frames, "--json")
+    r = as_json(out)
+    after = json.loads(js.read_text(encoding="utf-8"))
+    kf = after["stages"]["kinematics"]["fields"]
+    v_own = lambda c: next(x for x in c["ledger"] if x["symbol"] == "v_own")
+    ok = check(rc == 0 and r is not None and r["inputs"]["known"] == {"still_camera": True}
+               and after["stages"]["ingest"]["fields"]["known"] == {"still_camera": True}
+               and kf.get("still_camera", {}).get("given") and not kf["still_camera"].get("contradicts")
+               and "still_camera" not in before["stages"]["kinematics"]["fields"]
+               and v_own(before)["status"] == "missing" and v_own(after)["status"] == "constrained" and v_own(after)["value"] == "0 m/s"
+               and after["commands"][-1] == f"mcdonald report {shlex.quote(str(js))} --still-camera",
+               "report --still-camera: worked out again on the word, the camera's speed 0 in the four unknowns, and the flag alone "
+               "in Reproduce", (after["commands"][-1] if rc == 0 else err[-200:]))
+    if not ok:
+        return
+    fresh = Path(td) / "still-from-the-start"
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", fresh,
+                            "--workdir", frames, "--only", only, "--i-looked", "--still-camera", "--json")
+    d = as_json(out)
+    them = json.loads((fresh / "planted_case.json").read_text(encoding="utf-8")) if rc == 0 else {"stages": {}, "commands": []}
+    check(d is not None and after["stages"]["kinematics"]["fields"] == them["stages"]["kinematics"]["fields"]
+          and r["results"]["conclusion"] == d["results"]["conclusion"] and r["results"]["checklist"] == d["results"]["checklist"]
+          and any(c.startswith("mcdonald run ") and " --still-camera" in c for c in them["commands"]),
+          "and `run --still-camera` from the start gives the same, to the last digit, its command saying so", err[-200:] if rc else "")
+    rc, out, err = mcdonald("report", js, "--forget", "still-camera", "--workdir", frames, "--json")
+    gone = json.loads(js.read_text(encoding="utf-8"))
+    check(rc == 0 and gone["stages"]["ingest"]["fields"]["known"] == {}
+          and gone["stages"]["kinematics"]["fields"] == before["stages"]["kinematics"]["fields"] and v_own(gone)["status"] == "missing",
+          "report --forget still-camera: taken away, and the stage is what it was before it, to the last digit", err[-200:] if rc else "")
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", Path(td) / "refused",
+                            "--workdir", frames, "--only", only, "--still-camera", "--own-ship", "180kt")
+    check(rc == 2 and "--still-camera" in err and "give one of them" in err,
+          "beside the aircraft's speed it is refused before anything is measured, in one sentence", err.strip()[-110:])
+    rc, out, err = mcdonald("run", "--help")
+    check(rc == 0 and "--still-camera" in out and "tripod" in " ".join(out.split()), "run --help says what it means")
 
 
 def drive_proposing(clip, video, td):
@@ -742,6 +793,7 @@ def test_the_whole_job_from_the_command_line():
             ran = drive_the_report(video, td, case)
             drive_the_other_commands(video, td, case, ran)
             drive_known_afterwards(video, td, case)
+            drive_still_camera(video, td, case)
         drive_failing(video, td)
 
 

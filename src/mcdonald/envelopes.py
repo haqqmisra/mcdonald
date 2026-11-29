@@ -167,7 +167,7 @@ def body_lengths(v_px_per_s, size_px, size_from=None, resolved=None, platform=No
                       "its lengths" + ("" if moving else " unless the camera stood still"))
         return out
     out["power"] = True
-    out["conditions"] = ["the camera stood still", "the speed is across the line of sight, relative to the camera: the true "
+    out["conditions"] = [_still(platform), "the speed is across the line of sight, relative to the camera: the true "
                          "speed can only be more", "all of the object shows"]
     if resolved is False:
         out.update(unit="blur widths")
@@ -177,6 +177,18 @@ def body_lengths(v_px_per_s, size_px, size_from=None, resolved=None, platform=No
         out["conditions"].append("the length is the object's own, not the blur's (not measured here)")
     out["classes"] = against_classes(out["per_s"], path)
     return out
+
+
+def _still(platform, more=""):
+    """The condition a reading rests on of the camera: that it stood still, and where a person said so (`--still-camera`,
+    `stages.platform_of`'s `given`; method section 131) that it was given."""
+    return f"the camera stood still{more}" + (", as given" if (platform or {}).get("given") else "")
+
+
+def _given(reading):
+    """Whether a reading's still camera was a person's word (`--still-camera`): its sentences then leave out the "if the
+    camera stood still" that the report's sentence before them has said (`report.Case.still_said`)."""
+    return bool((reading.get("platform") or {}).get("given"))
 
 
 def _n(v):
@@ -230,7 +242,8 @@ def lengths_plain(b):
                     "Its speed in body lengths (how many of its own lengths it covers each second) is then higher than "
                     "this, if all of the object shows.",
                     "No kind of object is read from a blur."]
-    S += [f"So its speed is at least {_n(b['per_s'])} body lengths a second, if the camera stood still and all of the object shows.",
+    S += [f"So its speed is at least {_n(b['per_s'])} body lengths a second, "
+          + ("if all of the object shows." if _given(b) else "if the camera stood still and all of the object shows."),
           "It is a lower limit because the picture shows only the motion across the line of sight."]
     c = b.get("classes") or {}
     if c.get("within"):
@@ -315,7 +328,8 @@ def load_curve(turn, span_s, platform=None, lengths=None, path=None):
         out["why"] = rate["why"]
         return out
     if moving is not False:
-        out["why"] = ("the camera moved, and its own turn bends the track as the object's does" if moving else
+        out["why"] = (platform["why"] if platform.get("contradicts") else          # a still camera given, and the pixels disagree
+                      "the camera moved, and its own turn bends the track as the object's does" if moving else
                       "the picture behind the object held still on screen, which a camera following the object draws too: "
                       "the camera may have turned, and its turn bends the track as the object's does")
         return out
@@ -337,7 +351,7 @@ def load_curve(turn, span_s, platform=None, lengths=None, path=None):
             row["too_long"] = bool(row["binds"] and c["length_m"] and c["length_m"][0] > row["length_max_m"])   # where the limit, not the class's own top speed, is what holds it
         out["limits"].append(row)
     out["power"] = True
-    out["conditions"] = ["the camera stood still and did not turn", "the turn was level (a pull up or a dive adds or takes up "
+    out["conditions"] = [_still(platform, " and did not turn"), "the turn was level (a pull up or a dive adds or takes up "
                          "to 1 g)", "the speed is the true airspeed"]
     out["conditions"].append("the turn rate is the loop's own, the same at any tilt" if rate["how"] == "loop" else
                              f"the turn's plane is not known from a short arc: its own rate is {TILT_RATE[0]:g} to "
@@ -399,7 +413,7 @@ def load_plain(c):
     for r in [r for r in c["limits"] if r.get("too_long") and r["could"]][:3]:
         S.append(f"At its body lengths a second, one of the {r['cls']} within that limit would be under {r['length_max_m']:.2g} m "
                  f"long, and they are {r['lengths_m'][0]:.2g} m or more.")
-    S.append("This holds for a level turn seen by a camera that stood still.")
+    S.append("This holds for a level turn." if _given(c) else "This holds for a level turn seen by a camera that stood still.")
     if bend:
         S.append("A short arc does not show how the turn was tilted, so each speed is the most that tilt allows.")
     return S

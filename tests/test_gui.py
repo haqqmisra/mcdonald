@@ -4702,7 +4702,11 @@ def drive_what_is_known(td):
         QtTest.QTest.mouseClick(d.preview, Qt.MouseButton.LeftButton, pos=r.topLeft() + QtCore.QPoint(100, 60))
         seen["horizon"] = (k.horizon, d.shown, 100 * per, 60 * per, k.horizon_said.text(), k.horizon_clear.isVisible())
         k.edits["height"].setText("2000")
+        seen["still"] = (k.still.text(), k.still.isChecked(), k.still.toolTip(), k.given())   # the camera stood still (KN1): a tick
+        k.still.setChecked(True)
+        seen["still"] += (k.given(),)
         seen["horizon_values"] = k.values()
+        k.still.setChecked(False)
         k.edits["height"].setText("")
         k.horizon_clear.click()
         seen["horizon_cleared"] = (k.horizon, k.horizon_said.isVisible(), k.horizon_button.text())
@@ -4739,6 +4743,11 @@ def drive_what_is_known(td):
           and seen["horizon_cleared"] == (None, False, "Click it on the video"),
           "the sea's horizon is a click on the player, on the frame on the screen, in the video's own pixels; with the camera's "
           "height it is `run`'s --height 2000m --horizon N,X,Y; Clear takes it away", f"{hp} on {at}; {hv['height']}")
+    st_text, st_ticked, st_tip, n_before, n_after = seen["still"]
+    check(st_text == known_qt.STILL and not st_ticked and tip_breaks(st_tip) is None and n_after == n_before + 1
+          and seen["horizon_values"]["still_camera"] is True,
+          "the segment step asks whether the camera stood still, as a tick (`run --still-camera`; method section 131): counted "
+          "among those given, and read as a yes", f"{st_text!r}; {st_tip!r}")
     check(got == (1, 24) and rem == {"fov": 30.0, "range_m": 5 * 1609.344, "ref_m": 60 * 0.3048, "ref_px": seen["ruled"][0]},
           "and what was given is remembered for the video, in meters", str(rem))
     w0._closing = True
@@ -4902,6 +4911,38 @@ def drive_what_is_known(td):
           "and in the Measure form", err[-160:] if rc else "")
     check("a lens that bends straight lines by -0.2" in d.ask_text.text() and plain(d.ask_text.text()),
           "and the card says it", d.ask_text.text()[-90:])
+
+    # the camera stood still (KN1, method section 131): a tick in the card, refused beside the aircraft's speed, worked out as
+    # `mcdonald report CASE --still-camera` works it out; the camera's speed 0 on the card; kept for the video and in the
+    # Measure form, whose own tick takes it away again
+    d.ask_button.click()
+    check(not d.known.still.isChecked() and d.known.still.text() == known_qt.STILL and tip_breaks(d.known.still.toolTip()) is None,
+          "the card asks whether the camera stood still, as a tick")
+    d.known.still.setChecked(True)
+    d.known.edits["own_ship"].setText("180")
+    d.work_out.click()
+    refused = d.known_said.text()
+    check(d.known.isVisible() and "give one of them" in refused and plain(refused),
+          "a still camera beside the aircraft's speed is refused under the form", refused)
+    d.known.edits["own_ship"].setText("")
+    other = home / "by-command-still"
+    shutil.copytree(case, other)
+    d.work_out.click()
+    QtTest_wait(lambda: d.known.isHidden(), 120)
+    mine = json.loads((case / "planted_case.json").read_text(encoding="utf-8"))
+    rc, out, err = command("report", other / "planted_case.json", "--still-camera", "--workdir", frames, "--json")
+    theirs = json.loads((other / "planted_case.json").read_text(encoding="utf-8")) if rc == 0 else {"stages": {}}
+    from mcdonald import report_qt
+    speed = dict((k, v) for k, v, _ in report_qt.facts(d.case)).get("Camera's speed")
+    check(rc == 0 and all(mine["stages"][n]["fields"] == theirs["stages"].get(n, {}).get("fields") for n in ("scale", "kinematics", "ingest"))
+          and mine["stages"]["kinematics"]["fields"]["still_camera"]["given"] and known_qt.remembered(clip).get("still_camera") is True
+          and mp.fields["still_camera"].isChecked() and speed == "0 m/s",
+          "ticked in the card: `mcdonald report CASE --still-camera` to the last digit, the camera's speed 0 on the card, kept for "
+          "the video, and ticked in the Measure form", f"{speed!r}; {err[-160:] if rc else ''}")
+    check("the camera stood still" in d.ask_text.text() and plain(d.ask_text.text()), "and the card says it", d.ask_text.text()[-90:])
+    mp.fields["still_camera"].setChecked(False)
+    check("still_camera" not in known_qt.remembered(clip) and "still_camera" not in w.known_values,
+          "unticked in the Measure form, it is taken away for the video, as the card and the segment step take it")
 
     # typed in the Measure form, it is kept for the video too
     mp.fields["fov"].setText("12")

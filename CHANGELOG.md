@@ -5,6 +5,20 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **A known quantity: the camera stood still** (`--still-camera` on `run` and `report`; a tick in the window; method
+  section 131; IDEAS.md KN1, Av10, Av11). Two readings need a camera that neither moved nor turned. One is the
+  object's speed in its own lengths a second. The other is its turn, read as a load against the kinds of flying
+  object. The layers step can show that a camera moved. It can never show that one stood still, because a camera
+  following the object draws a picture that holds still too. So in `run` both readings could not decide on any video.
+  A person who knows the camera was on a tripod or a fixed mount can now say so. On the segment step and on the report
+  card it is a tick: "The camera stood still and did not turn". The Measure form has a tick of its own. Given, the two
+  readings speak, and the camera's own speed is 0 among the four unknowns. The paragraph no longer offers the camera's
+  motion as a reason for a bend. The report says first: "It was given that the camera stood still and did not turn,
+  so its own speed is 0." A phone said to stand still is no longer read as held in a hand. A person may say it
+  wrongly. Where the background moved across the picture, the report says that the two disagree. "But the background
+  moved across the picture in 64% of the frame pairs. Either the camera moved after all, or the background moved on
+  its own, as clouds do in a wind." Neither reading is then made. With nothing given, every report is as it was: the 15 reference files
+  rerun to the same reports. It cannot be given with the aircraft's speed (`--own-ship`).
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

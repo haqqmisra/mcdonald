@@ -160,6 +160,14 @@ KNOWN = [
           "from north (minus the angle of a north pointer on the display), and how far below the horizontal, such as "
           "270,17.9. A climb moves the ground under a nearer thing as a speed of the aircraft's own along the line of "
           "sight would", "bearing,depression", term="line of sight bearing°,depression° (for the climb)"),
+    # the camera's own motion said to be none (D1, 2026-11-28; method section 131): the layers step can say the camera moved,
+    # never that it stood still (a camera following the object draws a picture that holds still too), so without this the
+    # two readings against the class table (Av10, Av11) never speak in `run`. A yes or nothing: `kind` bool
+    Known("still_camera", "--still-camera", bool, "the camera stood still",
+          "the camera stood still and did not turn while it filmed: on a tripod or a fixed mount, not in a hand or on a "
+          "vehicle. Its own speed is then 0, and the report reads the object's speed in its own lengths and its turn "
+          "against the kinds of flying object. If the background moved across the picture, the report says that the two "
+          "disagree, and reads neither. Not with --own-ship", term="camera fixed, not turning: v_own = 0"),
     # the range and height with no motion and no known size (ROADMAP 0.4, objective 2): `mcdonald horizon` and `mcdonald
     # haze` as steps of `run`, each where what it needs is given -- so the window's Measure form reaches them too, and
     # their bounds reach the four unknowns (2026-10-29)
@@ -305,7 +313,7 @@ def confirm_sheet(case_json, how, command=None):
 # --fov ...`, the report card's "Add what you know"); the rest of KNOWN changes what other stages look at, and needs
 # the case measured again.
 AFTER = ("fov", "fov_px", "graticule", "lens_k1", "lens_k2", "pixel_aspect", "range_m", "range_max_m", "ref_px", "ref_m", "range_ratio", "size_px", "ground_speed", "own_ship",
-         "line_of_sight")
+         "line_of_sight", "still_camera")
 # What a person may know that gives a step reading only the frames along the track already followed -- the horizon's,
 # the haze's -- and so can be given afterwards too (Jacob, 2026-10-29: asked in the plain form, on the segment step and
 # the report card): `add_known` does those steps again on the case's track, as `run_case` does them
@@ -359,6 +367,10 @@ def known_of(case):
         return {}
     words, out = shlex.split(run), {}
     for k in KNOWN:
+        if k.kind is bool:                            # a yes said by the flag alone (`--still-camera`)
+            if k.flag in words:
+                out[k.name] = True
+            continue
         if k.flag in words[:-1]:
             try:
                 out[k.name] = k.kind(words[words.index(k.flag) + 1])
@@ -437,6 +449,9 @@ def check_known(**known):
         parse_fields(known["fields"])
         if known.get("fov") or known.get("graticule"):
             raise ValueError("--fields gives the camera's field and its changes: leave out --fov and --graticule")
+    if known.get("still_camera") and known.get("own_ship"):
+        raise ValueError("--still-camera says the camera stood still, and --own-ship that the aircraft carrying it flew: "
+                         "give one of them")
     if known.get("range_max_m") is not None:
         if known["range_max_m"] <= 0:
             raise ValueError("--range-max: the farthest the object can be is more than 0 meters")
@@ -665,7 +680,7 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
                    blur=blur, ground_speed=get("ground_speed"), own_ship=get("own_ship"), line_of_sight=get("line_of_sight"),
                    out=prefix, height=clip.H,
                    extent_px=tc["size_px"] if tc.get("taken_out") else tf.get("object_size_px"), range_max=get("range_max_m"),
-                   layers=(case.stages.get("layers") or {}).get("fields"))
+                   layers=(case.stages.get("layers") or {}).get("fields"), still=get("still_camera"))
     if k.carry:
         say("  " + k.carry["reduction"].report().replace("\n", "\n  "))
     # its notes where the stage's were, the old ones out: the report reads as if it had been told from the start
@@ -715,7 +730,7 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
         typed = lambda v: f"{v:.15g}" if isinstance(v, float) else str(v)
         gone = [flags[n][2:] for n, v in known.items() if v is None]
         command = (f"mcdonald report {shlex.quote(str(case_json))}"
-                   + "".join(f" {flags[n]} {shlex.quote(typed(v))}" for n, v in known.items() if v is not None)
+                   + "".join(f" {flags[n]}" + ("" if v is True else f" {shlex.quote(typed(v))}") for n, v in known.items() if v is not None)
                    + (f" --forget {','.join(gone)}" if gone else ""))
     case.commands.append(command)
     return case, case.write(prefix)
@@ -872,7 +887,49 @@ KIN_NOTES = ("The track is not uniform straight-line motion", "Reported rates ar
              "Parallax ladder -- ", "The speed in body lengths divides by", PHONE_NOTE, TEMPLATE_NOTE)
 
 
-def platform_of(own_ship=None, layers=None):
+# what a report says of the camera where a person said it stood still (`--still-camera`, D1; method section 131)
+STILL_GIVEN = "it was given that the camera stood still and did not turn (--still-camera)"
+
+
+def platform_of(own_ship=None, layers=None, still=None):
+    """Whether the camera moved while the object was tracked: what the pixels and the aircraft's speed say
+    (`_platform_seen`), and with `still` (`--still-camera`: a person said the camera stood still and did not turn; D1,
+    method section 131) their word over it. Where nothing seen says otherwise -- no layers step, or a picture behind the
+    object that held still on screen, which a still camera draws as a following one does -- `moving` is False on that
+    word, with `given` True. Where the layers step read the background moving across the picture, the two disagree:
+    `moving` stays True, `contradicts` is True, `saw` is what the pixels showed in plain words, and `why` says both. A
+    background can move on its own (clouds in a wind), so the disagreement is said, not settled; the readings that
+    need a still camera are then not made. Without `still` it is `_platform_seen`'s answer, as before."""
+    seen = _platform_seen(own_ship, layers)
+    if not still:
+        return seen
+    if seen["moving"] is not True:
+        return dict(moving=False, given=True, why=STILL_GIVEN + (
+            "; the picture behind the object held still on screen, as it does on a camera that stood still"
+            if seen["moving"] is None else ""))
+    saw = _background_moved(layers) or "the aircraft's own speed was given too (--own-ship)"
+    return dict(moving=True, given=True, contradicts=True, saw=saw,
+                why=f"{STILL_GIVEN}, but {saw}: either the camera moved after all, or the background moved on its own (clouds "
+                    "in a wind), and nothing here tells which, so what needs a still camera is not read")
+
+
+def _background_moved(layers):
+    """What the layers step saw of the background moving across the picture, in plain words, where it did: by whole blocks
+    of frames under a pattern fixed on the sensor (`layers.scene_state` "under"), or in a share of the frame pairs; None
+    where it saw no such motion."""
+    hs = (layers or {}).get("held_still") or {}
+    still = hs.get("still_again_share") if hs.get("share_of_pairs") is not None else None
+    if still is None:
+        return None
+    from .layers import scene_state
+    state = scene_state(layers) or {}
+    if state.get("state") == "under":
+        return (f"the background moved across the picture, about {state['px_per_frame']:.0f} pixels a frame, in {state['read']} "
+                f"of {state['blocks']} blocks of frames")
+    return None if still > 0.5 else f"the background moved across the picture in {1 - still:.0%} of the frame pairs"
+
+
+def _platform_seen(own_ship=None, layers=None):
     """Whether the camera moved while the object was tracked, for the speed in body lengths (B7, 2026-11-02): dict(moving,
     why), `moving` True where the aircraft's own speed is given (`own_ship`) or the layers step saw the background move
     across the picture (its `held_still`: still again in under half the frame pairs; or its blocks of frames read the
@@ -910,7 +967,8 @@ def platform_of(own_ship=None, layers=None):
                                  "the camera turned or moved, and the rate over the size holds the camera's motion")
 
 
-def _class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, platform, own_ship, layers, t0, t1, n0, n1):
+def _class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, platform, own_ship, layers, t0, t1, n0, n1,
+                    still_camera=None):
     """The kinematics stage's two readings against the sourced class table (method section 61; IDEAS.md Av11 and Av10), as
     the fields `body_lengths` and `load_curve`: the speed in body lengths a second as a lower bound
     (`envelopes.body_lengths`: from the length given, where the camera did not move), and the turn as a load-factor curve
@@ -918,9 +976,10 @@ def _class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, 
     the bend itself, which needs no width; the track drawn back through a lens given first, as the stage's own turn is).
     Each carries its own `power` and `why`: as tau's reading does (method section 33), they add nothing to the stage's
     no-power list, which every report's count would then carry. Kept in a function of its own, called from one line
-    after the stage's fields, so that it reads nothing of how the stage orders its own work."""
+    after the stage's fields, so that it reads nothing of how the stage orders its own work. `still_camera`: a person
+    said the camera stood still (`--still-camera`; method section 131), which `platform_of` weighs against the pixels."""
     from . import envelopes, projective
-    still = platform or platform_of(own_ship, layers)
+    still = platform or platform_of(own_ship, layers, still_camera)
     lengths = envelopes.body_lengths(fit["v_px"], size_px, "given" if size_px else None,
                                      (blur or {}).get("resolved") if size_px else None, still)
     if fit.get("held"):
@@ -939,6 +998,19 @@ def _class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, 
     except Exception:                           # noqa: BLE001 -- no turn rate is then read, and the reading says so
         shape = span = None
     return dict(body_lengths=lengths, load_curve=envelopes.load_curve(shape, span, still, lengths))
+
+
+def still_said(fields, res, given):
+    """Where a person said the camera stood still (`--still-camera`; method section 131): the field `still_camera`, `given`
+    (`platform_of`'s answer with their word: given, moving, why, and where the pixels disagree, contradicts and saw), and
+    the stage's result line. Nothing where it was not given (`given` None), so a case without it is as it was."""
+    if not given:
+        return
+    fields["still_camera"] = given
+    res["still camera"] = ("given (--still-camera): its own speed is 0, and the readings against the class table take it"
+                           if not fields["still_camera"].get("contradicts") else
+                           "given (--still-camera), but " + fields["still_camera"]["saw"] + ": the two disagree, and what needs "
+                           "a still camera is not read")
 
 
 def _class_said(fields, res):
@@ -966,7 +1038,7 @@ def _class_figure(fields, out):
 
 def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None, n1=None, range_m=None,
                range_rate=None, theta_deg=None, size_px=None, ref=None, blur=None, ground_speed=None, own_ship=None,
-               out=None, height=None, extent_px=None, range_max=None, line_of_sight=None, layers=None):
+               out=None, height=None, extent_px=None, range_max=None, line_of_sight=None, layers=None, still=None):
     """What the motion permits: v_px fitted against wall-clock time, and whatever the scale,
     a range and a reference allow beyond it -- bounds, not a speed. `ref` is
     dict(px, len_m[, range_ratio, what]). `blur` is forensics.point_blur's measure of how
@@ -998,7 +1070,11 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
     (`lens.carried`). The rate, the speed band
     and the smear stay the picture's, in the pixels a person can count; k is the lens's along the track. With no lens
     given, a track that misses the test is asked whether a lens alone could account for it (`lens.could_be`, kept as the
-    test's `lens_could`, said by `projective.lens_could`)."""
+    test's `lens_could`, said by `projective.lens_could`).
+
+    `still` (`--still-camera`; D1, method section 131): a person said the camera stood still and did not turn. The camera's
+    word goes to `platform_of` with the layers step's fields, and the field `still_camera` records what came of it (given,
+    and whether the pixels disagree: `still_said`); kept only where it was given, so that every other case is as it was."""
     from . import projective
     par, par_npw, par_said = parallax(ground_speed, own_ship, line_of_sight)
     fit = kin.fit_v_px(track, fps, t0, t1, n0, n1) if track else None
@@ -1027,7 +1103,9 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
         band, series = got
     elif band_why is None:
         band_why = f"fewer than {kin.BAND_MIN} points in the window once repeated frames are dropped"
+    given_still = platform_of(own_ship, layers, True) if still else None     # a person's word, weighed (section 131)
     red = kin.Reduction(fit["v_px"], fps, scale, R_m=range_m, range_rate=range_rate, theta_deg=theta_deg,
+                        v_own=0.0 if given_still and not given_still.get("contradicts") else None,
                         size_px=size_px, ref=ref, tag=tag, fit=fit, band=band, R_max=range_max,
                         v_top=kin.fastest_rate(track, fps, fit, band, t0, t1, n0, n1) if range_max is not None else None)
     D, D_from = ((size_px, "given") if size_px else ((blur or {}).get("object_fwhm_px"), "measured: the object's width at half its peak")
@@ -1059,7 +1137,7 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
             _beside.close()
     speed = red.speed()
     bl = kin.body_lengths_per_s(fit["v_px"], size_px) if size_px else None
-    platform = platform_of(own_ship, layers) if bl else None
+    platform = platform_of(own_ship, layers, still) if bl else None
     bar = kin.scale_bar_speed(fit["v_px"], ref["px"], ref["len_m"], ref.get("range_ratio", 1.0)) if ref else None
     fields = dict(v_px_per_s=fit["v_px"], direction_deg=fit["direction_deg"], uniform=fit["uniform"], fit=fit,
                   omega_rad_per_s=red.omega, relative_speed_m_per_s=speed,
@@ -1071,7 +1149,8 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
                   quotable=fit["uniform"], missing=red.missing, resolution=blur, parallax=par,
                   range_m=range_m, range_max_m=range_max, range_rate_m_per_s=range_rate, theta_deg=red.theta_deg, size_px=size_px, fps=float(fps),
                   band=band, projective=proj, turn=turn, smear=smear, models=models, width_px=dict(px=D, how=D_from) if D else None)
-    fields.update(_class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, platform, own_ship, layers, t0, t1, n0, n1))
+    fields.update(_class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, platform, own_ship, layers, t0, t1, n0, n1,
+                                  still_camera=still))
     if scale.stretched:                                   # the rate in square pixels along the track, and what it was worth (section 40)
         fields.update(pixel_aspect=scale.aspect, square_per_px=red.along, v_square_px_per_s=fit["v_px"] * red.along)
     res = dict(v_px=f"{fit['v_px']:.1f} px/s" + (f" in the file's pixels; {fit['v_px'] * red.along:.1f} square px/s along the track "
@@ -1085,6 +1164,7 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
                               "yes" if fit["uniform"] else "NO -- v_px does not describe this motion")
     files, npw = [], []
     res.update(projective.said(proj, turn, smear))
+    still_said(fields, res, given_still)
     _class_said(fields, res)
     if models:
         res["motion models"] = projective.models_said(models)
@@ -1307,7 +1387,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
              range_max_m=None, ref_px=None, ref_m=None, range_ratio=None, size_px=None, mask_rows=None, names=None, dark_below=None, ground_speed=None,
              own_ship=None, line_of_sight=None, aperture=None, beat_rule=None, avoid=None, procs=None, black_hot=False, height=None, horizon=None,
              visibility=None, haze_reference=None, band=None, pupil=None, focus_at=None, ground_scale=None, lens_k1=None, pixel_aspect=None,
-             lens_k2=None, verbose=False, clip=None, say=print, progress=None, stop=None, sheet=None, masks=None,
+             lens_k2=None, still_camera=None, verbose=False, clip=None, say=print, progress=None, stop=None, sheet=None, masks=None,
              flicker_of=None, siblings=None, segment=None, started=None, no_phone=False, dense=False, follow=None):
     """One clip through every stage, into one Case. Returns (case, clip, files written).
 
@@ -1394,7 +1474,8 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
     # (`add_known`) without losing what was known before
     check_known(fov=fov, graticule=graticule, fields=fields, height=height, horizon=horizon, visibility=visibility,
                 haze_reference=haze_reference, band=band, pupil=pupil, focus_at=focus_at, ground_scale=ground_scale,
-                range_m=range_m, range_max_m=range_max_m, lens_k1=lens_k1, lens_k2=lens_k2, pixel_aspect=pixel_aspect)
+                range_m=range_m, range_max_m=range_max_m, lens_k1=lens_k1, lens_k2=lens_k2, pixel_aspect=pixel_aspect,
+                still_camera=still_camera, own_ship=own_ship)
     aspect = aspect_of(pixel_aspect)[0]                   # the number alone, for the stages whose own commands take it as one
     if fields and not isinstance(fields, str):         # as it would be typed: the case keeps it, and its commands say it
         fields = ",".join(f"{a}-{b}:{d:g}" for a, b, d in parse_fields(fields))
@@ -1405,7 +1486,8 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                                    line_of_sight=line_of_sight,
                                    aperture=aperture, beat_rule=beat_rule, black_hot=black_hot or None, height=height, horizon=horizon,
                                    visibility=visibility, haze_reference=haze_reference, band=band, pupil=pupil, focus_at=focus_at,
-                                   ground_scale=ground_scale, lens_k1=lens_k1, lens_k2=lens_k2, pixel_aspect=pixel_aspect).items()
+                                   ground_scale=ground_scale, lens_k1=lens_k1, lens_k2=lens_k2, pixel_aspect=pixel_aspect,
+                                   still_camera=still_camera or None).items()
              if v is not None}
 
     def at(name):
@@ -1482,6 +1564,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                               height=height, horizon=horizon, visibility=visibility, haze_reference=haze_reference,
                               band=band, pupil=pupil, focus_at=focus_at, ground_scale=ground_scale, lens_k1=lens_k1,
                               lens_k2=lens_k2, pixel_aspect=pixel_aspect,            # as given, with where it was read: the Reproduce line carries it (2026-11-02)
+                              still_camera=still_camera or None,                     # the flag alone (method section 131)
                               avoid=avoid if isinstance(avoid, str) else None,
                               only=",".join(only) if only else None, skip=",".join(skip) if skip else None,
                               i_looked=i_looked is True, no_phone=bool(no_phone), dense=bool(dense), **given))
@@ -1734,7 +1817,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                            ground_speed=ground_speed, own_ship=own_ship, line_of_sight=line_of_sight, out=prefix, height=clip.H,
                            extent_px=tcheck["size_px"] if tzoomed else  # its box, the zoom out, as its track
                            (case.stages.get("track", {}).get("fields") or {}).get("object_size_px"),
-                           range_max=range_max_m, layers=(case.stages.get("layers") or {}).get("fields"))
+                           range_max=range_max_m, layers=(case.stages.get("layers") or {}).get("fields"), still=still_camera)
             if f.carry:
                 say("  " + f.carry["reduction"].report().replace("\n", "\n  "))
             if trk_one is not trk:
