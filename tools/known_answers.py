@@ -20,6 +20,10 @@ and split by observing night into a part to set rules on and a part to score the
                                    object on the known object's boxes, its defect, or its p-value against each class,
                                    or NO POWER and why (method section 64); beside it, the same with the frame rate's
                                    range let go (a reading of the axes, not what `rank` says)
+       with --class TABLE          (KA7, method section 126) `rank` again on the same records against the standing test's
+                                   own class of aircraft at 60 frames a second, a private controls table made from the
+                                   set part by --make-class; where the class shares the object's night (the set part)
+                                   the p-value is the one with that night held out (cross-validation by night)
 
 The data are not in the repository. The Galileo Project's are theirs and unpublished, so the inputs live in a private
 folder (the KIT) given by path, and the run and its scorecard are written outside the repository (RUN). Only
@@ -43,6 +47,8 @@ Running (everything that imports the package goes through Slurm where there is a
     python3 tools/known_answers.py KIT RUN --check [--part set]          # did every step leave its files? no outcomes
     python3 tools/known_answers.py KIT --compare RUN_A RUN_B [--part set]   # object by object: what moved
     sbatch --array=0-21 tools/known_answers.sbatch KIT RUN               # the set part on 22 tasks of 4 CPUs
+    python3 tools/known_answers.py KIT RUN --make-class TABLE            # KA7: the set part's aircraft as a class (private)
+    python3 tools/known_answers.py KIT RUN --run --steps class --class TABLE   # rank on G's records against it (seconds)
 
 The code under test is this checkout's `src/` by default, or `--src DIR` (another checkout's src, e.g. a `git
 archive` snapshot), or `--src none --python VENV/bin/python` (an installed release: the run records its version).
@@ -67,6 +73,14 @@ of the time, and "unlike every class that could tell" is the list putting an ord
 alarm). No class holds clouds: a cloud unlike every class is the list's false alarm on a kind the classes do not hold,
 as AARO's balloons are in method section 64. A defect said of a known object is listed by rule. NO POWER is counted
 with its reasons: the classes' range of width, contrast and frame rate (E5) decides whether `rank` can speak at all.
+
+The standing test's own class (KA7). The labelled classes are all filmed at 30 frames a second, and these cameras run
+at 60, so E5 leaves `rank` with NO POWER on every object here. `--make-class` writes the set part's matched aircraft
+(a single object, no defect) as a class of `rank`'s controls table, `aircraft`, scored, with the observing night as
+its `video` so that `rank.calibrate` holds a night out whole, and the matched clouds as checks (unscored). It reads the
+set part only, always: the score part is the class's test. The table is the Galileo Project's data: it lives in the
+private kit, never in the repository or the data folder. Against it, an aircraft unlike the class at 0.05 is a miss of
+its own class (about 5 % if the class is valid), and a cloud unlike it is the class telling a cloud from an aircraft.
 """
 import argparse
 import csv
@@ -101,7 +115,11 @@ LEVEL = 0.95                  # the exact (Clopper-Pearson) interval's level
 G_STAGES = "ingest,survey,track,verify,layers,scale,kinematics,camera,groups,flicker,integrity,report"
 G_HALF = 3.0                  # px: a box's half-size where the kit has the track's centres alone (rank_controls' FLYER_HALF)
 G_AT = 0.05                   # the level `rank`'s list counts at (rank.LEVEL)
-STEPS = "flicker,run,drift,one,batch,rank"
+STEPS = "flicker,run,drift,one,batch,rank,class"
+# KA7: the standing test's own class, made from the set part by --make-class (method section 126)
+CLASS_SOURCE = "galileo-standing"       # the controls table's `source` for the class's rows and its checks
+CLASS_OF = {"flier": "aircraft", "drifter": "cloud"}   # a kind's class in the table: aircraft scored, clouds a check
+CLASS_LEVELS = (0.05, 0.10, 0.50)      # the held-out p-values' shares the scorecard reads (a valid class: about these)
 
 
 # ---- the kit ---------------------------------------------------------------------------------------------------------
@@ -291,6 +309,48 @@ print(json.dumps(dict(format="known-answers-g/1", controls=str(ctl), classes=cla
                       n_class={c: sum(x["class"] == c for x in scored) for c in classes}, clips=out)))
 """
 
+# KA7, run with the code under test: `rank`'s answer against the standing test's own class (`--class`) for each clip's
+# known object (the batch object G matched, known.json's `matched`) and for the others, and beside it the held-out
+# reading: the p-values against the class with the object's own night left out, the strata cut again on what is left.
+# Where the class has no clip of that night (the score part) the two are the same, and the scorecard counts that.
+CLASS_SNIPPET = r"""
+import json, sys
+from pathlib import Path
+from mcdonald import rank as R
+ranked, known_json, ctl, night = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+K = json.loads(known_json.read_text())
+rk = R.read_json(ranked / "rank.json") or {}
+objs = {o["key"]: o for o in rk.get("objects") or []}
+scored = [c for c in R.usable(R.read_controls(ctl)) if c["scored"]]
+classes = sorted({c["class"] for c in scored})
+edges = R.strata_edges(scored)
+rest = [c for c in scored if c["video"] != night]
+edges_out = R.strata_edges(rest)
+KEEP = ("p", "why", "axis", "z", "n")
+def short(o):
+    d = o.get("defects") or []
+    return dict(key=o["key"], defect=d[0][0] if d else "", kind=o.get("kind"), stratum=o.get("stratum"), p_max=o.get("p_max"),
+                nearest=o.get("nearest"), classes_with_power=o.get("classes_with_power", 0),
+                ps={c: {k: v for k, v in (x or {}).items() if k in KEEP} for c, x in (o.get("ps") or {}).items()})
+def held(o):
+    if o.get("defects") or o.get("kind") == "group" or not classes:
+        return None
+    ps = R.pvalues(o["axes"], rest, classes, edges_out)
+    p, near, k = R.least_unlike(ps)
+    return dict(p_max=p, nearest=near, classes_with_power=k, stratum=R.stratum(o["axes"], edges_out),
+                ps={c: {k_: v for k_, v in x.items() if k_ in KEEP} for c, x in ps.items()})
+out = []
+for c in K.get("clips") or []:
+    o = objs.get(c.get("matched")) if c.get("matched") else None
+    mine = [x for x in objs.values() if x.get("video") == c["clip"] and (o is None or x["key"] != o["key"])]
+    out.append(dict(clip=c["clip"], matched=c.get("matched"), object=short(o) if o else None, held=held(o) if o else None,
+                    others=[dict(short(x), held=held(x)) for x in mine]))
+print(json.dumps(dict(format="known-answers-class/1", controls=str(ctl), classes=classes, edges=edges, edges_held=edges_out,
+                      night=night, shares_night=len(rest) < len(scored), nights=len({c["video"] for c in scored}),
+                      n_class={c: sum(x["class"] == c for x in scored) for c in classes},
+                      n_held={c: sum(x["class"] == c for x in rest) for c in classes}, clips=out)))
+"""
+
 
 def there(path):
     """A step's output is there: the file has content, and a JSON file parses. A node that dies can leave a file's name
@@ -387,6 +447,17 @@ def run_object(oid, K, args, run, cpus):
                 step([py, "-c", MATCH_SNIPPET, g / "rank", g / "truths.json", ctl], g / "known.json", g, env, g / "match.log", alone=alone)
             (g / "rank.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
             times["rank"] = (rc, w, u)
+        recs = g / "rank" / "rank_records.json.gz"
+        if ("class" in args.steps and args.cls and cl and there(g / "known.json") and there(recs)
+                and (args.again or not there(g / "known_class.json"))):
+            cls = Path(args.cls).resolve()
+            rc, w, u = step([py, "-m", "mcdonald", "rank", "--records", recs, "--controls", cls, "--out", g / "rank_class", "--json"],
+                            None, g, env, g / "rank_class.log", alone=alone)
+            if rc == 0:
+                step([py, "-c", CLASS_SNIPPET, g / "rank_class", g / "known.json", cls, objs[oid].get("session", "")],
+                     g / "known_class.json", g, env, g / "class.log", alone=alone)
+            (g / "class.rc").write_text(f"{rc} {w:.1f} {u:.1f}\n")
+            times["class"] = (rc, w, u)
     return times
 
 
@@ -505,7 +576,8 @@ def read_object(run, oid, clips):
     one = load_json(base / "one" / "drift.json")
     gp = path_of(run, oid)
     got = dict(verdict=verdict_of(env), tests=tests_of(env), one=verdict_of(one), one_tests=tests_of(one),
-               one_gate=path_of(run, oid, "one").get("path_gate"), path=gp, clips=[], g=load_json(base / "g" / "known.json"))
+               one_gate=path_of(run, oid, "one").get("path_gate"), path=gp, clips=[], g=load_json(base / "g" / "known.json"),
+               gc=load_json(base / "g" / "known_class.json"))
     for t in ((env or {}).get("results") or {}).get("tests") or []:
         if t.get("test") == "T3":
             got["t3"] = t
@@ -788,13 +860,14 @@ def score(K, run, ids):
     add("F size", "fliers", f"within a factor of {SIZE_FACTOR:g}", inside, len(ratio))
 
     md += score_g(got, objs, ids, groups, by_group, by_kind, add)
+    md += score_class(got, objs, ids, groups, by_group, by_kind, add)
 
     # the run's health
     md.append("## The run\n")
-    health = {"drift.rc": [], "one": [], "flicker.rc": [], "run.rc": [], "batch.rc": [], "rank.rc": []}
+    health = {"drift.rc": [], "one": [], "flicker.rc": [], "run.rc": [], "batch.rc": [], "rank.rc": [], "class.rc": []}
     for i in ids:
         b = Path(run) / "obj" / i
-        for f in ("batch.rc", "rank.rc"):
+        for f in ("batch.rc", "rank.rc", "class.rc"):
             if (b / "g" / f).exists():
                 health[f].append((b / "g" / f).read_text().split())
         for f in (b / "drift" / "drift.rc",):
@@ -986,6 +1059,208 @@ def score_g(got, objs, ids, groups, by_group, by_kind, add):
     return md
 
 
+# ---- KA7: the standing test's own class --------------------------------------------------------------------------------
+def _cell(v):
+    """A controls table's cell, exact: a float as Python's shortest round trip (rank.read_controls reads any float)."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return str(int(v))
+    return repr(float(v)) if isinstance(v, float) else str(v)
+
+
+def make_class(K, run, ids, out):
+    """KA7: write the set part's known objects that G matched as a controls table `mcdonald rank --controls` reads
+    (rank.read_controls' columns, rank.AXES as G's known.json carries them): each flier's clip as `aircraft`, scored,
+    each drifter's as `cloud`, a check (unscored); a defect or a group kept and marked (rank.usable leaves it out of
+    any class). `video` is the observing night, so `rank.calibrate` leaves a night out whole. The set part only, always:
+    the score part is the class's test, read once at a release. Returns a summary dict."""
+    cfg, objs, clips = K
+    bad = [i for i in ids if objs[i]["part"] != "set"]
+    if bad:
+        raise SystemExit(f"--make-class reads the set part only: {len(bad)} object(s) of the score part were asked for. "
+                         "The class is scored on the score part at a release; it is never made from it.")
+    rows, axes, missing = [], None, []
+    for i in ids:
+        o = objs[i]
+        if o["kind"] not in CLASS_OF or not clips.get(i):
+            continue
+        k = load_json(Path(run) / "obj" / i / "g" / "known.json")
+        if k is None:
+            missing.append(i)
+            continue
+        for c in k.get("clips") or []:
+            ob, ax = c.get("object"), c.get("axes")
+            if not c.get("matched") or not ob or not ax:
+                continue
+            if axes is None:
+                axes = list(ax)
+            elif list(ax) != axes:
+                raise SystemExit(f"{i} {c['clip']}: its axes are not the other clips' ({', '.join(sorted(set(ax) ^ set(axes)))}): "
+                                 "G's files were made by versions of `rank` with different axes")
+            rows.append(dict(source=CLASS_SOURCE, cls=CLASS_OF[o["kind"]], scored=o["kind"] == "flier", video=o.get("session", ""),
+                             key=ob["key"], truth=f"{i}/{c['clip']}", on=c.get("on", 0), shared=c.get("shared", 0),
+                             kind=ob.get("kind") or "single", defect=ob.get("defect") or "", axes=ax))
+    if not rows:
+        raise SystemExit(f"{run}: no known object matched in G's files of the set part (run --steps batch,rank first)")
+    made = sorted({(((load_json(m) or {}).get("code") or {}).get("version"), (load_json(m) or {}).get("commit") or "")
+                   for m in (Path(run) / "meta").glob("*.json")}, key=str)
+    usable = [r for r in rows if r["scored"] and not r["defect"] and r["kind"] == "single"]
+    nights = sorted({r["video"] for r in usable})
+    head = ["# The Galileo Project's standing test, set part: a class of `mcdonald rank` for its cameras at 60 frames a second "
+            "(KA7; the toolkit's docs/method.md section 126).",
+            "# PRIVATE: the Galileo Project's data. Never in the mcdonald repository or its data folder; aggregate numbers only "
+            "in public files.",
+            f"# Made {time.strftime('%Y-%m-%d')} by tools/known_answers.py --make-class from {Path(run).resolve()}: "
+            f"{len(ids)} objects of the set part; G's batches by "
+            + ("; ".join(f"mcdonald {v}" + (f" ({c})" if c else "") for v, c in made) or "a version not recorded") + ".",
+            f"# Class `aircraft` (scored): {len(usable)} clips of a single object with no defect, on {len(nights)} nights. "
+            "Class `cloud`: a check, unscored. A defect or a group is kept and marked, and is in no class.",
+            "# `video` is the observing night (the local day, UTC - 8 h): rank's calibration leaves a night's clips out together."]
+    with open(out, "w", newline="") as f:
+        f.write("\n".join(head) + "\n")
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        w.writerow(["source", "class", "scored", "video", "key", "truth", "on", "shared", "kind", "defect"] + axes)
+        for r in rows:
+            w.writerow([r["source"], r["cls"], int(r["scored"]), r["video"], r["key"], r["truth"], r["on"], r["shared"], r["kind"],
+                        r["defect"]] + [_cell(r["axes"].get(a)) for a in axes])
+    con = sorted(r["axes"]["contrast"] for r in usable if r["axes"].get("contrast"))
+    summ = dict(rows=len(rows), usable=len(usable), nights=len(nights), missing=missing,
+                checks=sum(not r["scored"] and not r["defect"] and r["kind"] == "single" for r in rows),
+                marked=sum(bool(r["defect"]) or r["kind"] != "single" for r in rows),
+                median_contrast=statistics.median(con) if con else None, made=made)
+    print(f"{out}: {summ['rows']} rows; class aircraft {summ['usable']} usable clips on {summ['nights']} nights (median contrast "
+          f"{summ['median_contrast']}); {summ['checks']} clouds as checks; {summ['marked']} marked (a defect or a group)"
+          + (f"; no G files for {len(missing)} objects: {', '.join(missing[:5])}" if missing else ""))
+    return summ
+
+
+def class_state(c):
+    """What `rank` could say of one clip's known object against the class: 'not found', 'defect', 'group', 'no power',
+    'power' (read from known_class.json's held-out reading, which is rank's own where the class has none of its night)."""
+    o = c.get("object")
+    if not c.get("matched") or o is None:
+        return "not found"
+    if o.get("defect"):
+        return "defect"
+    if o.get("kind") == "group":
+        return "group"
+    return "power" if (c.get("held") or {}).get("p_max") is not None else "no power"
+
+
+def _p(r, cls):
+    return num((((r or {}).get("ps") or {}).get(cls) or {}).get("p"))
+
+
+def boot_groups(groups, seed=SEED, draws=BOOT):
+    """The 95 % range of a share from a bootstrap that draws whole groups (nights): groups = [[bool...]...]."""
+    import random
+    groups = [g_ for g_ in groups if g_]
+    if not groups:
+        return None
+    rng = random.Random(seed)
+    shares = []
+    for _ in range(draws):
+        pick = [groups[rng.randrange(len(groups))] for _ in groups]
+        n = sum(len(x) for x in pick)
+        shares.append(sum(sum(x) for x in pick) / n if n else 0.0)
+    shares.sort()
+    return shares[int(0.025 * draws)], shares[int(0.975 * draws) - 1]
+
+
+def score_class(got, objs, ids, groups, by_group, by_kind, add):
+    """Section G with the standing test's own class (KA7): what `rank` says of each clip's known object against it, as
+    the held-out reading where the class holds the object's night (cross-validation by night), and rank's own where it
+    does not (the two are then the same: counted)."""
+    heads = [(i, got[i]["gc"]) for i in ids if got[i].get("gc")]
+    if not heads:
+        return []
+    h = heads[0][1]
+    own = CLASS_OF["flier"]
+    classes = h.get("classes") or []
+    nc = h.get("n_class") or {}
+    shares = [i for i, x in heads if x.get("shares_night")]
+    md = ["## G with the standing test's own class (KA7, method section 126): `rank` against the set part's aircraft\n",
+          f"Controls: `{Path(h.get('controls') or '').name}`: " + ", ".join(f"{c} {nc.get(c)} usable clips" for c in classes)
+          + f" on {h.get('nights')} nights; strata cut at {h.get('edges')}. {len(shares)} of {len(heads)} objects share a night "
+          "with the class. For those the p-value counted is the held-out one, with that night's clips left out of the class "
+          "and its strata cut again (cross-validation by night): `rank`'s own answer there holds a clip against a class with "
+          "itself in it. Where the class has none of an object's nights the two are the same, and are counted below.\n",
+          f"| who | clips | the known object single, no defect | with power | unlike the {own} at 0.05 | at 0.10 | at or under 0.50 | "
+          f"objects unlike on a clip at 0.05 |", "|---|---|---|---|---|---|---|---|"]
+    whos = [(g, by_group[g]) for g in groups] + [(f"all {PLURAL[k]}", by_kind[k]) for k in ("flier", "drifter") if by_kind[k]]
+    for who, mem in whos:
+        cl = [(i, c) for i in mem for c in ((got[i].get("gc") or {}).get("clips") or [])]
+        if not cl:
+            continue
+        st = [class_state(c) for _, c in cl]
+        sing = [c for (_, c), s in zip(cl, st) if s in ("power", "no power")]
+        pw = [(i, c) for (i, c), s in zip(cl, st) if s == "power"]
+        ps = [_p(c["held"], own) for _, c in pw]
+        ps = [p for p in ps if p is not None]
+        le = {a: sum(p <= a for p in ps) for a in CLASS_LEVELS}
+        objs_hit = sum(any(class_state(c) == "power" and (_p(c["held"], own) or 1) <= G_AT for c in got[i]["gc"]["clips"])
+                       for i in mem if got[i].get("gc"))
+        n_obj = sum(bool(got[i].get("gc")) for i in mem)
+        md.append(f"| {who} | {len(cl)} | {len(sing)} | {len(pw)} | {rate_said(le[0.05], len(ps))} | {rate_said(le[0.10], len(ps))} | "
+                  f"{rate_said(le[0.50], len(ps))} | {objs_hit} of {n_obj} |")
+        add("G class", who, "clips", len(cl), len(cl))
+        add("G class", who, "single, no defect", len(sing), len(cl))
+        add("G class", who, "with power", len(pw), len(sing))
+        for a in CLASS_LEVELS:
+            add("G class", who, f"unlike the {own} at {a:.2f}", le[a], len(ps))
+        add("G class", who, f"objects unlike on a clip at {G_AT:.2f}", objs_hit, n_obj)
+    md.append("")
+    key = []
+    for kind in ("flier", "drifter"):
+        cl = [(i, c) for i in by_kind[kind] for c in ((got[i].get("gc") or {}).get("clips") or [])]
+        sing = [(i, c) for i, c in cl if class_state(c) in ("power", "no power")]
+        if not sing:
+            continue
+        why = {name: 0 for name, _ in NO_POWER_WHY}
+        drove = {}
+        nights = {}
+        for i, c in sing:
+            x = ((c.get("held") or {}).get("ps") or {}).get(own) or {}
+            for name, test in NO_POWER_WHY:
+                why[name] += bool(test(x.get("why") or ""))
+            if x.get("p") is not None:
+                nights.setdefault(objs[i].get("session", ""), []).append(x["p"] <= G_AT)
+                if x["p"] <= G_AT:
+                    drove[x.get("axis")] = drove.get(x.get("axis"), 0) + 1
+        k = sum(sum(v) for v in nights.values())
+        n = sum(len(v) for v in nights.values())
+        b = boot_groups(list(nights.values()))
+        key.append(f"- {PLURAL[kind]}: {n} of {len(sing)} clips of a single object with no defect have power against the {own}; "
+                   f"no power for " + (", ".join(f"{a} {v}" for a, v in why.items() if v) or "no reason")
+                   + f". Unlike the {own} at {G_AT:.2f}: {rate_said(k, n)}" + (f", {100 * b[0]:.0f}-{100 * b[1]:.0f} % over nights"
+                                                                                 if b else "")
+                   + ("; the measure that set it apart: " + ", ".join(f"{a} {v}" for a, v in sorted(drove.items(), key=lambda kv: -kv[1]))
+                      if drove else "")
+                   + (" (the class's own false alarm: about 5 % if it is valid)" if kind == "flier" else
+                      " (the class telling a cloud from an aircraft)"))
+        for a, v in why.items():
+            add("G class no power", PLURAL[kind], a, v, len(sing))
+        for a, v in drove.items():
+            add("G class drove", PLURAL[kind], str(a), v, k)
+    same = [(c.get("object") or {}, c.get("held") or {}) for i, x in heads if not x.get("shares_night") for c in x.get("clips") or []
+            if class_state(c) == "power"]
+    agree = sum(_p(o, own) == _p(r, own) for o, r in same)
+    if same:
+        key.append(f"- where the class holds none of the object's nights, `rank`'s own answer and the held-out reading agree on "
+                   f"{agree} of {len(same)} clips (they must: the class is then the same)")
+    add("G class", "objects of nights not in the class", "rank's answer = the held-out reading", agree, len(same))
+    others = [o for _, x in heads for c in x.get("clips") or [] for o in c.get("others") or []]
+    op = [o for o in others if (o.get("held") or {}).get("p_max") is not None]
+    ou = sum(_p(o["held"], own) is not None and _p(o["held"], own) <= G_AT for o in op)
+    key.append(f"- other batch objects in the clips (what they are is not known): {len(others)}, {len(op)} with power against the "
+               f"{own}, {ou} of them unlike it at {G_AT:.2f}")
+    add("G class", "others", "with power", len(op), len(others))
+    add("G class", "others", f"unlike the {own} at {G_AT:.2f}", ou, len(op))
+    md += key + [""]
+    return md
+
+
 def write_score(K, run, ids, part):
     md, rows = score(K, run, ids)
     out = Path(run) / f"scorecard_{part}.md"
@@ -998,8 +1273,9 @@ def write_score(K, run, ids, part):
     print(f"written: {out} and {out.with_suffix('.tsv')}")
 
 
-def check(K, run, ids, steps=frozenset(STEPS.split(","))):
-    """Whether every step of `steps` left its files, object by object: no outcome is read."""
+def check(K, run, ids, steps=frozenset(STEPS.split(",")), cls=None):
+    """Whether every step of `steps` left its files, object by object: no outcome is read. The class step's file
+    (known_class.json) is asked for only where a class table is given (`cls`)."""
     cfg, objs, clips = K
     missing = []
     for i in ids:
@@ -1009,6 +1285,8 @@ def check(K, run, ids, steps=frozenset(STEPS.split(","))):
             want.append(b / "one" / "drift.json")
         if clips.get(i) and steps & {"batch", "rank"}:
             want.append(b / "g" / "known.json")
+        if clips.get(i) and "class" in steps and cls:
+            want.append(b / "g" / "known_class.json")
         for c in clips.get(i, []):
             if "flicker" in steps:
                 want.append(b / "flicker" / stem(c) / "flicker.rc")
@@ -1058,6 +1336,15 @@ def compare(K, run_a, run_b, ids):
                 diffs.append(f"{clip} batch objects {x.get('batch_objects')} -> {y.get('batch_objects')}")
         if set(ga) != set(gb) and ga and gb:
             diffs.append(f"rank run on {len(ga)} -> {len(gb)} clips")
+        ca = {c["clip"]: c for c in ((a.get("gc") or {}).get("clips") or [])}
+        cb = {c["clip"]: c for c in ((b.get("gc") or {}).get("clips") or [])}
+        for clip in sorted(set(ca) & set(cb)):
+            x, y = ca[clip], cb[clip]
+            if class_state(x) != class_state(y):
+                diffs.append(f"{clip} class {class_state(x)} -> {class_state(y)}")
+            px, py_ = num((x.get("held") or {}).get("p_max")), num((y.get("held") or {}).get("p_max"))
+            if (px is None) != (py_ is None) or (px is not None and abs(px - py_) > 1e-12):
+                diffs.append(f"{clip} class p {px} -> {py_}")
         for k in ("height_m", "speed_m_s"):
             x, y = num(a["path"].get(k)), num(b["path"].get(k))
             if (x is None) != (y is None) or (x is not None and abs(x - y) > 1e-9 * max(1.0, abs(x))):
@@ -1083,6 +1370,11 @@ def main(argv=None):
     ap.add_argument("--steps", default=STEPS, help=f"which steps --run takes ({STEPS})")
     ap.add_argument("--controls", default=str(Path(os.environ.get("MCDONALD_DATA", "")) / "controls" / "rank_controls.tsv"),
                     help="the controls' table `rank` is given (G; default the data folder's controls/rank_controls.tsv)")
+    ap.add_argument("--class", dest="cls", metavar="TABLE",
+                    help="KA7: the standing test's own class (a private controls table made by --make-class); the step "
+                         "`class` holds G's records against it")
+    ap.add_argument("--make-class", metavar="TABLE", help="KA7: write the set part's matched aircraft (and clouds, as checks) "
+                                                          "from RUN's G files as a controls table; the set part only")
     ap.add_argument("--src", default=str(REPO / "src"), help="the code under test: a src folder, or none (the interpreter's own)")
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--cpus", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", "4")), help="CPUs a step may use")
@@ -1103,14 +1395,21 @@ def main(argv=None):
         ap.error("RUN is needed")
     args.run = str(Path(args.run).resolve())           # each step runs in a folder of its own
     ids = chosen(objs, args.part, args.only)
+    if args.make_class:
+        if args.part != "set" or any(objs[i]["part"] != "set" for i in args.only or [] if i in objs):
+            ap.error("--make-class reads the set part only (--part set): the score part is the class's test")
+        make_class(K, args.run, ids, args.make_class)
+        return 0
     if args.do_run:
         guard(objs, ids, getattr(args, UNSEAL), one_ok=True)
         if args.steps & {"rank"} and not Path(args.controls).is_file():
             ap.error(f"--controls {args.controls}: no such file (G needs the controls' table `rank` is held against)")
+        if args.cls and not Path(args.cls).is_file():
+            ap.error(f"--class {args.cls}: no such file")
         run_all(args, K, ids)
     if args.check:
         guard(objs, ids, getattr(args, UNSEAL), one_ok=True)
-        return 1 if check(K, args.run, ids, args.steps) else 0
+        return 1 if check(K, args.run, ids, args.steps, args.cls) else 0
     if args.score:
         guard(objs, ids, getattr(args, UNSEAL))
         write_score(K, args.run, ids, args.part if not args.only else "only")

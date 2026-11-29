@@ -1010,6 +1010,187 @@ def test_known_answers_rank():
               "a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)")
 
 
+def test_known_answers_class():
+    """KA7 (method section 126): the standing test's own class of aircraft at 60 frames a second, on a drawn kit. The set
+    part's matched aircraft (12 nights, 4 cameras a night) are made a controls table by `--make-class` (clouds as checks,
+    a defect kept and marked; the score part refused); the runner's class step holds G's records against it with the real
+    `rank` command, and its held-out reading leaves an object's own night out of the class. On the score part (a night
+    the class does not hold) the two readings are the same; an aircraft drawn far out is unlike the class, one at 30
+    frames a second has NO POWER for the frame rate, and the clouds drawn apart are unlike it. A drawn kit only: the
+    real class is private (the Galileo Project's data) and is never read here."""
+    print("\nthe standing test's own class of aircraft (KA7, tools/known_answers.py --make-class, --class), drawn")
+    import argparse
+    import contextlib
+    import io
+    import json
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from contextlib import redirect_stdout
+    import numpy as np
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    from mcdonald import rank
+    rng = np.random.default_rng(20261128)
+    air = dict(beat_amp=0.02, light_var=0.05, light_over_bg=2.0, rate_scene_w=5.0)
+    ref = [dict(source="drawn", **{"class": "airplane"}, scored=True, video=f"v{i // 3}", key=f"airplane#{i}", truth="", on=0,
+                shared=0, defect="", axes=_drawn_class_axes(rng, air, float(rng.uniform(3, 9)), (40.0, 160.0)[i % 2], 30.0))
+           for i in range(80)]
+    path = {n: (100.0 + n, 200.0) for n in range(1, 301)}
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        objs, clips, recs = [], [], {}
+        for n in range(12):                                     # the set part: 12 nights, one aircraft on 4 cameras a night
+            oid = f"air{n:02d}"
+            objs.append((oid, "air", "flier", "set", f"2026-05-{n + 1:02d}"))
+            for c in range(4):
+                unit = f"cam-{c}_{n}{c}"
+                clips.append((oid, unit))
+                recs.setdefault(oid, []).append(_drawn_batch_record(
+                    td / "B" / oid, unit, 1, _drawn_class_axes(rng, air, float(rng.uniform(3, 9)), (40.0, 160.0)[c % 2], 60.0), path,
+                    **({"integrity": {"cadence": "PASS", "transient": "FLAG"}} if (n, c) == (0, 3) else {})))
+        cloud = dict(air, light_var=3.0, light_over_bg=40.0)
+        for n in range(2):                                      # two clouds of the set part, drawn far from the aircraft
+            oid = f"cloud{n}"
+            objs.append((oid, "clouds", "drifter", "set", f"2026-05-{n + 1:02d}"))
+            clips.append((oid, f"cam-9_{n}"))
+            recs[oid] = [_drawn_batch_record(td / "B" / oid, f"cam-9_{n}", 1, _drawn_class_axes(rng, cloud, 6.0, 40.0, 60.0), path)]
+        far = _drawn_class_axes(rng, air, 6.0, 160.0, 60.0)
+        far.update(light_over_bg=900.0)
+        for oid, ax in (("like", _drawn_class_axes(rng, air, 6.0, 160.0, 60.0)), ("far", far),
+                        ("slow", _drawn_class_axes(rng, air, 6.0, 160.0, 30.0))):
+            objs.append((oid, "air", "flier", "score", "2026-06-20"))     # the score part: a night the class does not hold
+            clips.append((oid, f"cam-5_{oid}"))
+            recs[oid] = [_drawn_batch_record(td / "B" / oid, f"cam-5_{oid}", 1, ax, path)]
+        rank.write_controls(td / "ref.tsv", ref)
+        kit, run = td / "kit", td / "run"
+        (kit / "clips").mkdir(parents=True)
+        (kit / "kit.json").write_text(json.dumps(dict(winds=[], ground_m=600.0)))
+        (kit / "objects.tsv").write_text("id\tgroup\tkind\tpart\tsession\n" + "".join("\t".join(o) + "\n" for o in objs))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\n" + "".join(
+            f"{i}\t{c}.mp4\tclips/{i}/{c}.mp4\ttracks/{c}.csv\t300\n" for i, c in clips))
+        for i, c in clips:
+            (kit / "clips" / i).mkdir(exist_ok=True)
+            (kit / "clips" / i / f"{c}_track.csv").write_text("frame,x,y,w,h,conf\n" + "".join(
+                f"{n},{x + 0.5},{y - 0.3},6.0,5.0,0.9\n" for n, (x, y) in path.items()))
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), MCDONALD_GPU="none")
+        K = ka.kit(kit)
+        bad = []
+        for oid, rs in recs.items():                            # G as the runner leaves it: rank's records and known.json
+            g = run / "obj" / oid / "g"
+            (g / "rank").mkdir(parents=True)
+            rank.write_json(g / "rank" / "rank_records.json.gz", dict(head={}, records=rs))
+            with redirect_stdout(io.StringIO()):
+                rc = rank.main(["--records", str(g / "rank" / "rank_records.json.gz"), "--controls", str(td / "ref.tsv"),
+                                "--out", str(g / "rank")])
+            truths = [dict(clip=Path(c["video"]).stem, kind="x", half=ka.G_HALF,
+                           track=str(kit / Path(c["video"]).with_name(f"{Path(c['video']).stem}_track.csv"))) for c in K[2][oid]]
+            (g / "truths.json").write_text(json.dumps(truths))
+            p = subprocess.run([sys.executable, "-c", ka.MATCH_SNIPPET, str(g / "rank"), str(g / "truths.json"), str(td / "ref.tsv")],
+                               capture_output=True, text=True, env=env)
+            (g / "known.json").write_text(p.stdout)
+            if rc or p.returncode:
+                bad.append((oid, rc, p.returncode, p.stderr[-200:]))
+        check(not bad, "G's records and matches made for every drawn object (the real rank command and the runner's snippet)", str(bad))
+        table = td / "private" / "standing_aircraft.tsv"
+        table.parent.mkdir()
+        with redirect_stdout(io.StringIO()):
+            summ = ka.make_class(K, run, ka.chosen(K[1], "set"), table)
+        ctl = rank.read_controls(table)
+        good = rank.usable(ctl)
+        sc = [c for c in good if c["scored"]]
+        check(summ["usable"] == 47 and summ["nights"] == 12 and summ["checks"] == 2 and summ["marked"] == 1
+              and {c["class"] for c in sc} == {"aircraft"} and {c["class"] for c in good if not c["scored"]} == {"cloud"}
+              and {c["video"] for c in sc} == {f"2026-05-{n + 1:02d}" for n in range(12)},
+              "--make-class: the set part's 47 single aircraft clips with no defect are the class, by night; the two clouds are "
+              "checks; the defect is kept and marked", str(summ))
+        x = next(c for c in ctl if c["key"] == "cam-0_00#1")
+        y = next(r for r in recs["air00"] if r["row"]["unit"] == "cam-0_00")
+        head = table.read_text().split("source\t")[0]
+        check(x["axes"] == rank.axes_of(y) and head.startswith("# The Galileo Project's standing test") and "PRIVATE" in head,
+              "the table keeps every axis exactly as G measured it, under a header that says it is private")
+        refused = []
+        for argv in ([str(kit), str(run), "--make-class", str(td / "x.tsv"), "--part", "score"],
+                     [str(kit), str(run), "--make-class", str(td / "x.tsv"), "--only", "far"]):
+            try:
+                with redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    ka.main(argv)
+                refused.append(False)
+            except SystemExit as e:
+                refused.append(e.code not in (0, None))
+        try:
+            ka.make_class(K, run, ["far"], td / "x.tsv")
+            refused.append(False)
+        except SystemExit:
+            refused.append(True)
+        check(refused == [True, True, True] and not (td / "x.tsv").exists(),
+              "the class is never made from the score part: --part score, an --only of it and the function itself refuse", str(refused))
+        args = argparse.Namespace(kit=str(kit), run=str(run.resolve()), python=sys.executable, src=str(ROOT / "src"), parallel=4,
+                                  cpus=1, work=str(td), steps={"class"}, again=False, cls=str(table), controls=str(td / "ref.tsv"),
+                                  task=0, of=1)
+        with redirect_stdout(io.StringIO()):
+            ka.run_all(args, K, sorted(recs))
+        made = {oid: json.loads((run / "obj" / oid / "g" / "known_class.json").read_text())
+                for oid in recs if ka.there(run / "obj" / oid / "g" / "known_class.json")}
+        rcs = {oid: (run / "obj" / oid / "g" / "class.rc").read_text().split()[0]
+               for oid in recs if (run / "obj" / oid / "g" / "class.rc").exists()}
+        check(len(made) == len(recs) and set(rcs.values()) == {"0"},
+              "the class step ran `rank --records` against the table and the held-out reading on every object", f"{len(made)}, {rcs}")
+        c0 = made["air05"]["clips"][0]
+        own_n, held_n = c0["object"]["ps"]["aircraft"].get("n"), c0["held"]["ps"]["aircraft"].get("n")
+        check(made["air05"]["shares_night"] and made["air05"]["n_held"]["aircraft"] == 43 and own_n is not None
+              and held_n is not None and held_n < own_n,
+              "on the set part the held-out reading leaves the object's own night (its 4 clips) out of the class", f"{own_n} -> {held_n}")
+        sp = [(c["object"]["ps"]["aircraft"].get("p"), c["held"]["ps"]["aircraft"].get("p"))
+              for oid in ("like", "far", "slow") for c in made[oid]["clips"]]
+        check(not any(made[o]["shares_night"] for o in ("like", "far", "slow")) and all(p == q for p, q in sp),
+              "on a night the class does not hold (the score part) rank's own answer and the held-out reading are the same", str(sp))
+        lk, fr, sl = (made[o]["clips"][0]["held"]["ps"]["aircraft"] for o in ("like", "far", "slow"))
+        check(lk.get("p") is not None and lk["p"] > 0.05 and fr.get("p") is not None and fr["p"] <= 0.05
+              and fr.get("axis") == "light_over_bg" and sl.get("p") is None and "fps 30" in sl.get("why", ""),
+              "an aircraft drawn like the class is not unlike it; one drawn far out is, by the measure planted; one at 30 frames a "
+              "second has NO POWER for the frame rate", f"{lk.get('p')}, {fr.get('p')} ({fr.get('axis')}), {sl.get('why', '')[:50]}")
+        cl = [made[f"cloud{n}"]["clips"][0]["held"]["ps"]["aircraft"].get("p") for n in range(2)]
+        check(all(p is not None and p <= 0.05 for p in cl), "the clouds drawn apart are unlike the aircraft, held out by night", str(cl))
+        page = (run / "obj" / "cloud0" / "g" / "rank_class" / "rank.md").read_text()
+        check("the clouds of the Galileo Project's standing test" in page and "| aircraft |" in page,
+              "rank's page names the class and its checks in words")
+        with redirect_stdout(io.StringIO()):
+            md, rows = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"]) for r in rows}
+        check("## G with the standing test's own class" in md and got.get(("G class", "all fliers", "single, no defect")) == (47, 48)
+              and got.get(("G class", "all fliers", "with power"), (0, 0))[1] == 47
+              and got.get(("G class", "all drifters", "unlike the aircraft at 0.05")) == (2, 2),
+              "the scorecard counts the set part's held-out reading: 47 single aircraft clips, both clouds unlike the class",
+              str(got.get(("G class", "all fliers", "unlike the aircraft at 0.05"))))
+        with redirect_stdout(io.StringIO()):
+            md2, rows2 = ka.score(K, run, ka.chosen(K[1], "score"))
+        got2 = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"]) for r in rows2}
+        check(got2.get(("G class", "all fliers", "unlike the aircraft at 0.05")) == (1, 2)
+              and got2.get(("G class", "air", "single, no defect")) == (3, 3)
+              and got2.get(("G class", "objects of nights not in the class", "rank's answer = the held-out reading")) == (2, 2),
+              "on the score part: the far one unlike the class, the 30-frame one with no power, rank's answer the held-out one",
+              str(got2.get(("G class", "all fliers", "unlike the aircraft at 0.05"))))
+        moved_run, cut_run = td / "moved", td / "cut"
+        shutil.copytree(run, moved_run)
+        shutil.copytree(run, cut_run)
+        k2 = json.loads((moved_run / "obj" / "like" / "g" / "known_class.json").read_text())
+        k2["clips"][0]["held"]["p_max"] = 0.001
+        (moved_run / "obj" / "like" / "g" / "known_class.json").write_text(json.dumps(k2))
+        (cut_run / "obj" / "like" / "g" / "known_class.json").unlink()
+        ids = ka.chosen(K[1], "all")
+        with redirect_stdout(io.StringIO()):
+            full = ka.check(K, run, ids, {"class"}, str(table))
+            miss = ka.check(K, cut_run, ids, {"class"}, str(table))
+            none = ka.check(K, cut_run, ids, {"class"}, None)
+            same = ka.compare(K, run, run, ids)
+            moved = ka.compare(K, run, moved_run, ids)
+        check(full == [] and len(miss) == 1 and none == [] and same == 0 and moved == 1,
+              "--check asks for the class step's file only with --class; --compare finds a moved class p-value",
+              f"{full}, {miss}, {none}, {same}, {moved}")
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -1027,6 +1208,7 @@ def main():
     test_find_replay()
     test_known_answers()
     test_known_answers_rank()
+    test_known_answers_class()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")
