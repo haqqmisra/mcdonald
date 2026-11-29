@@ -104,7 +104,8 @@ def judged_already(row, judged):
 
 def counts(rows):
     """The list in a table: rows by verdict, by set and class."""
-    out = [f"{len(rows)} judged rows ({', '.join(f'{v} {sum(r['verdict'] == v for r in rows)}' for v in VERDICTS)})"]
+    by = {v: sum(r["verdict"] == v for r in rows) for v in VERDICTS}     # no quotes reused inside an f-string: 3.10+
+    out = [f"{len(rows)} judged rows ({', '.join(f'{v} {by[v]}' for v in VERDICTS)})"]
     for s in SETS:
         R = [r for r in rows if r["set"] == s]
         if not R:
