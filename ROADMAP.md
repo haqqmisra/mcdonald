@@ -31,6 +31,12 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   results set aside (`mcdonald clear`, Start over in the window); two objects can be said to be one; Exercise 1 is
   PR169; the report's page is dark ink on white; every tooltip, and the conclusion on the report's card, is one short
   sentence.
+- **On the 0.6 line since 0.5.9 (to 2026-11-28, not yet released):** the triangulated objects as a standing test
+  (item 1 below, met); Find's development round against a held-out third of the labelled clips; the card and the CPU
+  in the same words; the amateur round (each frame's own clock, `edits`, `stars` and a blind plate solve, `sky`,
+  satellites, the object as its own template, the zoom's scale, the hand-held guard); and decision 14's file of open
+  questions, [docs/open-questions.md](docs/open-questions.md), answered by the maintainer on 2026-11-28. Its answer A2
+  set what 0.6.0 must meet (below).
 - **Known answers in hand.** The Yemen clip, AARO's Puerto Rico lanterns and the Santa Barbara helicopter (the drift
   paper's three); AARO's fourteen resolved cases; the labelled infrared set (432 tracks of birds, drones, airplanes
   and helicopters); the five Galileo Project flyers; and since 2026-11-12 the Galileo Project's triangulated objects
@@ -92,7 +98,8 @@ Added on 2026-11-17:
 | version | state to reach | done when |
 |---|---|---|
 | **0.5.8** | The drift paper's release | every number of the drift paper, on its three videos and on the triangulated clouds and aircraft, comes out of the released package by a documented command; each rule of the wind test has a measured rate |
-| **0.6** | Known answers at scale | the triangulated objects are a standing test of drift, size, speed and the beat; new footage of known objects goes in by one route and is run blind; every word a report's conclusion can use has a rate on things that are and things that are not |
+| **0.6** | Known answers at scale | the triangulated objects are a standing test of drift, size, speed and the beat; new footage of known objects goes in by one route and is run blind |
+| **0.6.x** | Rates in the report's own cell | every word a report's conclusion can use has a rate on things that are and things that are not (moved from 0.6 on 2026-11-28, open question A2) |
 | **0.7** | The catalog, object by object | `batch`'s table has a row an object; completeness per video from planted objects; the object the record describes found first on a stated share of a benchmark; a provisional case file for every PURSUE video |
 | **0.8** | The displays and the sensor's record | the data bars that are not redacted are read to the frame; what the pixels record of the sensor and the file is in `integrity` for every clip |
 | **0.9** | The walkthrough | a new person on each platform completes it from the docs alone; the same steps run as a test; the file formats declared stable; the JOSS checklist met |
@@ -195,8 +202,11 @@ footage of known objects expected in the coming weeks, make that one job with on
 5. **Rates in the report's own cell.** Each conclusion's false-alarm and miss rate at the case's own size, contrast
    and frame rate, with errors over videos, not tracks.
 
-**Needs:** the new footage; the Galileo Project's word on what of theirs may be published; airborne infrared of
-aircraft and helicopters.
+**Decided on 2026-11-28** (docs/open-questions.md A2): 0.6.0 goes out when items 1 and 2 are met. Item 5 moves to
+0.6.x, as a release of its own. Item 3 goes ahead as footage arrives. Item 4's run on all 144 videos moves to 0.7, beside
+completeness. The Galileo Project agreed to its aggregate numbers in public files (A1: "they will be co-authors").
+
+**Needs:** the new footage; airborne infrared of aircraft and helicopters.
 
 ## 0.7 -- The catalog, object by object
 
@@ -229,14 +239,16 @@ by decision 13's rule; JOSS submitted.
 
 | paper | status | waits on |
 |---|---|---|
-| Wind-borne drift (Scientific Reports draft) | drafted; cites 0.4.3; the triangulated controls designed, not written | **0.5.8** |
+| Wind-borne drift (Royal Society Open Science) | drafted, with the triangulated controls; cites 0.5.9 | nothing here |
+| `mcdonald audio`: what the sound of released sensor video records (Acta Acustica) | drafted | the audio branch's last round, released in 0.6.0 (A3) |
+| SkyBench: a benchmark for finding objects in sky video (DMLR) | drafted; its own repository; each release of mcdonald a row | a row at each release |
 | Kinematic limits (AIAA JAIS Technical Note) | in review | nothing here |
 | PR135's birds (Scientific Reports) | in review | the reviews; then the amplitude floor (decision 7) |
 | Kinematics from georeferenced imagery (N. Long and others) | revised 2026-11-01 | nothing here |
 | Known answers from three cameras: what a single camera gets right | not started | 0.6 |
 | The corpus statement, with completeness | not started | 0.7 |
 | Birds, drones, airplanes and helicopters in one infrared band | not started | 0.6 |
-| The methods paper (RAS Techniques and Instruments) | at 1.0 | 0.6-0.8 |
+| Methods papers, one a component (the maintainer, 2026-11-23: no single methods paper; the JOSS paper cites them) | as each is ready | 0.6-0.8 |
 | The software paper (JOSS) | at 1.0, from 2027-03-25 | 0.9, 1.0 |
 
 The other rows of the old table (a drone show in infrared, gliding birds, the metallic orbs, PR117's cabin sound)
@@ -281,7 +293,7 @@ Decided on 2026-11-17 with this rewrite ("Take it"):
     row is unmarked and none marked "before 1.0" is open.
 14. **One file of open questions.** The questions and changed sentences that wait for the maintainer, now spread
     over five handoffs, are gathered in one file, each with its choices and a recommendation, and a release goes
-    out only when the ones it touches are answered.
+    out only when the ones it touches are answered. *Done on 2026-11-28:* [docs/open-questions.md](docs/open-questions.md).
 
 ## The ideas bank
 
