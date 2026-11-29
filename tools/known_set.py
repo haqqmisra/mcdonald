@@ -6,7 +6,7 @@ set (`tools/known_sets/aaro.tsv`; method section 46), and tools/aaro_blind.py is
     python3 tools/known_set.py check TABLE [--videos]       # the table's form; with --videos each video against its sha256
     python3 tools/known_set.py seal TABLE --by WHO [--seed N] [--share 1/3] [--note TEXT]
     python3 tools/known_set.py press TABLE CLIP [CLIP ...] --out DIR [--marked] [--held]
-    python3 tools/known_set.py press TABLE --all --out DIR --slurm [--cpus 4 --mem 8G --time 2:00:00]
+    python3 tools/known_set.py press TABLE --all --out DIR --slurm [--cpus 1 --mem 4G --time 1:00:00]
     python3 tools/known_set.py judge TABLE [--blind DIR] [--write]
     python3 tools/known_set.py score TABLE [--blind DIR] [--part open|held|all] [--read-held-once] [--json] [--out DIR]
 
@@ -543,8 +543,9 @@ def press_clip(table, row, out, run="first", held_ok=False, folder=None, pack_it
     return rows
 
 
-def submit(table, rows, out, run, held_ok, cpus=4, mem="8G", hours="2:00:00", nice=1000, throttle=6, constraint=None):
-    """`press --slurm`: one array task a clip (tools/known_set.sbatch), each a row of the table by its index."""
+def submit(table, rows, out, run, held_ok, cpus=1, mem="4G", hours="1:00:00", nice=1000, throttle=6, constraint=None):
+    """`press --slurm`: one array task a clip (tools/known_set.sbatch), each a row of the table by its index. One CPU:
+    the press keeps about one busy (AARO's five, 2026-11-28: 73-109 % of a CPU when given four)."""
     out = Path(out).resolve()
     (out / "logs").mkdir(parents=True, exist_ok=True)
     cmd = ["sbatch", "-n", "1", "-c", str(cpus), f"--mem={mem}", f"--time={hours}", f"--nice={nice}",
@@ -806,9 +807,9 @@ def main(argv=None):
     pr.add_argument("--marked", action="store_true", help="the second run, from the table's marks")
     pr.add_argument("--held", action="store_true", help="run videos of the held part too: only for their one reading")
     pr.add_argument("--slurm", action="store_true", help="submit the runs as a Slurm array, one video a task")
-    pr.add_argument("--cpus", type=int, default=4, help="CPUs a task (default 4)")
-    pr.add_argument("--mem", default="8G", help="memory a task (default 8G)")
-    pr.add_argument("--time", default="2:00:00", help="time a task (default 2:00:00)")
+    pr.add_argument("--cpus", type=int, default=1, help="CPUs a task (default 1, as many as a run keeps busy)")
+    pr.add_argument("--mem", default="4G", help="memory a task (default 4G)")
+    pr.add_argument("--time", default="1:00:00", help="time a task (default 1:00:00)")
     pr.add_argument("--constraint", help="a node feature the tasks need, such as avx2")
     ju = sub.add_parser("judge", help="list the objects still to judge: on the described object or not")
     ju.add_argument("table", type=Path)
