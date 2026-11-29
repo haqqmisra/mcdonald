@@ -5,6 +5,18 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **One route in for videos of known objects** (`tools/known_set.py`, `tools/known_set.sbatch`, `tools/known_sets/`;
+  method section 123; IDEAS.md KS1-KS4; ROADMAP 0.6 item 2). A set of videos whose objects are known now goes in by
+  one route, in five steps. First comes a table of truth. It says what each object is and where that answer comes
+  from, which file is its video, and what is known of its range, size and speed. The table also fixes the rule a
+  report is scored by, before anything is run. Second, a seal sets a part of the set aside before anyone looks, and
+  fixes the table. That part is run and scored once, at a release; the tool writes down that one reading and refuses a
+  second. Third, each video is run blind, by the window's one press from the command line. Fourth, a person judges
+  from Find's pictures which object each run followed, without the answers. Last, a scorecard reads the reports back,
+  with nothing measured again. AARO's resolved cases are the first set through the route, and their scorecard through
+  it is the scorecard of record, to the byte. `tools/aaro_blind.py` now calls the route and prints what it printed
+  before. Five of the cases, run blind again through the route, give the same case files as the code before it.
+  No report changes.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
