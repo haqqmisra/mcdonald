@@ -19,19 +19,25 @@ cannot, because the objects are not known until every window's proposals are mer
 1. **The picture.** A file with no picture, or whose picture is the same at every instant looked at (`picture`: a
    sound recording released as a video), is an answer by itself, and nothing more is done with it.
 2. **The frames**, whole and once, into a folder of the unit's own.
-3. **Find on every frame** (`propose.find`), a window of 400 frames at a time, each overlapping the next by 30.
+3. **Find on every frame** (`propose.find`), a window of 400 frames at a time, each overlapping the next by 30, with the
+   rows that are one object found at different times joined on the link's say (`propose.joined`; the rule's version 2).
 4. **The objects** (`long_lived`, `merged`): what Find saw on 40 frames or more, the same object in two windows made
-   one, the likeliest first; the first `most` are measured and the rest are listed.
+   one, the likeliest first; every one is measured, or the first `most` where a cap is given and the rest listed.
 5. **A case for each** (`several.place`, `several.run_each`): marks at Find's own seeds, recorded as taken by a rule
    with nobody looking, then `stages.run_case`, as `mcdonald run VIDEO --each DIR` does it. Every report is provisional.
+   **The second pass** (5b): each object its case found to be a group of points has each member followed on 60 frames
+   or more made an object of its own (`several.split_group`) and measured, as `run --each --objects N` measures one;
+   `--no-members` leaves the groups whole.
 6. **The index** (`several.index`), **the audit's draw** for each object and **samples of what the rules refused** (E8).
 7. **The case file** (`share.make`), which `mcdonald share rerun` measures again to its numbers.
 8. **The rows** of the corpus table.
 
 **Resumable.** `DIR/batch_plan.json` lists the units; each unit's folder holds `batch_state.json` and, while it runs,
 a lock whose time is kept fresh (`Lock`, `Watch`). A unit that is done is never done twice. One that died half way is
-taken up again from the windows and objects it finished, each of which is a file written under another name and
-renamed; an object half measured is removed and measured again. A unit's state records the package's version and the
+taken up again from the windows and objects it finished, each of which is a file written under another name, sent to
+the disk and only then renamed (`write_text`); each window's file is read back before it is taken as searched
+(`window_file`), so that one a computer left empty as it died is searched again, and the unit's record and its row say
+so (KA6); an object half measured is removed and measured again. A unit's state records the package's version and the
 options that decide its results (`make_of`); one finished by another version or with other options is left as it is,
 and `--status`, every row of the table and `batch.md` say so. `--again` does units again, their old folders moved aside.
 
@@ -89,8 +95,18 @@ SEEN = 40                      # frames a proposal must be seen on
 ROUND = 0.3                    # the share of them it must stand against the background all round
 SHARE = 5                      # frames two proposals must share to be one object
 APART = 15.0                   # px: and their median distance on those frames under this
-MOST = 12                      # objects measured a video, the likeliest first; the rest are listed
+MOST = None                    # objects measured a video, the likeliest first: every one (`--most M`: the first M, the rest listed)
+PLANNED = 19                   # objects a unit is sized for where every one is measured (`resources`): the 144-video pass's mean
 QUICK = ("layers", "integrity")     # --quick: the two long stages left out (neither enters the label with no scale given)
+# The batch's rule for what is one object, by version; a unit's make records which made it, and a table says it a row
+# (`rule`). 1 (2026-11-13): Find's rows as each window lists them (`propose.find(join=False)`), the same object in two
+# windows made one (`merged`), at most 12 measured. 2 (2026-11-28; the maintainer's B5 and D2): the rows that are one
+# object found at different times joined on the link's say first (`propose.joined`, method section 110), every object
+# measured, and each member of a group followed on 60 frames or more an object of its own (`members`; method 124-125).
+RULE = 2
+JOIN = True                    # Find's join (rule 2): its window lists are joined before the rule reads them
+MEMBER_HOW = ("agent: member {member} of object {object}, one of its {members} points followed on {least} frames or more. "
+              "`mcdonald batch` made it an object of its own, with nobody looking: check the track sheet in its report")
 
 # A picture that does not change: at every instant looked at, no part of it differs from the first instant by as much
 # as STILL grey levels, the difference smoothed as Find smooths its residual (STILL_SIGMA). STILL is Find's own floor,
@@ -164,11 +180,13 @@ def read_json(path, default=None):
         return default
 
 
-def window_file(f, wtag, n0, n1):
+def window_file(f, wtag, n0, n1, join=None):
     """(Find's file of one window as it was written, None) where `f` reads back whole and is that window's; else (None,
     why not): "missing", "empty", "unreadable" (it does not parse: cut short, or not text), or "not this window's" (it
     parses, and names other frames or has no list). A unit taken up again searches every window whose file is not whole
-    (KA6): a file left empty by a computer that died is not a window searched with nothing in it."""
+    (KA6): a file left empty by a computer that died is not a window searched with nothing in it. With `join` given,
+    a file is also not this window's where its list was made with Find's join otherwise ("made without Find's join",
+    "made with Find's join"): a window file of the batch's rule 1, put in a folder of rule 2, is searched again."""
     f = Path(f)
     try:
         raw = f.read_bytes()
@@ -185,6 +203,8 @@ def window_file(f, wtag, n0, n1):
     if (not isinstance(d, dict) or d.get("window") != wtag or d.get("n0") != n0 or d.get("n1") != n1
             or not isinstance(d.get("proposals"), list)):
         return None, "not this window's"
+    if join is not None and bool(d.get("join", False)) != bool(join):
+        return None, "made with Find's join" if d.get("join") else "made without Find's join"
     return d, None
 
 
@@ -235,7 +255,7 @@ def long_lived(windows, seen=SEEN, round_=ROUND):
             row = dict(tag=tag, rank=p["rank"], dark=bool(p["dark"]), seen=p["seen_in"], a=min(t), b=max(t), t=t,
                        strength=p["strength"], bg=p["against_background_px_per_frame"], score=p.get("score", 0.0),
                        size=p.get("size_px"), marks={int(k): tuple(v) for k, v in (p.get("mark_at") or {}).items()},
-                       says=p.get("says", ""))
+                       says=p.get("says", ""), pieces=len(p.get("pieces") or [None]))
             why = refusals(p, seen, round_)
             if why:
                 refused.append(dict(row, why=why))
@@ -259,6 +279,7 @@ def merged(props):
                 o["src"].append((p["tag"], p["rank"]))
                 o["a"], o["b"] = min(o["a"], p["a"]), max(o["b"], p["b"])
                 o["score"] = max(o.get("score", 0.0), p.get("score", 0.0))
+                o["pieces"] = max(o.get("pieces", 1), p.get("pieces", 1))
                 for k, v in (p.get("marks") or {}).items():
                     o["marks"].setdefault(k, v)
                 break
@@ -413,7 +434,8 @@ def _name_units(units):
 def options_of(args):
     """The options a plan keeps, from the command's: those that decide results (`make_of`) and those that do not."""
     skip = sorted(set(x for x in (args.skip or "").split(",") if x) | (set(QUICK) if args.quick else set()))
-    return dict(window=int(args.window), overlap=int(args.overlap), most=int(args.most), keep=int(getattr(args, "keep", KEEP) or KEEP), skip=skip,
+    return dict(window=int(args.window), overlap=int(args.overlap), most=None if args.most is None else int(args.most),
+                keep=int(getattr(args, "keep", KEEP) or KEEP), skip=skip, members=bool(getattr(args, "members", True)),
                 only=sorted(x for x in (args.only or "").split(",") if x), audit=int(args.audit_frames),
                 keep_frames=bool(args.keep_frames), video_dir=[str(Path(d).resolve()) for d in args.video_dir or ()],
                 note=str(getattr(args, "note", "") or ""))
@@ -424,7 +446,14 @@ def make_of(options):
     numbers. Two units of one make can share a table without a word; two of different makes cannot."""
     return dict(mcdonald=__version__, window=options["window"], overlap=options["overlap"], most=options["most"],
                 skip=list(options.get("skip") or []), only=list(options.get("only") or []), audit=options.get("audit", AUDIT),
-                rule=dict(keep=options.get("keep", KEEP), seen=SEEN, round=ROUND, share=SHARE, apart=APART, still=STILL))
+                members=bool(options.get("members", True)),
+                rule=dict(version=RULE, join=JOIN, keep=options.get("keep", KEEP), seen=SEEN, round=ROUND, share=SHARE,
+                          apart=APART, still=STILL))
+
+
+def rule_of(make):
+    """The version of the batch's rule a unit's make records (RULE): 1 for a unit made before versions were kept."""
+    return int(((make or {}).get("rule") or {}).get("version") or 1) if make else None
 
 
 def make_id(make):
@@ -996,8 +1025,8 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     # 2 the frames, whole and once -- only where a later step still needs them
     wd = frames_dir(out, u)
     whole = vf.Clip(video, wd, u["n0"], u["n1"], extract=False)
-    need = (not rec.get("windows") or any(window_file(folder / FIND / f"{w}.json", w, a, b)[0] is None for w, a, b in rec["windows"])
-            or not rec.get("measured") or not rec.get("audited"))
+    need = (not rec.get("windows") or any(window_file(folder / FIND / f"{w}.json", w, a, b, JOIN)[0] is None for w, a, b in rec["windows"])
+            or not rec.get("measured") or not rec.get("members_measured") or not rec.get("audited"))
     if need and not whole.extracted():
         step(f"frames {whole.n0}-{whole.n1}")
         say("  " + vf.cost_text(whole.cost()))
@@ -1024,7 +1053,7 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     told_where = False                                       # where Find searched, said once a unit (`propose.search_on`)
     for i, (wtag, a, b) in enumerate(rec["windows"], 1):
         f = folder / FIND / f"{wtag}.json"
-        got, why = window_file(f, wtag, a, b)
+        got, why = window_file(f, wtag, a, b, JOIN)
         if got is not None:
             continue
         if why != "missing":                                 # a window's file not whole: searched again, and said (KA6)
@@ -1036,12 +1065,12 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
             p = at(f"window {i} of {len(rec['windows'])}")
             try:
                 clip = vf.Clip(video, wd, a, b)
-                # join=False: rows are not made one on the link's say here (`propose.joined`, 2026-11-22). What is one object
-                # in a batch is this module's rule (`long_lived`, `merged`), recorded with what it made (`make_of`), and the
-                # tables made by it so far are held to it; turning it on is a change of that rule, for its next version.
+                # The rows that are one object found at different times are made one on the link's say (`propose.joined`,
+                # method section 110): a bird that turns is one row, where rule 1 (join=False) made it two (B5, RULE 2)
                 props = propose.find(clip, vf.static_masks(clip, progress=p), progress=p, stop=stop, keep=opt.get("keep", KEEP),
-                                     join=False)
-                write_json(f, dict(window=wtag, n0=a, n1=b, proposals=[dict(q.to_dict(), rank=r) for r, q in enumerate(props, 1)]))
+                                     join=JOIN)
+                write_json(f, dict(window=wtag, n0=a, n1=b, keep=opt.get("keep", KEEP), join=JOIN,
+                                   proposals=[dict(q.to_dict(), rank=r) for r, q in enumerate(props, 1)]))
                 if not told_where and propose.searched_on():
                     say(f"  Find searches the frames {propose.searched_on()}")
                     told_where = True
@@ -1049,10 +1078,11 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
                 raise
             except Exception as e:                           # noqa: BLE001 -- one window's trouble is said, and the rest searched
                 say(f"  ! Find failed on frames {a}-{b}: {type(e).__name__}: {e}")
-                write_json(f, dict(window=wtag, n0=a, n1=b, proposals=[], error=f"{type(e).__name__}: {e}"))
+                write_json(f, dict(window=wtag, n0=a, n1=b, keep=opt.get("keep", KEEP), join=JOIN, proposals=[],
+                                   error=f"{type(e).__name__}: {e}"))
 
     # 4 the objects
-    read = {w: window_file(folder / FIND / f"{w}.json", w, a, b)[0] or {} for w, a, b in rec["windows"]}
+    read = {w: window_file(folder / FIND / f"{w}.json", w, a, b, JOIN)[0] or {} for w, a, b in rec["windows"]}
     windows = {k: v.get("proposals", []) for k, v in read.items()}
     rec["find_failed"] = [dict(window=k, error=v["error"]) for k, v in read.items() if v.get("error")]
     kept, refused = long_lived(windows)
@@ -1064,7 +1094,7 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     rec.update(proposals=sum(len(v) for v in windows.values()), kept=len(kept), refused=counts, found=len(objs),
                objects=[dict(object=k if k <= len(taken) else None, first=o["a"], last=o["b"], dark=o["dark"], strength=o["strength"],
                              score=round(float(o.get("score") or 0), 2), seen=len(o["t"]), size_px=o.get("size"),
-                             windows=[f"{a}:{b}" for a, b in o["src"]], marks=len(o["marks"]),
+                             windows=[f"{a}:{b}" for a, b in o["src"]], marks=len(o["marks"]), pieces=o.get("pieces") or 1,
                              why_not=None if k <= len(taken) else f"past the cap of {opt['most']}")
                         for k, o in enumerate(objs, 1)])
     write_json(info_path, rec)
@@ -1073,6 +1103,37 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
         + (f"; the first {len(taken)} are measured, {len(listed)} listed" if listed else ""))
 
     # 5 a case for each: marks at Find's seeds, then the queue `run --each` is
+    cur, count = {}, {}                                      # the object being measured: its number, when it began, its stage
+
+    def close():
+        if cur.get("stage"):
+            st = state["objects"][str(cur["k"])]["stages"]
+            st[cur["stage"]] = round(st.get(cur["stage"], 0.0) + time.time() - cur["since"], 1)
+
+    def told(t):
+        o = state["objects"].setdefault(str(t.k), dict(seconds=0.0, stages={}))
+        if t.state == "measuring":
+            cur.update(k=t.k, t0=time.time(), stage=None, since=time.time())
+            o.update(seconds=0.0, stages={})
+            state["step"] = f"measuring object {t.k}" + (f" of {count['n']}" if count.get("n") else "") + count.get("what", "")
+            write_state(folder, state)
+        else:
+            if cur.get("k") == t.k:
+                close()
+                o["seconds"] = round(time.time() - cur["t0"], 1)
+                cur.clear()
+            o["state"], o["error"] = t.state, t.error
+
+    def started(name):
+        if cur and cur.get("stage") != name:
+            close()
+            cur.update(stage=name, since=time.time())
+
+    def measure(ks=None):
+        return several.run_each(str(video), folder, workdir=str(wd), n0=whole.n0, n1=whole.n1, clip=whole,
+                                say=lambda line: say(f"  {line}"), progress=progress, stop=stop, told=told,
+                                skip=list(opt.get("skip") or []) or None, only=list(opt.get("only") or []) or None,
+                                started=started, ks=ks)
     things = []
     if taken and not rec.get("measured"):
         found = {t.k: t for t in several.things(folder)}
@@ -1092,43 +1153,47 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
             if m and int(m.group(1)) > len(taken):
                 shutil.rmtree(d, ignore_errors=True)
         step(f"measuring {len(taken)} object{'s' if len(taken) != 1 else ''}")
-        cur = {}                                             # the object being measured: its number, when it began, its stage
-
-        def close():
-            if cur.get("stage"):
-                st = state["objects"][str(cur["k"])]["stages"]
-                st[cur["stage"]] = round(st.get(cur["stage"], 0.0) + time.time() - cur["since"], 1)
-
-        def told(t):
-            o = state["objects"].setdefault(str(t.k), dict(seconds=0.0, stages={}))
-            if t.state == "measuring":
-                cur.update(k=t.k, t0=time.time(), stage=None, since=time.time())
-                o.update(seconds=0.0, stages={})
-                state["step"] = f"measuring object {t.k} of {len(taken)}"
-                write_state(folder, state)
-            else:
-                if cur.get("k") == t.k:
-                    close()
-                    o["seconds"] = round(time.time() - cur["t0"], 1)
-                    cur.clear()
-                o["state"], o["error"] = t.state, t.error
-
-        def started(name):
-            if cur and cur.get("stage") != name:
-                close()
-                cur.update(stage=name, since=time.time())
-
+        count.update(n=len(taken), what="")
         with _clock(secs, "measure"):
-            things = several.run_each(str(video), folder, workdir=str(wd), n0=whole.n0, n1=whole.n1, clip=whole,
-                                      say=lambda line: say(f"  {line}"), progress=progress, stop=stop, told=told,
-                                      skip=list(opt.get("skip") or []) or None, only=list(opt.get("only") or []) or None,
-                                      started=started)
+            measure(ks={k for k in range(1, len(taken) + 1)})
         if stop is not None and stop():
             raise vf.Stopped("measuring")
         rec["measured"] = True
         write_json(info_path, rec)
     elif not taken:
         rec["measured"] = True
+
+    # 5b the second pass (D2): each object its case found to be a group of points has every member followed on
+    # flicker.MIN_FRAMES frames or more made an object of its own (`several.split_group`), measured with every stage
+    # asked for but the groups stage, its beat read from the group's (`flicker.of_member`), as `run --each --objects N`
+    # measures one. Which groups were split is recorded first; a pass stopped half way is made again from there.
+    if not rec.get("members_measured"):
+        if opt.get("members", True) and not rec.get("split_made"):
+            for t in several.things(folder):                  # an unfinished pass's members: made again
+                if t.group:
+                    shutil.rmtree(t.folder, ignore_errors=True)
+            from . import flicker
+            split = {}
+            for t in several.things(folder):
+                if not several.is_group(t):
+                    continue
+                made = several.split_group(whole, t, folder, None, say=lambda line: say(f"  {line}"),
+                                           how=MEMBER_HOW.replace("{least}", str(flicker.MIN_FRAMES)))
+                split[str(t.k)] = [m.k for m in made]
+            rec.update(split=split, split_made=True)
+            write_json(info_path, rec)
+        members = [t for t in several.things(folder) if t.group]
+        if members and any(not several.measured(t) for t in members):
+            n_groups = len({t.group["object"] for t in members})
+            step(f"measuring the members of {n_groups} group{'s' if n_groups != 1 else ''}: {len(members)} object"
+                 f"{'s' if len(members) != 1 else ''}")
+            count.update(n=None, what=", a member of a group")
+            with _clock(secs, "members"):
+                measure(ks={t.k for t in members})
+            if stop is not None and stop():
+                raise vf.Stopped("measuring the members")
+        rec["members_measured"] = True
+        write_json(info_path, rec)
     things = several.things(folder)
 
     # 6 the audit's draw for each object, samples of what the rules refused, and the index, which says both
@@ -1176,20 +1241,28 @@ def case_file(folder, video, u, opt, frames, listed=0):
     what = "the video" if u["n0"] is None else f"frames {frames[0]} to {frames[1]} of the video"
     cap = f". The first {opt['most']} were measured and {listed} more are listed" if listed else ""
     note = NOTE.format(what=what, least=SEEN, cap=cap)
+    # The members of groups made objects by the second pass stay in the folder and the table, and out of this file:
+    # `share rerun` measures an object again by `mcdonald run` alone, which cannot give a member its beat as measured
+    # beside its fellows in the group's case (`flicker.of_member`), so a member would not measure again to its numbers.
+    members = sorted(t.k for t in several.things(folder) if t.group)
+    away = tuple(f"object-{k}/*" for k in members)
+    if members:
+        note += (f" The {len(members)} members of groups that were made objects of their own are not in this file. They are "
+                 "in the batch's folder and its table. Each one's beat was measured with its group, which this file holds.")
     part = tuple(frames) if u["n0"] is not None else None
     left = []
     for leave in ((), (f"*{SHEET}*.jpg",), ("*.jpg", "*.png", "*.pdf")):
         try:
             said = note + (" Left out to keep the file small enough to send: " + ("the track sheets' pages" if len(leave) == 1 else
                            "every picture") + ". `mcdonald share rerun` draws them again." if leave else "")
-            share.make(out, video, folder=folder, part=part, note=said, by="mcdonald batch", agent=True, leave_out=leave)
+            share.make(out, video, folder=folder, part=part, note=said, by="mcdonald batch", agent=True, leave_out=leave + away)
             left = list(leave)
             break
         except share.ShareError as e:
             err = str(e)
     else:
         return dict(file=None, error=err)
-    return dict(file=out.name, bytes=out.stat().st_size, left_out=left)
+    return dict(file=out.name, bytes=out.stat().st_size, left_out=left, members_left_out=members)
 
 
 def _computes(state, say):
@@ -1292,7 +1365,7 @@ def _video_row(u, state, rec):
     return dict(id=u["id"], release=u["release"], file=u["file"], unit=u["name"], folder=u["folder"],
                 video_frames=u.get("frames"), width=size[0], height=size[1], fps=u.get("fps"), first=frames[0], last=frames[1],
                 disclosure=u.get("disclosure"), state=state.get("state") or "waiting", outcome=rec.get("outcome"), note=None,
-                error=state.get("error"), mcdonald=make.get("mcdonald"), make=make_id(make), host=state.get("host"),
+                error=state.get("error"), mcdonald=make.get("mcdonald"), make=make_id(make), rule=rule_of(make), host=state.get("host"),
                 unit_seconds=state.get("wall_s"), peak_rss_mb=state.get("peak_rss_mb"), frames_mb=rec.get("frames_mb"),
                 cpus=state.get("cpus"),
                 proposals=rec.get("proposals"), brief=(rec.get("refused") or {}).get("brief"),
@@ -1329,8 +1402,9 @@ def rows_of(out, u, state=None, rec=None):
     elif (rec.get("case_file") or {}).get("left_out"):
         notes.append("the case file leaves out " + ("the track sheets' pages" if len(rec["case_file"]["left_out"]) == 1 else "every picture")
                      + ", to be small enough to send")
-    if rec.get("found") and rec["found"] > len(things):
-        notes.append(f"{rec['found'] - len(things)} more spots that lasted are listed, not measured (past the cap)")
+    own = [t for t in things if not t.group]               # the objects of Find's rule, not the members of groups
+    if rec.get("found") and rec["found"] > len(own):
+        notes.append(f"{rec['found'] - len(own)} more spots that lasted are listed, not measured (past the cap)")
     head["note"] = "; ".join(notes) or None
     if not things and rec.get("outcome") == "listed":
         return [dict(head, note=f"{rec.get('found', 0)} spots that lasted are listed; none was measured, as asked (--most 0)")]
@@ -1342,14 +1416,18 @@ def rows_of(out, u, state=None, rec=None):
                      "scrolling tape)")]
     twice = several.same_things(things)
     found = {o["object"]: o for o in rec.get("objects") or [] if o.get("object")}
+    split = rec.get("split") or {}
     rows = []
     for t in things:
         r = several.row(t, twice.get(t.k))
         o = found.get(t.k, {})
         timing = (state.get("objects") or {}).get(str(t.k), {})
         row = dict(head, measured=len(things), object=t.k, object_folder=f"{u['folder']}/{t.folder.name}",
+                   member_of=(t.group or {}).get("object"), member=(t.group or {}).get("member"),
+                   members_split=len(split[str(t.k)]) if str(t.k) in split else None,
                    found_strength=o.get("strength"), found_score=o.get("score"), found_frames=o.get("seen"), found_first=o.get("first"),
                    found_last=o.get("last"), found_dark=o.get("dark"), found_windows=len(o.get("windows") or []),
+                   found_pieces=o.get("pieces"),
                    followed_frames=None, followed_first=None, followed_last=None, size_px=None, dark=None,
                    same_as=(r.get("same_as") or {}).get("same_as"), several=None, members=None, label=None, headline=None, grade=None,
                    rate_px_per_s=None,
@@ -1408,11 +1486,12 @@ def rows_of(out, u, state=None, rec=None):
 COLUMNS = ["id", "release", "file", "unit", "video_frames", "width", "height", "fps", "first", "last", "state", "outcome", "note",
            "proposals", "brief", "brief_spots", "brief_longest", "edge", "tape", "found", "measured", "object", "object_state",
            "found_strength", "found_score", "found_frames", "found_first", "found_last", "found_dark", "found_windows",
-           "followed_frames", "followed_first", "followed_last", "size_px", "dark", "same_as", "several", "members", "label", "grade",
+           "found_pieces", "followed_frames", "followed_first", "followed_last", "size_px", "dark", "same_as", "several", "members",
+           "members_split", "member_of", "member", "label", "grade",
            "rate_px_per_s", "rate_is", "beat_hz", "beat_share"]
 COLUMNS_AFTER = ["reasons", "no_power", "needs", "sheet_looked", "audit_frames", "audit_looked", "audit_wrong", "audit_bound",
                  "computed_on", "seconds", "seconds_paused", "unit_seconds", "paused", "paused_s", "running_s", "cpus", "peak_rss_mb",
-                 "frames_mb", "host", "mcdonald", "make", "disclosure",
+                 "frames_mb", "host", "mcdonald", "make", "rule", "disclosure",
                  "folder", "error"]
 WAITING = ("waiting", "running", "stopped")
 
@@ -1514,6 +1593,9 @@ def tally(p, rows):
         most = max(done_makes.count(m) for m in set(done_makes))
         this = this if done_makes.count(this) == most else sorted(m for m in set(done_makes) if done_makes.count(m) == most)[0]
     return dict(videos=len(videos), by_outcome=by(what, list(videos.values())), objects=len(objs),
+                members=sum(1 for r in objs if r.get("member_of") is not None),
+                groups_split=sum(1 for r in objs if r.get("members_split")),
+                rules=by(lambda r: r.get("rule") or "?", [r for r in videos.values() if r["state"] == "done"]),
                 by_object_state=by(lambda r: r["object_state"], objs),
                 by_label=by(lambda r: r["label"] or "no report", objs), by_grade=by(lambda r: r["grade"] or "none", objs),
                 no_power_by_stage=dict(sorted(stages.items(), key=lambda kv: -kv[1])),
@@ -1543,17 +1625,25 @@ def markdown(p, rows, t):
              "still picture": "the picture does not change", "no picture": "no picture in the file",
              "failed": "failed", "not done yet": "not done yet", "done": "done"}
     opt = p["options"]
+    most = opt.get("most")
     L = [f"# A batch of {n} video{'s' if n != 1 else ''}", "",
          f"mcdonald {__version__} went through {'these videos' if n != 1 else 'this video'} with nobody looking. In each video "
          "the computer searched every frame for spots that move against the background. It followed each spot it saw on "
-         f"{SEEN} frames or more, measured it as an object, and wrote a report on it. At most {opt['most']} objects a video "
-         "were measured, the most likely first.", "",
+         f"{SEEN} frames or more, measured it as an object, and wrote a report on it. "
+         + ("Every such object was measured." if most is None else
+            f"At most {most} objects a video were measured, the most likely first."), "",
          "Nobody chose the objects. Nobody has yet looked at a track sheet, the page of small pictures that shows the object "
          "ringed in each frame. So every report here is provisional, and an object may be a feature of the background or of "
          "the display.", "",
          f"A spot in view for fewer than {SEEN} frames is counted and not measured, however clear it is. An object that "
          "crosses the picture in a few frames is such a spot. The last table gives each video's count. One object can also "
-         "have several rows: it is found again after a gap, or it is one of a group that is measured together.", ""]
+         "have several rows: it is found again after a long gap, or it was followed as a group and as a member of it.", "",
+         f"Some spots are groups of points that move together, such as a flock. A group is measured as one object. "
+         f"{'Each point of it that was followed on 60 frames or more is then measured as an object of its own, with its own row. ' if opt.get('members', True) else 'Its points are not measured on their own in this batch. '}"
+         "The columns `member_of` and `member` name the group each such row came from.", "",
+         f"The batch's rule for what is one object is version {RULE}. Version 2 counts a spot that Find saw at different times "
+         "as one object where it can be followed from one time to the next. Tables made by version 1 counted such a spot "
+         "once for each time it was seen (the column `rule`).", ""]
     if opt.get("note"):
         L += [f"About this batch: {opt['note']}", ""]
     if opt.get("skip"):
@@ -1573,6 +1663,9 @@ def markdown(p, rows, t):
         L += ["", "## What the reports say", "", f"{t['objects']} objects have a row. The label is the first words of each report.", "",
               "| label | objects |", "|---|---:|"]
         L += [f"| {k} | {v} |" for k, v in t["by_label"].items()]
+        if t.get("members"):
+            L += ["", f"{t['members']} of those rows are members of {t['groups_split']} group{'s' if t['groups_split'] != 1 else ''}, "
+                  "each measured as an object of its own."]
         L += ["", "| how sure | objects |", "|---|---:|"] + [f"| {k} | {v} |" for k, v in t["by_grade"].items()]
         L += ["", f"A person has looked at the track sheet of {t['sheets_looked']} of them, and at the audit's frames of "
               f"{t['audits_looked']}."]
@@ -1722,13 +1815,15 @@ def stage_share(only=None, skip=None):
 
 
 def resources(u, cpus=8, most=MOST, share=1.0):
-    """(megabytes, minutes) to ask a scheduler for, for one unit on `cpus` CPUs with `most` objects measured, from the
-    constants above: the minutes it is expected to take, and MEM_ROOM times the memory its processes are expected to
+    """(megabytes, minutes) to ask a scheduler for, for one unit on `cpus` CPUs with `most` objects measured (None:
+    every one, sized as PLANNED; a video with many more runs past its class and is taken up by the next submission),
+    from the constants above: the minutes it is expected to take, and MEM_ROOM times the memory its processes are expected to
     hold at their most. (A scheduler's own count of a job's memory reads higher, up to the job's limit: it counts the
     frames the system keeps to hand, which it gives back when asked.) `share` is `stage_share`'s, for a unit that
     measures only some of the stages."""
     mpx = (u.get("width") or 1920) * (u.get("height") or 1080) / 1e6
     n = (u["n1"] - u["n0"] + 1) if u.get("n0") else (u.get("frames") or 3000)
+    most = PLANNED if most is None else most
     minutes = (UNIT_MIN + FIND_S * n / 60.0 + OBJECT_MIN * share * most) * (8.0 / max(1, cpus)) ** CPU_POWER
     return MEM_ROOM * (MEM_FIXED + MEM_PER_MPX * mpx + cpus * (MEM_CPU + MEM_CPU_PER_MPX * mpx)), minutes
 
@@ -1986,6 +2081,19 @@ def again(out, names=None, say=print):
 
 
 # ---- the command line ------------------------------------------------------------------------------------------------
+def _most(text):
+    """`--most`'s value: a count of 0 or more, or `all` (every object, the default), which the plan keeps as None."""
+    if str(text).strip().lower() in ("all", "every", "none"):
+        return ALL
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text}: a whole number, or `all`")
+
+
+ALL = "all"                    # `--most all` as given: every object, kept in the plan as None
+
+
 def _signals(flag):
     """SIGTERM (a scheduler ending the job) asks the unit to stop where it can write what it has; a second one ends it."""
     def handler(signum, frame):
@@ -2045,9 +2153,11 @@ def main(argv=None):
     what = ap.add_argument_group("what it does")
     what.add_argument("--window", type=int, default=None, metavar="N", help=f"frames Find takes at a time (default {WINDOW})")
     what.add_argument("--overlap", type=int, default=None, metavar="N", help=f"frames one window shares with the next (default {OVERLAP})")
-    what.add_argument("--most", type=int, default=None, metavar="M",
-                      help=f"measure at most M objects a video, the most likely first; the rest are listed (default {MOST}; "
-                           "0 lists them all and measures none)")
+    what.add_argument("--most", type=_most, default=None, metavar="M",
+                      help="measure at most M objects a video, the most likely first, and list the rest (default: all of "
+                           "them; 0 lists them all and measures none)")
+    what.add_argument("--no-members", dest="members", action="store_false", default=None,
+                      help="do not measure each point of a group, such as a bird of a flock, as an object of its own")
     what.add_argument("--keep", type=int, default=None, metavar="N",
                       help=f"spots Find keeps in each stretch of frames, the most likely first (default {KEEP}, the number a person is shown)")
     what.add_argument("--quick", action="store_true", default=None,
@@ -2093,14 +2203,15 @@ def main(argv=None):
     # the plan: made, added to, or read. An option not given keeps the plan's; a new plan takes the defaults
     old = read_json(out / PLAN)
     said = {k: v for k, v in dict(window=args.window, overlap=args.overlap, most=args.most, keep=args.keep,
-                                  audit_frames=args.audit_frames).items() if v is not None}
+                                  audit_frames=args.audit_frames, members=args.members).items() if v is not None}
     if (given or old is None or said or args.quick or args.skip is not None or args.only is not None or args.keep_frames or args.video_dir
             or args.note is not None):
         if old is None and not given:
             ap.error(f"{out} holds no batch yet: name the videos, or give --list FILE or --catalog")
         o = dict((old or {}).get("options") or {})
         ns = argparse.Namespace(window=args.window or o.get("window", WINDOW), overlap=args.overlap if args.overlap is not None else o.get("overlap", OVERLAP),
-                                most=args.most if args.most is not None else o.get("most", MOST),
+                                most=(None if args.most == ALL else args.most) if args.most is not None else o.get("most", MOST),
+                                members=args.members if args.members is not None else o.get("members", True),
                                 keep=args.keep or o.get("keep", KEEP), audit_frames=args.audit_frames or o.get("audit", AUDIT),
                                 quick=args.quick, skip=args.skip if args.skip is not None else ",".join(o.get("skip") or []),
                                 only=args.only if args.only is not None else ",".join(o.get("only") or []),
@@ -2109,7 +2220,7 @@ def main(argv=None):
                                 note=args.note if args.note is not None else o.get("note", ""))
         if ns.overlap >= ns.window:
             ap.error("--overlap must be fewer frames than --window")
-        if ns.most < 0 or ns.keep < 1:
+        if (ns.most is not None and ns.most < 0) or ns.keep < 1:
             ap.error("--most is 0 or more (0: the spots are listed and none is measured), and --keep 1 or more")
         p = plan(out, given, options_of(ns), fetch=bool(args.slurm or args.slurm_print), say=say)
     else:

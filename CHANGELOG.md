@@ -14,6 +14,18 @@ Every version that went out, newest first. The version is written in one place,
   each of Find's files is read back first. One that is empty, cut short or unreadable is searched again, and the
   video's log and its row in the table say so. A video marked done whose record is empty is taken up again too. No
   number changes: a small batch of real videos gives the same table with and without the fix, and after a crash.
+- **`mcdonald batch` counts a bird that turns as one object** (B5; method section 124; IDEAS.md TU1, BA1, BA2). Find
+  sees an object that turns as two spots, one before the turn and one after. Since 2026-11-22 the window and `run`
+  join the two where the spot can be followed from one into the other. The batch did not. So a turning bird was two
+  rows of its table, or none where each piece lasted fewer than 40 frames. The batch now joins them too. Its rule for
+  what is one object has a version number, 2, and each row of the table gives it. A table made by the old rule is
+  never mixed with a new one without a word.
+- **`mcdonald batch` measures every object, and each point of a group as an object of its own** (D2; method section
+  125; IDEAS.md BA3). The batch measured the twelve most likely objects of each video and listed the rest. It now
+  measures them all; `--most M` still keeps a cap. Some objects are groups of points that move together, such as a
+  flock. Each point of a group that was followed on 60 frames or more is now measured as an object of its own, with
+  its own folder and row. `--no-members` leaves the groups whole. The points are not in the video's shared case file,
+  which measures each object again alone: a point's beat was measured beside the other points of its group.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

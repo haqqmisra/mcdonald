@@ -881,16 +881,20 @@ array's task both run). In order: is there a picture that changes at all (`batch
 as a video is a row that says so); the frames, whole and once, in a folder of the unit's own; Find over every frame in
 windows of 400 frames overlapping by 30 (`find/wNN.json`); the proposals seen on 40 frames or more, with background
 all round, not a scrolling tape, the same object in two windows made one (`batch.long_lived`, `batch.merged`: the beat
-sweep's rules, which `tools/sweep/` now calls); the first twelve by Find's score (`--most`) each an `object-N` folder
-with marks at Find's seeds, recorded as an agent's with the rule as its reason; `several.run_each` on them, every
-stage (`--quick` leaves out `layers` and `integrity`; `--only track,report` stops after the link, `--most 0` after
-Find; `--keep N` keeps more of Find's rows a window than 30); the index; each object's audit (59 frames of its track drawn at
+sweep's rules, which `tools/sweep/` now calls), after Find's rows that are one object seen at different times are
+joined on the link's say (`propose.joined`; the batch's rule version 2, `batch.RULE`); every one (or the first M by
+Find's score, `--most M`) an `object-N` folder with marks at Find's seeds, recorded as an agent's with the rule as its
+reason; `several.run_each` on them, every stage (`--quick` leaves out `layers` and `integrity`; `--only track,report`
+stops after the link, `--most 0` after Find; `--keep N` keeps more of Find's rows a window than 30); the second pass,
+each member of a group followed on 60 frames or more an object of its own (`several.split_group`, measured as
+`run --each --objects` measures one; `--no-members` leaves groups whole; method sections 124-125); the index; each object's audit (59 frames of its track drawn at
 random by leverage, `<tag>_audit.png` and `.json`) and `<tag>_refused.png`, samples of what the rules refused; one
 shared file, `<tag>_batch.mcdonald`, which `share rerun` measures again to its numbers; the unit's rows; and the
 frames removed (`--keep-frames`). `DIR/batch.tsv`, `.json` and `.md` are the table over all of them: a row an object,
 and a row for each video with none (nothing that lasted, a picture that does not change, a failure with its error).
-A row is a spot that lasted, not an identified object: one object lost and found again is several rows, a group Find
-listed as one spot is one row (`several`, `members`), and a spot in view under 40 frames is counted (`brief`,
+A row is a spot that lasted, not an identified object: one object lost for long and found again is several rows, a
+group Find listed as one spot is a row and so is each member followed on its own (`members_split`, `member_of`,
+`member`), and a spot in view under 40 frames is counted (`brief`,
 `brief_spots`, `brief_longest`) and never measured -- PR113's four-frame transit is a count in a row that says
 "nothing found".
 

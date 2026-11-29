@@ -256,7 +256,7 @@ def test_rules():
               and card[0].endswith(" --pool 4)") and "batch.sbatch" in card[0].split(" --pool")[0][-14:]
               and "--units" not in card[0] and "--dependency=afterany:$j0" in card[1]
               and "--gres" not in card[1] and c["card"] == 4 and c["mem_mb"] >= sum(big) and c["mem_mb"] % batch.MEM_STEP == 0
-              and c["minutes"] >= 2 * max(batch.resources(u, 4)[1] for u in units) and not rc["jobs"],
+              and c["minutes"] >= 2 * max(batch.resources(u, 4, base["most"])[1] for u in units) and not rc["jobs"],
               "--card: one job given the graphics card in place of the arrays, its videos side by side (no more than there are), "
               "each with its CPUs, the memory of them all; the table's job after it", card[0][card[0].find(" -c "):][:60])
         batch.submit(td, cpus=4, dry=True, say=said.append, card=2, only=["v1", "v3"])
@@ -703,6 +703,161 @@ def test_resumed_after_a_crash(td):
           f"exit {rc}; {diff[:3]}")
 
 
+def drawn_frames(td, name, grey, n):
+    """A video drawn here, lossless, from `grey(k)` (H x W grey levels) for frames 1 to n."""
+    from PIL import Image
+    src = Path(td) / f"src-{name}"
+    src.mkdir(parents=True, exist_ok=True)
+    for k in range(1, n + 1):
+        Image.fromarray(np.clip(np.round(grey(k)), 0, 255).astype(np.uint8)).save(src / f"f{k:05d}.png")
+    out = Path(td) / f"{name}.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "30000/1001", "-start_number", "1", "-i", str(src / "f%05d.png"),
+                    "-c:v", "ffv1", "-pix_fmt", "gray", str(out)], check=True)
+    shutil.rmtree(src)
+    return out
+
+
+def turning(td):
+    """PR169 drawn as test_measurement's TurningClip draws it: a spot 7 px wide that flies right at 6 px a frame, slows to
+    a third of a pixel a frame as it turns through a right angle (frames 25-40), and flies down. Find sees it before the
+    turn and after it, two rows of fewer than 40 frames each."""
+    from scipy import ndimage
+    rng = np.random.default_rng(7)
+    sky = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 6.0) * 80 + 60
+    yy, xx = np.mgrid[0:H, 0:W]
+    p, path = np.array([60.0, 80.0]), {}
+    for n in range(1, 71):
+        path[n] = (float(p[0]), float(p[1]))
+        u = min(max((n - 25) / 15, 0.0), 1.0)
+        ang = 0.5 * np.pi * u
+        p = p + 6.0 * (1.0 - 0.95 * np.sin(np.pi * u)) * np.array([np.cos(ang), np.sin(ang)])
+    grey = lambda n: sky + 120 * np.exp(-0.5 * ((xx - path[n][0]) ** 2 + (yy - path[n][1]) ** 2) / 2.0 ** 2)
+    return drawn_frames(Path(td) / "videos", "turning", grey, 70), path
+
+
+def flock(td, n=120):
+    """Three bright points that fly together, each weaving on its own about its place in the group (2 px, at its own
+    period), 20-30 px apart: a group that `groups` follows point by point."""
+    from scipy import ndimage
+    rng = np.random.default_rng(23)
+    sky = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 6.0) * 80 + 60
+    yy, xx = np.mgrid[0:H, 0:W]
+    places = [(0.0, 0.0, 17.0), (24.0, 14.0, 11.0), (8.0, -22.0, 23.0)]
+
+    def at(k, i):
+        dx, dy, period = places[i]
+        return (80 + 3.0 * k + dx + 2.0 * np.sin(2 * np.pi * k / period), 150 + 0.5 * k + dy + 2.0 * np.cos(2 * np.pi * k / (period + 4)))
+
+    def grey(k):
+        g = sky.copy()
+        for i in range(3):
+            x, y = at(k, i)
+            g = g + 120 * (np.hypot(xx - x, yy - y) <= 3.5)
+        return g
+    return drawn_frames(Path(td) / "videos", "flock", grey, n), at
+
+
+def test_the_rule_of_version_2(td):
+    print("\nthe batch's rule, version 2: Find's join (B5)")
+    base = dict(window=400, overlap=30, most=None, skip=[], only=[], audit=59, keep_frames=False)
+    mk = batch.make_of(base)
+    check(batch.RULE == 2 and mk["rule"]["version"] == 2 and mk["rule"]["join"] is True and batch.rule_of(mk) == 2
+          and batch.rule_of(dict(mk, rule={k: v for k, v in mk["rule"].items() if k not in ("version", "join")})) == 1,
+          "a unit's make says which version of the batch's rule made it, and one made before versions were kept is version 1")
+    w = Path(td) / "w07.json"
+    w.write_text(json.dumps(dict(window="w07", n0=1, n1=40, proposals=[])), encoding="utf-8")
+    check(batch.window_file(w, "w07", 1, 40, join=True) == (None, "made without Find's join")
+          and batch.window_file(w, "w07", 1, 40)[0] is not None,
+          "a window's file that rule 1 made, with no join, is not taken as searched by rule 2")
+    v, path = turning(td)
+    one, two = Path(td) / "turn-1", Path(td) / "turn-2"
+    rc, out, err = mcdonald(v, "--out", two, "--only", "track,report", td=td)
+    d, rows = table(two)
+    r = d["rows"][0] if d["rows"] else {}
+    wins = json.loads((two / "turning" / "find" / "w00.json").read_text(encoding="utf-8"))
+    on = [p for p in wins["proposals"] if len(p["pieces"]) == 2]
+    check(rc == 0 and len(rows) == 1 and r.get("object") == 1 and r.get("found_pieces") == 2 and r.get("rule") == 2
+          and r.get("followed_frames", 0) >= 60 and wins["join"] is True and len(on) == 1,
+          "a spot that turns, which Find sees as two rows of fewer than 40 frames each, is one object of the rule, found in "
+          "two pieces and followed through the turn", f"exit {rc}; {[(x.get('object'), x.get('found_pieces'), x.get('followed_frames')) for x in d['rows']]}")
+    plan = json.loads((two / batch.PLAN).read_text(encoding="utf-8"))
+    rc2, out2, err2 = mcdonald("--out", two, "--most", "3", "--status", td=td)
+    capped = json.loads((two / batch.PLAN).read_text(encoding="utf-8"))["options"]["most"]
+    rc3, out3, err3 = mcdonald("--out", two, "--most", "all", "--status", td=td)
+    lifted = json.loads((two / batch.PLAN).read_text(encoding="utf-8"))["options"]["most"]
+    check(plan["options"]["most"] is None and batch.MOST is None and capped == 3 and lifted is None and rc2 == rc3 == 0,
+          "by default every object is measured (the plan keeps no cap); --most M sets a cap and --most all lifts it",
+          f"{plan['options']['most']}, {capped}, {lifted}")
+    brief = [p for p in wins["proposals"] if len(p["pieces"]) == 1 and p["seen_in"] >= 6 and
+             np.median([np.hypot(xy[0] - path[int(k)][0], xy[1] - path[int(k)][1]) for k, xy in p["track"].items()]) < 2.0]
+    check(not brief, "and neither of its pieces is left on the list as a row of its own", str([(p["frames"], p["seen_in"]) for p in brief]))
+    # the same video by rule 1's list: its window searched without the join, read by rule 2's code, is searched again
+    shutil.copytree(two, one)
+    for p in (one / "turning").glob("object-*"):
+        shutil.rmtree(p)
+    rec = json.loads((one / "turning" / "turning_batch.json").read_text(encoding="utf-8"))
+    (one / "turning" / "turning_batch.json").write_text(json.dumps({k: rec[k] for k in ("format", "make", "unit", "video", "picture",
+                                                                                         "frames", "size", "fps", "windows")}), encoding="utf-8")
+    st = json.loads((one / "turning" / "batch_state.json").read_text(encoding="utf-8"))
+    (one / "turning" / "batch_state.json").write_text(json.dumps(dict(st, state="stopped")), encoding="utf-8")
+    (one / "turning" / "find" / "w00.json").write_text(json.dumps(dict(wins, join=False)), encoding="utf-8")
+    rc, out, err = mcdonald("--out", one, td=td)
+    d1, rows1 = table(one)
+    check(rc == 0 and "made without Find's join: the window is searched again" in out + err and rows1 == rows,
+          "a folder whose window was searched without the join is searched again, and gives version 2's table", f"exit {rc}")
+
+
+def test_members_of_a_group(td):
+    print("\nthe second pass: each member of a group an object of its own (D2)")
+    v, at = flock(td)
+    m, no = Path(td) / "flock-m", Path(td) / "flock-no"
+    rc, out, err = mcdonald(v, "--out", m, "--quick", td=td)
+    d, rows = table(m)
+    groups = [r for r in d["rows"] if r.get("members_split")]
+    members = [r for r in d["rows"] if r.get("member_of") is not None]
+    print(f"    rows: {[(r['object'], r.get('several'), r.get('members'), r.get('members_split'), r.get('member_of'), r.get('member'), r.get('followed_frames'), r.get('label')) for r in d['rows']]}")
+    check(rc == 0 and groups and len(members) >= 2 and all(r["member_of"] in {g["object"] for g in groups} for r in members)
+          and sum(g["members_split"] for g in groups) == len(members) and d["tally"]["members"] == len(members),
+          "a group's members, each followed on 60 frames or more, are objects of their own, each a row that names its group",
+          f"exit {rc}; {len(groups)} groups, {len(members)} members")
+    if not members:
+        return
+    k = members[0]["object"]
+    mf = m / "flock" / f"object-{k}"
+    case = json.loads((mf / "flock_case.json").read_text(encoding="utf-8"))
+    idx = json.loads((m / "flock" / "flock_objects.json").read_text(encoding="utf-8"))
+    chosen = next(o["chosen_as"] for o in idx["objects"] if o["object"] == k)
+    check(all(r["object_state"] == "measured" and r["label"] for r in members) and "groups" not in case["stages"]
+          and {"track", "flicker", "tether", "kinematics"} <= set(case["stages"]) and (mf / "flock_audit.json").exists()
+          and chosen.startswith("agent: member ") and "`mcdonald batch` made it an object of its own, with nobody looking" in chosen,
+          "each member is measured with every stage asked for but the groups stage, has its audit, and its marks say the "
+          "batch's second pass took it with nobody looking", f"stages {sorted(case['stages'])}; {chosen[:60]}")
+    mani = share.read(m / "flock" / "flock_batch.mcdonald")
+    paths = [x["path"] for x in mani["files"]]
+    check(not [p for p in paths for r in members if f"/object-{r['object']}/" in p] and any("/object-1/" in p for p in paths)
+          and "members of groups" in mani["thread"][0]["text"] and f"object-{k}/*" in mani.get("left_out", []),
+          "the case file holds the objects of Find's rule and leaves the members out, and its note says so")
+    # stopped half way through the members: the one not finished is measured again, the others are left
+    stamps = {r["object"]: (m / "flock" / f"object-{r['object']}" / "flock_case.json").stat().st_mtime_ns for r in members}
+    (mf / "flock_case.json").unlink()
+    rec = json.loads((m / "flock" / "flock_batch.json").read_text(encoding="utf-8"))
+    rec["members_measured"], rec["audited"] = False, False
+    (m / "flock" / "flock_batch.json").write_text(json.dumps(rec), encoding="utf-8")
+    st = json.loads((m / "flock" / "batch_state.json").read_text(encoding="utf-8"))
+    (m / "flock" / "batch_state.json").write_text(json.dumps(dict(st, state="stopped")), encoding="utf-8")
+    rc, out, err = mcdonald("--out", m, td=td)
+    d2, rows2 = table(m)
+    again = {r["object"]: (m / "flock" / f"object-{r['object']}" / "flock_case.json").stat().st_mtime_ns for r in members}
+    check(rc == 0 and again[k] != stamps[k] and all(again[j] == stamps[j] for j in stamps if j != k) and rows2 == rows,
+          "taken up again half way through the members, the one not finished is measured again and the rest are left; the "
+          "table is the same", f"exit {rc}")
+    rc, out, err = mcdonald(v, "--out", no, "--quick", "--no-members", td=td)
+    dn, rn = table(no)
+    check(rc == 0 and not [r for r in dn["rows"] if r.get("member_of") is not None] and dn["make"]["members"] is False
+          and len(dn["rows"]) == len(d["rows"]) - len(members) and dn["make"] != d["make"],
+          "--no-members leaves the groups whole: no member rows, and another make", f"{len(dn['rows'])} rows")
+
+
 def main():
     if shutil.which("ffmpeg") is None:
         print("SKIP  ffmpeg is not here")
@@ -715,6 +870,8 @@ def main():
         test_folder(a, b, vids, td)
         test_segment(td)
         test_resumed_after_a_crash(td)
+        test_the_rule_of_version_2(td)
+        test_members_of_a_group(td)
     print(f"\n{'ALL PASS' if not FAIL else 'FAILED: ' + '; '.join(FAIL)}")
     return 1 if FAIL else 0
 
