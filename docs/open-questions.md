@@ -277,6 +277,23 @@ machine only. arthur against merlin moves no label, but cannot pass at 1e-9.
 
 ## E. What the nine strands brought back (2026-11-29)
 
+**The answers of 2026-11-29** (multiple choice, in this session). Asked one by one, each answered as recommended:
+E39 (G9.2's 12 changed lines: accept), E12 (the score part's read whole on Cannon, about 155-185 CPU-hours, at the
+release), E25 (a part-track rate stays the camera's, said), E36 (batch measures every object and member by default),
+E15 (T3 leads with the camera that listened furthest), E16 (N20 a rule), E18 (keep "No", the band said), E19 (T1
+cannot say between its thresholds), E30 (batch takes Find's body step with the join), E4 (word and pixels disagree:
+neither reading, said), E26 (the headline's speeds from the blocks' rate in 0.6.x). **The other 31: "Accept all
+recommended"** -- each is kept as built. So: g92 and drift's candidates fac733c, f5da19b and 4cf66df are taken into
+`rel-0.6`; drift's other rules stay as they are (TB6 confirmed; DR10 0-240; DR13 one constant; N12 the clearest
+window; FL2 after 0.6.0; no misfit gate for an aircraft's own track yet).
+
+**Set going by them, for the release:** rank's controls table remade by batch's rule 2 and with the blocks' rate
+(E28, E37); measure G takes rule 2 (E37) -- its cost on the score part is to be measured again before it runs, since
+E12's estimate predates the members' pass; the KA7 A/B first and the class remade only if an axis moved (E13).
+**After 0.6.0:** KA8 (E14), the speeds from the blocks' rate (E26), FL2 (E23), the truth table split from the inputs
+with the first new set (E11), outlines at a lower level for bodies still listed twice (E34), the survey wording drafts
+(C3).
+
 Each strand built what its answer asked and brought these back. Where a strand recommended an option, **that option
 is what is built** (on `rel-0.6`, or on the strand's branch where it says *not merged*), and the question asks
 whether to keep it. The strands' full reports are in `/scratch/mcdonald/rel-0.6-2026-11-28/<strand>/NOTES.md`.
