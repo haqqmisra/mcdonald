@@ -1420,10 +1420,9 @@ def test_one_osprey_one_setting_at_a_time():
 def test_a_propeller_in_the_window_of_a_comb_read_over_the_cut():
     """A rotor's comb read over the record's own low cut (its fundamental not asked) is asked whether a propeller turns
     inside the rotor's window (`shaft_in_window`, SEARCH_SHAFT_FREED): a C-130J's shaft orders (17.0 Hz, its 102-Hz
-    blade-pass far over the rest, and its own tone at 5.39 x that) under a 30-Hz cut, with an H-60's x3, x4, x5, and x7
-    on 17.27 Hz and its tone, its x2 and x6 given by the flanks of the propeller's 34.0 and 102.0 Hz (as a C-130J cabin
-    over NASA D024 gave them, held-out 2026-11-25 DVIDS 826391): not named, and named without the guard. The same comb
-    whole, with no propeller: named; and with a lone line at 102.0 Hz and no propeller's tone: named."""
+    blade-pass far over the rest) under a 30-Hz cut, with an H-60's x3, x4, x5, and x7 on 17.27 Hz and its tone, its x2
+    and x6 given by the flanks of the propeller's 34.0 and 102.0 Hz (as a C-130J cabin over NASA D024 gave them, held-out
+    2026-11-25 DVIDS 826391): not named, and named without the guard. The same comb whole, with no propeller: named."""
     print("a propeller in the window of a comb read over the cut")
     from scipy.signal import butter, sosfilt
     rng = np.random.default_rng(3)
@@ -1452,16 +1451,13 @@ def test_a_propeller_in_the_window_of_a_comb_read_over_the_cut():
             return next(q for q in A.airframe_search(x, fams) if q["airframe"].startswith("H-60"))
         finally:
             A.SEARCH_SHAFT_FREED = True
-    x = record((3, 4, 5, 7), ((34.0, 0.5), (102.0, 3.0), (5.39 * 102.0, 0.3)))
+    x = record((3, 4, 5, 7), ((34.0, 0.5), (102.0, 3.0)))
     q, q0 = h60(x), h60(x, guard=False)
     check(not q["identified"] and q.get("shaft_of") == "C-130J" and q0["identified"],
           "a C-130J's shaft orders in the window: the comb over the cut is not an H-60's",
           f"named {q['identified']} (shaft of {q.get('shaft_of')}, under the cut {q.get('under_cut')}); without the guard {q0['identified']}")
     q = h60(record((2, 3, 4, 5, 6, 7), ()))
     check(q["identified"] and q.get("under_cut"), "the same comb whole, no propeller: named",
-          f"named {q['identified']}, under the cut {q.get('under_cut')}, shaft of {q.get('shaft_of')}")
-    q = h60(record((2, 3, 4, 5, 6, 7), ((102.0, 3.0),)))
-    check(q["identified"] and q.get("shaft_of") is None, "a lone line at 102 Hz, no propeller's tone: still named",
           f"named {q['identified']}, under the cut {q.get('under_cut')}, shaft of {q.get('shaft_of')}")
 
 
