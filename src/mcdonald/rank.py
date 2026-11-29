@@ -1074,6 +1074,13 @@ def _pct(x):
     return f"{100 * x:.0f} %"
 
 
+# where a controls table's known objects came from, in words for the page; a source not named here is printed as it is.
+# "galileo-standing": the private class table of the standing test's set part (tools/known_answers.py --make-class,
+# method section 126): its aircraft are the class, its clouds the checks.
+SOURCE_WORDS = {"aaro": "AARO's resolved cases", "galileo": "the Galileo Project's flyers",
+                "galileo-standing": "the clouds of the Galileo Project's standing test"}
+
+
 def markdown(result, summ, calib, chk, top=20, note=None):
     """The list as a page for a person (sciencespeak): what it is, the defects, the classes checked, the batch as a
     whole, and the first `top` objects of the list."""
@@ -1128,7 +1135,7 @@ def markdown(result, summ, calib, chk, top=20, note=None):
     if chk:
         w = [x for x in chk if x["p_max"] is not None]
         hit = [x for x in w if x["p_max"] <= 0.05]
-        names = {"aaro": "AARO's resolved cases", "galileo": "the Galileo Project's flyers"}
+        names = SOURCE_WORDS
         L += ["", f"Known objects of other kinds were held against the same classes: {len(chk)} objects from "
               + " and ".join(names.get(x, x) for x in sorted({x['source'] for x in chk})) + f". {len(w)} had a p-value against at least one class, and "
               f"{len(hit)} of them came out unlike every class at 0.05. That is how often an ordinary object of a kind the "

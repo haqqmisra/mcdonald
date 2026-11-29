@@ -17,6 +17,18 @@ Every version that went out, newest first. The version is written in one place,
   it is the scorecard of record, to the byte. `tools/aaro_blind.py` now calls the route and prints what it printed
   before. Five of the cases, run blind again through the route, give the same case files as the code before it.
   No report changes.
+- **The standing test gives `rank` a kind of its own for the Galileo Project's cameras** (2026-11-28;
+  `tools/known_answers.py --make-class` and `--class`; `tests/test_controls.py`; method section 126; IDEAS.md KA7,
+  KA8, KA9). `rank` holds each object of a batch against labelled tracks of known kinds. A track is an object's
+  position in each frame, joined up. Every labelled track was filmed at 30 frames a second, and these cameras run at
+  60, so `rank` could not speak about them at all. The test's own aircraft now make a kind of their own. They are 144
+  videos of 67 aircraft that Find and Follow found on the part kept for setting rules, on 11 nights. Their table is the
+  Galileo Project's data and stays in the project's private folder. `rank` reads it when it is named with
+  `--controls`. Held out one night at a time, 4 % of these aircraft came out unlike the rest at the 5 % level, as a
+  sound kind should. Three of 12 clouds came out unlike the aircraft. The kind tells objects apart mostly by how much
+  their size changes along the track. It did not tell the project's three usable filmed birds from aircraft. A video
+  at 30 frames a second cannot be held against it, so no report, list or number of the package changes. The part kept
+  for scoring is read once, at the release.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
