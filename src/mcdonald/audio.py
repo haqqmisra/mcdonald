@@ -6487,12 +6487,20 @@ def _on_codec_frames(F, sd=None, framed=(), any_rate=False):
     return False
 
 
+LINE_REFINE_SD = 0.0029  # Hz: the between-bin refinement's own error (`_peaks`, 4-s windows), rms over a bin: measured on
+                         # steady tones every 0.0125 Hz from 46.75 to 47.00 Hz, 40 s at two strengths in noise, the lines'
+                         # median read -0.005 to +0.005 Hz off (rms 0.0029), drawn toward each bin's centre and edge; a
+                         # bias, so averaging the windows does not take it out
+
+
 def _line_sd(L):
     """A line's frequency uncertainty (Hz): its spread over the windows that hold it over the root of their number, or,
-    read in one window, the windows' resolution (1 / WIN_S)."""
+    read in one window, the windows' resolution (1 / WIN_S); with the refinement's own error (LINE_REFINE_SD) beside it."""
     if L.get("hz_sd") is not None and (L.get("windows") or 0) >= 2:
-        return float(L["hz_sd"]) / np.sqrt(L["windows"])
-    return 1.0 / WIN_S
+        rnd = float(L["hz_sd"]) / np.sqrt(L["windows"])
+    else:
+        rnd = 1.0 / WIN_S
+    return float(np.hypot(rnd, LINE_REFINE_SD))
 
 
 def _series_sd(mem):
