@@ -2940,6 +2940,27 @@ def test_a_codec_comb_read_off_its_rate_on_a_short_record():
           f"{got}; codec {[c['frame_hz'] for c in fams.get('codec', [])]}")
 
 
+def test_a_lone_line_on_the_codecs_frame_rate():
+    """(integ5d) A lone line has no other member for the codec's family to be read from: within CODEC_COMB_SIGMAS of its
+    own uncertainty (`_line_sd`) of a frame rate it is the encoder's frame line, the family read or not; a line 0.1 Hz
+    lower with the same second tone is a CH-53E's."""
+    print("a lone line on the codec's frame rate")
+    check(A._on_codec_frames(46.878, A._line_sd(dict(hz_sd=0.01, windows=9)), any_rate=True)
+          and not A._on_codec_frames(46.878, A._line_sd(dict(hz_sd=0.01, windows=9)))
+          and not A._on_codec_frames(46.80, A._line_sd(dict(hz_sd=0.01, windows=9)), any_rate=True),
+          "46.878 Hz, spread 0.01 Hz over 9 windows: the frame line's (as a lone line); 46.80 Hz: not")
+    a = next(q for q in A.PROPELLERS if q["name"].startswith("CH-53E"))
+    R = a["companion"]["ratio"]
+    global RNG
+    for T, seed, want in ((48000 / 1024 + 0.003, 91, False), (46.775, 92, True)):
+        RNG = np.random.default_rng(seed)
+        x = tones_([(T, 2.0), (R * T, 0.8)], seconds=40)
+        ls, fams = read_ac(x)
+        got = [m["airframe"].split()[0] for m in fams["single"]]
+        check(("CH-53E" in got) == want, f"a lone line at {T:.3f} Hz with a line at 0.448 x it: " + ("a CH-53E" if want else "no CH-53E"),
+              f"{got}; near {[(m['airframe'].split()[0], m.get('on_codec_frames')) for m in fams['near']]}")
+
+
 def test_a_naming_tone_under_the_records_cut():
     """(r9b) Under the record's own low cut a naming tone names only where the windows' own test hears it: a CH-53E's
     tail-rotor comb high-passed at 120 Hz with a faint 21-Hz main-rotor tone is not named by any path; the same comb
@@ -3205,7 +3226,8 @@ def main():
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
               test_a_multirotor_that_is_a_passing_aircraft, test_a_ch53e_by_its_tail_rotor,
               test_a_comb_on_the_codecs_frame_rate, test_a_codec_comb_read_off_its_rate_on_a_short_record,
-              test_a_naming_tone_under_the_records_cut, test_a_uh1n_by_its_two_tones,
+              test_a_lone_line_on_the_codecs_frame_rate, test_a_naming_tone_under_the_records_cut,
+              test_a_uh1n_by_its_two_tones,
               test_a_rotor_heard_from_above_its_low_cut, test_a_rotor_under_the_records_cut,
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
               test_a_propeller_in_the_window_of_a_comb_read_over_the_cut, test_the_low_cut_is_said,

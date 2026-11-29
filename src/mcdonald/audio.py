@@ -1815,7 +1815,8 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
             claim(L, g["label"])
     free = [L for L in ls if L["is"] is None]
     every = [L["hz"] for L in ls if L["is"] is None or str(L["is"]).startswith(("MP3", "AAC"))]
-    for F, mem in _series(free):
+    series_found = _series(free)
+    for F, mem in series_found:
         # steady: its lowest member, and at least half of them (a rotor's high harmonics drift as it manoeuvres;
         # PR107's wandering 99.6 Hz is the lowest member, and wanders)
         steady = mem[0][1]["steady"] and sum(L["steady"] for _, L in mem) >= len(mem) / 2
@@ -1855,6 +1856,15 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
             for m in (s_.get("propeller") or {}).get("matches_in_flight", []):
                 if m.get("identified"):
                     m["identified"], m["in_denser_comb"] = False, d["g"]
+    # a series on a codec's frame rate is the encoder's frame family: within CODEC_COMB_HZ, or, where the lines read that
+    # family, CODEC_COMB_SIGMAS of the series' own uncertainty (`_series_sd`), as the search's comb (round 5, integ5d)
+    framed_rates = [c_["frame_hz"] for c_ in fams.get("codec", []) if c_.get("frame_hz")]
+    for s_, (F_, mem_) in zip(fams["series"], series_found):
+        if _on_codec_frames(F_, _series_sd(mem_), framed_rates):
+            s_["on_codec_frames"] = True
+            for m in (s_.get("propeller") or {}).get("matches_in_flight", []):
+                if m.get("identified"):
+                    m["identified"], m["on_codec_frames"] = False, True
     # a second tone that is a member of another comb of the record is that comb's, not the airframe's: the search
     # refuses it (`on_other`), and the lines' path had not (an AeroSonicDB background clip, no aircraft: a lone 147.47-Hz
     # line read as a C-2A's blade-pass with "its second tone" at 552.86 Hz, the 21st harmonic of the record's own
@@ -1893,7 +1903,11 @@ def families(ls, sample_rate=None, fps=None, peaks=(), nwin=0, platform=None):
         finer = _finer_comb_above(L["hz"], a["blades"], ls, peaks, nwin)
         if finer:
             entry["on_finer_comb"] = finer
-        framed = _on_codec_frames(L["hz"])      # a codec's frame line (CODEC_COMB_HZ), not a blade-pass
+        # a codec's frame line, not a blade-pass: within CODEC_COMB_HZ, or CODEC_COMB_SIGMAS of the line's own uncertainty
+        # (`_line_sd`) of a frame rate, the family read or not -- a lone line has no other member for the family to be read
+        # from, so where it lies is all that tells it from the encoder's (round 5, the lead's validation set on integ5d:
+        # a small UAS heard from the ground under AARO's DOD_110692805 at -24 dB, a lone line at 46.878 Hz named CH-53E)
+        framed = _on_codec_frames(L["hz"], _line_sd(L), any_rate=True)
         if framed:
             entry["on_codec_frames"] = True
         theirs = (_tone_on_other_comb(a, L["hz"], comp["found_hz"], fams)
@@ -6457,20 +6471,34 @@ def companion(a, F, peaks=(), nwin=0, tol=COMPANION_TOL, wander=0.0, doors=True)
     return out
 
 
-def _on_codec_frames(F, sd=None, framed=()):
+def _on_codec_frames(F, sd=None, framed=(), any_rate=False):
     """Does F lie on a codec's frame rate (an AAC or MP3 frame at any of CODEC_RATES) within CODEC_COMB_HZ -- or, where
-    the record's own lines read that frame family (`framed`: their frame rates), within CODEC_COMB_SIGMAS of the comb's
-    own fitted uncertainty `sd`? A comb there is the encoder's own frame lines, which hold their frequency exactly; a
-    rotor's wanders over far more than that."""
+    the record's own lines read that frame family (`framed`: their frame rates), or for a lone line whatever they read
+    (`any_rate`), within CODEC_COMB_SIGMAS of its own uncertainty `sd` (a comb's fit, a line's spread over its windows)?
+    A comb there is the encoder's own frame lines, which hold their frequency exactly; a rotor's wanders over far more."""
     for _, n in CODEC_FRAMES:
         for rate in CODEC_RATES:
             fr = rate / n
             tol = CODEC_COMB_HZ
-            if sd and any(abs(fr - g) <= 1e-3 for g in framed):
+            if sd and (any_rate or any(abs(fr - g) <= 1e-3 for g in framed)):
                 tol = max(tol, CODEC_COMB_SIGMAS * sd)
             if abs(F - fr) <= tol:
                 return True
     return False
+
+
+def _line_sd(L):
+    """A line's frequency uncertainty (Hz): its spread over the windows that hold it over the root of their number, or,
+    read in one window, the windows' resolution (1 / WIN_S)."""
+    if L.get("hz_sd") is not None and (L.get("windows") or 0) >= 2:
+        return float(L["hz_sd"]) / np.sqrt(L["windows"])
+    return 1.0 / WIN_S
+
+
+def _series_sd(mem):
+    """A series' fundamental's uncertainty (Hz): its best-placed member's (`_line_sd` over its order)."""
+    v = [_line_sd(L) / k for k, L in mem]
+    return min(v) if v else None
 
 
 def _in_flight(a, F):
