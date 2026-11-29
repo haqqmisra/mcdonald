@@ -1814,9 +1814,13 @@ def test_beat_cameras(envs):
     every camera's where they differ, and why for a camera whose band was cut short. No outcome reads the band; since
     2026-11-28 which camera's floor and fields the pass carries does.
 
-    One thing the words now show and the rule does not yet ask (IDEAS.md N20): a camera counts as one that could have
-    seen a beat by its floor alone, also where the beat's rate is above the band that camera listened in. The reading
-    says so where it happens; the outcome is as the rule gives it.
+    A camera that did not listen at the beat's rate cannot take it back (IDEAS.md N20; since 2026-11-28, a candidate of
+    C6): where the held beat's rate is above the top of that camera's band (`beat_band`), it neither agrees nor
+    refutes, whatever its floor, and the reading says it listened only up to its top. Until then a camera counted as
+    one that could have seen the beat by its floor alone, and a camera heard to 4.8 Hz took back a 9-Hz beat of
+    another's; the reading said so ("but that rate is above the 4.8 Hz this camera listened to, where no beat could
+    have shown") and the outcome was a pass. It met none of the drift paper's 239 objects nor of the standing test's
+    173 (their held beats are at 2.2-3.0 Hz, under every other camera's top).
 
     A beat `flicker` gave to a camera's own track (`given_to_track`; since 2026-11-17, the maintainer's decision 13) is
     not a beat of the object's in this rule. Its camera passes, and the reading says of each such camera what was seen
@@ -1858,15 +1862,16 @@ def test_beat_cameras(envs):
             near = g is not None and abs(g["hz"] - b["hz"]) <= HEADLINE_NEAR
             if o is not None and abs(o["hz"] - b["hz"]) <= HEADLINE_NEAR and o["amplitude"] >= b["amplitude"] / AGREE:
                 agree.append(f"{names[j]} sees {o['hz']:.2f} Hz at {o['amplitude']:.0%}")
+            elif bands[j] and b["hz"] > bands[j]["top"]:      # it did not listen at that rate: it cannot take the beat back
+                silent.append(f"{names[j]} listened only up to {bands[j]['top']:.1f} Hz, under that rate, so it could not "
+                              "have seen it")                 # (IDEAS.md N20; a candidate of 2026-11-28)
             elif floor is not None and floor <= b["amplitude"] / AGREE:
                 at = (f"{o['amplitude']:.1%} at {o['hz']:.2f} Hz" if o is not None and abs(o["hz"] - b["hz"]) <= HEADLINE_NEAR
                       else f"{g['amplitude']:.1%} at {g['hz']:.2f} Hz, which follows its own track's jitter," if near
                       else "no beat at that rate")
-                above = (f" (but that rate is above the {bands[j]['top']:.1f} Hz this camera listened to, where no beat "
-                         "could have shown)" if bands[j] and b["hz"] > bands[j]["top"] else "")
                 shown = (f"only a beat over {100 * floor:.1f}%, the strength of the one given to its track, would have shown"
                          if g is not None and floor == g["amplitude"] else f"a beat of {100 * floor:.1f}% would have shown")
-                refute.append(f"{names[j]}, watching at the same time, sees {at} where {shown}{above}")
+                refute.append(f"{names[j]}, watching at the same time, sees {at} where {shown}")
             elif near:                                   # it saw that rate, following its own track, as strongly as a third
                 silent.append(f"{names[j]} saw {g['amplitude']:.1%} at {g['hz']:.2f} Hz, but that beat follows its own "
                               "track's jitter and is not counted")       # of the beat: it neither agrees nor takes it back

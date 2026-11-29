@@ -5,6 +5,12 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **`drift`: a camera that did not listen at a beat's rate can no longer explain that beat away** (IDEAS.md N20;
+  method section 134; the maintainer's question C6). A beat that holds in one camera's video fails Test 3, unless
+  another camera watching at the same time could have seen it and did not. That second camera was judged by the
+  faintest beat it could have shown. Its band, the slowest to the fastest rhythm it listened for, was not asked. So a camera that
+  listened only up to 4.8 beats a second could explain away a beat of 9 a second. Now such a camera does not count,
+  and the reading says why. None of the drift paper's 239 objects and none of the standing test's 173 is affected.
 - **`drift`'s wind test from several cameras now leads its brightness reading with the camera that listened furthest**
   (`drift.lead_camera`; method section 134; the maintainer's question C6). Test 3 asks whether the object's brightness
   beats, as a wing or a rotor would. With several cameras, its reading opens with one camera's band: the slowest
