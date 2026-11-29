@@ -5,6 +5,14 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.0)
 
+- **`drift`'s wind test from several cameras now leads its brightness reading with the camera that listened furthest**
+  (`drift.lead_camera`; method section 134; the maintainer's question C6). Test 3 asks whether the object's brightness
+  beats, as a wing or a rotor would. With several cameras, its reading opens with one camera's band: the slowest
+  to the fastest rhythm that camera listened for. It used the first camera that passed. Where that camera's pictures repeated in a
+  steady pattern, it could hear only up to about 5 beats a second. The reading then opened with that narrow band,
+  though another camera had listened up to 24 beats a second. Now it opens with the camera whose band reaches
+  highest, and lists the others after it, as before. On the drift paper's 196 objects seen by several cameras, the
+  opening changes on 38. On the standing test's 126 it changes on 17. No outcome and no verdict moves.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

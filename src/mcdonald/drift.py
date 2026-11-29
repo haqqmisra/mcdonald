@@ -1782,6 +1782,19 @@ def cameras_bands(names, bands, outcomes, said=None, floors=None, lead=None, giv
     return out
 
 
+def lead_camera(passing, bands):
+    """The camera a several-camera T3 pass leads with (its reading's first clause, its band, its floor and the fields
+    the answer carries): of the cameras that pass, the one that listened furthest, the highest top of its band
+    (`beat_band`), and of those the first given (the longest track first, as the standing test gives them). A camera
+    whose envelope records no band counts as listening no higher than any that does. Until 2026-11-28 (C6, a candidate)
+    the reading led with the first camera that passes, and where that camera's frames were read as a cadence the
+    reading's first clause said "no beat of its own between 1.5 and 4.8 Hz" of an object another camera had heard to
+    24.0 Hz: 38 of the drift paper's 196 several-camera passes and 17 of the standing test's 126 (its set part). The
+    other cameras' bands and floors are said after it as before (`cameras_bands`); no outcome moves."""
+    top = lambda i: bands[i]["top"] if bands[i] else float("-inf")
+    return max(passing, key=lambda i: (top(i), -i))
+
+
 def test_beat_cameras(envs):
     """T3 from several cameras watching the object at the same time (`--flicker a.json,b.json`; 2026-11-13, IDEAS.md
     N4). A beat that is the object's own (a wingbeat, a rotor) shows from every side, so another camera that could have
@@ -1797,10 +1810,13 @@ def test_beat_cameras(envs):
     2026-11-17; IDEAS.md N11; no outcome of the 239 Galileo objects turned on it).
 
     A pass says the bands the cameras listened in (`cameras_bands`; since 2026-11-17): the one the reading names is
-    its first passing camera's, as before, then every camera's where they differ, and why for a camera whose band was
-    cut short. Words only. One thing the words now show and the rule does not yet ask (IDEAS.md N20): a camera counts
-    as one that could have seen a beat by its floor alone, also where the beat's rate is above the band that camera
-    listened in. The reading says so where it happens; the outcome is as the rule gives it.
+    that of the passing camera that listened furthest (`lead_camera`; the first that passed until 2026-11-28), then
+    every camera's where they differ, and why for a camera whose band was cut short. No outcome reads the band; since
+    2026-11-28 which camera's floor and fields the pass carries does.
+
+    One thing the words now show and the rule does not yet ask (IDEAS.md N20): a camera counts as one that could have
+    seen a beat by its floor alone, also where the beat's rate is above the band that camera listened in. The reading
+    says so where it happens; the outcome is as the rule gives it.
 
     A beat `flicker` gave to a camera's own track (`given_to_track`; since 2026-11-17, the maintainer's decision 13) is
     not a beat of the object's in this rule. Its camera passes, and the reading says of each such camera what was seen
@@ -1874,7 +1890,7 @@ def test_beat_cameras(envs):
         return dict(base, outcome=PASS, reading="no beat of its own: " + "; ".join(views) + said_given() + said_bands())
     passing = [i for i, t in enumerate(each) if t["outcome"] == PASS]
     if passing:
-        i = passing[0]
+        i = lead_camera(passing, bands)
         named = (f"{bands[i]['lo']:g}", f"{bands[i]['top']:.1f}") if bands[i] else None
         return dict(each[i], **{k: v for k, v in base.items() if k not in each[i]},
                     reading=f"{bare[i][0]['reading']} ({names[i]}, of {len(envs)} cameras){said_given()}{said_bands(named, i)}")
