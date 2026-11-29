@@ -31,6 +31,8 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   results set aside (`mcdonald clear`, Start over in the window); two objects can be said to be one; Exercise 1 is
   PR169; the report's page is dark ink on white; every tooltip, and the conclusion on the report's card, is one short
   sentence.
+- **In 0.5.11 (2026-11-29):** Python 3.10 and 3.11 work again (a tester's report): measuring had stopped there since
+  0.5.0, and the window would have closed itself after a few minutes with the newest PySide6. Nothing else changed.
 - **On the 0.6 line since 0.5.9 (to 2026-11-28, not yet released):** the triangulated objects as a standing test
   (item 1 below, met); Find's development round against a held-out third of the labelled clips; the card and the CPU
   in the same words; the amateur round (each frame's own clock, `edits`, `stars` and a blind plate solve, `sky`,

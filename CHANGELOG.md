@@ -735,6 +735,25 @@ code (docs/method.md §11, "The completion round"):
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
 
+## 0.5.11 (2026-11-29)
+
+**Python 3.10 and 3.11 work again** (2026-11-28; a tester's report). mcdonald says it needs Python 3.10 or newer, but
+from 0.5.0 to 0.5.10 it measured nothing on 3.10 or 3.11. Setup passed, and every measurement then stopped with a
+SyntaxError in `phone.py`. One line there used a form of f-string that only Python 3.12 accepts. It now uses
+`format()`, which writes the same text. The automatic tests had run on 3.12 alone, so none of them saw it.
+- With that line fixed, the tests on 3.10 and 3.11 found the window would not have lasted either. PySide6 6.12.0, the
+  newest release of the Qt library the window is built on, loses one reference to Python's `None` on each Qt call
+  that returns nothing. Python 3.10 and 3.11 then stop the program once `None` runs out of references ("Fatal Python
+  error: none_dealloc"), which in the window takes a few minutes. Python 3.12 and newer never free `None`, so the loss
+  does no harm there. On 3.10 and 3.11, mcdonald now installs PySide6 6.11 at most; `pip install --upgrade mcdonald`
+  moves a 6.12.0 back to 6.11.3. On 3.12 and newer nothing changes.
+- One test called a function that is new in Python 3.11 and now falls back on 3.10. Tests are not part of the
+  installed package.
+- The automatic tests on GitHub now also run on Python 3.10 and 3.11. They compile every file, import every module
+  and count `None`'s references over five Qt calls. Only an older Python can catch either problem.
+- Every test passes on Python 3.10, 3.11 and 3.14, including the 304 checks on real footage. On 3.10 that includes
+  the older NumPy (2.2) and SciPy (1.15) it installs. No measured number changed.
+
 ## 0.5.10 (2026-11-23)
 
 **The report's card says its conclusion in one short sentence** (2026-11-23; IDEAS.md TU9). The card is the summary
