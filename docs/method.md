@@ -15398,3 +15398,120 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 126. A class of `rank` for the Galileo Project's cameras: the standing test's own aircraft at 60 frames a second (`tools/known_answers.py --make-class`, `--class`, `make_class`, `CLASS_SNIPPET`, `score_class`; IDEAS.md KA7, KA8, KA9; added 2026-11-28)
+
+**What it answers.** On the standing test's set part `rank` has NO POWER on every aircraft and cloud Find found (section
+98, measure G): every labelled class was filmed at 30 frames a second, these cameras run at 60, and E5's range refuses a
+frame rate outside a class's. So `rank` could neither call an aircraft unlike ordinary aircraft nor raise a false alarm
+on these cameras. The set part offers the class the labelled set lacks: its own aircraft, matched by G on the
+detector's boxes and known to be aircraft by their transponders (the maintainer, 2026-11-28, B1: "KA7 in 0.6.0").
+
+**What it is.**
+- `known_answers.py KIT RUN --make-class TABLE` writes a run's G files on the set part as a controls table that
+  `mcdonald rank --controls TABLE` reads (`rank.read_controls`' columns, every axis of `rank.AXES` exactly as G measured
+  it, as Python's shortest round trip). Each flier's clip whose known object G found and followed is a row of the class
+  `aircraft`, scored; each drifter's is a row of `cloud`, a check (unscored: `rank.checks` holds it against the class,
+  and `rank`'s page says how often a check comes out unlike it). A defect or a group is kept and marked, as in the
+  reference table, and is in no class (`rank.usable`). The `video` column holds the observing night, so `rank.calibrate`
+  leaves a night's clips out together: an aircraft's two or three cameras, and the night's winds and calibration, are
+  never held against themselves. The header says the table is private and which version made the batches.
+- It reads the set part only, always: `--part score`, an `--only` of a score-part object and `make_class` itself each
+  refuse. The score part is the class's test.
+- The table lives in the private kit (`/models/data/galileo_project/nevada/standing/class/standing_aircraft.tsv`, with a
+  README; Cannon `GalileoProject/jacob/nevada/standing/s06-rank/class/`), never in the repository or the data folder.
+  Given alone, `rank`'s classes are its one class, cut into two strata at the class's own median contrast (97.5 grey
+  levels; 72 clips in each); E5's range is the class's in each stratum, widened by a tenth: 1-10 px wide, 26-222 grey
+  levels, 60 frames a second. A video at 30 frames a second therefore has NO POWER against it, so no list of the PURSUE
+  corpus or the reference controls, and no report (which `rank` never touches), can move.
+- The runner's step `class` (`--class TABLE`) runs `mcdonald rank --records` on G's saved records against the table
+  (seconds an object, no batch again) and `CLASS_SNIPPET`: `rank`'s own answer for each clip's known object and for
+  the other batch objects, and beside it the held-out reading, with the object's night left out of the class and the
+  strata cut again on what is left. On the set part every object shares a night with the class, so `rank`'s own answer
+  there holds a clip against a class with itself in it and is not counted: the held-out reading is the
+  cross-validation. On the score part (14 nights, none of them the class's 11) the two are the same, and the scorecard
+  counts that they are. The scorecard's section "G with the standing test's own class" (`score_class`) counts what the
+  held-out reading says, by group; `--check` and `--compare` read the step.
+
+**The class.** 144 clips of 67 aircraft (134 from the ring cameras, 10 from the zenith cameras), on 11 nights (in
+February 5, 5, 4, 6 and 5 clips; in May and June 19, 17, 12, 29, 26 and 16), from rank-ka2's batches of the set part
+(dev-0.6 267c9eb; Cannon job 62346909 and its reruns, section 98). The marked rows: 6 aircraft clips with the defect
+"added" and one "lost", 8 cloud groups and 5 clouds that are part of the scene. Of the score axes, the clips carry the
+brightness's strongest line (143), its spread (143), its frame-to-frame spread over the background's (143) and the
+size's trend along the track (144); a line's frequency where the line stands above the slow wander only 18, and the
+rate against the background 3 (KA8, below). The width is the spot size followed on 100 of the 144 (5 px), so E5's width
+range says little here.
+
+**What it was held to** (the set part, cross-validated by night; CPU):
+- *Validity.* Held out by night against its own class, as `rank`'s page reports it (`rank.calibrate`: the night left
+  out, the strata cut on the whole class): 4.9 % of 142 clips at or under 0.05, 8.5 % at 0.10, 22.5 % at 0.20, 51.4 % at
+  0.50 (the Kolmogorov gap 0.045, p 0.94; two clips have no power, one too wide, one too faint once its night is out);
+  4.2 % and 5.6 % at 0.05 in the faint and bright strata. With the strata cut again without the night, as a new night
+  sees the class: 4.2 % / 11.3 % / 50.7 %. The runner's own reading (Cannon job 64599857, the class step on all 128
+  objects in 40 s on 4 CPUs): 6 of 142 aircraft clips unlike the class at 0.05 (4 %; 2-9 % by the exact interval, 1-8
+  % over nights), 16 at 0.10 (11 %), 72 at 0.50 (51 %); 6 of the 70 aircraft on some clip; by group 4 of 63 below 3 km,
+  2 of 32 at 3-8 km, 0 of 47 above 8 km. So the class is valid where it is used: an ordinary aircraft of these cameras
+  comes out unlike it about as often as the level says, and that is the list's false alarm on them.
+- *What sets an object apart.* Each of the 6 aircraft was set apart by its size's trend along the track, and so were
+  the clouds and 117 of the 134 unknown objects below. On these cameras the class is mostly a test of whether a spot's
+  size holds as steady as a distant aircraft's does.
+- *Power, planted on the class's own clips* (each held out with its night, one score axis changed, the share unlike at
+  0.05): the brightness's spread 2, 3, 5 and 10 times: 4, 9, 23 and 45 %; a third and a tenth: 12 and 48 %; its spread
+  over the background's 3 and 10 times: 10 and 53 %, a third: 13 %; the strongest line 10 times: 14 %; the size's trend
+  shifted by 0.25, 0.5 and 1 (a size 1.3, 1.6 and 2.7 times larger by the track's end): 17, 62 and 99 %.
+- *The clouds* (12 single clips with no defect; Find followed a cloud on 25 of 131 clips): 3 of 12 unlike the aircraft
+  at 0.05 (25 %; 5-57 %), each by its size's trend. Nine of twelve are not told from an aircraft.
+- *The five Galileo flyers* (birds at 60 frames a second on the same kind of camera, checks of the reference table
+  made at abdc399; 3 usable): none unlike the class (p 0.056, 0.25, 0.64). The class does not tell these birds from
+  aircraft: a line's frequency is an axis of 18 class clips only, under the 19 a stratum needs, so a wingbeat's rate
+  never enters, and the brightness's spread differs too little.
+- *The labelled airplanes* (45; 13 under the reference strata's cut of 157 grey levels, where the labelled set has too
+  few for a p-value): NO POWER against the class, all for the frame rate, as E5 means. With the frame rate let go (a
+  reading of the axes, not `rank`'s answer) 4 of 44 come out unlike the class, 2 of the 13 faint ones. So on these axes
+  Svanström's airplanes at 30 frames a second look like the Galileo aircraft at 60 about as often as the class looks
+  like itself; E5's range, not the axes, keeps them apart, and the class gives the faint airplanes nothing.
+- *The other batch objects* in the set part's clips (unknown): 660, of which 437 have power against the class and 134
+  (31 %) are unlike it at 0.05 (65 of 237 in the aircraft clips, 69 of 200 in the cloud clips); the size's trend set 117
+  of them apart, the brightness's spread over the background's 15, its spread 2. A night of these cameras run through
+  `batch` and `rank` would put such spots at the head of the list, Find's spots whose size does not hold steady.
+- *The class at the 0.6 line's code* (KA9). G again on 8 set objects (the two cheapest of each aircraft group, one
+  February aircraft and one cloud: 18 clips, 18,471 frames) at the round's base 1bc8809 and at 267c9eb, side by side in
+  one Cannon job (64599834; 43 minutes on 16 CPUs, 11.6 CPU-hours asked, 69 % of them busy): every clip's known object
+  found or not, its key, defect and kind, every axis and p-value, and every other batch object in the clip are the same
+  to the bit at both versions, and the same as rank-ka2's run of 2026-11-20. So the stages' changes from 267c9eb to
+  1bc8809 move nothing the class reads on these cameras, and the class stands for the 0.6 line as it was at 1bc8809.
+  The round's strands change Find and some stages after it, so the A/B is run again at the release.
+
+**What it cannot say.**
+- One place, two seasons and one kind of camera (the sites' thermal cameras at 60 frames a second, their lenses): the
+  class is these cameras' ordinary aircraft, nothing else's. Another camera at 60 frames a second is inside E5's range,
+  but not the class's population.
+- It hears little but the size's trend. On these still cameras the rate against the background is missing on 141 of
+  144 clips, and a line's frequency on all but 18; the brightness's spread is seen only at 5 to 10 times. The rate is
+  missing because `Case.rate` says "in the picture, as the camera held it" where the picture behind held still, and
+  `rank.axes_of` takes only a rate "against the background" (KA8). A reading, not `rank`'s answer: with the picture's
+  rate in object widths a second taken as that axis on the 130 class clips whose picture held still on every frame
+  pair (what "the camera stood still", D1, would allow), the class stays valid (2.8 % / 11.3 % / 51.4 % at or under
+  0.05 / 0.10 / 0.50, held out by night) and 9 of the 12 clouds come out unlike it (3 as built), by their slowness
+  (0.1-0.3 widths a second against the aircraft's median 2.7); the three usable flyers still do not (p 0.059 to 0.24).
+  Whether `rank` should read it so is the maintainer's: it moves the labelled set's still clips too.
+- Twelve clouds and three birds are few. The class is the aircraft Find and Follow followed as single spots with no
+  defect (144 of 190 clips): an aircraft Find missed, a group or a defect is not in it, so the class leans to the
+  easier aircraft.
+- The class was made by 267c9eb's batches; the score part is measured at a release by the release's code (KA9).
+
+**At a release** (B2; the scripts are in the strand's scratch, `release/`, and on Cannon beside the class):
+1. The A/B (`ka7_ab.sbatch`, about 4 CPU-hours): G at the release's code on the same 8 set objects, then
+   `scripts/class_ab.py` against the table, clip by clip and axis by axis. If anything moves, the class is made again at
+   the release's code (`ka7_set_again.sbatch`: G on the set part, then `--make-class`; about 160-185 CPU-hours).
+2. The runner check (`ka7_gcheck.sbatch`, about 1.3 CPU-hours): G and the class step on one score-part object, then
+   `--check` only. No outcome is read.
+3. The score part, read once (`ka7_score.sbatch`): G and the class step on its 117 aircraft and clouds (287 clips,
+   709,341 frames), then the scorecard. About 155-185 CPU-hours on Cannon (0.8 CPU-s a frame, as the A/B used; the set
+   part took 184 with a node's failure), or roughly 100-115 on arthur's faster cores; the aircraft alone (373,044
+   frames) about 80-120. What it should show: the aircraft unlike the class at about 5 % (the set part's 4 %; 2-9 %),
+   and `rank`'s own answer and the held-out reading the same on every clip (none of the score part's nights is the
+   class's).
+
+**What it costs.** Making the table reads JSON: a second. The class step reads G's records again: 40 s on 4 CPUs for the
+set part's 128 objects (Cannon job 64599857; 0.1 GB). G itself (the batches) is the cost: about 155-185 CPU-hours a part on Cannon.
