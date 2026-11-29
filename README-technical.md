@@ -662,6 +662,12 @@ the first that will open.
   stretch. PR169's bird, turning twice in 13.6 s, was three rows and three
   reports; it is one row, and the link from its marks one track over 396 of
   its 408 frames.
+  And a large object close to the camera, a helicopter's body, tail and rotor
+  blades, was found as several spots at the same time, one row each. The last
+  list takes two such rows as one where their outlines in the picture, the
+  connected patch about each that stands out of the sky, are one patch
+  (`propose.bodies`, 2026-11-28; docs/method.md §128): the better row keeps its
+  place and its track, and lists the other as a part (`body` in `--json`).
 
   **With no terminal.** `mcdonald-gui` starts the same window the other way
   round: it opens on its home page -- what this is, the two ways to name a
@@ -842,9 +848,12 @@ which, and `both`, the frames both had marked at different places, where the low
 folders are set aside whole in `DIR/earlier/<date>_<time>/` (`clear.aside`), and nothing is deleted or measured; the
 queue then follows and measures the one object as any other. Its report says above its conclusion that the objects
 were made one, by whom, whose marks it was followed from, and what the track did where one's marks meet the next
-one's (`stages.seams`, by the link's own gate): "the track passes through the marks of both", or "The track does not
-join them at frame 15", with the frames. The person's word is the authority, as a hand mark is, and what the link
-found is not hidden. `--json` has `results.joined`; a group's member, and a group whose members are objects, are
+one's (`stages.seams`, by the link's own gate). Each such seam is put to the test Find joins its rows by
+(`stages.seam_test`, `propose.marks_reach`, method section 127): the link followed on from the one object's last two
+marks alone, with no mark ahead, must arrive on the next one's first mark, and back. "Followed on from object 1's
+marks alone, the track arrives on object 2's first mark", or "is lost before" it, or "arrives 37 pixels from" it;
+then the test's rate on two different objects where it passes, or "So no test here shows that they are one object"
+where it does not. The person's word is the authority, as a hand mark is, and what the link found is not hidden. `--json` has `results.joined`; a group's member, and a group whose members are objects, are
 refused with exit 2. In the window the same function is "Same object as…" on an object's card -- one line in the
 card, a choice of the other objects, Join them or Cancel, no dialog -- after which the one object is followed and
 measured as a press does it and the line under the button says where the old folders went; and at Find's list, with

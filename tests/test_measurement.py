@@ -3889,6 +3889,43 @@ class TurningClip:
         return np.repeat(self.grey(n)[..., None], 3, axis=2)
 
 
+class BodyClip:
+    """A helicopter drawn (the Find benchmark's development part, 2026-11-28: ten helicopters and an airplane listed
+    as several rows at once): a dark body 18 px across and a dark spot 7 px across, 34 px behind it, joined by a dark
+    boom 3 px wide, all of it crossing a textured sky at (3, 0.5) px a frame. With `apart` the boom is left out: two
+    dark spots that fly together with sky between them, two birds side by side. `truth(n)` is the body's centre,
+    `tail(n)` the spot's."""
+    W, H, n0, fps = 540, 300, 1, 30000 / 1001
+    CONTRAST, V, TAIL = -110.0, (3.0, 0.5), (-34.0, -4.0)
+
+    def __init__(self, n1=60, apart=False):
+        from scipy import ndimage
+        self.n1, self.apart = n1, apart
+        rng = np.random.default_rng(5)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 6.0) * 60 + 150
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def truth(self, n):
+        return 120.0 + self.V[0] * (n - 1), 140.0 + self.V[1] * (n - 1)
+
+    def tail(self, n):
+        x, y = self.truth(n)
+        return x + self.TAIL[0], y + self.TAIL[1]
+
+    def grey(self, n):
+        from scipy import ndimage
+        yy, xx = self._yx
+        (x, y), (tx, ty) = self.truth(n), self.tail(n)
+        on = (np.hypot(xx - x, yy - y) <= 9.0) | (np.hypot(xx - tx, yy - ty) <= 3.5)
+        if not self.apart:                          # the boom: within 1.5 px of the segment from the body to the spot
+            u = np.clip(((xx - x) * (tx - x) + (yy - y) * (ty - y)) / ((tx - x) ** 2 + (ty - y) ** 2), 0.0, 1.0)
+            on |= np.hypot(xx - (x + u * (tx - x)), yy - (y + u * (ty - y))) <= 1.5
+        return (self._sky + self.CONTRAST * ndimage.gaussian_filter(on.astype(float), 0.7)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
 class StreakClip(PlantedClip):
     """PR43 drawn (2026-09-27): a small bright thing crossing 20 px a frame over textured ground with bright
     specks, smeared into a dash 16 px long and 3 px across along its motion. No spot size holds it; its
@@ -5140,6 +5177,52 @@ def test_the_object_is_proposed_with_no_marks_to_go_on():
     from mcdonald import batch
     check(inspect.signature(propose.search).parameters["join"].default is True and "join=False" in inspect.getsource(batch),
           "the window's Find and `look --propose` ask the link; `mcdonald batch`, whose rule for one object is its own, does not")
+
+    # One thing found as several parts at once (the benchmark's ten helicopters and an airplane, 2026-11-28): two rows
+    # seen at the same time are parts of one object where each lies inside the other's outline in the picture
+    for apart in (False, True):
+        clip = BodyClip(apart=apart)
+        body = P({n: clip.truth(n) for n in range(5, 46)}, True, 17.0, clip.V, 3.0, 4.0, 120.0, 0.5, 0, score=9.0, seen=41,
+                 frame_size=(clip.W, clip.H))
+        tail = P({n: clip.tail(n) for n in range(12, 56)}, True, 7.0, clip.V, 3.0, 3.0, 130.0, 0.5, 0, score=6.0, seen=44,
+                 frame_size=(clip.W, clip.H))
+        other = P({n: (400.0, 60.0 + n) for n in range(5, 46)}, True, 7.0, (0.0, 1.0), 1.0, 3.0, 40.0, 0.5, 0, score=5.0, seen=41)
+        said = propose.one_outline(clip, body, tail, propose.at_once(body, tail))
+        rows = propose.bodies(clip, [body, tail, other])
+        if not apart:
+            check(said["one"] and said["outlines"] == said["one_patch"] == len(said["frames"]) == propose.BODY_FRAMES
+                  and [r is body for r in rows] == [True, False] and rows[1] is other and body.body == [(5, 45), (12, 55)]
+                  and body.track == {n: clip.truth(n) for n in range(5, 46)} and body.score == 9.0
+                  and "seen as 2 spots at once (frames 5–45, 12–55) inside one outline" in body.describe()
+                  and body.to_dict()["body"] == [[5, 45], [12, 55]] and other.to_dict()["body"] == [[5, 45]],
+                  "a body and a spot joined to it by a boom, seen at the same time: their outlines are one patch on every "
+                  "frame read, so the better row lists both as parts of one object, keeps its own track and score, and the "
+                  "other leaves the list", f"{said}; {[(r.frames[0], r.frames[-1], r.body) for r in rows]}")
+        else:
+            check(not said["one"] and said["outlines"] == len(said["frames"]) and said["one_patch"] == 0 and len(rows) == 3
+                  and body.body is None,
+                  "two dark spots flying together with sky between them stay two rows: each has an outline of its own, and "
+                  "neither holds the other",
+                  f"{said}")
+    found = {}
+    for apart in (False, True):                     # and Find itself, which lists the drawn helicopter's body and tail
+        clip = BodyClip(apart=apart)
+        found[apart] = propose.find(clip, vf.static_masks(clip), procs=0)
+    near = lambda p, f: float(np.median([np.hypot(p.track[n][0] - f(n)[0], p.track[n][1] - f(n)[1]) for n in p.frames]))
+    whole, pair = found[False], found[True]
+    check(len(whole) >= 1 and near(whole[0], clip.truth) < 2.0 and whole[0].body is not None and len(whole[0].body) == 2
+          and not [p for p in whole[1:] if near(p, clip.tail) < 2.0]
+          and len([p for p in pair[:2] if min(near(p, clip.truth), near(p, clip.tail)) < 2.0]) == 2 and all(p.body is None for p in pair),
+          "Find lists the drawn helicopter once, its body's row with the tail as a part, and the two spots with sky between "
+          "them as two rows", f"{[(p.frames[0], p.frames[-1], p.body) for p in whole[:3]]}; {[(p.frames[0], p.frames[-1]) for p in pair[:3]]}")
+    check(propose.at_once(body, P({n: (1.0, 1.0) for n in range(46, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is None
+          and propose.at_once(body, P({n: (1.0, 1.0) for n in range(44, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is None
+          and propose.at_once(body, P({n: (1.0, 1.0) for n in range(43, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is not None
+          and "seen as 5 spots at once inside one outline in the picture (frames 3–312 in all)" in P(
+              {3: (1.0, 1.0), 312: (2.0, 2.0)}, True, 74.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0,
+              body=[(3, 312), (5, 13), (15, 21), (33, 39), (98, 291)]).describe(),
+          f"only rows seen together on {propose.BODY_SHARED} frames or more are asked about; a row of many parts says how "
+          "many, and the frames of all of them")
 
 
 

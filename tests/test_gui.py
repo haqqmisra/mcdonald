@@ -3754,12 +3754,20 @@ def drive_same_object(td):
         QtTest_wait(lambda: sorted(w.object_cards) == [1], 10)
         md = (case / "object-1" / "two_case.md").read_text(encoding="utf-8") if (case / "object-1" / "two_case.md").exists() else ""
         line = next((ln for ln in md.splitlines() if ln.startswith("> **Objects 1 and 2 were made one object")), "")
+        cj = case / "object-1" / "two_case.json"
+        seams = ((json.loads(cj.read_text(encoding="utf-8")) if cj.exists() else {}).get("made_one") or {}).get("seams") or []
         check(done and not said and sorted(w.object_cards) == [1] and w.object_cards[1].isVisible() and line
               and md.index(line) < md.index("## Conclusion") and "because a person, in the window, said they are the same object" in line
-              and ("The track does not join them at frame" in line or "passes through the marks of both" in line)
-              and "No test here checks that they are one object. Look at the track sheet." in line,
+              and seams and all("asked" in x for x in seams)
+              and (("Followed on from object 1's marks alone, the track" in line and "Followed back from object 2's marks alone, it" in line
+                    and ("This is the test Find uses to take two of its rows as one object." in line
+                         or "So no test here shows that they are one object. Look at the track sheet." in line))
+                   if any(x["asked"] for x in seams) else
+                   ("one of them has only one mark on its side, so the track cannot be followed from either one's marks alone" in line
+                    and "No test here checks that they are one object. Look at the track sheet." in line)),
               "when it ends there is one card, and its report says on its face that objects 1 and 2 were made one because a "
-              "person said so, and what the track did where their marks meet", (line or "; ".join(said) or w.auto.why)[:230])
+              "person said so, and what the track followed from either one's marks alone did where their marks meet (the "
+              "seam test, method section 127), or that a side had one mark there", (line[-300:] or "; ".join(said) or w.auto.why))
         page = (case / "two_objects.md").read_text(encoding="utf-8")
         where = Path(clear.EARLIER) / dated[0].name if dated else "?"
         check("- **made one object:** Objects 1 and 2 were made one object" in page and "## Object 2" not in page and "# TWO: 1 object" in page

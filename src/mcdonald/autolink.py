@@ -668,8 +668,9 @@ def object_box(g, xy, dark=None):
     the object in it. The square is doubled while the outline reaches its edge (a mark in the middle of a large object).
     The object must stand out of the sky right round its outline (a ring, TEMPLATE_RING) by TEMPLATE_STANDS times that
     sky's own scatter: a patch of texture does not. `box`: cx, cy (the outline's centroid, each pixel weighted by how
-    much it stands out), w, h (its box), dark, contrast and scatter (DN, against the ring), half (the square's
-    half-side)."""
+    much it stands out), w, h (its box), x0, x1, y0, y1 (the box's first and last columns and rows in the frame: the
+    centroid of an outline that is not symmetric is off the box's middle, `propose.one_outline`), dark, contrast and
+    scatter (DN, against the ring), half (the square's half-side)."""
     H, W = g.shape
     s = ndimage.gaussian_filter(np.asarray(g, np.float64), 1.0)
     x, y = int(round(xy[0])), int(round(xy[1]))
@@ -721,7 +722,7 @@ def object_box(g, xy, dark=None):
                 if ring.size >= 16 and cr >= TEMPLATE_STANDS * rs:
                     wt = sign * (win[yy, xx] - bg)               # its centre: the outline's centroid, weighted by contrast
                     return dict(cx=x0 + float((xx * wt).sum() / wt.sum()), cy=y0 + float((yy * wt).sum() / wt.sum()),
-                                w=float(bx1 - bx0 + 1), h=float(by1 - by0 + 1),
+                                w=float(bx1 - bx0 + 1), h=float(by1 - by0 + 1), x0=int(bx0), x1=int(bx1), y0=int(by0), y1=int(by1),
                                 dark=sign < 0, contrast=cr, scatter=rs, half=half), None
                 why = (f"nothing at the mark stands out of the sky right round it by {TEMPLATE_STANDS:g} times that sky's own "
                        f"scatter (at most {max(cr, 0.0) / rs:.1f} times)")

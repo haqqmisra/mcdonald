@@ -92,7 +92,12 @@ screen together, the numbers of a heading or altitude tape; and `pieces`, the
 stretches of frames it was found in, as `[first, last]` pairs. A row has more
 than one where an object that turned was found before the turn and after it,
 and Follow could carry the spot from each stretch into the next: the row is
-then one object, and its `mark_at` has marks in every stretch. On PR149 the first
+then one object, and its `mark_at` has marks in every stretch. And `body`, the
+stretches of the spots it was seen as at the same time, in the same form. A row
+has more than one where a large object, such as a helicopter close to the
+camera, was found as several spots at once: its body, its tail and a rotor
+blade, say. Their outlines in the picture are then one patch, and the row is
+one object. Its marks follow the spot of the row itself. On PR149 the first
 is the contact, `strong`; the rest are the ship's masts, `weak`. The list is the
 best few; `--more` lists everything that was kept, up to 30, eight rows to a
 sheet (`…_2.png` and on). Where every row says `weak` — PR113, a four-frame transit — the order is
@@ -485,12 +490,16 @@ folders are set aside in `cases/clip/earlier/<date>_<time>/`; nothing is deleted
 and measured like any other. `results.joined[]` has `kept`, `of`, `marks`, `came_from`, `both`, `seen` and `into`
 for each `--same` given.
 
-The report says above its conclusion that the objects were made one because someone said so. It also says what
-the track did where the marks of one meet the marks of the next. Either "the track passes through the marks of
-both", or "The track does not join them at frame N", with the frames. The second means the link, followed from
-one object's last mark, did not arrive at the other's first mark: look at the track sheet before you rely on it.
-The same is in the case file as `made_one` (`joins`, and `seams`: `before`, `at`, `of`, `to`, `reached`, `px`,
-`missing`), and on the object's line of the list. A member of a group, and a group whose members are objects,
+The report says above its conclusion that the objects were made one because someone said so. It then tests the
+join where the marks of one meet the marks of the next. The object is followed on from the first object's marks
+alone, with no mark ahead, to see whether the track arrives on the second object's first mark. It is then followed
+back from the second object's marks alone. This is the test Find uses to take two of its rows as one object. The
+report says "Followed on from object 1's marks alone, the track arrives on object 2's first mark." Or it says that
+the track is lost before that mark, or how far from it the track arrives. Where the track gets there both ways, the report gives the test's
+rate on two different objects; where it does not, it says that no test here shows they are one object. Either way
+your word decides, and you should look at the track sheet. The same is in the case file as `made_one` (`joins`, and
+`seams`: `before`, `at`, `of`, `to`, `reached`, `px`, `missing`, and the test's `asked`, `forward`, `backward` and
+`arrives`), and on the object's line of the list. A member of a group, and a group whose members are objects,
 cannot be joined: exit 2, with the reason. Three or more numbers make one object of all of them, and `--same` can
 be given more than once.
 

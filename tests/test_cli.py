@@ -1231,8 +1231,10 @@ def test_two_found_objects_said_to_be_one():
     because someone says so: each mark keeps what it was recorded as, the marks file gains who said they are one and
     when, a frame both had marked at different places is reported, the old folders are set aside and nothing is
     deleted, and a group's member is refused. The one object is then measured as any other, and its report says on its
-    face that it was made one and what the track did where the marks of one meet the next one's: it passes through
-    both where they are one object, and where they are not it says that the track does not join them."""
+    face that it was made one and what the track did where the marks of one meet the next one's. Since 2026-11-28 each
+    such seam is put to the test Find joins its rows by (method section 127): followed on from one object's marks
+    alone the track arrives on the next one's first mark, and back, where they are one object; where they are not, it
+    is lost or arrives off the mark, and the report says that no test here shows they are one."""
     print("\nrun --each --same: two found objects said to be the same one")
     if shutil.which("ffmpeg") is None:
         print("  SKIP  ffmpeg is not installed")
@@ -1304,16 +1306,26 @@ def test_two_found_objects_said_to_be_one():
         check(said and md.index(said) < md.index("## Conclusion") and "because someone at the command line" in said
               and "said they are the same object" in said and "2 from object 1 and 2 from object 2" in said
               and "More than one of them had a mark on frame 5, at different places; object 1's was kept." in said
-              and "Followed from those marks, the track passes through the marks of both." in said and "Look at the track sheet." in said
+              and "Look at the track sheet." in said
               and [(s["before"], s["at"], s["of"], s["to"], s["reached"]) for s in seams] == [(5, 8, "object 1", "object 2", True)]
               and "made_one" not in json.loads((base / "object-3" / "two_case.json").read_text(encoding="utf-8")),
               "its report says on its face, above the conclusion, that the objects were made one, who said so, whose marks "
-              "it was followed from, and that the track passes through the marks of both; no other case's file has the field",
+              "it was followed from, and where their marks meet; no other case's file has the field",
               said[:150] or md[:200])
+        # the seam put to the test Find joins its rows by (method section 127): one disc's marks in two folders
+        check([(s.get("asked"), s.get("arrives")) for s in seams] == [(True, True)] and seams[0]["forward"] <= 6.0
+              and seams[0]["backward"] <= 6.0
+              and "Followed on from object 1's marks alone, the track arrives on object 2's first mark." in said
+              and "Followed back from object 2's marks alone, it arrives on object 1's last mark." in said
+              and "This is the test Find uses to take two of its rows as one object." in said
+              and "passes through the marks of both" not in said and "No test here checks" not in said,
+              "one disc marked as two objects: followed on from object 1's marks alone, with no mark ahead, the link "
+              "arrives on object 2's first mark, and back; the report says so, and that this is Find's test",
+              f"{[(s.get('forward'), s.get('backward')) for s in seams]}; {said[-260:]}")
         page = (base / "two_objects.md").read_text(encoding="utf-8")
         row = d["results"]["objects"][0]
         check("- **made one object:** Objects 1 and 2 were made one object because someone at the command line" in page
-              and "## Object 2" not in page and row["made_one"] and "passes through the marks of both" in (row["made_one_said"] or "")
+              and "## Object 2" not in page and row["made_one"] and "arrives on object 2's first mark" in (row["made_one_said"] or "")
               and row["frames"] == [1, 24] and row["followed"] and row["followed"]["frames"] >= 6 and "Objects 1 and 2 are now object 1" in err,
               "the list says so on object 1's line, has no object 2, and the object was followed and measured over the frames "
               "of both", row.get("made_one_said", "")[:100])
@@ -1326,8 +1338,7 @@ def test_two_found_objects_said_to_be_one():
         case = json.loads((base / "object-1" / "two_case.json").read_text(encoding="utf-8")) if md else {}
         seam = [x for x in (case.get("made_one") or {}).get("seams") or [] if x["at"] == 15] or [{}]
         told = ("The track does not join them at frame 15. Followed from object 1's mark on frame 10, it" in said if not seam[0].get("reached")
-                else "the track passes through the marks of both" in said
-                and (not seam[0].get("missing") or "Between frames 10 and 15 the track has no position on" in said))
+                else not seam[0].get("missing") or "Between frames 10 and 15 the track has no position on" in said)
         check(rc == 0 and said and md.index(said) < md.index("## Conclusion") and "4 from object 1 and 2 from object 3" in said
               and "Objects 1 and 2 had been made one the same way" in said and len(ms.joined) == 2
               and [x.k for x in several.things(base)] == [1] and len(list((base / clear.EARLIER).iterdir())) == 2
@@ -1335,6 +1346,15 @@ def test_two_found_objects_said_to_be_one():
               "two different objects made one on someone's say are one object in the record, and the report says above its "
               "conclusion what the track did where their marks meet; the join before is still said",
               (said[said.find("Objects 1 and 2 had"):] or err[-300:])[:330])
+        # ... and the seam test does not take them for one: disc 1 leaves the picture on frame 13, and disc 2 is 150 px
+        # from disc 1's last mark (an anchored link passes through both all the same: section 112's "How it fails")
+        check(seam[0].get("asked") is True and seam[0].get("arrives") is False and seam[0].get("forward") is None
+              and "Followed on from object 1's marks alone, the track is lost before object 3's first mark, on frame 15." in said
+              and "Followed back from object 3's marks alone, it" in said and "So no test here shows that they are one object." in said
+              and "This is the test Find uses" not in said,
+              "two discs made one: followed on from object 1's marks alone, the track is lost before object 3's first mark, "
+              "and the report says that no test here shows that they are one object",
+              f"{({k: seam[0].get(k) for k in ('forward', 'backward', 'arrives')})}; {said[said.find('Followed on'):][:240]}")
         # the seams, on drawn tracks: where the link from one object's last mark does not arrive at the next one's first
         from mcdonald import report, stages
         joins = [dict(what="objects", of=[1, 2], by=several.BY_WINDOW, when="2026-11-22T12:00:00-05:00",
@@ -1358,6 +1378,26 @@ def test_two_found_objects_said_to_be_one():
               == "Rows 1 and 2 of Find's list were taken as one object because a person, at Find's list in the window, said they are the same object (2026-11-22).",
               "where one object's marks meet the next one's, the report says what the track did: it does not reach the mark, it "
               "passes so many pixels from it, or it passes through both, with the frames between that have no position", words(off)[-140:])
+        # the seam test's words, on drawn seams (`report.seams_tested_said`): both ways, one way lost, one way off, several
+        # places, a side with a single mark
+        test = lambda **k: {**fine[0], **dict(asked=True, forward=0.5, backward=0.8, arrives=True, forward_gate=6.0, backward_gate=6.0), **k}
+        w = lambda *ss: words(list(ss))
+        one, lost1 = w(test()), w(test(forward=None, backward=40.4, arrives=False))
+        many, single = w(test(), test(before=50, at=60), test(before=60, at=70, backward=None, arrives=False)), w(dict(fine[0], asked=False,
+                                                                                                                  forward=None, backward=None, arrives=False))
+        check("Followed on from object 1's marks alone, the track arrives on object 2's first mark. Followed back from object 2's "
+              "marks alone, it arrives on object 1's last mark." in one and one.endswith(report.SEAM_VERDICT["one"].format(rate=report.seam_rate_said()))
+              and report.seam_rate_said((0, 452)) == "in none of 452 tries" and report.seam_rate_said((3, 1200)) == "in 3 of 1,200 tries"
+              and "passes through the marks of both" not in one
+              and "Followed on from object 1's marks alone, the track is lost before object 2's first mark, on frame 40. Followed "
+              "back from object 2's marks alone, it arrives 40 pixels from object 1's last mark, on frame 20." in lost1
+              and lost1.endswith("So no test here shows that they are one object. Look at the track sheet.")
+              and "it is lost before object 1's last mark, on frame 60" in many
+              and "Their marks meet at 3 places. The track gets there both ways at 2 of them." in many
+              and "one of them has only one mark on its side, so the track cannot be followed from either one's marks alone" in single
+              and single.endswith("No test here checks that they are one object. Look at the track sheet."),
+              "where the seam was put to Find's test, the report says which way the track gets to the other's mark and which "
+              "it does not, counts the places their marks meet, and says when a side has too few marks to test", lost1[-200:])
 
 
 def test_a_newer_version_is_found_said_and_put_in_place():

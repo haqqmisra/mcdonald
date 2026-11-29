@@ -14144,7 +14144,8 @@ until then.
   (of the 18 development objects still followed twice, seven are such small objects). `several.same_things` still
   says so after they are followed, where their tracks meet.
 - A large body found as several parts at the same time stays several rows (ten helicopters and an airplane of those
-  18): the parts are different spots, and this step is about one spot at different times.
+  18): the parts are different spots, and this step is about one spot at different times. (Since 2026-11-28 a later
+  step takes such rows as one where their outlines in the picture are one patch: section 128.)
 - A link can go from one object to another where they cross. For a false join it must do so going forward and going
   back. None was seen in the 566 pairs; flocks whose members cross are where to look.
 - `mcdonald batch` asks for its lists without the step (`join=False`): what is one object in a batch is its own rule
@@ -14323,7 +14324,9 @@ one undo takes the marks and the record back.
   wherever a spot is under the next mark: on the drawn video of two discs, one disc's marks joined with the other's,
   five frames on, are "passed through" (test_cli holds what the report says there). "The track does not join them" is
   the strong reading: no spot under the other object's mark, or a link lost on the way. Hence the sentence that no
-  test here checks that they are one object.
+  test here checks that they are one object. (Since 2026-11-28 each seam is put to Find's own test of two rows, the
+  link followed on from one object's marks alone: section 127. Where that test is made, the report says what it
+  found in place of "passes through the marks of both".)
 - A seam is read only where the marks of two objects are next to each other in time. Marks that interleave make a
   seam at every change, each said.
 - A track given with `--track` and no link's header has no arrivals: the seam is then read from the track's distance
@@ -15398,3 +15401,223 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 127. A join made by a person, tested: the track followed on from one object's marks alone (`stages.seams`, `stages.seam_test`, `propose.marks_reach`, `report.seams_tested_said`; IDEAS.md TU10; added 2026-11-28)
+
+**What it answers.** Section 112 lets a person say that two found objects are one ("Same object as…" on an object's
+card, Find's ticked rows taken as one, `run --each --same`). Its report said what the track did where one object's
+marks meet the next one's, and that was weak evidence: the track is linked from all the marks at once, a link is
+anchored at every mark, and over frames with no spot it holds the line between two marks, so it passes through the
+marks of both whatever they are on. On the drawn video of two discs, one disc's marks joined with the other's were
+"passed through". So the report ended "No test here checks that they are one object." The maintainer chose to build
+the test for 0.6.0 (open-questions B6, 2026-11-28): the one Find already joins its rows by (section 110), asked of a
+person's marks.
+
+**The test** (`stages.seam_test`, `propose.marks_reach`). A seam is two marked frames next to each other whose marks
+came from different objects (`stages.seams`, section 112). At each, the package's link (`autolink.link_from_marks`)
+is started from the last two marks of the earlier object up to the seam, *alone*, and left to follow the spot on
+with no mark ahead of it to the frame of the next object's first mark: `forward` is how far from that mark it
+arrives, px, or None where it lost the spot on the way (two frames in a row with nothing like it,
+`autolink.END_GAP`). Then the same back, from the next object's first two marks to the earlier one's last mark
+(`backward`). The seam `arrives` where both are within the link's own tolerance for a mark (`autolink.mark_gate`:
+6 px, a fifth of the spot's size above 30 px). It is `propose.link_reaches` with marks in place of two rows' seeds:
+one function (`marks_reach`; `link_reaches` now calls it with the rows' seeds, the same answers to the bit), the same
+link, the same gate, no new threshold. Find's join stops at the first way that fails; here both ways are asked
+(`both=True`), so that the report can say which way the track does not get there. A side with a single mark is not
+tested (`asked` false): a link from one mark has no velocity to carry it on.
+
+**Where it runs.** `stages.run_case`, where a case's marks carry a join record (`MarkSet.joined`): after the track is
+linked and before the stages, with the case's own clip and masks (`stages.seams(..., clip=, masks=)`; the step says
+"Checking where the objects' marks meet"). Both shells reach it: `run --each --same`, and the window's "Same object
+as…" and "They are one object", which end in `run_case` too. The fields go into the case file's `made_one.seams`
+beside the anchored track's: `asked`, `forward`, `backward`, `arrives`, `forward_gate`, `backward_gate`. A case
+without a join record has no `made_one`, as before. A case file made before the test has seams without `asked`, and
+its report reads back with the words it had.
+
+**What the report says** (`report.seams_tested_said`, above the conclusion with the rest of section 112's
+paragraph), for the first seam that fails, or the first where none fails:
+
+- "Followed on from object 1's marks alone, the track arrives on object 2's first mark." Or "... is lost before
+  object 2's first mark, on frame 15." Or "... arrives 37 pixels from object 2's first mark, on frame 15."
+- "Followed back from object 2's marks alone, it arrives on object 1's last mark." (or is lost, or so many pixels off).
+- Where the marks meet at more than one place: "Their marks meet at 3 places. The track gets there both ways at 2 of
+  them."
+- Then the last sentence, by what the test found (`report.SEAM_VERDICT`): every seam tested and arriving both ways,
+  "This is the test Find uses to take two of its rows as one object. On labelled videos it took two different
+  objects for one in 7 of 1,971 tries. Look at the track sheet." (`SEAM_RATE`, below); a
+  seam that does not, "So no test here shows that they are one object. Look at the track sheet."; some seams not
+  tested, "So the test does not show that they are one object everywhere they meet."; none tested, "No test here
+  checks that they are one object. Look at the track sheet." (as before).
+
+"Followed from those marks, the track passes through the marks of both" is no longer said where the test was made:
+it said nothing the test does not say better. "The track does not join them at frame N" (the anchored track has no
+position there, or one off the mark) and the frames with no position are still said: they are facts of the track
+that every number below is measured on. Nothing is decided by the test. The person's word made them one, and stays
+the authority, as a hand mark is. The card says nothing of the join (section 112's judgement call 4), so no sentence
+of this reaches the card.
+
+**Its rate on controls** (`SEAM_RATE`; scratch `scripts/seam_null.py`, Cannon job 64611551, 16 tasks, 3.4 CPU-hours).
+The Find benchmark's development part (section 78; the held-out third was not run): for every clip, the base's list
+(1bc8809, the run of section 128), every pair among its first 12 rows of which at least one is on a labelled object
+or a listed mover (40 pairs a clip at most), made one as `several.join` makes two objects (the better row's mark kept
+on a frame both marked), and every seam put to the test (`stages.seam_test`, both ways, as the report asks it): 3,759
+pairs in 278 clips, 0.61 s a pair at the median on one CPU. A pair passes where every seam was tested and arrives.
+
+| the two rows, by the benchmark's labels | one after the other: tested, passed | at the same time: tested (of all), passed |
+|---|---|---|
+| on one labelled object | 449, 22 | 80 (of 453), 1 |
+| on two labels never in the picture together (two objects, or one whose label number changes) | 282, 0 | 8 (of 24), 0 |
+| on two objects labelled at the same time | 29, 1 | 34 (of 136), 0 |
+| on a labelled object and on nothing | 1,078, 2 | 540 (of 1,308), 4 |
+
+So pairs not on one labelled object passed 7 times in 1,971 tries (0.36 %; 95 % upper bound 0.7 %): the number the
+report gives. Each of the 7 joins marks on one object at the seam. Six are rows that begin on the labelled helicopter
+and go on to a street lamp (IR_HELICOPTER_038, rows 2 to 6 with row 1; IR_HELICOPTER_039, rows 4 and 8; the movers
+table's own notes: "the labelled helicopter in two crops, then a street lamp"): the row's first marks are on the
+helicopter, which is where the link from the helicopter arrives. The seventh is a bird's row on the frames before its
+label begins (V_BIRD_014, the listed mover m0, "the labelled bird before its label begins"). The test is of the seam;
+what an object's own marks do after it is the track sheet's to show. Untested pairs (a side with one mark) are not in
+the count: their report says the test could not be made.
+
+**How it fails.**
+
+- It is a test of one spot. A large object's parts are different spots: on the benchmark, rows on one labelled
+  airplane, helicopter, drone or bird seen one after another passed 22 times in 449, most of the rest being rows on
+  different parts of one aircraft, or with the spot lost between them. A person who joins the front and the tail of
+  one aircraft is told that the test does not show them one object, which is so.
+- A person joins what Find could not, and Find could not join what its link loses: an object unseen for two frames in
+  a row between the two (behind a cloud, out of the picture), or more than 60 frames apart with the spot lost on the
+  way. There the test fails on one object, and the report says so; the person's word still makes them one.
+- A link can go from one object to another where they cross or one comes up where the other went. A false join must
+  do so going on and coming back. And the test asks nothing of an object's marks away from the seam: a row that
+  begins on the object and goes on to a street lamp passes at the seam (the 7 of 1,971 above).
+- Two objects seen at the same time and made one have marks that interleave: each stretch of one object's marks
+  between the other's may hold a single mark, and is not tested.
+- An object followed by its own picture (`run --follow template`, section 108) is tested by the spot link, which may
+  lose it: the test is Find's, and Find's is a spot's.
+
+**Held to.** test_cli `test_two_found_objects_said_to_be_one` (3 new checks: test_cli's count rises by 3): one disc
+marked as two objects, joined by `run --each --same`, arrives 0.09 px on and 0.10 px back, and the report says so and
+that this is Find's test; the same disc joined with the second disc is lost going on (disc 1 leaves the picture on
+frame 13) and arrives 108 px off coming back, and the report says that no test here shows that they are one object;
+the list's line; and the words on drawn seams (both ways, one way lost, one way off, three places, a side with a
+single mark). test_gui `drive_same_object`: the window's join reports the test's sentences. With the base's code
+(1bc8809) the new checks fail (Cannon job 64604722); with this branch's they pass (64604809). Find's join, which now
+asks `marks_reach` through `link_reaches`: the benchmark's development part and `tools/find_rank.py --link` (section
+128's runs) give the lists before the body step the same as the base's.
+
+## 128. One object found as several parts at once: rows taken as one where their outlines are one patch (`propose.bodies`, `at_once`, `one_outline`, `autolink.object_box`; IDEAS.md TU11; added 2026-11-28)
+
+**What it answers.** Section 110 left two kinds of object that Find lists twice. One is an object seen at different
+times with frames between where it was not seen; "Same object as…" is for that (sections 112 and 127). The other is
+a large body found as several parts at once: a helicopter close to the camera is a fuselage, a tail boom and rotor
+blades, each a spot of its own to the residual, each a row. On the base's lists of the development part (1bc8809)
+the one press would follow 16 labelled objects as two rows or more; 6 of them are a helicopter or an airplane found as
+parts at once (V_AIRPLANE_048, V_HELICOPTER_029, 030, 036, 037 and 038), with 2 to 5 rows each. The one press then
+followed and measured the same helicopter two to five times. The join of section 110 is about one spot at different
+times; these are different spots at the same time. The maintainer chose to build it for 0.6.0 (open-questions B6,
+2026-11-28).
+
+**Why not "keep their places".** The tune round's handoff, and this strand's brief, proposed `groups`' test for
+points (section 60's `places`: each separation about a steady change, against its own jitter). It was measured first,
+on tune-06's lists of the development part, on two rows seen together on 60 frames or more: it said "keep their
+places" for 18 of 26 pairs on one labelled object, but also for 13 of 59 pairs on two different labelled objects and
+30 of 89 pairs on an object and on nothing. Find's position for a large body is a residual's centroid, and it hops
+between the body's parts by 5 to 20 px; and two birds that close in on each other in a straight line keep their
+places by a reading that allows a steady change (V_BIRD_008, rows 1 and 3: 20 to 103 px apart, 0.9 px about the
+line). What tells a body's parts from two objects side by side is in the picture between them: the dark pixels of a
+boom, or sky. So the step reads the picture.
+
+**The test** (`one_outline`). On 5 of the frames both rows were seen on, spread over them (`BODY_FRAMES`, the number
+`points_in` reads), the outline about each row's place is read: `autolink.object_box`, the outline the template link
+takes an object by (section 108): the connected patch about the strongest point within 6 px of the place that stands
+out of the sky by half as much as that point, and that stands out of the sky right round it by 5 times the sky's own
+scatter (a patch of texture does not, and a patch that runs past a square of up to 0.45 of the frame has no outline).
+Two parts of one object give one patch read at two levels: the patch about the fainter part, taken down to half of
+it, holds the stronger part's patch, so one outline's box lies wholly inside the other's. Two objects with sky
+between them give two patches, and neither box holds the other. The rows are one object where one box lies inside
+the other on more than half the frames read. No new threshold: the outline is the template link's, read as it is,
+and the share is a majority. (`object_box` now also returns its box's extent, `x0`, `x1`, `y0`, `y1`: its `cx`,
+`cy` is the outline's contrast-weighted centroid, which sits on the body, and a box drawn about it cut the tail off.
+Nothing that used it changes.)
+
+Chosen among others on tune-06's lists of the development part (3,034 pairs of rows seen together on 3 frames or
+more, seven frames read, scratch `scripts/body_outline.py` and `body_tab3.py`, Cannon job 64602697), each read as "on
+most frames read":
+
+| the outlines' test | one labelled object (472 pairs) | one object whose label number changes (33) | two labelled objects at once (118) | an object and nothing (1,152) | both on nothing (1,259) |
+|---|---|---|---|---|---|
+| each row's place in the other's outline box, to the link's gate | 137 | 1 | 0 | 1 | 22 |
+| the two boxes overlap | 212 | 5 | 0 | 2 | 49 |
+| **one box wholly inside the other (one patch)** | **193** | **5** | **0** | **1** | **40** |
+| one row's place in the other's box, to the gate | 319 | 9 | 0 | 3 | 104 |
+
+The first holds fewer pairs on one object, because a row's place can sit on a faint part beside its own patch (a
+rotor blade beside the fuselage's patch); the last two hold more, but also more pairs on an object and on nothing.
+"One box inside the other" is the plain reading of one patch read at two levels, with no tolerance to set; the boxes
+at the half-way level (90 % of the smaller inside the larger) give the same pairs to the one.
+
+**Which pairs are asked** (`at_once`). Both among the first 12 rows (`JOIN_ROWS`, as `joined` holds them), seen
+together on 3 frames or more (`BODY_SHARED`, what a chain needs). Nothing is asked of their polarity, size or
+velocity: a fuselage and a tail boom are different spots of one patch.
+
+**What a join does** (`bodies`). The better row keeps its place, its score and its own track: it is not lent the
+other's places, which are another part's, so its marks are on its own spot. Its `body` is the stretches of the parts
+(`to_dict`'s `body`, for every row, as `pieces`), and its sentence says so ("seen as 2 spots at once (frames 72–158,
+4–132) inside one outline in the picture, and taken as parts of one object"). The other leaves the list and the rows
+under it move up. Again until nothing more is taken as one. It runs on the last list only, after `joined`, under the
+same `join` flag: `mcdonald batch` (`join=False`) is as it was, and the lists shown while a search goes on are not
+read.
+
+**Its rate on controls** (the run below: every pair the step asked about, 3,307 in all, held against the labels by
+scratch `scripts/eval_check.py`). Pairs on two labelled objects in the picture at the same time: none of 117 taken as
+one (95 % upper bound 2.6 %). Pairs on a labelled object and on nothing: 3 of 1,170, each a row on an unlabelled part
+of the labelled helicopter, by eye (IR_HELICOPTER_002: a bright row on the whole hot body that the labels' box does
+not hold, with a dark row at its nose; V_HELICOPTER_021: rows on the rotor's mast). Pairs on one aircraft whose label
+changes its number (V_AIRPLANE_040, V_HELICOPTER_056): 11 of 41. Pairs on one labelled object: 233 of 536. Pairs both
+on nothing: 50 of 1,308 (rows on nothing taken as one, which takes rows off the list and no position off any object).
+
+**Its score on the development part** (camelot job 72333, `find_eval.py` in scratch: Find run once a clip on one
+CPU with the branch, the list kept before the step and after it; scored with `tools/find_bench.py`, compared object by
+object with the base's run, job 72102). The list before the step is the base's list on all 441 clips (order, frames,
+track, score, strength, shade, size): the refactoring of `link_reaches` (section 127) changes nothing.
+
+| | base (1bc8809) | with the step |
+|---|---|---|
+| first row on the object, infrared / visible / flyers | 212 of 294 / 168 of 286 / 5 of 5 | the same: no object gained or lost |
+| shortlist, infrared / visible | 254 / 245 | 254 / 245 |
+| any row, infrared / visible | 260 / 267 | 260 / 267 |
+| an object lower on its list | -- | none; three one place higher (IR_BIRD_006 23 -> 22, V_AIRPLANE_040's o2 4 -> 3, V_AIRPLANE_048's o1 3 -> 2) |
+| first row's output on nothing, infrared / visible (positions a frame) | 0.0170 / 0.0224 | 0.0170 / 0.0224 |
+| shortlist's output on nothing, infrared / visible | 0.0983 / 0.1603 | 0.0982 / 0.1613 (rows from under it move up) |
+| rows the one press takes, infrared / visible / flyers | 269 / 277 / 7 | 269 / 271 / 7 |
+| labelled objects the one press would follow as two rows or more | 16 (20 rows too many) | 12 (14) |
+
+V_AIRPLANE_048, V_HELICOPTER_036, 037 and 038 are followed once; V_HELICOPTER_029 twice in place of three times, and
+030 four times in place of five. The other ten are objects seen one after another (section 110's kind; "Same object
+as…" is for them). The step took 294 s of the 16,239 s that Find and it took together on one CPU a clip (1.8 %); a
+pair is about 0.1 s.
+
+**How it fails.**
+
+- A body whose parts are joined only by pixels fainter than half of its strongest point stays several rows: the thin
+  rotor blades of a helicopter seen from below against cloud (V_HELICOPTER_029) are not in the fuselage's patch, and
+  the blade's own patch is its tip. V_HELICOPTER_030 is still four rows: a dark body, its rotor and lights and
+  glints on it that come and go, not seen together on most of the frames read.
+- Nothing is asked of the two rows' shades. A bright light on a dark body has a patch of its own inside the body's
+  box, and is a part of it; so is the dark halo at the nose of a hot body in infrared (IR_HELICOPTER_002). 8 of the 300
+  pairs taken as one on the development part are of opposite shade.
+- The boxes are boxes. A small object that lies within the box of a large one's outline without touching it, a bird
+  in the frame of a helicopter's patch, would be taken as its part. None was seen on the development part.
+- Two objects that overlap in the picture on most of the frames read are one patch there, and one row.
+- A row is joined to the better row it shares a patch with: a third part that shares one only with the second stays a
+  row of its own, and in the window a person can still say it is the same object ("Same object as…").
+
+**Held to.** test_measurement (4 new checks: its count rises by 4): `BodyClip`, a dark body and a tail joined by a
+boom crossing a textured sky: the outlines are one patch on all 5 frames read, the body's row keeps its track and
+score and lists the tail, and the tail's row leaves the list; the same two spots with sky between them (two birds)
+stay two rows; only rows seen together on 3 frames or more are asked; and Find itself lists the drawn helicopter once
+and the two spots twice. With the step taken out of `search` that last check fails (Cannon job 64604730); with it,
+it passes (64604786). The benchmark's development part (above). `tools/find_rank.py --link` on its 11 cases (base
+job 72107, branch 72334): every line the same, rank, score, the frames linked and what the link said. PR169 (jobs
+72336 and 72335): one row, frames 3-406 in its three pieces, the 30 rows the same in every field but the new `body`.
