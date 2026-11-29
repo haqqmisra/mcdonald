@@ -429,11 +429,15 @@ def test_the_zncc_window_variance_is_summed_in_float64():
     bad_b[150:190, 300:420] = True
     bad_b[:6], bad_b[:, -6:] = True, True                  # and the frame's edge in frame b
     same, rows = True, 0
-    for kw in (dict(reach=60), dict(reach=900, stride=144), dict(reach=40, tpl=64, stride=48)):
-        new = vf.shift_field(base, moved_, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
-        old = per_template(base, moved_, bad_a, bad_b, zs=(4, -1), **kw)
-        rows += sum(len(f) for f in old)
-        same = same and all(np.array_equal(x, y, equal_nan=True) for x, y in zip(new, old))
+    exact, vf.EXACT = vf.EXACT, False          # the tables' arrangement, held with the maps' own values (as `_peak` reads
+    try:                                       # them); with the peak's numbers exact (G9.2) the tables are the same ones
+        for kw in (dict(reach=60), dict(reach=900, stride=144), dict(reach=40, tpl=64, stride=48)):
+            new = vf.shift_field(base, moved_, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
+            old = per_template(base, moved_, bad_a, bad_b, zs=(4, -1), **kw)
+            rows += sum(len(f) for f in old)
+            same = same and all(np.array_equal(x, y, equal_nan=True) for x, y in zip(new, old))
+    finally:
+        vf.EXACT = exact
     check(same and rows > 40, "each placement's normalisation and mask read once a frame: the fields the same to the bit as "
                               "when each template read its own region's", f"{rows} rows over three searches")
 

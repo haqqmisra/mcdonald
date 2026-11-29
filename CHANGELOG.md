@@ -498,6 +498,32 @@ case's list of figures, is now a path whatever it looks like (`rerun.PATH_KEYS`)
 the letter, each sentence among them. On the fourteen reference cases nothing changes, since all their paths are
 absolute. The old rule and the new find the same differences on their 31 objects.
 
+- **The graphics card and the CPU give the same numbers, to the last digit, where they match one frame with another**
+  (`forensics.EXACT`; method section 133; IDEAS.md G9.2; the maintainer's answer B9). To measure how the background
+  moves, a small patch of one frame is looked for in the next. At each place, how well it matches is a number between
+  -1 and 1. Both computers make a map of these numbers in single precision, each in its own order, so their maps
+  differ by a few parts in ten million. The numbers read at the best place differed by as much. Until now the card
+  matched a patch again the CPU's way wherever that difference could tip a decision. Now the few numbers that are
+  read, at the best place and around it, are worked out exactly, in double precision and in one fixed order. The best
+  place is the one with the highest exact value. It is chosen among every place the map's rounding could have hidden
+  it in, so both computers choose it, and the card matches nothing again. The fifteen reference cases and PR49's
+  stretch hold 33 objects. On all of them the card's case files are now the CPU's to the last digit, in every number
+  of the matching, every table and every figure. No line of a report differs. Only one step still differs a little:
+  `flicker`'s check for camera shake, which the card works out its own way. Its kept numbers differ by a part in
+  100,000 or less, and none of them is printed. The card's matching is also quicker where it used to match often
+  again: PR097 takes 323 s on the card, where it took 371. A report the card took part in says so under its heading.
+  That line now says the card's matching gives the CPU's numbers exactly. It said the CPU made the close calls itself.
+
+  This moves the CPU's own numbers too, in every reference case file. Most move by a few parts in ten million. A few
+  percent of the patches had two places that matched equally well to seven digits, and the map's rounding had picked
+  one. These now take the place whose exact match is the higher, which can be many pixels away. On the CPU, a whole
+  case takes about a tenth longer (the fifteen files 4,509 s on 8 CPUs, where they took 4,098). Twelve printed lines
+  change on six objects, each in a number. Two bottom lines change. PR097 object 7 moves about 13 pixels a second
+  against the streaked background (the background of waves and ridges), where it said 14. PR49's stretch moves about
+  17, where it said 16. PR41's rate against the streaked background is 46 pixels a second where it was 50. These are
+  the numbers that differed between the card and the CPU before. No verdict, word or count of tests changes. The
+  method section lists every changed line.
+
 ## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks

@@ -7095,7 +7095,10 @@ routine stands beside it and is held to it. This section says what "held" means,
 precision. Over the 97 taps of the 12-px Gaussian that is 1.4e-4 of a grey level from SciPy's (PR113's frame 380),
 because SciPy sums each line in double and keeps the result in the frame's precision. `forensics._gaussian_on` does
 SciPy's own arithmetic on the card: along each axis in turn, the sums in double, the result in single. On that frame 0
-of 2,073,600 pixels differ. Everything read from a filtered frame therefore starts equal.
+of 2,073,600 pixels differ. Everything read from a filtered frame therefore starts equal. (Not quite everywhere: a few
+pixels of a million were a last bit apart on other frames, CuPy's sums in double being added in another order than
+SciPy's. Since 0.6.0 a real card filters by Find's code for it, `propose._gaussian_on`, SciPy's sums step for step,
+and every pixel is the CPU's; section 133.)
 
 **The shift field is the same search, arranged for a card** (`forensics._shift_field_on`). The CPU takes one template at
 a time: its region of the second frame, cut where the frame ends, a correlation by FFT, then the peak. The card takes
@@ -7167,6 +7170,8 @@ card alone or in a pool of eight; the CPU on 4 or 8 workers). So the card's arit
 a part in a million; a report built on it agrees in every word and in most numbers, and in a third of the objects a
 number read from threshold decisions moves by about its own last digit, once by a third of itself. Files and
 comparison: `/scratch/mcdonald/s24-gpu-2026-11-14/coord/cases/` (`cardcpu.txt`).
+
+**Since 0.6.0 (section 133)** the card's matching gives the CPU's rows to the bit: the peak's numbers are exact on both, the band-pass and the summed-area tables are the CPU's to the bit on the card, and section 74's AGREE is retired. What follows is the record before.
 
 **Corrected 2026-11-18 (section 74).** That reading was half of it. What moved PR49's rate was mostly boxes with no
 picture in them, where the CPU and the card both matched templates to the transforms' rounding, at different places;
@@ -10693,6 +10698,8 @@ obviously to the bit.
 
 ## 74. The card decides as the CPU does: a box with no picture in it, and numbers within their rounding of a decision (IDEAS.md G9; added 2026-11-18)
 
+**Superseded in part in 0.6.0 (section 133, IDEAS.md G9.2).** FLAT stays as it is below. AGREE -- the templates the card's numbers left within their rounding of a decision matched again by the CPU's arithmetic -- is retired: the peak's numbers are now exact on the card and on the CPU alike, and which placement is the peak is chosen by exact values, so every row is the same to the bit on both with nothing matched again. ROUNDING, the bound measured here, now says which placements are worth an exact value. What follows is the record of 2026-11-18 and 11-19.
+
 **What it answers.** Why a case measured on a graphics card can say another number than the same case measured on
 the CPU -- PR49 frames 2680-2930, object 1: "the object moves about 15 pixels a second" against the background's
 largest moving part on the card, 22 on the CPU; `layers`' scene held still in 70 % of the pairs against 69 % -- and
@@ -12482,6 +12489,8 @@ does not change what it computes). Then `integrity` on PR144 (24.8 s: the static
 motion 4.0, the object's tests 5.2, the luma levels 3.2), `tether` (7.3 and 11.9 s), `flicker` on PR44 (12.7), each
 window's extraction (5-6 s) and the track sheet's tiles (3-4 s, mostly PIL's Lanczos resize of each whole frame, whose
 pixels a crop first would change).
+
+**Since 0.6.0 (section 133).** The card's numbers no longer come within their rounding of a decision on one side only: the peak's numbers are exact on both, and AGREE, `_settled` and `_tables_begun` are retired with what they settled. `integral` made in place stays; the card's own tables are now made in NumPy's order (`_integral_on`), the CPU's to the bit, and `test_zz_the_summed_area_tables_are_the_same_on_the_card` holds them.
 
 ## 95. Find under a slow pan: the background measured again over 4 s, tested, and the slow passes brought onto it; the long pass on top (find-next; ROADMAP 0.6; IDEAS.md FN1, FN2; added 2026-11-19)
 
@@ -15398,3 +15407,154 @@ videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 1
 scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
 121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
 followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 133. The peak's numbers exactly: the card's rows the CPU's to the bit (`forensics.EXACT`, `_exact_values`, `_exact_sum`, `_candidates`, `_finer`, `_exact_peaks`, `_peaks_exact`, `_integral_on`; IDEAS.md G9.2; added 2026-11-28)
+
+**What it answers.** Why the card's matching and the CPU's now give the same rows to the last bit, and what that cost
+the CPU's own numbers. Section 74 made the card decide as the CPU does by matching again, by the CPU's arithmetic,
+every template whose numbers the card read within their rounding of a decision (G9's AGREE). The rest of its numbers
+still differed from the CPU's by the transforms' rounding, a few parts in ten million, and so did every number made
+from them. Now neither the card nor the CPU reads a number off its map of matches: the maps only say where to look.
+
+**The values read are exact.** A template's row comes from ten values of its map, the peak's 3 x 3 and the runner-up,
+and from its own norm. Each value is now the zero-mean normalised cross-correlation of the template with its box,
+worked out directly in double precision (`_exact_values`): the box less its mean, its norm, and the sum of the 16,384
+products, each sum by halves in an order the shape alone fixes (`_exact_sum`: a row's first half added to its second,
+place by place, again and again, then the rows the same way). Every step is one operation on whole arrays, one
+rounding each, which NumPy and CuPy round alike, where a reduction of either adds in an order of its own. So the same
+box gives the same value to the bit on the card and on the CPU, and whatever boxes are computed beside it. A
+template's norm, which decides whether it is placed (`flat`, FLAT), is worked out the same way (`_exact_template`). A
+value is within 2e-16 of the correlation by sums rounded once (`math.fsum`; test_gpu), where a map's is within some
+1e-7, and up to 1e-2 on a box nearly flat.
+
+**Which placement is the peak, the same on both** (`_candidates`, `_best`). A map's value is off the exact one by at
+most b = rho / the box's norm, rho = ROUNDING x the norm of the region the transform was made over (section 74's
+bound: 1.5e-7 the most measured; ROUNDING 1e-6). Every placement q is sure to reach c(q) - b(q), and the exact best at
+least the highest of those, L. Every placement whose value could reach L, c + b >= L, is a candidate. The exact best
+is among the candidates on the card's map and on the CPU's alike, however each rounded. Of the candidates, the highest
+exact value is the peak, the first of equals in the map's order, which is the frame's. The runner-up is found the same
+way outside the square of 12 px about that peak. So both computers choose the same places and read the same values
+there; the rows (`_peak_read`, `_peak_read_many`) are the same to the bit, and a decision taken on one of them --
+PK_MIN, PK_GAP, the texture classes, a peak beside a masked placement -- falls the same way on both. A wider bound only
+adds candidates: with ROUNDING 10,000 times wider the fields are the same to the bit (test_gpu).
+
+**Many candidates, narrowed in double** (`_finer`, FINER_FROM 64). A box nearly flat, its band-passed spread a few
+thousandths of a grey level, just over FLAT, has a value as uncertain as its rounding, 0.002 to 0.09 on the clips
+measured. Under a weak peak (no true match: PR49's sky, peaks 0.003 to 0.06) or along a bright ridge (PR113, a column
+8 px wide and 330 rows long at 0.9999) thousands of such boxes can reach L: 4,189 candidates for one search on PR49,
+2,872 on PR113. Their exact values cost more than the search. So a search with more than 64 candidates is narrowed
+first by its template's map made again in double (one correlation by FFT, made once a template, for every zone), its
+values off the exact ones by at most
+
+    (FFT_ROUNDING x the region's norm + |the box's mean| x |the template's sum|) / (the template's norm x the box's norm)
+    + the box norm's own relative error from the summed-area tables + 1e-13,
+
+the tables' error bounded from their sums' lengths (each entry of `integral` is up to H + W roundings, each within half
+a unit in the last place of the frame's summed magnitudes; `_Tables`), FFT_ROUNDING 1e-10 a bound on a double
+correlation's rounding with a margin of some 10^5 over a double transform's measured behaviour. Candidates are kept
+as before, c64 + b64 >= the highest c64 - b64: the exact best is still among them, and which it is does not change,
+only how many values are computed (PR113 123,137 values for six pairs to 29,455; PR49 47,363 to 19,621). The card does
+the same with its own transform (`_peaks_exact`).
+
+**The card's inputs, the CPU's to the bit.** Two steps before the matching were not: the band-pass, where CuPy's
+Gaussian in double left a few pixels of a million a last bit apart once kept in single precision (section 52), and the
+summed-area tables, whose cumulative sums CuPy adds in parallel. A real card now filters by Find's code for it
+(`propose._gaussian_on`, section 81: SciPy's sums step for step), and makes the tables' two passes in NumPy's order
+(`_integral_on`, `_TABLE_SOURCE`). Each placement's norm, and whether a box is flat, are then the same on both.
+
+**AGREE retired.** Measured without it (`EXACT` on, nothing matched again): on test_gpu's drawn pairs (14 kinds of
+search, cloud and streaks, masks, edges, both zones, a reach past the frame, 64-px templates) every field is the CPU's
+to the bit on the RTX 5070 Ti and on NumPy standing in for it, where with the maps' own values 13 of 14 are not
+(`smoke.py`, jobs 72606, 72667); on six clips' real pairs (PR097, PR099, PR113, PR135, PR44, PR49 at 720p and 1080p, six
+pairs each, both zones) all 72 fields and all 6,432 rows are the same bits on the card and on the CPU, where the base
+with AGREE had 1,058 of 6,437 rows the same and shifts up to 0.013 px apart (`ab.py`, jobs 72627 and 72665); and on the
+fifteen reference case files and PR49's stretch (below). Nothing is left for AGREE to settle, and it is retired with
+`_near_decisions`, `_settled`, `_tables_begun`, the matcher's threads and the AGAIN counters. The card gains the time it
+spent matching again: a pair on the card (the six clips, jobs 72665) PR097 70 -> 36 ms, PR099 45 -> 35, PR44 120 -> 84,
+PR113 245 -> 158, PR49 132 -> 125, PR135 31 -> 37 (its many weak peaks' exact values); a case (job 72668, one job, the
+base and this code back to back) PR097 371 -> 323 s, PR113 58.0 -> 57.5, PR44 131.6 -> 132.7.
+
+**What it moves on the CPU.** Every case file changes, as the maintainer accepted (B9). Measured on the fifteen
+reference files and PR49's stretch, 33 objects, the base and this code back to back in one job a case on 8 CPUs (jobs
+72616 and 72779; `compare_ref.py` against the round's `ref_base`, and every file of each object to the bit,
+`cmpbit.py`):
+
+- *Most numbers move by a few parts in ten million* -- every field read from `layers`' and `integrity`'s templates,
+  their tables and `layers`' figure. Template by template (six clips' pairs, job 72602) the peak's value moves by up to
+  3e-7, a shift by up to 2e-5 px.
+- *A few templates take another place.* 207 of 6,437 first-pass templates (3.2 %) move by more than 0.05 px, every one
+  to a placement whose exact value is at least the old one's (none lower): near ties, which the map's rounding had
+  decided. 119 keep their whole-pixel place, their peak so flat (0.999996) that the parabola's offset moved by up to
+  0.59 px; 94 take another place, PR49's as far as 200 px away with values equal to 1e-8 (a runner-up as high as the
+  peak, so the template is sure only across the line to it). 7 rows are lost and 2 gained (a new peak beside a masked
+  placement, or no longer).
+- *What that moves.* The numbers read from many pairs' decisions near their thresholds -- the same that parted the card
+  and the CPU before G9 (section 52): `layers`' speed of one layer against the other where the two
+  nearly agree (PR099 object 1's least, 0.00146 to 0.00054 px/s; its median 0.0111 to 0.0118), the object against the
+  whole scene where the scene is nearly still (PR097 object 6's median 5.58 to 4.46 px/s), PR41's against the striated
+  layer (49.8 to 45.8 px/s, its one-second windows 555 to 587, the layer read on 90 to 92 % of the track), the shift
+  errors' median (PR49's 0.094 to 0.115 px), the object's rate over the parallax and the directions apart (PR099
+  object 3, 11.2 to 7.9 degrees), and `integrity`'s shake test (PR144's inverse slope 8.34 to 8.32). 21 of the 33
+  objects have a field moved by more than a part in 10,000 (PR49 39 such fields, PR097's eight objects 13 to 29 each,
+  PR099's three 16 or 17, PR41 11, PR089 8, PR144 7); every object has fields moved by less. With them move 30 of
+  `layers`' figures, 18 of its tables (`<tag>_layers.csv`) and 142 values of the integrity reports' own JSON.
+- *Printed lines* -- 12 lines on 6 objects, each a number:
+  - PR097 object 7, its bottom line: "Against the streaked background, the object moves about 14 pixels a second" ->
+    "about 13"; its table "0.5 px/frame (14 px/s)" -> "0.4 px/frame (13 px/s)"; `layers`' line "median 14 px/s ...
+    every second once, median 14 px/s" -> "13 ... 13"; and against the whole scene "(16-84 %: 3-50" -> "(16-84 %: 2-50";
+  - PR097 object 6, against the whole scene: "median 6 px/s (16-84 %: 4-12" -> "median 4 px/s (16-84 %: 2-12";
+  - PR097 object 8, against the striated layer: "(16-84 %: 6-46; 159 one-second windows)" -> "(16-84 %: 6-47; 158";
+  - PR41: its table "1.7 px/frame (50 px/s)" -> "1.5 px/frame (46 px/s)"; `layers`' line "median 50 px/s (16-84 %:
+    20-96; 555 one-second windows) ... the layer read on 90%" -> "median 46 px/s (16-84 %: 19-93; 587 ...) ... 92%";
+  - PR49's stretch, its bottom line: "the object moves about 16 pixels a second" -> "about 17"; `layers`' line "median 16
+    px/s (16-84 %: 8-27" -> "median 17 px/s (16-84 %: 8-28"; the velocity break's scene "(+106.1 ± 206.7, -86.2 ±
+    96.9)" -> "(+107.2 ± 212.0, -86.4 ± 96.2)", its abnormal change "(-119.0 ± 208.8, +62.9 ± 102.9)" -> "(-120.2 ±
+    214.2, +63.1 ± 102.2)", and the scene's change along the object's "0.89 ± 4.94" -> "0.87 ± 5.00";
+  - PR144's integrity report, the shake test: "slopes 0.03 and 8.34" -> "slopes 0.03 and 8.32".
+
+  The numbers that moved are those PR097 object 7 (14 against 13 px/s), PR41 and PR49 showed apart on the card and the
+  CPU before G9 (section 52, 2026-11-14): a rate read from many pairs, some of whose templates sat at a near tie.
+
+No verdict, word, count of tests or checklist answer changes; two bottom lines change a number by one (PR097 object 7,
+PR49). The exercise pages are as on the base (exercise 4's six known failures, word for word; job 72685).
+
+**The card against the CPU.** The fifteen reference case files and PR49's stretch measured on arthur's card in one job
+(72668) against the same code on its CPUs (72616, 72779), every file of every object compared to the bit (`cmpbit.py`):
+of the 33 objects, every field of `layers`, `integrity`, `tether`, `dense`, `kinematics` and every other stage but
+`flicker` is the same to the bit, every table (CSV) and every figure is the same, and no line of any report or integrity
+report differs but the card's own note. What still differs is `flicker`'s, whose camera-shake pass registers each frame
+against the scene on the card by its own transforms and sums (`flicker._lk_shift_on`, section 52; not the matching): 430
+fields on 20 of the 33 objects, every one a position-beat fit or a camera-shake reading, most by a part in 100,000 or
+less, the farthest a fit's term near zero (PR135 object 4's position-beat jitter in x, 0.00263 against 0.00283 px). None
+of it is printed. So a case measured on the card says so still (`computed_on`), and `rerun` holds it to the card's
+agreement; the card's line under the report's heading now says which of its numbers are the CPU's exactly.
+
+**What it costs.** On the CPU a template's numbers now cost its exact values -- about 13 a template on most clips, 18 to
+27 where nearly flat boxes give many candidates, each 16,384 products in double -- and the search for its candidates,
+beside its map. On six clips' pairs (one CPU, the base and this code alternating in one job, job 72627) a pair took 16
+to 32 % longer on PR097, PR099, PR44 and PR135, 37 to 52 % on PR49 and 58 to 70 % on PR113 (where, before the narrowing
+in double, it took 3.4 to 3.8 times as long). A whole case on 8 CPUs, the base and this code back to back (job 72779):
+the fifteen reference files 4,098 -> 4,509 s (+10 %; from -13 % on PR113 to +18 % on PR141, the workstation shared with
+other jobs), PR49's stretch 277 -> 316 s. On the card the gain of AGREE's retirement outweighs the exact values where
+AGREE matched often (above); the fifteen files took 2,716 s and PR49's stretch 193 s on the card in one job (job 72668),
+against 4,509 and 316 on 8 CPUs.
+
+**How it is held.** tests/test_gpu.py, with NumPy standing in for the card and on the card where the job has one:
+`test_the_cards_shift_field_is_the_cpus` (every field of 14 kinds of search the CPU's to the bit with EXACT, and not
+with the maps' own values: the fix taken out), `test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold`
+(a peak placed by bisection across PK_MIN: from the maps the verdicts differ, held still on one and moved on the other;
+exact, the same verdict and every row the CPU's to the bit),
+`test_the_peak_is_the_exact_best_whatever_the_maps_rounding` (`_best` on drawn maps with a ridge, a second hill and a
+nearly flat box: the exact best in 200 of 200 draws, where the map's own best was elsewhere in 193; the first of equals;
+none where all is left out), `test_the_exact_values_are_the_same_everywhere` (each value alone as beside others, within
+2.2e-16 of `math.fsum`'s, the card's the CPU's to the bit), `test_a_wider_bound_chooses_the_same_peaks` (ROUNDING 10,000
+times wider, and every search narrowed in double: the same fields), `test_the_cards_band_pass_is_the_cpus` (every pixel,
+where a few of a million were allowed), `test_zz_the_summed_area_tables_are_the_same_on_the_card`,
+`test_the_fused_pass_is_the_plain_pass_to_the_bit` (both ways), and `layers` and `integrity` whole on two drawn clips,
+every row and field the CPU's to the bit. The fix taken out (`EXACT = False`) fails the card-against-CPU checks: in
+`smoke.py` 13 of 14 kinds of search differ, and the threshold test's verdicts. tests/test_measurement.py's check that
+the tables are read once a frame holds them with the maps' own values, which its reference implementation reads.
+
+**The way back.** `EXACT = False` reads the maps' own values, as before 0.6.0: a test's switch, which shows the card
+and the CPU apart again (test_gpu), not a way back for the card's decisions, since AGREE is gone. `layers`' cache name
+carries EXACT and ROUNDING, so no template measured before is read back.

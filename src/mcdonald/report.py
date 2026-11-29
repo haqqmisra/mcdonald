@@ -444,10 +444,10 @@ def envelope(command, inputs, clip=None, files=(), results=None, no_power=(), ne
 
 
 # The note an envelope carries where a graphics card took part in the command (`gpu.computed_on`)
-COMPUTED_ON = ("computed on a graphics card, {card}: its arithmetic agrees with the CPU's to about one part in a million, "
-               "and where that could tip a decision of how two frames match the CPU decides; printed words, verdicts and "
-               "numbers are the CPU's, and numbers kept in the case file can differ slightly "
-               "(--gpu none measures on the CPU)")      # as the report's line says (`Case.computed_on_said`; 2026-11-19)
+COMPUTED_ON = ("computed on a graphics card, {card}: where it finds how far each small patch of a frame moved its numbers "
+               "are the CPU's exactly, and its other arithmetic agrees with the CPU's to about one part in a million; "
+               "printed words, verdicts and numbers are the CPU's, and numbers kept in the case file can differ slightly "
+               "(--gpu none measures on the CPU)")      # as the report's line says (`Case.computed_on_said`; 2026-11-19, G9.2)
 
 
 def _listed(words):
@@ -1682,17 +1682,18 @@ class Case:
 
     def computed_on_said(self):
         """The line under the report's heading where a graphics card took part in the measuring. Its arithmetic agrees
-        with the CPU's to a part in a million; where that could tip a decision of the frames' matching (which place
-        is a template's best match, whether it is good enough, its texture, whether it has a row), the template is
-        matched again by the CPU's arithmetic (`forensics.AGREE`), and a box with no picture is matched by neither
-        (`forensics.FLAT`; method section 74, IDEAS.md G9). The census is the maintainer's words (decision 8,
+        with the CPU's to a part in a million, and since 0.6.0 its matching of templates between frames gives the CPU's
+        numbers exactly (`forensics.EXACT`: the peak's numbers exact on both, method section 133, IDEAS.md G9.2; until
+        then a template whose numbers lay within their rounding of a decision was matched again by the CPU's
+        arithmetic, `forensics.AGREE`, method section 74), and a box with no picture is matched by neither
+        (`forensics.FLAT`; IDEAS.md G9). The census is the maintainer's words (decision 8,
         2026-11-19): on the fifteen reference case files and PR49's stretch, 33 objects measured on the card and on the
         CPU from the same code, no printed word, verdict or number differed, with the shake test's inverse slope given
         to three figures (decision 7); fields kept in the case file can differ slightly, most in later digits, a jitter term
         near zero by 14 % (method section 74 has the jobs). Split in two and "slightly" by his word of 2026-11-19. Before G9 (2026-11-14, fourteen files): 11 of 31 objects printed a different number, none a word."""
         return (f"The steps that compare one frame with another were computed on a graphics card, {self.computed_on}. "
-                "Its arithmetic agrees with the CPU's to about one part in a million. "
-                "Where that difference could tip a decision about how two frames match, the CPU makes that decision itself. "
+                "Where those steps find how far each small patch of a frame moved, the card's numbers are the CPU's exactly. "
+                "Its other arithmetic agrees with the CPU's to about one part in a million. "
                 "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. "
                 "Numbers kept in the case file can differ slightly. "
                 "`mcdonald --gpu none run ...` measures on the CPU.")

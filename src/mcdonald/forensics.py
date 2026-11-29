@@ -24,6 +24,7 @@ Traps these routines are built around (each one cost a wrong number once)
 
 Frame numbering, fps and shift conventions live in mcdonald.clip.
 """
+import contextlib
 import csv
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -448,7 +449,14 @@ def _gaussian_on(c, g, sigma):
     """`ndimage.gaussian_filter(g, sigma)` on the card `c`, by SciPy's own arithmetic: along each axis in turn the
     sums are made in double and the result kept in the frame's precision. CuPy's filter sums a single-precision
     frame in single precision, and over the 97 taps of a 12-px Gaussian that is 1e-4 of a grey level away from
-    SciPy's; this way the card's band-pass is the CPU's to the last bit in all but a few pixels of a million."""
+    SciPy's; its filter in double leaves a few pixels of a million a last bit apart once kept in single precision (its
+    sums in another order). Since 0.6.0 (IDEAS.md G9.2) a real card filters by Find's code for the card
+    (`propose._gaussian_on`, method section 81), which repeats SciPy's sums step for step: the CPU's frame to the bit,
+    every pixel. On the stand-in, and on a card that will not take that code, the filter in double as before."""
+    if c.real and g.ndim == 2 and g.dtype in (np.float32, np.float64):
+        from .propose import _card_kernels, _gaussian_on as scipys
+        if isinstance(_card_kernels(c), dict):
+            return scipys(c, g, sigma)
     for axis in range(g.ndim):
         g = c.ndimage.gaussian_filter1d(g.astype(c.xp.float64), sigma, axis=axis).astype(g.dtype)
     return g
@@ -487,15 +495,29 @@ ANI_STRIATED, ANI_ISOTROPIC = 0.25, 0.4     # `layers_of`: a sure template's pea
 # gives it a spread of 1.7e-3 to 2.2e-3 (at its corner, in its middle), the same pixel just outside it 1.0e-3, 10 px
 # outside 6.5e-5. So a box under FLAT has no change of grey level in it: only the band-pass's reach from outside.
 FLAT = 1e-3
-# The card decides as the CPU does (IDEAS.md G9). The card and the CPU make each map of matches by different transforms
-# and so round differently: by at most ROUNDING x the region's norm over the box's at any placement, each against the
-# exact map -- 1.5e-7 the most measured (above), three times that for two computations, rounded up. Where a number
-# the card read from a map comes nearer a decision than that -- its peak to PK_MIN, its lead over the runner-up to
-# PK_GAP, the peak over a neighbour or the runner-up (which place is the peak), its anisotropy to ANI_STRIATED or
-# ANI_ISOTROPIC -- the template is matched again by the CPU's arithmetic (`_settled`) and its rows are the CPU's.
-AGREE = True                    # False: the card's numbers as they come (a test's switch, and the way back)
+# The peak's numbers exactly, the same on any computer (IDEAS.md G9.2, method section 133; 0.6.0). The card and the CPU
+# make each map of matches by different single-precision transforms and so round differently: by at most ROUNDING x the
+# norm of the region the transform was made over, divided by the box's, at any placement, each against the exact map --
+# 1.5e-7 the most measured (above), three times that for two computations, rounded up. The maps say only where to look.
+# The peak is the placement whose exact value is highest among those whose map value lies within its rounding of the
+# best value any placement is sure to reach (`_candidates`), a set that holds the exact best on either computer, so
+# both choose it; the runner-up the same, outside the square about that peak. The values at the peak's 3 x 3 and the
+# runner-up, and the template's own norm, are computed exactly (`_exact_values`): each box's sums in double, by halves
+# in a fixed order, every product and sum one rounding (`_exact_sum`). So the card's numbers are the CPU's to the bit,
+# and where one lies at a decision's threshold both take it the same way. A search with many candidates -- boxes nearly
+# flat, whose rounding is wide, under a weak peak or along a bright ridge -- is narrowed first by its template's map made
+# again in double, within a bound of its own (`_finer`, FINER_FROM). (G9's AGREE, which matched such templates again by
+# the CPU's arithmetic on the card's path, is retired.)
+EXACT = True                    # False: the maps' own values, as before 0.6.0 (a test's switch: the card is then not the CPU)
 ROUNDING = 1e-6
-AGAIN = dict(templates=0, again=0, calls=0, calls_again=0, seconds=0.0)   # how often it fired, in this process
+# in this process: templates read exactly, values computed for them, searches for a best place (`_candidates`), the
+# most candidates one had, how many had more than 64, and how many of those were narrowed (`_finer`)
+EXACTLY = dict(templates=0, values=0, searches=0, most=0, many=0, finer=0)
+
+
+def _counted(n):
+    """`EXACTLY`'s count of one search's candidates, `n` of them."""
+    EXACTLY.update(searches=EXACTLY["searches"] + 1, most=max(EXACTLY["most"], int(n)), many=EXACTLY["many"] + int(n > 64))
 
 
 def peak_information(pk, kxx, kyy, kxy, n_px, pk2=None, runner_up=None):
@@ -635,17 +657,15 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     a field out: each template is found the same way whichever rows are asked.
     With `zeros`, a sequence of zone sizes, a list of fields, one for each, from
     the same correlations (the zone is only where the peak is looked for): the
-    field with zero left out and the one with it allowed cost one search."""
+    field with zero left out and the one with it allowed cost one search.
+    The peak's numbers are exact (EXACT, method section 133): on a graphics card
+    the same to the bit."""
     H, W = ga.shape
     zs = [zero] if zeros is None else list(zeros)
     card = gpu.active()
     if card is not None:
         try:
-            begun = _tables_begun(card, hb, bad_b)     # the CPU's tables of frame b, made on threads while the card matches
-            fields, near, filtered = card.run(_shift_field_on, card, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only)
-            _LAST_NEAR[0] = bool(near)
-            if near:                                    # numbers within their rounding of a decision: the CPU's
-                fields = _settled(fields, near, ga, *filtered, bad_b, a, tpl, reach, zs, begun)
+            fields = card.run(_shift_field_on, card, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, only)
             return fields if zeros is not None else fields[0]
         except card.errors as e:
             gpu.gave_up(e, "matching two frames")
@@ -661,16 +681,27 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
     # box sums, and the regions overlap forty times over (a quarter of `layers`' time on a CPU, PR26 object 2). A
     # placement's value is the same four table entries subtracted in the same order either way, so the same bits.
     norm_all, masked_all = placed(S1, S2, SB, H, W, tpl)
-    del S1, S2, SB
+    del SB
     masked_all |= norm_all < FLAT * tpl                 # a box with no picture in it is no place to look (FLAT)
+    Sy, Sx = min(tpl + 2 * reach, H), min(tpl + 2 * reach, W)       # the card's region: its norm bounds a map's rounding
+    tables = _Tables(S1, S2, hb) if EXACT else None
     out = [[] for _ in zs]
     for y0 in template_rows(H, tpl, stride) if only is None else only:
         for x0 in range(16, W - tpl - 16, stride):
-            if bad_a[y0:y0 + tpl, x0:x0 + tpl].any() or flat(ha[y0:y0 + tpl, x0:x0 + tpl]):
+            if bad_a[y0:y0 + tpl, x0:x0 + tpl].any():
+                continue
+            t = ha[y0:y0 + tpl, x0:x0 + tpl]
+            exact = None
+            if EXACT:
+                tz, e = _exact_template(np, t[None])
+                if e[0] < FLAT * tpl:                   # a template with no picture in it is not placed (`flat`)
+                    continue
+                exact = (tz, e, _region_norm(S2, min(max(y0 - reach, 0), H - Sy), min(max(x0 - reach, 0), W - Sx), Sy, Sx), tables)
+            elif flat(t):
                 continue
             ys, ye, xs, xe = _region(y0, x0, tpl, reach, H, W)
             here = (slice(ys, ye - tpl + 1), slice(xs, xe - tpl + 1))       # the region's placements, by their corners
-            for p, rows in zip(_template_rows(ga, ha, hb, norm_all[here], masked_all[here], a, y0, x0, tpl, reach, zs), out):
+            for p, rows in zip(_template_rows(ga, ha, hb, norm_all[here], masked_all[here], a, y0, x0, tpl, reach, zs, exact), out):
                 if p is not None:
                     rows.append(p)
     fields = [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out]
@@ -678,7 +709,10 @@ def shift_field(ga, gb, bad_a, bad_b, a=0, tpl=128, stride=96, reach=245, zero=4
 
 
 def flat(t):
-    """Whether a template has no picture in it: its band-passed spread under FLAT grey levels (`zncc`'s own sum)."""
+    """Whether a template has no picture in it: its band-passed spread under FLAT grey levels -- its norm, exactly
+    (`_exact_template`), under FLAT times its side; with EXACT off, `zncc`'s own sum in the frame's precision."""
+    if EXACT:
+        return float(_exact_template(np, np.asarray(t)[None])[1][0]) < FLAT * t.shape[0]
     tz = t - t.mean()
     return float(np.sqrt((tz * tz).sum())) < FLAT * t.shape[0]
 
@@ -688,21 +722,255 @@ def _region(y0, x0, tpl, reach, H, W):
     return max(0, y0 - reach), min(H, y0 + tpl + reach), max(0, x0 - reach), min(W, x0 + tpl + reach)
 
 
-def _template_rows(ga, ha, hb, norm, masked, a, y0, x0, tpl, reach, zs):
+def _region_norm(S2, ry, rx, Sy, Sx):
+    """The norm of the Sy x Sx region of a band-passed frame from its corner (ry, rx), from the summed-area table of its
+    square: the transform's rounding over a map is in proportion to it (ROUNDING). The card's arithmetic, a region at a
+    time."""
+    return float(np.sqrt(max(S2[ry + Sy, rx + Sx] - S2[ry, rx + Sx] - S2[ry + Sy, rx] + S2[ry, rx], 0.0)))
+
+
+def _template_rows(ga, ha, hb, norm, masked, a, y0, x0, tpl, reach, zs, exact=None):
     """The template at (y0, x0) of the band-passed frame `ha` found in `hb`: its row of SHIFT_COLS for each zone of
-    `zs`, None where the peak is dropped. The CPU's arithmetic: `shift_field` makes every template this way, and the
-    card's path the templates whose numbers come near a decision (`_settled`). `norm` and `masked` are those of the
-    placements of its region (`_region`), the flat boxes among the masked."""
+    `zs`, None where the peak is dropped. The CPU's arithmetic: `shift_field` makes every template this way. `norm`
+    and `masked` are those of the placements of its region (`_region`), the flat boxes among the masked. `exact` is
+    (the template less its mean, its norm, the norm of the card's region about it, and `_Tables`) for the peak read
+    exactly (`_exact_peaks`); None, the map's own values (`_peak`)."""
     H, W = hb.shape
     ys, ye, xs, xe = _region(y0, x0, tpl, reach, H, W)
     c = zncc(ha[y0:y0 + tpl, x0:x0 + tpl], hb[ys:ye, xs:xe], norm=norm)
     c = np.where(masked, -1.0, c)
     head = (a, x0 + tpl / 2, y0 + tpl / 2)
     mean = float(ga[y0:y0 + tpl, x0:x0 + tpl].mean())
-    out = []
+    if exact is not None:
+        tz, e, R, tables = exact
+        masked = masked.copy()                          # `_exact_peaks` leaves squares out of it for a while: its own
+        rho = ROUNDING * R
+        EXACTLY["templates"] += 1
+
+        known = {}
+        boxes = np.lib.stride_tricks.sliding_window_view(hb[ys:ye, xs:xe], (tpl, tpl))   # [py, px]: that placement's box
+
+        def value(py, px):
+            """The exact values at the placements (py, px) of this template's map, each computed once a template (the
+            zones' peaks and runner-ups are mostly the same places): a value is its box's alone, whatever is beside it."""
+            at_ = list(zip(py.tolist(), px.tolist()))
+            need = [k for k in dict.fromkeys(at_) if k not in known]
+            EXACTLY["values"] += len(need)
+            for s in range(0, len(need), EXACT_BATCH):
+                ny, nx = (np.array(v, dtype=np.int64) for v in zip(*need[s:s + EXACT_BATCH]))
+                known.update(zip(need[s:s + EXACT_BATCH], _exact_values(np, tz, e, boxes[ny, nx]).tolist()))
+            return np.array([known[k] for k in at_], dtype=np.float64)
+        finer = _finer(tz, e, hb, ys, ye, xs, xe, norm, R, tables, tpl)
+        peaks = _exact_peaks(c, masked, norm, rho, rho / max(FLAT * tpl, 1e-3), value, y0 - ys, x0 - xs, zs, tpl, finer)
+    else:
+        peaks = [_peak(c, y0 - ys, x0 - xs, z, tpl) for z in zs]
+    return [None if p is None else head + p[:6] + (mean,) + p[6:] for p in peaks]
+
+
+# ---- the peak's numbers exactly (IDEAS.md G9.2, method section 133) ---------------------------------------------------
+class _Tables:
+    """The summed-area tables of frame b and of its square (`integral`), with how far a box sum read from them can be
+    off: each entry is a sum of up to H + W roundings of what came before it, each within half a unit in the last place,
+    so off by at most (H + W) u (the sum of the magnitudes of the frame's values), and a box sum of four entries by four
+    times that and three roundings more (u = 2^-53). For `_finer`."""
+
+    def __init__(self, S1, S2, hb):
+        H, W = hb.shape
+        g = 4 * (H + W + 8) * 2.0 ** -53 * 1.01
+        self.S1, self.S2 = S1, S2
+        self.d1, self.d2 = g * float(np.abs(hb, dtype=np.float64).sum()), g * float(S2[-1, -1])
+
+    def s1(self, Y, X, tpl):
+        S = self.S1
+        return S[Y + tpl, X + tpl] - S[Y, X + tpl] - S[Y + tpl, X] + S[Y, X]
+
+
+def _finer(tz, e, hb, ys, ye, xs, xe, norm, R, tables, tpl):
+    """The CPU's narrowing of a search with many candidates (over FINER_FROM): a box nearly flat -- a spread of a few
+    thousandths of a grey level, just over FLAT -- has a value as wide as its rounding in the single-precision map, a
+    hundredth or so, and under a weak peak (no true match) or along a bright ridge thousands of such boxes can reach the
+    best (PR113, PR49). Their exact values would cost more than the whole search. So the template's map is made again in
+    double (one correlation by FFT, the template's own: made once, for every zone), each candidate's value there off the
+    exact one by at most
+
+        (FFT_ROUNDING x the region's norm + |its box's mean| x |the template's sum|) / (template's norm x box's norm)
+        + the box norm's own error (`_Tables`), relative, + 1e-13,
+
+    and the candidates are narrowed as `_candidates` narrows the map's placements: the exact best is still among them.
+    Only which are worth an exact value changes, never the value; the card computes them all (it is quick there)."""
+    got = {}
+    zs = float(abs(_exact_sum(tz)[0]))                           # the template's sum: as near 0 as its mean was exact
+    N = float(tpl * tpl)
+
+    def narrow(cand):
+        if "num" not in got:
+            got["num"] = fftconvolve(hb[ys:ye, xs:xe].astype(np.float64), tz[0][::-1, ::-1], mode="valid")
+        num = got["num"]
+        Pw = num.shape[1]
+        py, px = np.divmod(cand, Pw)
+        n = norm.flat[cand]
+        s1 = np.abs(tables.s1(ys + py, xs + px, tpl))
+        n2 = n * n
+        d_n2 = tables.d2 + (2 * s1 * tables.d1 + tables.d1 ** 2) / N + 4 * 2.0 ** -53 * (n2 + 2 * s1 * s1 / N)
+        dnn = np.where(d_n2 < 0.5 * n2, d_n2 / (2 * n2 * np.maximum(1 - d_n2 / n2, 0.5)), np.inf)
+        c64 = num.flat[cand] / (float(e[0]) * n)
+        b64 = 1.01 * (FFT_ROUNDING * R + (s1 + tables.d1) / N * zs) / (float(e[0]) * n) + 1.02 * dnn + 1e-13
+        low = float(np.max(c64 - b64))
+        keep = c64 + b64 >= low
+        EXACTLY["finer"] = EXACTLY.get("finer", 0) + 1
+        return cand[keep]
+    return narrow
+
+
+def _exact_sum(X):
+    """The sum over the last two axes of X (NumPy's or CuPy's array), in an order the shape alone fixes: each row in
+    halves -- its first half added to its second, place by place, and again, an odd one out added to the first -- then
+    the rows the same way. Each step is one addition of whole arrays, which NumPy and CuPy both round to the nearest
+    double, so the sum is the same to the bit on a card and on the CPU, where either's own reductions add in an order
+    of their choosing (a card's in parallel, NumPy's by pairs it picks)."""
+    for _ in range(2):
+        while X.shape[-1] > 1:
+            L = X.shape[-1]
+            h = L // 2
+            S = X[..., :h] + X[..., h:2 * h]
+            if L % 2:
+                S[..., :1] += X[..., 2 * h:]
+            X = S
+        X = X[..., 0]
+    return X
+
+
+def _exact_template(xp, t):
+    """(the templates `t` less their means, their norms): `t` is n x tpl x tpl in the frame's precision (a band-passed
+    frame's boxes), worked in double by `_exact_sum`. A template's norm is its band-passed spread times its side."""
+    t = t.astype(xp.float64)
+    tz = t - (_exact_sum(t) / float(t.shape[-1] * t.shape[-2]))[..., None, None]
+    return tz, xp.sqrt(_exact_sum(tz * tz))
+
+
+def _exact_values(xp, tz, e, boxes):
+    """The zero-mean normalised cross-correlation of each box of `boxes` (K x tpl x tpl of the band-passed second
+    frame) with its template (`tz`, `e`: `_exact_template`'s, one for each box or one for all), in double: the box
+    less its mean, its norm, and the sum of the products, each by `_exact_sum`; 0 where a norm is 0. Elementwise
+    operations alone, so the same to the bit on a card (xp = CuPy) and on the CPU (NumPy)."""
+    b = boxes.astype(xp.float64)
+    bz = b - (_exact_sum(b) / float(b.shape[-1] * b.shape[-2]))[..., None, None]
+    both = _exact_sum(xp.stack([bz * bz, tz * bz]))     # the two sums side by side: each element's additions its own
+    d = e * xp.sqrt(both[0])
+    num = both[1]
+    return xp.where(d > 0, num / xp.where(d > 0, d, 1.0), 0.0)
+
+
+FINER_FROM = 64         # candidates of one search, over which the CPU narrows them by a map in double first (`_finer`)
+FFT_ROUNDING = 1e-10    # a correlation by FFT in double is off by at most this x the norms of what it correlates
+
+
+def _candidates(c, out, norm, rho, beta, finer=None):
+    """The placements of a map `c` that can be its exact best -- flat indices, in the map's order, which is the frame's
+    -- or None where no placement outside `out` (masked, flat, zoned out, about a peak) has a value above -1.
+
+    `c` is a single-precision map of matches (-1 where `out`), each value off the exact one by at most rho / its box's
+    norm (rho = ROUNDING x the region's norm; beta, the most that can be, at a box FLAT's least). Every placement q is
+    sure to have an exact value of at least c(q) - rho / norm(q), and the exact best at least the highest of those, L;
+    a placement whose value could reach L, c + rho / norm >= L, is a candidate, and the exact best is among them however
+    the map rounded. L is raised only by a placement whose c reaches the map's best place's own c - rho / norm, and a box
+    nearly flat, whose rounding is wide, is often the map's best place: from it alone, L would let in all of a broad hill
+    (PR113: 3,600 candidates for one peak)."""
+    k = int(np.argmax(c))
+    m = float(c.flat[k])
+    if m <= -1.0:
+        return None
+    floor = m - rho / norm.flat[k]
+    big = np.flatnonzero(c >= floor - beta)              # beta >= rho / norm: every placement either test can keep
+    big = big[~out.flat[big]]
+    cb, bb = c.flat[big], rho / norm.flat[big]
+    low = float(np.max((cb - bb)[cb >= floor]))
+    keep = cb + bb >= low
+    _counted(int(keep.sum()))
+    got = big[keep]
+    return finer(got) if finer is not None and len(got) > FINER_FROM else got
+
+
+def _best(c, out, norm, rho, beta, value, finer=None):
+    """The placement of a map `c` whose exact value is the highest -- (y, x, its value) -- among `_candidates`'s, the
+    first of equals in the map's order, which is the frame's: on any computer the same place. None where there is none."""
+    pre = _candidates(c, out, norm, rho, beta, finer)
+    if pre is None:
+        return None
+    py, px = np.divmod(pre, c.shape[1])
+    v = value(py, px)
+    j = int(np.argmax(v))
+    return int(py[j]), int(px[j]), float(v[j])
+
+
+class _Left:
+    """`c` and `out` with a square of placements left out (-1, True) for the block, and put back after: a zone about
+    zero shift, or the square about a peak, without copying the whole map."""
+
+    def __init__(self, c, out, y, x, half):
+        self.c, self.out, self.at = c, out, (slice(max(y - half, 0), y + half + 1), slice(max(x - half, 0), x + half + 1))
+
+    def __enter__(self):
+        self.was = self.c[self.at].copy(), self.out[self.at].copy()
+        self.c[self.at], self.out[self.at] = -1.0, True
+
+    def __exit__(self, *exc):
+        self.c[self.at], self.out[self.at] = self.was
+
+
+def _exact_peaks(c, masked, norm, rho, beta, value, oy, ox, zs, tpl, finer=None):
+    """[`_peak` for each zone of `zs`] with the peak's numbers exact: the peak and the runner-up are `_best`'s
+    placements, and the values read at them -- the peak's 3 x 3, the runner-up -- are exact (`value`), so the numbers
+    are the same on any computer and on the card (`_peaks_exact`). The zones' values are asked for together, first
+    the peaks' candidates, then the 3 x 3s and the runner-ups' (each value is its box's alone). `c` (left as it was)
+    is the map, -1 where `masked` (masked or flat); each zone of +-z px about zero shift is left out in its turn. None
+    for a zone where the peak is on the map's rim, or beside a placement left out or with a value of -1."""
+    W = c.shape[1]
+    zone = lambda z: _Left(c, masked, oy, ox, z) if z >= 0 else contextlib.nullcontext()
+    first = []
     for z in zs:
-        p = _peak(c, y0 - ys, x0 - xs, z, tpl)
-        out.append(None if p is None else head + p[:6] + (mean,) + p[6:])
+        with zone(z):
+            first.append(_candidates(c, masked, norm, rho, beta, finer))
+    got = [f for f in first if f is not None]
+    if got:
+        value(*np.divmod(np.concatenate(got), W))                      # every zone's candidates at once
+    second = []
+    d = np.arange(-1, 2)
+    for z, f in zip(zs, first):
+        if f is None:
+            second.append(None)
+            continue
+        py, px = np.divmod(f, W)
+        j = int(np.argmax(value(py, px)))                               # the first of the highest, in the map's order
+        py, px = int(py[j]), int(px[j])
+        with zone(z):
+            if not (0 < py < c.shape[0] - 1 and 0 < px < c.shape[1] - 1) or masked[py - 1:py + 2, px - 1:px + 2].any():
+                second.append(None)                                     # on the rim of the search, the zone or a mask
+                continue
+            with _Left(c, masked, py, px, RUNNER_UP_APART):
+                q = _candidates(c, masked, norm, rho, beta, finer)
+        qy, qx = np.divmod(q, W) if q is not None else (np.zeros(0, np.int64), np.zeros(0, np.int64))
+        second.append((py, px, np.concatenate([np.repeat(py + d, 3), qy]), np.concatenate([np.tile(px + d, 3), qx])))
+    got = [t for t in second if t is not None]
+    if got:
+        value(np.concatenate([t[2] for t in got]), np.concatenate([t[3] for t in got]))   # every 3 x 3 and runner-up at once
+    out = []
+    for t in second:
+        if t is None:
+            out.append(None)
+            continue
+        py, px, ay, ax = t
+        v = value(ay, ax)
+        n9 = v[:9].reshape(3, 3)
+        if n9.min() <= -1.0:
+            out.append(None)
+            continue
+        if len(ay) > 9:
+            j = int(np.argmax(v[9:]))
+            qy, qx, pk2 = int(ay[9 + j]), int(ax[9 + j]), float(v[9 + j])
+        else:
+            qy, qx, pk2 = py, px, -1.0
+        out.append(_peak_read(n9, px - ox, py - oy, pk2, (qx - px, qy - py), tpl))
     return out
 
 
@@ -722,13 +990,12 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
     - the correlation is circular over the region's own size, not padded by the template's: the placements wanted
       are the ones that do not wrap;
     - each placement's normalisation and mask count come from the whole frame's summed-area tables in float64, as
-      there, made once a frame, not once a template;
-    - the card finds each map's peak, its 3 x 3 neighbourhood and its runner-up, and `_peak_read` reads them here.
+      there, made once a frame, not once a template, and summed in its order (`_integral_on`): the same tables;
+    - the card finds each map's peak, its 3 x 3 neighbourhood and its runner-up, and `_peak_read_many` reads them here.
     Which templates are clear of the masks, and each one's mean level, are worked out here from the same arrays as
     there, so they are the same to the bit. The correlations are single precision in both, by different FFTs, and
-    the maps agree to a few 1e-7: the shift read from a sharp peak to a few 1e-6 px, from one nearly flat along a
-    streak to 1e-3 px along it, where its own error is a thousand times that (method section 52; tests/test_gpu.py
-    holds each shift to a hundredth of its own error and a pair's agreed shift to 0.001 px)."""
+    the maps agree to a few 1e-7 (method section 52). With EXACT, the peak's numbers are not the maps' but exact, and
+    so is which placement is the peak (`_peaks_exact`): every row is the CPU's to the bit (method section 133)."""
     xp = c.xp
     H, W = ga.shape
     spots = [(y0, x0) for y0 in (template_rows(H, tpl, stride) if only is None else only)
@@ -743,20 +1010,24 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
         got = None
         ha = c.up(ha) if ha is not None else _bandpass_on(c, c.up(ga))
         hb = c.up(hb) if hb is not None else _bandpass_on(c, c.up(gb))
-        S1, S2, SB = _integral_on(xp, hb), _integral_on(xp, hb.astype(xp.float64) ** 2), _integral_on(xp, c.up(bad_b))
+        S1, S2, SB = _integral_on(c, hb), _integral_on(c, hb, square=True), _integral_on(c, c.up(bad_b))
         s1 = box_of(S1, 0, H, 0, W, tpl, tpl)
         norm = xp.sqrt(xp.maximum(box_of(S2, 0, H, 0, W, tpl, tpl) - s1 * s1 / (tpl * tpl), 1e-6))
         masked = (box_of(SB, 0, H, 0, W, tpl, tpl) > 0) | (norm < FLAT * tpl)    # a flat box is masked, as there
-        # each region's norm, for how far its map's rounding can reach (ROUNDING): the card's region holds the CPU's
+        # each region's norm, for how far its map's rounding can reach (ROUNDING): `_region_norm`'s arithmetic
         RY, RX = c.up(rys), c.up(rxs)
         R = c.down(xp.sqrt(xp.maximum(S2[RY + Sy, RX + Sx] - S2[RY, RX + Sx] - S2[RY + Sy, RX] + S2[RY, RX], 0.0)))
+        tables = None
+        if EXACT:                                                       # for `_peaks_exact`'s narrowing: `_Tables`' bounds
+            g = 4 * (H + W + 8) * 2.0 ** -53 * 1.01
+            tables = (S1, g * float(xp.abs(hb).astype(xp.float64).sum()), g * float(S2[-1, -1]))
         del S1, S2, SB, s1
-        each = 28 * Ny * Nx + 30 * Py * Px                              # bytes a template, at the worst moment
+        each = 28 * Ny * Nx + (30 + (9 if EXACT else 0)) * Py * Px + (40 * tpl * tpl if EXACT else 0)   # bytes a template, at the worst moment
         while got is None:
             n = c.batch(each, len(spots))
             try:
                 parts = [_peaks_on(c, ha, hb, norm, masked, y0s[i:i + n], x0s[i:i + n], rys[i:i + n], rxs[i:i + n],
-                                   tpl, reach, zs, (Sy, Sx), (Ny, Nx)) for i in range(0, len(spots), n)]
+                                   tpl, reach, zs, (Sy, Sx), (Ny, Nx), R[i:i + n], tables) for i in range(0, len(spots), n)]
                 got = [np.concatenate([p[k] for p in parts], axis=1) for k in range(6)] + [np.concatenate([p[6] for p in parts])]
             except c.errors as e:                                       # the card is full: half as many at once
                 if not (c.full(e) and c.fewer()):
@@ -764,18 +1035,6 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
         py, px, n9, pk2, qy, qx, es = got
         oy, ox = y0s - rys, x0s - rxs
         shown = es >= FLAT * tpl                                        # a template with no picture is not placed (`flat`)
-        near = []
-        if AGREE:                                                       # which of them the CPU decides (G9)
-            d = np.arange(-2, 3)
-            yy = np.clip(py[..., None, None] + d[:, None], 0, Py - 1)   # the peak's 5 x 5 placements, in each zone
-            xx = np.clip(px[..., None, None] + d[None, :], 0, Px - 1)
-            Y, X = c.up(rys[None, :, None, None] + yy), c.up(rxs[None, :, None, None] + xx)
-            nrm9, m25 = c.down(norm[Y[..., 1:4, :], X[..., :, 1:4]]), c.down(masked[Y, X])
-            nrmq = c.down(norm[c.up(rys[None, :] + qy), c.up(rxs[None, :] + qx)])
-            hit = _near_decisions(py, px, n9, pk2, nrm9, nrmq, R, Py, Px, m25, oy, ox, reach, zs)
-            edge = np.abs(es - FLAT * tpl) <= 1e-5 * es                 # placed or not, by a sum's rounding
-            near = [spots[i] for i in np.flatnonzero((hit & shown) | edge)]
-            AGAIN.update(templates=AGAIN["templates"] + int(shown.sum()), calls=AGAIN["calls"] + 1)
         if BATCH_READ:                                                  # every peak of a zone read at once
             means = np.array([float(ga[y0:y0 + tpl, x0:x0 + tpl].mean()) for y0, x0 in spots])
             fields = []
@@ -787,7 +1046,7 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
                                     qx[k][keep].astype(np.int64) - x[keep], qy[k][keep].astype(np.int64) - y[keep], tpl)
                 fields.append(np.column_stack([np.full(len(keep), float(a)), x0s[keep] + tpl / 2, y0s[keep] + tpl / 2, p[:, :6],
                                                means[keep], p[:, 6:]]).reshape(-1, len(SHIFT_COLS)))
-            return fields, near, (c.down(ha), c.down(hb)) if near else None
+            return fields
         for i, (y0, x0) in enumerate(spots):
             if not shown[i]:
                 continue
@@ -800,140 +1059,63 @@ def _shift_field_on(c, ga, gb, bad_a, bad_b, a, tpl, stride, reach, zs, ha, hb, 
                 p = _peak_read(n9[k, i], x - int(ox[i]), y - int(oy[i]), float(pk2[k, i]),
                                (int(qx[k, i]) - x, int(qy[k, i]) - y), tpl)
                 rows.append(head + p[:6] + (mean,) + p[6:])
-        return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out], near, \
-            (c.down(ha), c.down(hb)) if near else None
-    return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out], [], None
+    return [np.array(rows, dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for rows in out]
 
 
-def _near_decisions(py, px, n9, pk2, nrm9, nrmq, R, Py, Px, m25, oy, ox, reach, zs):
-    """Which templates of a batch the card read numbers for that lie within their own rounding of a decision (AGREE):
-    a boolean for each. In each zone of `zs`: the peak's place, `py`, `px` (zones x n), its 3 x 3 neighbourhood `n9`,
-    the runner-up `pk2`; `nrm9` and `nrmq` the boxes' norms about the peak and at the runner-up, `R` each region's norm,
-    `m25` the masked placements of the peak's 5 x 5, `oy`, `ox` each template's own place in its map. A value's rounding
-    is at most ROUNDING x R / (the box's norm), on the card and on the CPU each (`ROUNDING`); it decides
+_TABLE_SOURCE = r"""
+// The summed-area table's two passes in NumPy's order (`integral`: np.cumsum down the columns, then along the rows),
+// each entry the one before it plus its own value, one rounding each: a card's own cumulative sum adds in parallel,
+// in another order, and its last bits differ.
+extern "C" __global__ void mcd_down(double* a, long long H, long long W)
+{
+    long long j = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (j >= W) return;
+    double acc = a[j];
+    for (long long i = 1; i < H; ++i) { acc = acc + a[i * W + j]; a[i * W + j] = acc; }
+}
 
-    - which place is the peak, where the peak could be a sure or a ridged template's (PK_MIN less its rounding, or
-      more): a neighbour on the map, or the runner-up, within the two values' rounding of it (the shift moves);
-    - `good` and `ridged`: the peak within its rounding of PK_MIN, its lead over the runner-up within theirs of PK_GAP;
-    - `layers_of`'s texture: the anisotropy within what its curvatures' rounding moves it of ANI_STRIATED or
-      ANI_ISOTROPIC (each curvature is three or four values: Weyl's bound on the eigenvalues, six roundings);
-    - for any other template, only whether it has a row: a neighbour as high, within the rounding, that would be
-      dropped where the peak is not or kept where it is not (on the map's rim, or beside a masked, flat, zoned-out or
-      out-of-reach placement), or a runner-up as high anywhere. Such a template's shift decides nothing; that it has a
-      row is counted (`moved`'s placed, `layers_of`'s n_tpl)."""
-    Z, n = py.shape
-    pk = n9[:, :, 1, 1]
-    b0 = ROUNDING * R[None, :] / np.maximum(nrm9.reshape(Z, n, 9).min(axis=2), 1e-300)
-    bq = ROUNDING * R[None, :] / np.maximum(nrmq, 1e-300)
-    sure = pk >= PK_MIN - b0
-    # the -1 placements of each peak's 5 x 5: masked or flat, out of reach, inside the zone, or off the map
-    d = np.arange(-2, 3)
-    y = py[..., None, None] + d[:, None]
-    x = px[..., None, None] + d[None, :]
-    zone = np.array([z for z in zs], dtype=np.int64)[:, None, None, None]
-    dy, dx = np.abs(y - oy[None, :, None, None]), np.abs(x - ox[None, :, None, None])
-    off = (y < 0) | (y >= Py) | (x < 0) | (x >= Px)
-    minus = off | m25 | (dy > reach) | (dx > reach) | ((zone >= 0) & (dy <= zone) & (dx <= zone))
-    rim = (y <= 0) | (y >= Py - 1) | (x <= 0) | (x >= Px - 1)
-    dropped = np.zeros((Z, n, 3, 3), bool)                          # each of the peak's 3 x 3, were it the peak
-    for i in range(3):
-        for j in range(3):
-            dropped[..., i, j] = rim[..., i + 1, j + 1] | minus[..., i:i + 3, j:j + 3].any(axis=(-1, -2))
-    on_map = ~off[..., 1:4, 1:4] & (n9 > -1.0)
-    on_map[..., 1, 1] = False
-    tie = on_map & (pk[..., None, None] - n9 < 2 * b0[..., None, None])
-    other = dropped != dropped[..., 1:2, 1:2]
-    hit = (sure & tie.any(axis=(-1, -2))) | (tie & other).any(axis=(-1, -2)) | (pk - pk2 < b0 + bq)
-    hit |= np.abs(pk - PK_MIN) < b0
-    hit |= sure & (np.abs(pk - pk2 - PK_GAP) < b0 + bq)
-    kxx = 2 * pk - n9[..., 1, 0] - n9[..., 1, 2]
-    kyy = 2 * pk - n9[..., 0, 1] - n9[..., 2, 1]
-    kxy = (n9[..., 2, 2] + n9[..., 0, 0] - n9[..., 0, 2] - n9[..., 2, 0]) / 4
-    half = np.sqrt(((kxx - kyy) / 2) ** 2 + kxy ** 2)
-    ev0, ev1 = (kxx + kyy) / 2 - half, (kxx + kyy) / 2 + half
-    ani = np.maximum(ev0, 0) / np.maximum(ev1, 1e-9)
-    moved = 6 * b0
-    reach_ani = (1 + ani) * moved / np.maximum(ev1 - moved, 1e-12)
-    hit |= sure & ((np.abs(ani - ANI_STRIATED) <= reach_ani) | (np.abs(ani - ANI_ISOTROPIC) <= reach_ani))
-    return hit.any(axis=0)
+extern "C" __global__ void mcd_across(double* a, long long H, long long W)
+{
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= H) return;
+    double* row = a + i * W;
+    double acc = row[0];
+    for (long long j = 1; j < W; ++j) { acc = acc + row[j]; row[j] = acc; }
+}
+"""
+_tables = {}                    # each card's compiled kernels for the tables, or the reason it refused them
 
 
-_MATCHER = []
-
-
-def _matcher():
-    """The threads `_settled` matches templates on: as many as this process's CPUs, made once (none of them touches
-    the card)."""
-    if not _MATCHER:
-        from .progress import cpus
-        _MATCHER.append(ThreadPoolExecutor(max(1, cpus()), thread_name_prefix="mcdonald-again"))
-    return _MATCHER[0]
-
-
-_LAST_NEAR = [True]     # whether the last pair the card matched in this process had a template near a decision
-
-
-def _tables_begun(c, hb, bad_b):
-    """(frame b as the card band-passed it, [the three summed-area tables `_settled` reads, being made]): the whole
-    frame's tables of `hb`, of its square and of the mask `bad_b`, begun on the matcher's threads before the card
-    matches the pair, so that they are made while it does; None where there is nothing to begin -- AGREE off, `hb` not
-    band-passed yet (the card does it inside the match), or the last pair matched had no template near a decision (on
-    most clips most pairs have one, or none: section 94). A whole frame's table holds the cut one's entries to the bit
-    (a cumulative sum's first entries are the same sums whatever follows), so `_settled` reads the same numbers from
-    it; where no template comes near, the tables are let go unread."""
-    if not AGREE or hb is None or not _LAST_NEAR[0]:
-        return None
-    h = c.run(c.down, hb)
-    pool = _matcher()
-    return h, [pool.submit(integral, h), pool.submit(integral, h, True), pool.submit(integral, bad_b)]
-
-
-def _settled(fields, near, ga, ha, hb, bad_b, a, tpl, reach, zs, begun=None):
-    """The card's `fields` (a list, a zone each) with the templates `near` (their corners (y0, x0)) matched again by the
-    CPU's arithmetic -- its summed-area tables, transforms and peak -- and their rows put in place of the card's, in
-    `shift_field`'s order. `ha` and `hb` are the frames as the card band-passed them, which is the CPU's band-pass to
-    the last bit in all but a few pixels of a million (`_gaussian_on`). Each template's search is its own on the CPU,
-    so its rows are the ones the CPU makes for it in the whole field. `begun` is `_tables_begun`'s, the tables made
-    while the card matched (None: made here)."""
-    import time
-    t0 = time.perf_counter()
-    H, W = hb.shape
-    regions = [_region(y0, x0, tpl, reach, H, W) for y0, x0 in near]
-    ye, xe = max(r[1] for r in regions), max(r[3] for r in regions)
-    if begun is not None and np.array_equal(begun[0], hb):
-        tables = begun[1]
-    else:
-        # the tables' corner that the regions reach: a cumulative sum's first entries are the same sums whatever follows.
-        # The three side by side on the matcher's threads (each the same table whichever thread makes it; NumPy's sums
-        # let go of the GIL): one after the other in this thread they were 13 of PR44's 21 s here (method section 94)
-        tables = [_matcher().submit(integral, x, sq) for x, sq in ((hb[:ye, :xe], False), (hb[:ye, :xe], True),
-                                                                   (bad_b[:ye, :xe], False))]
-    S1, S2, SB = (t.result() for t in tables)
-    rows = [{(int(round(r[2] - tpl / 2)), int(round(r[1] - tpl / 2))): r for r in f} for f in fields]
-
-    def one(at):
-        (y0, x0), (ys, ye, xs, xe) = at
-        s1 = box_of(S1, ys, ye, xs, xe, tpl, tpl)                    # `placed`'s, for the region alone: the same bits
-        norm = np.sqrt(np.maximum(box_of(S2, ys, ye, xs, xe, tpl, tpl) - s1 * s1 / (tpl * tpl), 1e-6))
-        masked = (box_of(SB, ys, ye, xs, xe, tpl, tpl) > 0) | (norm < FLAT * tpl)
-        return [None] * len(zs) if flat(ha[y0:y0 + tpl, x0:x0 + tpl]) else \
-            _template_rows(ga, ha, hb, norm, masked, a, y0, x0, tpl, reach, zs)
-    # the templates on this process's CPUs at once: each is its own search, and the transforms let go of the GIL
-    pool = _matcher() if len(near) > 1 else None
-    for (y0, x0), got in zip(near, pool.map(one, zip(near, regions)) if pool else map(one, zip(near, regions))):
-        for k, p in enumerate(got):
-            if p is None:
-                rows[k].pop((y0, x0), None)
-            else:
-                rows[k][(y0, x0)] = np.asarray(p, dtype=np.float64)
-    AGAIN.update(again=AGAIN["again"] + len(near), calls_again=AGAIN["calls_again"] + 1,
-                 seconds=AGAIN["seconds"] + time.perf_counter() - t0)
-    return [np.array([r[key] for key in sorted(r)], dtype=np.float64).reshape(-1, len(SHIFT_COLS)) for r in rows]
-
-
-def _integral_on(xp, a):
-    """`integral` with the array module `xp`: the padded summed-area table, in float64."""
-    return xp.cumsum(xp.cumsum(xp.pad(xp.asarray(a, dtype=xp.float64), ((1, 0), (1, 0))), 0), 1)
+def _integral_on(c, a, square=False):
+    """`integral(a, square)` on the card `c`, to the bit: the padded summed-area table in float64, the square made in
+    double, and the two cumulative sums in NumPy's order (`_TABLE_SOURCE`). On the stand-in NumPy's own; on a card that
+    will not take the code, CuPy's sums, which agree to their last bits (said once)."""
+    xp = c.xp
+    a = xp.asarray(a)
+    H, W = a.shape
+    out = xp.zeros((H + 1, W + 1), xp.float64)
+    a64 = a.astype(xp.float64)
+    out[1:, 1:] = a64 * a64 if square else a64
+    if not c.real:
+        return xp.cumsum(xp.cumsum(out, 0), 1)
+    got = _tables.get(id(c))
+    if got is None:
+        try:
+            got = tuple(c.xp.RawKernel(_TABLE_SOURCE, name, options=("--fmad=false",)) for name in ("mcd_down", "mcd_across"))
+            for k in got:
+                k.compile()
+        except Exception as e:                                # noqa: BLE001 -- a compiler's refusal comes in many kinds
+            got = f"{type(e).__name__}: {str(e).strip()[:300]}"
+            import sys
+            print(f"mcdonald: the graphics card would not take the summed-area tables' code ({got}). Its own sums are "
+                  "used: the same tables but for their last bits.", file=sys.stderr, flush=True)
+        _tables[id(c)] = got
+    if isinstance(got, str):
+        return xp.cumsum(xp.cumsum(out, 0), 1)
+    down, across = got
+    down(((W + 1 + 127) // 128,), (128,), (out, np.int64(H + 1), np.int64(W + 1)))
+    across(((H + 1 + 127) // 128,), (128,), (out, np.int64(H + 1), np.int64(W + 1)))
+    return out
 
 
 # ---- the fused pass (IDEAS.md G3; the maintainer, 2026-11-13: "Build, keep fallback") ----------------------------------
@@ -951,16 +1133,22 @@ def _integral_on(xp, a):
 FUSED = True                    # False: the plain pass on every card (a test's switch, and a way back)
 _fused = {}                     # each card's compiled kernels, or the reason it refused them
 _FUSED_SOURCE = r"""
-__device__ double mcd_match(const float* num, const double* norm, const bool* masked, float e, long long ry, long long rx,
-                            long long oy, long long ox, long long i, long long y, long long x, int Ny, int Nx, int Wn,
-                            int reach, int zone)
+__device__ bool mcd_out(const bool* masked, long long ry, long long rx, long long oy, long long ox, long long y, long long x,
+                        int Wn, int reach, int zone)
 {
     long long dy = y - oy, dx = x - ox;
     if (dy < 0) dy = -dy;
     if (dx < 0) dx = -dx;
     size_t at = (size_t)(ry + y) * (size_t)Wn + (size_t)(rx + x);
-    if (masked[at] || dy > reach || dx > reach) return -1.0;
-    if (zone >= 0 && dy <= zone && dx <= zone) return -1.0;
+    return masked[at] || dy > reach || dx > reach || (zone >= 0 && dy <= zone && dx <= zone);
+}
+
+__device__ double mcd_match(const float* num, const double* norm, const bool* masked, float e, long long ry, long long rx,
+                            long long oy, long long ox, long long i, long long y, long long x, int Ny, int Nx, int Wn,
+                            int reach, int zone)
+{
+    size_t at = (size_t)(ry + y) * (size_t)Wn + (size_t)(rx + x);
+    if (mcd_out(masked, ry, rx, oy, ox, y, x, Wn, reach, zone)) return -1.0;
     if (e < 1e-6f) return 0.0;
     float em = e > 1e-6f ? e : 1e-6f;
     return (double)num[((size_t)i * (size_t)Ny + (size_t)y) * (size_t)Nx + (size_t)x] / ((double)em * norm[at]);
@@ -1003,6 +1191,59 @@ void mcd_points(const float* num, const double* norm, const bool* masked, const 
     x = x < 0 ? 0 : (x > Px - 1 ? Px - 1 : x);
     n9[tid] = mcd_match(num, norm, masked, e[i], ry[i], rx[i], oy[i], ox[i], i, y, x, Ny, Nx, Wn, reach, zone);
 }
+
+// G9.2 (`_peaks_exact`): each row's highest value less its rounding, rho / the box's norm, outside the masks, the reach,
+// the zone and the square of `apart` about (py, px); -1e300 where the row has none
+extern "C" __global__
+void mcd_low(const float* num, const double* norm, const bool* masked, const float* e, const long long* ry,
+             const long long* rx, const long long* oy, const long long* ox, const long long* py, const long long* px,
+             const double* rho, int n, int Py, int Px, int Ny, int Nx, int Wn, int reach, int zone, int apart, double* rowlow)
+{
+    long long tid = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (tid >= (long long)n * Py) return;
+    long long i = tid / Py, y = tid % Py;
+    long long ay = y - py[i];
+    if (ay < 0) ay = -ay;
+    double best = -1e300;
+    for (int x = 0; x < Px; ++x) {
+        long long ax = x - px[i];
+        if (ax < 0) ax = -ax;
+        if (!(apart >= 0 && ay <= apart && ax <= apart) && !mcd_out(masked, ry[i], rx[i], oy[i], ox[i], y, x, Wn, reach, zone)) {
+            size_t at = (size_t)(ry[i] + y) * (size_t)Wn + (size_t)(rx[i] + x);
+            double v = mcd_match(num, norm, masked, e[i], ry[i], rx[i], oy[i], ox[i], i, y, x, Ny, Nx, Wn, reach, zone);
+            double lo = v - rho[i] / norm[at];
+            if (lo > best) best = lo;
+        }
+    }
+    rowlow[tid] = best;
+}
+
+// G9.2 (`_peaks_exact`): the placements whose exact value could reach `low` -- the map's value plus its rounding,
+// rho / the box's norm, at least low -- outside the masks, the reach, the zone and the square of `apart` about (py, px)
+extern "C" __global__
+void mcd_cands(const float* num, const double* norm, const bool* masked, const float* e, const long long* ry,
+               const long long* rx, const long long* oy, const long long* ox, const long long* py, const long long* px,
+               const double* rho, const double* low, int n, int Py, int Px, int Ny, int Nx, int Wn, int reach, int zone,
+               int apart, unsigned char* cand)
+{
+    long long tid = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (tid >= (long long)n * Py) return;
+    long long i = tid / Py, y = tid % Py;
+    long long ay = y - py[i];
+    if (ay < 0) ay = -ay;
+    unsigned char* row = cand + ((size_t)i * (size_t)Py + (size_t)y) * (size_t)Px;
+    for (int x = 0; x < Px; ++x) {
+        long long ax = x - px[i];
+        if (ax < 0) ax = -ax;
+        unsigned char k = 0;
+        if (!(apart >= 0 && ay <= apart && ax <= apart) && !mcd_out(masked, ry[i], rx[i], oy[i], ox[i], y, x, Wn, reach, zone)) {
+            size_t at = (size_t)(ry[i] + y) * (size_t)Wn + (size_t)(rx[i] + x);
+            double v = mcd_match(num, norm, masked, e[i], ry[i], rx[i], oy[i], ox[i], i, y, x, Ny, Nx, Wn, reach, zone);
+            k = v + rho[i] / norm[at] >= low[i] ? 1 : 0;
+        }
+        row[x] = k;
+    }
+}
 """
 
 
@@ -1015,7 +1256,7 @@ def _fused_kernels(c):
     got = _fused.get(id(c))
     if got is None:
         try:
-            got = tuple(c.xp.RawKernel(_FUSED_SOURCE, name, options=("--fmad=false",)) for name in ("mcd_rows", "mcd_points"))
+            got = tuple(c.xp.RawKernel(_FUSED_SOURCE, name, options=("--fmad=false",)) for name in ("mcd_rows", "mcd_points", "mcd_cands", "mcd_low"))
             for k in got:
                 k.compile()
         except Exception as e:                                # noqa: BLE001 -- a compiler's refusal comes in many kinds
@@ -1031,7 +1272,7 @@ def _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, z
     """`_peaks_on`'s six arrays from the correlations `full` (n x Ny x Nx, single precision, on the card) by the
     card's own code: no map of matches is made."""
     xp = c.xp
-    rows_k, points_k = kernels
+    rows_k, points_k = kernels[:2]
     n, Ny, Nx = full.shape
     Py, Px = places
     full, e = xp.ascontiguousarray(full, dtype=xp.float32), xp.ascontiguousarray(e, dtype=xp.float32)
@@ -1056,11 +1297,240 @@ def _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, z
     return [np.stack([found[z][k] for z in zs]) for k in range(6)]
 
 
-def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, region, fft_size):
+EXACT_BATCH = 128               # boxes whose exact values the card computes at once (about 100 MB at 128 px)
+
+
+class _FusedMaps:
+    """A batch's maps of matches as the card's own code reads them (`_FUSED_SOURCE`), never made: for `_peaks_exact`,
+    each map's best place and value outside a square, and the candidates for its exact best (`mcd_cands`)."""
+
+    def __init__(self, c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, places):
+        xp = self.xp = c.xp
+        self.c, (self.rows_k, _, self.cands_k, self.low_k) = c, kernels
+        self.n, Ny, Nx = full.shape
+        self.Py, self.Px = places
+        self.full, self.e = xp.ascontiguousarray(full, dtype=xp.float32), xp.ascontiguousarray(e, dtype=xp.float32)
+        self.norm, self.masked = xp.ascontiguousarray(norm, dtype=xp.float64), xp.ascontiguousarray(masked, dtype=xp.bool_)
+        self.R4 = tuple(xp.ascontiguousarray(c.up(v), dtype=xp.int64) for v in (rys, rxs, y0s - rys, x0s - rxs))
+        i32 = np.int32
+        self.dims = (i32(self.n), i32(self.Py), i32(self.Px), i32(Ny), i32(Nx), i32(norm.shape[1]), i32(reach))
+        self.rowmax, self.rowarg = xp.empty((self.n, self.Py), xp.float64), xp.empty((self.n, self.Py), xp.int32)
+        self.each = xp.arange(self.n)
+
+    def _about(self, about):
+        xp, c = self.xp, self.c
+        if about is None:
+            none = xp.zeros(self.n, xp.int64)
+            return none, none, np.int32(-1)
+        py, px = (xp.ascontiguousarray(c.up(v), dtype=xp.int64) for v in about)
+        return py, px, np.int32(RUNNER_UP_APART)
+
+    def best(self, z, about=None):
+        """Each map's best place and its value (single precision's), outside RUNNER_UP_APART about `about`."""
+        py, px, apart = self._about(about)
+        self.rows_k(((self.n * self.Py + 127) // 128,), (128,), (self.full, self.norm, self.masked, self.e, *self.R4, py, px,
+                                                                 *self.dims, np.int32(z if z >= 0 else -1), apart, self.rowmax, self.rowarg))
+        y = self.rowmax.argmax(axis=1)
+        return self.c.down(y), self.c.down(self.rowarg[self.each, y].astype(self.xp.int64)), self.c.down(self.rowmax[self.each, y])
+
+    def low(self, z, about, rho):
+        """Each map's highest value less its rounding (rho / the box's norm), outside the square about `about`."""
+        py, px, apart = self._about(about)
+        rowlow = self.xp.empty((self.n, self.Py), self.xp.float64)
+        self.low_k(((self.n * self.Py + 127) // 128,), (128,), (self.full, self.norm, self.masked, self.e, *self.R4, py, px,
+                                                                self.c.up(np.ascontiguousarray(rho, np.float64)), *self.dims,
+                                                                np.int32(z if z >= 0 else -1), apart, rowlow))
+        return self.c.down(rowlow.max(axis=1))
+
+    def cands(self, z, about, low, rho):
+        """(template, y, x) of each placement, outside the square about `about`, whose value could reach `low`."""
+        xp, c = self.xp, self.c
+        py, px, apart = self._about(about)
+        cand = xp.empty((self.n, self.Py, self.Px), xp.uint8)
+        self.cands_k(((self.n * self.Py + 127) // 128,), (128,), (self.full, self.norm, self.masked, self.e, *self.R4, py, px,
+                                                                  c.up(np.ascontiguousarray(rho, np.float64)),
+                                                                  c.up(np.ascontiguousarray(low, np.float64)), *self.dims,
+                                                                  np.int32(z if z >= 0 else -1), apart, cand))
+        return tuple(c.down(v).astype(np.int64) for v in xp.nonzero(cand))
+
+
+class _PlainMaps:
+    """The same as `_FusedMaps` from maps made whole, by array arithmetic: where NumPy stands in for the card, and on a
+    card that will not take the card's own code."""
+
+    def __init__(self, c, full, e, norm, masked, y0s, x0s, rys, rxs, reach, places):
+        xp = self.xp = c.xp
+        self.c, self.n, (self.Py, self.Px) = c, len(y0s), places
+        Py, Px = places
+        RY, RX, Y0, X0 = (c.up(v)[:, None, None] for v in (rys, rxs, y0s, x0s))
+        self.yy, self.xx = xp.arange(Py)[None, :, None], xp.arange(Px)[None, None, :]
+        self.N = norm[RY + self.yy, RX + self.xx]
+        cm = full[:, :Py, :Px] / (xp.maximum(e, 1e-6)[:, None, None] * self.N)      # float64, as `zncc` divides
+        cm[e < 1e-6] = 0.0
+        self.oy, self.ox = Y0 - RY, X0 - RX
+        self.out = masked[RY + self.yy, RX + self.xx] | (abs(self.yy - self.oy) > reach) | (abs(self.xx - self.ox) > reach)
+        xp.putmask(cm, self.out, -1.0)
+        self.cm, self.zones = cm, {}
+
+    def _zone(self, z, about):
+        if z not in self.zones:
+            if z >= 0:
+                zone = (abs(self.yy - self.oy) <= z) & (abs(self.xx - self.ox) <= z)
+                self.zones = {z: (self.xp.where(zone, -1.0, self.cm), self.out | zone)}
+            else:
+                self.zones = {z: (self.cm, self.out)}
+        cz, out = self.zones[z]
+        if about is not None:
+            py, px = (self.c.up(v)[:, None, None] for v in about)
+            sq = (abs(self.yy - py) <= RUNNER_UP_APART) & (abs(self.xx - px) <= RUNNER_UP_APART)
+            cz, out = self.xp.where(sq, -1.0, cz), out | sq
+        return cz, out
+
+    def best(self, z, about=None):
+        cz = self._zone(z, about)[0].reshape(self.n, -1)
+        j = cz.argmax(axis=1)
+        return self.c.down(j // self.Px), self.c.down(j % self.Px), self.c.down(cz[self.xp.arange(self.n), j])
+
+    def low(self, z, about, rho):
+        cz, out = self._zone(z, about)
+        lo = self.xp.where(out, -1e300, cz - self.c.up(rho)[:, None, None] / self.N)
+        return self.c.down(lo.reshape(self.n, -1).max(axis=1))
+
+    def cands(self, z, about, low, rho):
+        cz, out = self._zone(z, about)
+        c = self.c
+        hit = ~out & (cz + c.up(rho)[:, None, None] / self.N >= c.up(low)[:, None, None])
+        return tuple(c.down(v).astype(np.int64) for v in self.xp.nonzero(hit))
+
+
+def _first_best(i, y, x, v, n, y_none, x_none):
+    """For each of n templates, the candidate (i, y, x; in its map's order) whose value `v` is the highest, the first of
+    equals: (y, x, value), (y_none, x_none, -1) for a template with none."""
+    py, px, pv = np.array(y_none, np.int64), np.array(x_none, np.int64), np.full(n, -1.0)
+    if len(i):
+        order = np.lexsort((-v, i))                     # stable: of equal values, the first in the map's order
+        first = order[np.r_[True, i[order][1:] != i[order][:-1]]]
+        py[i[first]], px[i[first]], pv[i[first]] = y[first], x[first], v[first]
+    return py, px, pv
+
+
+def _peaks_exact(c, kernels, full, e, tz, et, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, places, R, tables=None,
+                 fft_size=None):
+    """`_peaks_on`'s six arrays with the peak's numbers exact (EXACT; method section 133): `_exact_peaks`'s choices and
+    values, for a batch of templates on the card. `e` is each template's norm as the transforms use it (single
+    precision), `tz` and `et` the templates less their means and their norms exactly (`_exact_template`), `R` each
+    region's norm. The maps (`full`, single precision) say where to look, as in `_best`: each map's best place p, the
+    candidates whose value could reach the least p's exact value can be, the highest exact value of those; then the
+    3 x 3 about it, and the runner-up the same way outside the square about it. Every value read is `_exact_values`'s,
+    computed here as on the CPU, so the rows are the CPU's to the bit. A search with more than FINER_FROM candidates is
+    narrowed first by its template's map in double (`_finer`'s bound; `tables` is (the summed-area table of frame b,
+    `_Tables`' two errors))."""
+    xp = c.xp
+    n, (Py, Px) = len(y0s), places
+    maps = _FusedMaps(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, places) if kernels is not None \
+        else _PlainMaps(c, full, e, norm, masked, y0s, x0s, rys, rxs, reach, places)
+    del full
+    rho = ROUNDING * np.asarray(R, dtype=np.float64)
+    oy, ox = y0s - rys, x0s - rxs
+    shown = c.down(et) >= FLAT * tpl                    # a template with no picture is not placed: nothing to read
+    at = xp.arange(tpl)
+    RY, RX = c.up(rys), c.up(rxs)
+    every = np.arange(n)
+    EXACTLY["templates"] += int(shown.sum())
+
+    def value(i, y, x):
+        """The exact values of templates i at the placements (y, x) of their maps: as many boxes at once as the card has
+        room for (each takes about 60 times its own size while it is worked out), from EXACT_BATCH to 32 times that --
+        each step is an operation of its own on the card, and a weak peak's search can ask for thousands."""
+        v = np.empty(len(i))
+        k = max(EXACT_BATCH, min(32 * EXACT_BATCH, c.batch(60 * 4 * tpl * tpl, len(i))))
+        for s in range(0, len(i), k):
+            I, Y, X = (c.up(np.ascontiguousarray(w[s:s + k])) for w in (i, y, x))
+            boxes = hb[(RY[I] + Y)[:, None, None] + at[None, :, None], (RX[I] + X)[:, None, None] + at[None, None, :]]
+            v[s:s + k] = c.down(_exact_values(xp, tz[I], et[I], boxes))
+        EXACTLY["values"] += len(i)
+        return v
+
+    sums = None if tables is None else np.abs(c.down(_exact_sum(tz)))      # each template's sum, near 0
+
+    def narrow(ci, cy, cx):
+        """`_finer` for the card: the candidates of each template with more than FINER_FROM of them kept where their
+        value in a map made again in double, within its bound, can reach the best such value less its bound."""
+        counts = np.bincount(ci, minlength=n)
+        heavy = np.flatnonzero(counts > FINER_FROM)
+        if tables is None or not len(heavy):
+            return ci, cy, cx
+        S1, d1, d2 = tables
+        Sy, Sx = Py + tpl - 1, Px + tpl - 1
+        keep = np.ones(len(ci), bool)
+        N = float(tpl * tpl)
+        for s0 in range(0, len(heavy), 8):
+            hv = heavy[s0:s0 + 8]
+            Hd = c.up(hv)
+            reg = hb[RY[Hd][:, None, None] + xp.arange(Sy)[None, :, None], RX[Hd][:, None, None] + xp.arange(Sx)[None, None, :]]
+            num = c.fft.irfftn(c.fft.rfftn(reg.astype(xp.float64), s=fft_size, axes=(1, 2))
+                               * xp.conj(c.fft.rfftn(tz[Hd], s=fft_size, axes=(1, 2))), s=fft_size, axes=(1, 2))
+            for j, h in enumerate(hv):
+                at = np.flatnonzero(ci == h)
+                Y, X = c.up(cy[at]), c.up(cx[at])
+                c64 = c.down(num[j, Y, X])
+                nrm = c.down(norm[RY[int(h)] + Y, RX[int(h)] + X])
+                Yf, Xf = RY[int(h)] + Y, RX[int(h)] + X
+                s1 = np.abs(c.down(S1[Yf + tpl, Xf + tpl] - S1[Yf, Xf + tpl] - S1[Yf + tpl, Xf] + S1[Yf, Xf]))
+                eh = float(c.down(et[int(h)]))
+                c64 = c64 / (eh * nrm)
+                n2 = nrm * nrm
+                d_n2 = d2 + (2 * s1 * d1 + d1 ** 2) / N + 4 * 2.0 ** -53 * (n2 + 2 * s1 * s1 / N)
+                dnn = np.where(d_n2 < 0.5 * n2, d_n2 / (2 * n2 * np.maximum(1 - d_n2 / n2, 0.5)), np.inf)
+                b64 = 1.01 * (FFT_ROUNDING * float(R[int(h)]) + (s1 + d1) / N * float(sums[int(h)])) / (eh * nrm) + 1.02 * dnn + 1e-13
+                keep[at] = c64 + b64 >= float(np.max(c64 - b64))
+                EXACTLY["finer"] = EXACTLY.get("finer", 0) + 1
+        return ci[keep], cy[keep], cx[keep]
+
+    def low(z, about, ok):
+        """The least the exact best can be, the highest value less its rounding of each map; infinite where `ok` is not."""
+        return np.where(ok, maps.low(z, about, rho), np.inf)
+    found = {}
+    for z in sorted(set(zs)):
+        my, mx, mv = maps.best(z)
+        ok = shown & (mv > -1.0)
+        ci, cy, cx = maps.cands(z, None, low(z, None, ok), rho)
+        for k in np.bincount(ci, minlength=n)[ok]:
+            _counted(k)
+        ci, cy, cx = narrow(ci, cy, cx)
+        zero = np.zeros(n, np.int64)
+        py, px, _ = _first_best(ci, cy, cx, value(ci, cy, cx), n, zero, zero)    # none: (0, 0), on the rim, dropped
+        ok &= (py > 0) & (py < Py - 1) & (px > 0) & (px < Px - 1)
+        # the 3 x 3 about each peak, -1 where left out; and the runner-up's candidates, outside the square about it
+        d = np.arange(-1, 2)
+        y9 = np.ascontiguousarray(np.broadcast_to(np.clip(py[:, None, None] + d[None, :, None], 0, Py - 1), (n, 3, 3)))
+        x9 = np.ascontiguousarray(np.broadcast_to(np.clip(px[:, None, None] + d[None, None, :], 0, Px - 1), (n, 3, 3)))
+        dy, dx = np.abs(y9 - oy[:, None, None]), np.abs(x9 - ox[:, None, None])
+        out9 = (c.down(masked[RY[:, None, None] + c.up(y9), RX[:, None, None] + c.up(x9)]) | (dy > reach) | (dx > reach)
+                | ((z >= 0) & (dy <= z) & (dx <= z)))
+        ok &= ~out9.reshape(n, -1).any(axis=1)
+        qv = maps.best(z, (py, px))[2]
+        ri, ry, rx = maps.cands(z, (py, px), low(z, (py, px), ok & (qv > -1.0)), rho)
+        for k in np.bincount(ri, minlength=n)[ok & (qv > -1.0)]:
+            _counted(k)
+        ri, ry, rx = narrow(ri, ry, rx)
+        sel = np.repeat(ok, 9)
+        k = int(sel.sum())
+        v = value(np.concatenate([np.repeat(every, 9)[sel], ri]), np.concatenate([y9.ravel()[sel], ry]),
+                  np.concatenate([x9.ravel()[sel], rx]))
+        n9 = np.full(n * 9, -1.0)
+        n9[sel] = v[:k]
+        qy, qx, pk2 = _first_best(ri, ry, rx, v[k:], n, py, px)                   # none: the peak itself, and -1
+        found[z] = [py, px, n9.reshape(n, 3, 3), pk2, qy, qx]
+    return [np.stack([found[z][k] for z in zs]) for k in range(6)]
+
+
+def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, region, fft_size, R=None, tables=None):
     """One batch of `_shift_field_on`'s templates (top-left corners y0s, x0s in frame a; their regions' in frame b
     rys, rxs): for each zone size of `zs` and each template, the peak's place in its map, its 3 x 3 neighbourhood,
     the runner-up's height and place -- six arrays brought back from the card, the zones along their first axis -- and
-    a seventh, each template's own norm (`e`: its band-passed spread times its side), for `flat`.
+    a seventh, each template's own norm (`e`: its band-passed spread times its side), for `flat`. With EXACT, every
+    value and the norm exact (`_peaks_exact`; `R`, each region's norm, bounds the maps' rounding).
     A neighbourhood off the map's edge is filled from the edge: the caller drops such a peak before reading it."""
     xp = c.xp
     (Sy, Sx), n = region, len(y0s)
@@ -1068,6 +1538,7 @@ def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, regio
     at = xp.arange(tpl)
     Y0, X0, RY, RX = (c.up(v)[:, None, None] for v in (y0s, x0s, rys, rxs))
     t = ha[Y0 + at[None, :, None], X0 + at[None, None, :]]
+    tzd, ed = _exact_template(xp, t) if EXACT else (None, None)
     tz = t - t.mean(axis=(1, 2), keepdims=True)
     e = xp.sqrt((tz * tz).sum(axis=(1, 2)))
     ft = c.fft.rfftn(tz, s=fft_size, axes=(1, 2))
@@ -1079,6 +1550,9 @@ def _peaks_on(c, ha, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, regio
     full = c.fft.irfftn(fr * xp.conj(ft), s=fft_size, axes=(1, 2))
     del fr, ft
     kernels = _fused_kernels(c)
+    if EXACT:                                                             # the peak's numbers exact (G9.2)
+        return _peaks_exact(c, kernels, full, e, tzd, ed, hb, norm, masked, y0s, x0s, rys, rxs, tpl, reach, zs, (Py, Px), R,
+                            tables, fft_size) + [c.down(ed)]
     if kernels is not None:                                               # the card's own code: no maps (G3)
         return _peaks_fused(c, kernels, full, e, norm, masked, y0s, x0s, rys, rxs, reach, zs, (Py, Px)) + [c.down(e)]
     num = full[:, :Py, :Px]
