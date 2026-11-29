@@ -226,7 +226,7 @@ def tip(k):
     return f"{k.label.replace(': ', ', ')} (command line: {k.flag})"
 
 
-def seams(joined, marks, track, size=None, arrivals=None):
+def seams(joined, marks, track, size=None, arrivals=None, clip=None, masks=None, procs=None, stop=None):
     """Where the marks of found objects made one object meet (`MarkSet.joined`: someone said they are the same one), and
     whether the track followed from them got from one's marks to the next one's: [dict(before, at, of, to, reached, px,
     missing)], one for each pair of marked frames next to each other whose marks came from different objects. `of` and
@@ -234,7 +234,15 @@ def seams(joined, marks, track, size=None, arrivals=None):
     gate of the mark there (`autolink.mark_gate`, the gate its concerns use), and -- where the link is at hand
     (`arrivals`, `autolink.Link.arrivals`) -- the link from the mark before arrives within it. `px` is how far off it
     is where it is there, None where it is not there at all. `missing`: the frames between the two with no position.
-    Nothing is decided here: the person's word made them one, and the report says what the track did (`made_one_said`)."""
+
+    That track is anchored at every mark, so it lies on the marks of both whatever they are on (method section 112's
+    "How it fails"). With the `clip` (and its `masks`) each seam is also put to the test Find joins its rows by
+    (`propose.marks_reach`, method section 127): the link followed on from the last two marks before the seam, of the
+    one object alone, with no mark ahead, must arrive on the next object's first mark, and followed back from that
+    object's first two marks alone, on the other's last, each within the link's gate. The seam then has `asked` (each
+    side had two marks), `forward` and `backward` (px from the mark the link arrives at, None where it lost the spot on
+    the way), and `arrives` (both within the gate). Nothing is decided here: the person's word made them one, and the
+    report says what the track and the test did (`made_one_said`)."""
     from .autolink import mark_gate
     gate = mark_gate(size, 6.0) if size else 6.0
     out = []
@@ -250,7 +258,22 @@ def seams(joined, marks, track, size=None, arrivals=None):
             worst = None if d is None or a is None else max(d, a)
             out.append(dict(before=m, at=n, of=origin[m], to=origin[n], reached=worst is not None and worst <= gate,
                             px=worst, missing=sum(1 for f in range(m + 1, n) if f not in track)))
+            if clip is not None:
+                out[-1].update(seam_test(clip, masks, {f: marks[f] for f in ns if f <= m and origin[f] == origin[m]},
+                                         {f: marks[f] for f in ns if f >= n and origin[f] == origin[n]}, procs, stop))
     return out
+
+
+def seam_test(clip, masks, before, after, procs=None, stop=None, cache=None):
+    """One seam put to Find's test of two rows (`propose.marks_reach`, both ways asked): {asked, forward, backward,
+    arrives}. `before` is the one object's marks up to the seam, `after` the next one's from it; each needs two.
+    `cache` is the link's, for a caller that asks of several seams in one clip."""
+    from . import propose
+    if len(before) < 2 or len(after) < 2:
+        return dict(asked=False, forward=None, backward=None, arrives=False)
+    got = propose.marks_reach(clip, masks, before, after, procs=procs, stop=stop, cache=cache, both=True)
+    return dict(asked=True, forward=got["forward"], backward=got["backward"], arrives=bool(got["joined"]),
+                forward_gate=got.get("gate_forward"), backward_gate=got.get("gate_backward"))
 
 
 def track_placed(track_csv):
@@ -1530,7 +1553,10 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         # Only such a case has the field: every other case's file is as it was
         from . import autolink
         arrivals = linked.arrivals if linked is not None and linked.track else autolink.arrivals_of(track) if track else None
-        case.made_one = dict(joins=joined[0], seams=seams(joined[0], joined[1], trk or {}, size, arrivals))
+        # ... and each place where one's marks meet the next one's put to the test Find joins its rows by (section 127)
+        tell("track", "Checking where the objects' marks meet")
+        case.made_one = dict(joins=joined[0], seams=seams(joined[0], joined[1], trk or {}, size, arrivals, clip=clip, masks=masks,
+                                                         procs=procs, stop=stop))
         from .report import made_one_said
         say("  " + " ".join(made_one_said(case.made_one)))
 

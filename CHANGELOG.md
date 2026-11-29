@@ -75,6 +75,27 @@ Every version that went out, newest first. The version is written in one place,
   would have named a bird showed this, against 1 of 50 birds", a count of 2026-10-25. Counted again on the labelled
   infrared set's measurements, it is 3 of 7 helicopters and 0 of 31 birds. The count is now kept beside the sentence, and
   test_controls holds it to the set's table. One reference report shows the sentence, PR088's object 2.
+- **Two found objects said to be one: the report now tests it** (2026-11-28; method section 127; IDEAS.md TU10). A
+  person can say that two objects Find found are one object: "Same object as…" in the window, or `mcdonald run
+  --each DIR --same 1,2`. Until now the report then said only that the track passes through the marks of both. That
+  says little, because the track is drawn through every mark, whatever the marks are on. Now the report follows the
+  object on from the first object's marks alone, with no mark ahead, and sees whether the track arrives on the second
+  object's first mark. It then does the same backward. This is the test Find already uses to take two rows of its list
+  as one object. On the Find benchmark's labelled videos, two of Find's rows on different objects passed it 7 times
+  in 1,971 tries. The report says what the test found: "Followed on from object 1's marks alone, the track arrives
+  on object 2's first mark." Or it says that the track is lost before that mark, or how far from it the track arrives.
+  Your word still decides. Only reports of objects made one change, and none of the 15 reference case
+  files has one.
+- **Find lists a large object seen as several spots once** (2026-11-28; method section 128; IDEAS.md TU11). A
+  helicopter close to the camera has a body, a tail boom and rotor blades, and Find could list each as a row of its
+  own. The one press then followed and measured the same helicopter two to five times. Now two rows seen at the same
+  time are taken as one object where their outlines in the picture are one patch. An outline is the patch round a
+  spot that stands out of the sky. The better row keeps its place and lists the other as a part (`body` in `--json`).
+  On the Find benchmark's development part, the one press would follow 12 labelled objects as two rows or more, in
+  place of 16. Three helicopters and an airplane are now followed once, and two more helicopters less often. No
+  labelled object moved down a list, and the first row is on the same objects as before. Rows on two different
+  labelled objects seen at the same time were never taken as one (0 of 117 pairs). It is not in `mcdonald batch`,
+  which keeps its own rule.
 - **Fixed: closing the window while it asked which part of a video to open left the program running with no
   window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
   window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two

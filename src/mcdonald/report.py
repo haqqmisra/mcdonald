@@ -469,9 +469,9 @@ def made_one_said(made):
     """What a case says of several found objects made one object because someone said they are the same one (Jacob,
     2026-11-22: "an option to indicate that two different found objects are actually the same one"), as sentences:
     who said so and when; whose marks the track was followed from; a frame both had marked at different places; and
-    what the track did where one object's marks meet the next one's (`stages.seams`) -- it passes through both, or it
-    does not join them, said plainly: the person's word is the authority, as a hand mark is, and what the link found
-    is not hidden. `made` is `Case.made_one`: {joins: `MarkSet.joined`'s records, seams}; the last record is the
+    what the track did where one object's marks meet the next one's (`stages.seams`) -- where it does not join them,
+    and what Find's test of two rows found there (`seams_tested_said`, method section 127) -- said plainly: the
+    person's word is the authority, as a hand mark is, and what the link found is not hidden. `made` is `Case.made_one`: {joins: `MarkSet.joined`'s records, seams}; the last record is the
     one said, the ones before it are named after it."""
     joins, seams = made.get("joins") or [], made.get("seams")
     if not joins:
@@ -495,20 +495,84 @@ def made_one_said(made):
     for e in joins[:-1]:                             # made one before, of others made one before that
         was = "Rows" if e.get("what") == "rows" else "Objects"
         out.append(f"{was} {_listed(e.get('of') or [])} had been made one the same way" + (f" ({str(e.get('when'))[:10]})." if e.get("when") else "."))
+    tested, verdict = seams_tested_said(seams or [])
     if seams is not None:
         apart = [s for s in seams if not s.get("reached")]
         for s in apart:
             how = (f"passes {s['px']:.0f} pixels from" if s.get("px") is not None else "does not reach")
             out.append(f"The track does not join them at frame {s['at']}. Followed from {s['of']}'s mark on frame {s['before']}, "
                        f"it {how} {s['to']}'s mark on frame {s['at']}.")
-        if seams and not apart:
+        if seams and not apart and verdict is None:
             out.append("Followed from those marks, the track passes through the marks of " + ("both." if len(ks) == 2 else "all of them."))
+        out += tested
         gaps = [s for s in seams if s.get("reached") and s.get("missing")]
         for s in gaps:
             out.append(f"Between frames {s['before']} and {s['at']} the track has no position on {s['missing']} "
                        f"frame{'s' if s['missing'] != 1 else ''}: the object was not seen there.")
-    out.append("No test here checks that they are one object. Look at the track sheet.")
+    out.append(SEAM_VERDICT.get(verdict, SEAM_VERDICT[None]).format(rate=seam_rate_said()))
     return out
+
+
+# How often two different objects pass the seam test (`stages.seam_test`), (passed, tried): measured on the Find
+# benchmark's development part (method section 127; 2026-11-28, Cannon job 64611551), pairs among the first 12 rows of
+# Find's list on two different labelled objects, or on one and on nothing, made one as `several.join` makes them, every
+# place where their marks meet tested. The 7 are a row whose first marks are on the labelled helicopter before it moves
+# to a street lamp (6) and a bird's row before its label begins (1): at the seam, one object each
+SEAM_RATE = (7, 1971)
+
+
+def seam_rate_said(rate=None):
+    """`SEAM_RATE` in words: "in none of 452 tries", "in 1 of 452 tries"."""
+    k, n = SEAM_RATE if rate is None else rate
+    return f"in {'none' if k == 0 else f'{k:,}'} of {n:,} tries"
+# What the report of objects made one ends with (`made_one_said`), by what the seam test found (`seams_tested_said`):
+# every seam arrives both ways; one does not; or no seam could be tested (or a case file made before the test).
+SEAM_VERDICT = {
+    "one": ("This is the test Find uses to take two of its rows as one object. On labelled videos it took two different "
+            "objects for one {rate}. Look at the track sheet."),
+    "not": "So no test here shows that they are one object. Look at the track sheet.",
+    "part": "So the test does not show that they are one object everywhere they meet. Look at the track sheet.",
+    None: "No test here checks that they are one object. Look at the track sheet.",
+}
+
+
+def seams_tested_said(seams):
+    """(sentences, verdict) of the seam test (`stages.seam_test`, method section 127) where objects made one meet: the
+    track followed on from one object's marks alone arrives on the next one's first mark, and followed back from the
+    next one's marks alone on the first one's last, or it does not, said for the first seam that fails (or the first,
+    where none fails) and counted for the rest. The verdict (`SEAM_VERDICT`'s key) is "one" where every seam was
+    tested and arrives both ways; "not" where one was tested and does not; "part" where those tested arrive and
+    others could not be tested (each side needs two marks); and None where none could be, and for every case file made
+    before the test, whose seams have no `asked` (its report reads back with the words it had)."""
+    tested = [s for s in seams if "asked" in s]
+    if not tested:
+        return [], None
+    asked = [s for s in tested if s["asked"]]
+    if not asked:
+        s = tested[0]
+        return [f"Where their marks meet at frame {s['at']}, one of them has only one mark on its side, so the track cannot "
+                "be followed from either one's marks alone."], None
+    fails = [s for s in asked if not s["arrives"]]
+    s = (fails or asked)[0]
+
+    def way(px, gate, end, frame):
+        if px is not None and px <= (gate if gate is not None else 6.0):
+            return f"arrives on {end}"
+        if px is None:
+            return f"is lost before {end}, on frame {frame}"
+        return f"arrives {px:.0f} pixels from {end}, on frame {frame}"
+    out = [f"Followed on from {s['of']}'s marks alone, the track "
+           + way(s.get("forward"), s.get("forward_gate"), f"{s['to']}'s first mark", s["at"]) + ".",
+           f"Followed back from {s['to']}'s marks alone, it "
+           + way(s.get("backward"), s.get("backward_gate"), f"{s['of']}'s last mark", s["before"]) + "."]
+    if len(tested) > 1:
+        out.append(f"Their marks meet at {len(tested)} places. " + (
+            f"The track gets there both ways at {len(asked) - len(fails)} of them." if fails else
+            "The track gets there both ways at every one." if len(asked) == len(tested) else
+            f"The track gets there both ways at {len(asked)} of them, and at the other {len(tested) - len(asked)} "
+            "one of them has a single mark, so the test cannot be made there."))
+    verdict = "not" if fails else "one" if len(asked) == len(tested) else "part"
+    return out, verdict
 
 
 def emit(env):

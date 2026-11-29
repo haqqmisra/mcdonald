@@ -184,6 +184,7 @@ class Proposal:
     seen: int = None                            # the chain's own points, the evidence `score` counts: frames lent by pieces folded into it are not
     residual: int = 0                           # the residual its chain came from: 0 at k, 1 over half a second, 2 over the long reach
     pieces: list = None                         # [(first, last)] of the stretches it was found in, where the link joined rows (`joined`)
+    body: list = None                           # [(first, last)] of the parts of one outline it was found as at once (`bodies`)
 
     @property
     def frames(self):
@@ -251,6 +252,11 @@ class Proposal:
              + (f", {speed:.0f} on the screen" if abs(speed - self.against_background) > 2 else ""),
              *([f"found {len(self.pieces)} separate times (frames {', '.join(f'{a}–{b}' for a, b in self.pieces)}) and taken as "
                 "one object, because the spot can be followed from each into the next"] if self.pieces else []),
+             *([f"seen as {len(self.body)} spots at once (frames {', '.join(f'{a}–{b}' for a, b in self.body)}) inside one "
+                "outline in the picture, and taken as parts of one object" if len(self.body) <= 3 else
+                f"seen as {len(self.body)} spots at once inside one outline in the picture (frames "
+                f"{min(a for a, _ in self.body)}–{max(b for _, b in self.body)} in all), and taken as parts of one object"]
+               if self.body else []),
              "a spot with background all round it" if self.all_round >= 0.3 else "more like an edge or a line than a spot",
              *([f"it holds about {self.points} points, not one: it may be a group, and the marks would follow the middle "
                 "of them (`mcdonald groups` follows each)"] if (self.points or 0) >= 2 else []),
@@ -270,6 +276,7 @@ class Proposal:
                     background_all_round=round(self.all_round, 2), points=self.points, scrolling_tape=self.tape,
                     score=round(self.score, 2), strength=self.strength(), says=self.describe(),
                     pieces=[list(q) for q in (self.pieces or [(self.frames[0], self.frames[-1])])],
+                    body=[list(q) for q in (self.body or [(self.frames[0], self.frames[-1])])],
                     mark_at={str(n): [round(x, 1), round(y, 1)] for n, (x, y) in s.items()},
                     track={str(n): [round(x, 1), round(y, 1)] for n, (x, y) in sorted(self.track.items())})
 
@@ -1952,28 +1959,50 @@ def link_reaches(clip, masks, first, later, procs=None, stop=None, cache=None):
     0.3 px from the mark on 261. And a link with a mark ahead of it is not asked: over frames where the spot is not
     seen it holds the line between its marks (`autolink._link_held`), and would arrive at a second object that came
     up where the first had gone."""
+    return marks_reach(clip, masks, first.seeds(), later.seeds(), procs=procs, stop=stop, cache=cache)
+
+
+def marks_reach(clip, masks, sa, sb, procs=None, stop=None, cache=None, both=False):
+    """`link_reaches`' question asked of marks: are the marks `sb` ({frame: (x, y)}, all after `sa`'s) on the thing the
+    marks `sa` are on, seen again? The link from `sa`'s last two marks alone, with no mark ahead, must arrive on `sb`'s
+    first mark, and the link from `sb`'s first two alone on `sa`'s last, each within `autolink.mark_gate`.
+    {joined, forward, backward, size, dark, gate_forward, gate_backward}: `forward` and `backward` as `link_reaches`
+    says them, each link's gate beside it. Find asks it of two rows' marks (`Proposal.seeds`); the report of objects
+    made one on someone's word asks it of their marks where they meet (`stages.seams`, method section 127).
+
+    Find's join stops at the first way that fails: the second link is not needed. With `both` the second is asked
+    all the same, so that a report can say which way the link does not get there."""
     from . import autolink
-    sa, sb = first.seeds(), later.seeds()
     na, nb = sorted(sa), sorted(sb)
-    a1, b0 = na[-1], nb[0]
     out = dict(joined=False, forward=None, backward=None, size=None, dark=None)
-    if len(na) < 2 or len(nb) < 2 or b0 <= a1:
+    if len(na) < 2 or len(nb) < 2:
+        return out
+    a1, b0 = na[-1], nb[0]
+    if b0 <= a1:
         return out
     cache = {} if cache is None else cache
+    fails = False
     for name, marks, lo, hi, at, want in (("forward", {n: sa[n] for n in na[-2:]}, na[-2], b0, b0, sb[b0]),
                                           ("backward", {n: sb[n] for n in nb[:2]}, a1, nb[1], a1, sa[a1])):
         link = None
         for link in autolink.link_from_marks(clip, marks, masks=masks, n_lo=lo, n_hi=hi, procs=procs, stop=stop, cache=cache):
             pass
         if link is None or link.stopped or not link.track or at not in link.track:
-            return out
+            if not both or (link is not None and link.stopped):
+                return out
+            fails = True
+            continue
         d = float(np.hypot(link.track[at][0] - want[0], link.track[at][1] - want[1]))
         out[name] = round(d, 2)
+        if both:
+            out[f"gate_{name}"] = autolink.mark_gate(link.size)
         if name == "forward":
             out.update(size=link.size, dark=link.dark)
         if d > autolink.mark_gate(link.size):
-            return out
-    out["joined"] = True
+            if not both:
+                return out
+            fails = True
+    out["joined"] = not fails
     return out
 
 
@@ -2020,6 +2049,77 @@ def joined(clip, props, masks, procs=None, stop=None, progress=None, asked=None)
                 kept.path_px = float(np.hypot(X.max() - X.min(), Y.max() - Y.min()))     # the extent of all of it, as `score` takes it
                 del rows[j]
                 break
+        else:
+            return rows
+
+
+# ---- 10: one thing found as several parts at once, on its outline's say ------------------------
+BODY_SHARED = 3     # frames both rows were seen on, at least: the frames a chain needs
+BODY_FRAMES = 5     # of those, spread over them, the frames whose outlines are read (`points_in`'s number)
+
+
+def at_once(a, b):
+    """The frames on which rows `a` and `b` were both seen, if they could be two parts of one thing seen at the same
+    time: BODY_SHARED frames or more. Nothing is asked of their polarity or size: a helicopter's fuselage and its tail
+    boom are different spots of one outline."""
+    fs = sorted(set(a.track) & set(b.track))
+    return fs if len(fs) >= BODY_SHARED else None
+
+
+def one_outline(clip, a, b, frames):
+    """Are rows `a` and `b` two parts of one thing? On BODY_FRAMES of the `frames` both were seen on, spread over them,
+    the outline about each is read (`autolink.object_box`, the outline the template link takes an object by: the
+    connected patch about the row's place that stands out of the sky by half as much as its strongest point there, and
+    stands out of the sky right round it). Two parts of one thing give one patch, read at two levels: the patch about
+    the fainter part, taken down to half of it, holds the stronger part's patch, so one outline's box lies wholly inside
+    the other's. Two things with sky between them give two patches, and neither box holds the other. {frames,
+    outlines, one_patch, one}: `outlines`, the frames read on which both rows have an outline; `one_patch`, those on
+    which one box lies inside the other; `one` where that is so on more than half the frames read. No new threshold:
+    the outline is the template link's, and the share a majority."""
+    from .autolink import object_box
+    look = sorted({frames[int(round(i))] for i in np.linspace(0, len(frames) - 1, min(BODY_FRAMES, len(frames)))})
+    inside = lambda P, Q: Q["x0"] <= P["x0"] and P["x1"] <= Q["x1"] and Q["y0"] <= P["y0"] and P["y1"] <= Q["y1"]
+    outlines = one_patch = 0
+    for n in look:
+        g = clip.grey(n)
+        A, _ = object_box(g, a.track[n], dark=a.dark)
+        B, _ = object_box(g, b.track[n], dark=b.dark)
+        if A is not None and B is not None:
+            outlines += 1
+            one_patch += bool(inside(A, B) or inside(B, A))
+    return dict(frames=look, outlines=outlines, one_patch=one_patch, one=bool(2 * one_patch > len(look)))
+
+
+def bodies(clip, props, progress=None, asked=None):
+    """The list with the rows that are parts of one thing seen at the same time made one row (`at_once`,
+    `one_outline`): the better row keeps its place, its track and its score, and lists the other among its `body`
+    parts; the other leaves the list, and the rows under it move up. Its track is not lent the other's places: they are
+    another part's. Again until nothing more is made one. Only the first JOIN_ROWS rows are held against each other,
+    as `joined` holds them. `asked` keeps the answers, {(the better row's first frame and place, the other's): fields},
+    for a caller that wants them."""
+    rows = list(props)
+    asked = {} if asked is None else asked
+    while True:
+        top = rows[:JOIN_ROWS]
+        for i, p in enumerate(top):
+            for j in range(i + 1, len(top)):
+                q = top[j]
+                fs = at_once(p, q)
+                if fs is None:
+                    continue
+                key = (p.frames[0], p.track[p.frames[0]], q.frames[0], q.track[q.frames[0]])
+                if key not in asked:
+                    if progress:
+                        progress(JOINING, None, None)
+                    asked[key] = one_outline(clip, p, q, fs)
+                if asked[key]["one"]:
+                    p.body = sorted((p.body or [(p.frames[0], p.frames[-1])]) + (q.body or [(q.frames[0], q.frames[-1])]))
+                    p.parts += q.parts
+                    del rows[j]
+                    break
+            else:
+                continue
+            break
         else:
             return rows
 
@@ -2155,6 +2255,7 @@ def search(clip, masks=None, n_lo=None, n_hi=None, k=K, procs=None, block=90, pr
                 p.frame_size = (clip.W, clip.H)
             with gpu.on(None):
                 props = joined(clip, props, masks, procs=procs, stop=stop, progress=progress)
+                props = bodies(clip, props, progress=progress)          # and parts of one outline seen at once (section 128)
         props = props[:keep]
         # Each row's points (`points_in`), on the pool where it has nothing else to do -- every frame searched, or the card
         # searching them -- or where it is fed a run or two ahead (`fed`: what is asked of it is begun at once), a row a
