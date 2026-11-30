@@ -2349,6 +2349,36 @@ def test_held_pictures_known_cadences():
           f"(random words {p.get('balance_random')}), top {p.get('top_hz')} Hz")
 
 
+def test_channels_cases():
+    """IDEAS Ac30 on released tracks (its development data, kept as goldens). The phone recordings read as they were
+    made: PR117 one signal in both channels (a phone can record in mono), PR072 two microphones of a phone's size, and
+    AARO's PR-017 two microphones whose channels agree again above the dip (no size said). The sensor tracks read as
+    lines: PR111 one signal copied, PR36 one silent channel, PR44 a signal per channel."""
+    from mcdonald import audio
+    print("the two channels on released tracks (Ac30)")
+    want = {"PR117": ("copied", None), "PR111": ("copied", None), "PR36": ("one silent", None),
+            "PR44": ("separate", None), "PR072": ("two microphones", "phone")}
+    for rid, (lay, size) in want.items():
+        path, why = have_clip(rid)
+        if path is None:
+            print(f"  SKIP  {why}")
+            SKIP.append(f"channels {rid}")
+            continue
+        c = audio.channels(path)
+        check(c.get("layout") == lay and (size is None or c.get("size") == size),
+              f"{rid}: {lay}" + (f", {size}-sized" if size else ""),
+              f"{c.get('layout')}, {c.get('spacing_cm')} cm, {c.get('size')}, dip {c.get('dip')}")
+    p = reference_data.root() / "aaro" / "videos" / "DOD_111415215.mp4"
+    if not p.exists():
+        print(f"  SKIP  {p} not found")
+        SKIP.append("channels PR-017")
+    else:
+        c = audio.channels(p)
+        check(c.get("layout") == "two microphones" and c.get("recovers_hz") and not c.get("size"),
+              "AARO PR-017 (a phone): two microphones that agree again above the dip, so no size is said",
+              f"{c.get('layout')}, back at {c.get('recovers_hz')}, {c.get('spacing_cm')} cm")
+
+
 def main():
     full = "--full" in sys.argv
     print("mcDonald UAP Toolkit — golden check against real clips")
@@ -2386,6 +2416,7 @@ def main():
     test_no_pendulum_on_the_birds()
     test_nothing_tied_leaves_nothing_in_the_record()
     test_audio_cases()
+    test_channels_cases()
     test_flyover_cases()
     test_pr051_zoom_with_no_blank()
     test_pr051_scene_path_against_the_data_bar()

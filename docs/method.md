@@ -2062,6 +2062,55 @@ lie within 1.5 dB of the orders beside them), so the combs themselves are the si
   its pieces. About 0.08 s of processor time a second of sound. Not built: a fixed-wing small drone (one propeller is
   one wandering comb, as any engine's); music and two aircraft passing together are the risks left.
 
+**The two channels: two microphones, one line copied, or two lines** (`channels`, `channels_said`,
+`channels_plainly`, `CH_*`; added 2026-11-30, IDEAS Ac30). The stage reads a downmix, so it could not tell a phone
+filming a screen from a recorder's own sound line. Jacob asked for exactly that on the audio paper's earlier public
+copies of PR123, PR124, and AARO's Al Taqaddum clip. Two microphones a short distance apart in a room hear the same
+sound at low frequencies and different sound at high ones. In a diffuse field their magnitude-squared coherence falls as
+sinc^2(2 pi f d / c), reaching its first zero near c / 2d (Cook, Waterhouse, Berendt, Edelman and Thompson 1955). One
+signal copied to both channels keeps a coherence near 1 at every frequency, and a signal per channel one near 0.
+
+- *The curve.* Both channels at 16 kHz; 2048-sample Hann windows every 1000 samples, their cross and power spectra
+  summed per 1-s block; the coherence of each 1/6-octave band from 63 Hz to 4 kHz (CH_TOP: over it AAC's intensity
+  stereo makes the high bands one signal; the Omaha radar copy's top band read 0.9 at 5.7 kHz) is the median over its
+  bins.
+- *The layout.* `one channel`; `silent`; `one silent` (digital silence, or 60 dB under the other); `copied`
+  (side-to-mid power -40 dB or less, or nine bands in ten at 0.98 or more, from about 1 s: the released copies read
+  0.989 or more, PR111 0.973 in one band at its wall); `too short` (under 4 s otherwise); `separate` (every band 0.15
+  or less: the released ones 0.084 or less); `two microphones` (the bands up to 160 Hz at 0.8 or more, and a dip of
+  0.4 or more to the deepest 3-band running median under 2.5 kHz); `related` (the rest: a mix, a tape's two tracks,
+  microphones in wind); `parametric` (HE-AAC v2 rebuilt the two channels from one: not read).
+- *The spacing.* For two microphones, A sinc^2(2 pi f d / c) + B (0 <= B, A + B <= 1) is fitted from 63 Hz to two
+  bands past the dip, d from 2 to 60 cm; a 95 % interval from 200 draws of 5-s groups of blocks where there are four
+  or more. A size is said (a camera's pair under 6 cm, a phone's or a tablet's under 25 cm, wider) only where the fit's
+  rms is 0.12 or less and the channels do not agree again above the dip (a running median of 0.9 or more): PR-017, a
+  phone, recovers from 1.6 kHz and an iPhone 13 recording from 2 kHz, the phones' own processing, and PR-017's fall
+  alone fitted 39 cm where a phone's microphones are about 15 cm apart.
+- *Each steady line* of the record, over at most 300 s in 4-s windows: the coherence, the phase difference with its
+  standard error (Bendat and Piersol), and the level difference between the channels at the line. A steady phase of
+  more than 3 degrees and three standard errors is `air`: a sound from one place reaches the two microphones at
+  different moments. The same phase is `same`: made inside the recorder or mixed in, or a sound from straight ahead,
+  which it cannot exclude. A line whose largest possible phase at the spacing (360 f d / c; 10 cm where none is said)
+  is under 6 degrees is `too low`; one under 0.8 coherence is `unsteady`.
+- *Stretches of one signal* inside a two-microphone record: runs of three or more 1-s pieces at 0.99 coherence or more
+  and side-to-mid power of -25 dB or less over 300-2000 Hz, none 20 dB under the median piece: a sound mixed in on a
+  wire (narration, music), found to about a second (a window across an end mixes the two).
+- *Voices*: the impulses' voiced bursts (and the speech option's segments) at 1-3.4 kHz: under 0.8 coherence heard
+  through the air, 0.97 or more with -25 dB side-to-mid power mixed in on a wire.
+
+Development data: the 36 released tracks with sound and the field set's copies, read first outside the toolkit (uap
+`analysis/tools/audio_copy_chain.py`, `analysis/corpus/audio_copy_chain/`). A fixed-band first test missed PR-017, which
+set the dip and the recovery rules. On them: PR117-PR119, PR111, the FLIR, Gimbal and Go Fast videos, and 13 others
+`copied`; PR36 `one silent`; PR44 and NASA D026, D027 `separate`; PR072 (a phone, 10 cm, 9-10) and AARO's Flyby (filmed
+by the pilot, 14.5 cm) `two microphones`; PR-017 two microphones recovering; Puerto Rico, the Animation, PR-002 and NASA
+D010, D011, D014, D024, D025 `related`. The copies: Omaha 12.7 cm (10.2-15.5), the Omaha radar video 19.5 cm with a
+483.21-Hz family in the air, Al Taqaddum two microphones with a poor fit. Tested: five portable tests in
+`tests/test_audio.py` (diffuse fields of 150 sources at 4, 8 and 15 cm through AAC: 3.7, 7.2 and 13.7 cm; copies, two
+lines, a silent channel, a mix, 3 s; phones' high band made one signal; 8 s of one signal at 10-18 s found at 10-17 s;
+a tone 40 degrees off axis read at 77 degrees where 73 are expected, one added to both channels the same, 20 Hz too
+low) and `test_channels_cases` in `tests/test_golden.py` (six released tracks). About 0.3 s of processor time for a
+minute of sound.
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a

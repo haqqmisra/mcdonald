@@ -29,6 +29,14 @@ losing 0.74 ms at each join (not the 0.12 ms first measured).
 **Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
 sourced gun rates, and only on an aircraft.
 
+**The two channels (2026-11-30).** The stage read the two channels mixed into one. It now compares them: one signal
+copied to both channels, a signal per channel, a silent channel, or two microphones a short distance apart hearing one
+place, whose agreement falls from low to high frequencies. For two microphones it gives their spacing where a diffuse
+field fits, whether each steady tone came through the air or from inside the recorder, stretches where one signal was
+mixed in, and whether voices were heard through the air or mixed in on a wire. Corbell's earlier copies of PR123/PR124
+and of AARO's Al Taqaddum clip read as two microphones (the Omaha copy about 13 cm apart); PURSUE's sensor tracks read
+as lines (method §11, "The two channels").
+
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
 harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage names 16 correctly,
