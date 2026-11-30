@@ -3189,6 +3189,168 @@ def test_a_propellers_members_are_no_bus():
           "a supply with its steady half-frequency family: the supply", f"{fams.get('bus')}, {fams.get('not_bus')}")
 
 
+# ---- the two channels (IDEAS Ac30, 2026-11-30) ------------------------------------------------------------------
+def _diffuse(d, seconds=12.0, fs=48000, n_src=150, seed=7, level=0.05):
+    """Two microphones d m apart in a diffuse field: n_src independent noises from directions spread evenly over the
+    sphere, each reaching the second microphone d cos(theta) / c later (a fractional delay, applied as a phase)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * fs)
+    nf = 1 << int(np.ceil(np.log2(n)))
+    f = np.fft.rfftfreq(nf, 1 / fs)
+    L, R = np.zeros(len(f), complex), np.zeros(len(f), complex)
+    for c in rng.uniform(-1, 1, n_src):
+        X = np.fft.rfft(rng.normal(0, 1, nf))
+        L += X
+        R += X * np.exp(-2j * np.pi * f * d * c / A.C_SOUND)
+    x = np.column_stack([np.fft.irfft(L, nf)[:n], np.fft.irfft(R, nf)[:n]])
+    return level * x / np.std(x)
+
+
+def _stereo_file(tmp, name, x2, fs=48000, aac=True):
+    """x2 (n, 2) within +-1 as a two-channel WAV, then (aac) through the release's encode: AAC-LC 96 kb/s, 48 kHz."""
+    src = os.path.join(tmp, f"{name}.wav")
+    _wav2(src, x2[:, 0], x2[:, 1], fs)
+    if not aac:
+        return src
+    out = os.path.join(tmp, f"{name}.m4a")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-c:a", "aac", "-b:a", "96k", "-ar", "48000", "-ac", "2",
+                    out], check=True)
+    return out
+
+
+def test_two_microphones_in_a_diffuse_field():
+    """IDEAS Ac30: two microphones a phone apart (8 and 15 cm) in a diffuse field, through the release's AAC encode, read
+    as two microphones of a phone's size, their spacing within a quarter; a camera's pair (4 cm) as two microphones."""
+    print("two microphones in a diffuse field (Ac30)")
+    with tempfile.TemporaryDirectory() as tmp:
+        for d in (0.08, 0.15):
+            c = A.channels(_stereo_file(tmp, f"d{d}", _diffuse(d)))
+            check(c["layout"] == "two microphones" and c.get("size") == "phone"
+                  and abs(c["spacing_cm"] / (100 * d) - 1) < 0.25,
+                  f"{100 * d:.0f} cm apart: two microphones of a phone's size, the spacing within a quarter",
+                  f"{c['layout']}, {c.get('spacing_cm')} cm {c.get('spacing_cm_interval')}, {c.get('size')}, dip {c.get('dip')}")
+        c = A.channels(_stereo_file(tmp, "d0.04", _diffuse(0.04)))
+        check(c["layout"] == "two microphones", "4 cm apart (a camera's pair): two microphones",
+              f"{c['layout']}, {c.get('spacing_cm')} cm, {c.get('size')}, dip {c.get('dip')}")
+        p = A.plainly(dict(audio_streams=[dict(codec="aac", sample_rate=48000, channels=2)], silent=False, lines=[],
+                           windows=3, families={}, channels=A.channels(_stereo_file(tmp, "d0.15b", _diffuse(0.15, seed=8)))))
+        txt = " ".join([p[0]] + p[1])
+        check("Two microphones a short distance apart recorded this sound" in txt and "centimeters apart" in txt
+              and "not copied from a camera's or a sensor's own sound line" in txt,
+              "the window says two microphones, their size, and that the sound was not copied from a line", txt[-300:])
+
+
+def test_one_signal_two_signals_and_silence():
+    """One signal in both channels is `copied`, even 2 s of it; a signal per channel is `separate`; a silent channel is
+    `one silent`; a mix of a shared and two own signals (a flat 0.6) is `related`, not two microphones; a one-channel
+    file has no reading to say."""
+    print("one signal, two signals, a silent channel, a mix (Ac30)")
+    rng = np.random.default_rng(31)
+    a, b, e = (rng.normal(0, 0.05, 48000 * 12) for _ in range(3))
+    with tempfile.TemporaryDirectory() as tmp:
+        c = A.channels(_stereo_file(tmp, "copied", np.column_stack([a, a])))
+        check(c["layout"] == "copied", "one signal in both channels: copied", f"{c['layout']} {c.get('side_to_mid_db')}")
+        c = A.channels(_stereo_file(tmp, "short", np.column_stack([a[:96000], a[:96000]])))
+        check(c["layout"] == "copied", "2 s of one signal in both channels: copied all the same", c["layout"])
+        c = A.channels(_stereo_file(tmp, "separate", np.column_stack([a, b])))
+        check(c["layout"] == "separate", "a signal per channel: separate", f"{c['layout']} most {c.get('most')}")
+        c = A.channels(_stereo_file(tmp, "silent", np.column_stack([a, np.zeros_like(a)])))
+        check(c["layout"] == "one silent" and c.get("silent") == "right", "the right channel silent: one silent",
+              f"{c['layout']} {c.get('silent')}")
+        c = A.channels(_stereo_file(tmp, "mix", np.column_stack([a + 0.8 * b, a + 0.8 * e])))
+        check(c["layout"] == "related", "a shared signal under two own ones: related, not two microphones",
+              f"{c['layout']} low {c.get('low')} dip {c.get('dip')}")
+        c = A.channels(_stereo_file(tmp, "short2", _diffuse(0.12, seconds=3.0)))
+        check(c["layout"] == "too short", "3 s of two microphones: too short to read", c["layout"])
+        mono = os.path.join(tmp, "mono.wav")
+        _wav(mono, a)
+        c = A.channels(mono)
+        check(c["layout"] == "one channel" and A.channels_said(c) == "" and A.channels_plainly(c) is None,
+              "a one-channel file: nothing to say of its channels", c["layout"])
+
+
+def test_a_phones_processing_and_a_stretch_of_one_signal():
+    """A phone that makes its channels agree again over 1.8 kHz (as PR-017 and an iPhone 13 do) is still two
+    microphones, but its spacing is not said; 8 s of one signal laid into a two-microphone record (narration) is found
+    where it is, and its voiced bursts are on a wire where the record's own are in the air."""
+    print("a phone's processing, and a stretch of one signal (Ac30)")
+    fs = 48000
+    x = _diffuse(0.13, seconds=30.0, seed=11)
+    X = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    X[f > 1800, 1] = X[f > 1800, 0]                 # the high band one signal, as the phones' processing makes it
+    y = np.fft.irfft(X, len(x), axis=0)
+    with tempfile.TemporaryDirectory() as tmp:
+        c = A.channels(_stereo_file(tmp, "processed", y))
+        check(c["layout"] == "two microphones" and c.get("recovers_hz") and 1500 <= c["recovers_hz"] <= 2600
+              and not c.get("size"),
+              "the channels agree again over 1.8 kHz: two microphones, the recovery found, no size said",
+              f"{c['layout']}, back at {c.get('recovers_hz')}, size {c.get('size')}, {c.get('spacing_cm')} cm")
+        z = _diffuse(0.13, seconds=30.0, seed=12)
+        rng = np.random.default_rng(13)
+        talk = rng.normal(0, 1, 8 * fs) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 3.0 * np.arange(8 * fs) / fs)))
+        talk *= 0.08 / np.std(talk)
+        z[10 * fs:18 * fs, 0] = talk
+        z[10 * fs:18 * fs, 1] = talk
+        fields = dict(impulses=dict(bursts=[dict(t0_s=12.0, t1_s=15.0, syllables=True),
+                                            dict(t0_s=23.0, t1_s=26.0, syllables=True)]))
+        c = A.channels(_stereo_file(tmp, "insert", z), fields=fields)
+        one = c.get("one_signal") or []
+        check(c["layout"] == "two microphones" and len(one) == 1 and 9.0 <= one[0]["t0_s"] <= 11.0
+              and 17.0 <= one[0]["t1_s"] <= 19.0,
+              "8 s of one signal at 10-18 s is found there to a second, and nowhere else", f"{c['layout']}, {one}")
+        v = c.get("voices") or []
+        check(len(v) == 2 and v[0]["kind"] == "wire" and v[1]["kind"] == "air",
+              "the burst inside it is on a wire, the record's own in the air", f"{v}")
+        s = A.channels_said(c)
+        check(f"From {one[0]['t0_s']:.0f} to {one[0]['t1_s']:.0f} s the channels carry one signal" in s if one else False,
+              "the finding says where the one signal lies", s[-260:])
+
+
+def test_a_tone_in_the_air_and_one_in_the_recorder():
+    """A steady tone that reaches two microphones 13 cm apart from 40 degrees off their axis (a steady phase difference)
+    is heard in the air; one added the same to both channels (made inside the recorder) is the same in both; a tone at
+    20 Hz cannot show the difference at that spacing."""
+    print("a tone in the air and one in the recorder (Ac30)")
+    fs, d = 48000, 0.13
+    x = _diffuse(d, seconds=30.0, seed=21)
+    t = np.arange(len(x)) / fs
+    tau = d * np.cos(np.radians(40)) / A.C_SOUND
+    for hz, amp in ((700.0, 0.02), (1100.0, 0.02), (20.0, 0.05)):
+        if hz == 700.0:
+            x[:, 0] += amp * np.sin(2 * np.pi * hz * t)
+            x[:, 1] += amp * np.sin(2 * np.pi * hz * (t - tau))
+        else:
+            x += amp * np.sin(2 * np.pi * hz * t)[:, None]
+    fields = dict(lines=[dict(hz=700.0, steady=True), dict(hz=1100.0, steady=True), dict(hz=20.0, steady=True)])
+    with tempfile.TemporaryDirectory() as tmp:
+        c = A.channels(_stereo_file(tmp, "tones", x), fields=fields)
+        k = {round(q["hz"]): q for q in c.get("lines") or []}
+        expect = 360 * 700 * tau
+        check(k.get(700, {}).get("kind") == "air" and abs(abs(k[700]["phase_deg"]) - expect) < 10,
+              f"700 Hz from 40 degrees off the axis: in the air, its phase {expect:.0f} degrees within 10",
+              f"{k.get(700)}")
+        check(k.get(1100, {}).get("kind") == "same", "1100 Hz added to both channels: the same in both", f"{k.get(1100)}")
+        check(k.get(20, {}).get("kind") == "too low", "20 Hz: too low to tell at 13 cm", f"{k.get(20)}")
+        s = A.channels_said(c)
+        check("Heard in the air" in s and "700.0 Hz" in s and "The same in both channels" in s,
+              "the finding says which tone came through the air", s[-300:])
+
+
+def test_measure_reads_the_two_channels():
+    """`measure` reads the channels of a two-channel file and says it in the finding and the window; `light` skips it."""
+    print("measure reads the two channels (Ac30)")
+    with tempfile.TemporaryDirectory() as tmp:
+        p = _stereo_file(tmp, "m", _diffuse(0.12, seconds=20.0, seed=41))
+        r = A.measure(p, platform="hand")
+        c = r.fields.get("channels") or {}
+        head, rest = A.plainly(r.fields)
+        check(c.get("layout") == "two microphones" and "Two microphones hear one place" in r.fields["finding"]
+              and any("Two microphones a short distance apart" in q for q in rest),
+              "measure: two microphones, in the finding and on the window's page", f"{c.get('layout')}")
+        check("channels" not in A.measure(p, platform="hand", light=True).fields, "light: the channels are not read")
+
+
 def main():
     for t in (test_a_four_bladed_propeller_in_flight, test_a_six_bladed_propeller_heard_alone,
               test_the_codecs_frames_are_the_codec, test_a_supply_is_a_clock, test_what_wanders_is_neither,
@@ -3232,7 +3394,10 @@ def main():
               test_a_rotor_over_the_records_cut, test_one_osprey_one_setting_at_a_time,
               test_a_propeller_in_the_window_of_a_comb_read_over_the_cut, test_the_low_cut_is_said,
               test_a_comb_and_its_tones_integrated_over_the_windows, test_a_t6_texan_by_its_power_turbine,
-              test_a_c2a_tone_on_its_shaft_order, test_a_propellers_members_are_no_bus):
+              test_a_c2a_tone_on_its_shaft_order, test_a_propellers_members_are_no_bus,
+              test_two_microphones_in_a_diffuse_field, test_one_signal_two_signals_and_silence,
+              test_a_phones_processing_and_a_stretch_of_one_signal, test_a_tone_in_the_air_and_one_in_the_recorder,
+              test_measure_reads_the_two_channels):
         t()
     if traffic.WARNS:
         print(f"\n{len(traffic.WARNS)} WARN (a count on drawn data in the yellow, not failed): " + "; ".join(traffic.WARNS))

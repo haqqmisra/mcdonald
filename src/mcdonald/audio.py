@@ -7119,6 +7119,483 @@ def drones_plainly(d):
                f"Its rotors turn about {d['f0_hz']:.0f} or {d['f0_hz'] / 2:.0f} times a second."))
 
 
+# ---- the two channels: two microphones, one line copied to both, or two lines (2026-11-30) ------------------------
+# Jacob, 2026-11-30, on the audio paper's earlier public copies of PR123, PR124 and AARO's Al Taqaddum clip: the stage
+# "should be able to ... tell if they are a phone filming a screen vs something resembling original audio". It read a
+# downmix (`decode`), so it never saw what tells them apart. Two microphones a short distance apart in a room hear the
+# same sound at low frequencies and different sound at high ones: in a diffuse field their magnitude-squared coherence
+# falls as sinc^2(2 pi f d / c) to its first zero near c/2d (Cook, Waterhouse, Berendt, Edelman and Thompson 1955). One
+# signal copied to both channels keeps a coherence near 1 at every frequency, and a signal per channel one near 0.
+# First measured outside the toolkit (uap analysis/tools/audio_copy_chain.py, Slurm 80786): every Corbell copy fell by
+# 0.74-0.94 from the low bands to 1-2.5 kHz, as an iPhone 13 recording does (0.75). Of the 36 released tracks with
+# sound, 20 carry one signal in both channels (>= 0.989 in every band), 5 a signal per channel (<= 0.084), 8 two partly
+# related signals without a fall, and 2 fall (PR072, a phone, 0.42; AARO's Flyby, filmed by the pilot, 0.59). That
+# first test compared fixed bands, and it missed PR-017, a phone whose coherence dips to 0.12 at 356 Hz and returns to 1
+# above 1.4 kHz, as the iPhone 13's returns above 2 kHz (the phones' own processing). So the dip is read from the low
+# bands to the deepest band under CH_DIP_TOP. That rule was set after seeing those tracks: they are its development
+# data, and the frozen set /models/data/mcdonald/channels_2026-11-30 (built blind to this code) is its test.
+CH_NFFT = 2048          # samples at FS: 128-ms Hann windows (7.8-Hz bins) ...
+CH_HOP = 1000           # ... every 62.5 ms, so that a CH_BLOCK_S block holds a whole number of them
+CH_BAND_LO = 63.0       # Hz: the lowest 1/6-octave band read
+CH_TOP = 4000.0         # Hz: the highest band read. Over it AAC's intensity stereo makes high bands one signal: the
+                        # Omaha radar copy's (fs002) top band read 0.9 at 5.7 kHz under 0.07-0.40 from 1.6 to 3.6 kHz
+CH_LOW_TOP = 160.0      # Hz: the low bands, where microphones up to a phone apart still agree (sinc^2 0.95 at 13 cm)
+CH_DIP_TOP = 2500.0     # Hz: the dip is looked for under this (a first zero at 0.7-1.7 kHz for 10-25 cm)
+CH_LOW_MIN = 0.8        # median coherence of the low bands that two microphones keep (wind outdoors lowers it)
+CH_DIP = 0.4            # coherence lost from the low bands to the deepest band (a 3-band running median) under CH_DIP_TOP
+CH_COPIED = 0.98        # nine bands in ten at least this: one signal in both channels (the released ones: >= 0.989,
+                        # but PR111's 0.973 in one band near its encode's wall, where little is heard)
+CH_COPIED_PCT = 10.0    # ... the percentile of the bands held to it
+CH_RECOVER = 0.9        # a 3-band running median at least this above the dip: the channels agree again, as a phone's own
+                        # processing makes them (PR-017 from 1.4 kHz, the iPhone 13 from 2 kHz): no diffuse field there,
+                        # so the spacing is not said (PR-017's fall to 318 Hz alone fitted 40 cm, a phone's being ~15)
+CH_COPIED_SM_DB = -40.0  # side-to-mid power at most this over the whole band: one signal copied, at any length
+CH_SEPARATE = 0.15      # every band at most this: a signal per channel (the released ones: <= 0.084)
+CH_SILENT_DB = 60.0     # a channel this far under the other (mean level), or digital silence, is silent
+CH_MIN_S = 4.0          # s of sound under which only one signal copied, a silent channel and one channel are read
+CH_COPIED_MIN_WIN = 15  # windows (about 1 s) a copy is read from: two microphones cannot hold 0.98 in nine bands of
+                        # ten at any length (a diffuse pair's high bands sit near 0, plus a bias of about 1/windows)
+CH_BLOCK_S = 1.0        # s: the spectra are summed per block; pieces, voices and the bootstrap are made of blocks
+CH_BOOT_BLOCK_S = 5.0   # s: the spacing's interval resamples groups of blocks this long ...
+CH_BOOT = 200           # ... this many times, where the record holds at least CH_BOOT_MIN of them
+CH_BOOT_MIN = 4
+CH_BOOT_SEED = 20261130
+CH_FIT_POOR = 0.12      # rms residual over which the spacing's fit is poor (the copies' 0.06-0.08; Al Taqaddum's 0.18)
+CH_D_GRID = (0.02, 0.60, 0.0025)   # m: the spacings tried
+C_SOUND = 343.0         # m/s, in air at 20 C
+CH_SIZES = ((0.06, "camera", "a camera's built-in pair, a few centimeters apart"),
+            (0.25, "phone", "a phone's or a tablet's size"),
+            (9.9, "wider", "wider than a phone: a stereo pair, or a stereo recording laid in"))
+CH_PIECE_S = 1.0        # s: a stretch of one signal inside a two-microphone record is read in pieces this long, so its
+                        # ends are found to about a second (a window across an end mixes the two: 0.975 there) ...
+CH_PIECE_BAND = (300.0, 2000.0)    # Hz: ... over this band ...
+CH_PIECE_COH = 0.99     # ... whose coherence is at least this ...
+CH_PIECE_SM_DB = -25.0  # ... and side-to-mid power at most this (a sound in a room keeps its echoes apart) ...
+CH_PIECE_MIN = 3        # ... in runs of at least this many pieces, none more than CH_PIECE_QUIET_DB under the median
+CH_PIECE_QUIET_DB = 20.0
+CH_VOICE_BAND = (1000.0, 3400.0)   # Hz: where two microphones a phone apart hear a voice differently
+CH_VOICE_AIR = 0.8      # a voice's coherence under this: heard through the air
+CH_VOICE_WIRE = 0.97    # at least this, with side-to-mid power at most CH_PIECE_SM_DB: one signal, mixed in on a wire
+CH_LINE_S = 4.0         # s: a steady line's phase between the channels is read in windows this long (0.25-Hz bins) ...
+CH_LINE_MAX_S = 300.0   # ... over at most this much of the record
+CH_LINE_COH = 0.8       # a line whose channels agree less than this moved, or is several sources: not read
+CH_PHASE_MIN = 3.0      # degrees: a steady phase difference past this and 3 of its standard errors: in the air
+CH_D_ASSUMED = 0.10     # m: the spacing assumed where none was fitted, for the lowest line the phase can test
+
+
+def decode_stereo(path, t0=0.0, seconds=None, fs=FS):
+    """The first audio stream's first two channels at fs, from t0 for at most `seconds`: float32 (n, 2)."""
+    cmd = ["ffmpeg", "-nostdin", "-v", "error"]
+    if t0:
+        cmd += ["-ss", f"{t0:.3f}"]
+    cmd += ["-i", str(path)]
+    if seconds:
+        cmd += ["-t", f"{seconds:.3f}"]
+    cmd += ["-map", "0:a:0", "-af", "pan=stereo|c0=c0|c1=c1", "-ar", str(fs), "-f", "f32le", "-"]
+    p = subprocess.run(cmd, capture_output=True)
+    if p.returncode:
+        raise FileNotFoundError(f"{Path(path).name}: ffmpeg could not decode its two channels: "
+                                f"{p.stderr.decode(errors='replace').strip().splitlines()[-1:]}")
+    return np.frombuffer(p.stdout, dtype="<f4").reshape(-1, 2)
+
+
+def _ch_centres(fs=FS, top=CH_TOP):
+    c = CH_BAND_LO * 2 ** (np.arange(0, 80) / 6.0)
+    return c[c <= min(top, 0.45 * fs)]
+
+
+def _ch_blocks(x2, fs=FS):
+    """Per CH_BLOCK_S block, per bin up to CH_TOP: the summed cross spectrum of the two channels, their summed powers,
+    and the windows summed: (f, Sxy [blocks, bins] complex, Sxx, Syy, n [blocks]). A block is `per` windows long,
+    per * CH_HOP / fs s (CH_BLOCK_S at FS)."""
+    hop = CH_HOP
+    f = np.fft.rfftfreq(CH_NFFT, 1 / fs)
+    keep = f <= min(CH_TOP, 0.45 * fs) * 2 ** (1 / 12)
+    nf = 1 + (len(x2) - CH_NFFT) // hop if len(x2) >= CH_NFFT else 0
+    per = max(1, int(round(CH_BLOCK_S * fs / hop)))
+    nb = max(1, -(-nf // per))
+    k = int(keep.sum())
+    Sxy, Sxx, Syy = np.zeros((nb, k), complex), np.zeros((nb, k)), np.zeros((nb, k))
+    n = np.zeros(nb, int)
+    w = np.hanning(CH_NFFT)
+    for a in range(0, nf, 256):
+        idx = np.arange(a, min(nf, a + 256))
+        seg = np.asarray(x2[idx[:, None] * hop + np.arange(CH_NFFT)], float)
+        L = np.fft.rfft(seg[:, :, 0] * w, axis=1)[:, keep]
+        R = np.fft.rfft(seg[:, :, 1] * w, axis=1)[:, keep]
+        b = idx // per
+        np.add.at(Sxy, b, L * np.conj(R))
+        np.add.at(Sxx, b, np.abs(L) ** 2)
+        np.add.at(Syy, b, np.abs(R) ** 2)
+        np.add.at(n, b, 1)
+    return f[keep], Sxy, Sxx, Syy, n
+
+
+def _ch_curve(f, Sxy, Sxx, Syy, centres):
+    """[(band centre Hz, median coherence of its bins, side-to-mid power dB)] from spectra summed over the given blocks."""
+    Pxy, Pxx, Pyy = Sxy.sum(0), Sxx.sum(0), Syy.sum(0)
+    coh = np.abs(Pxy) ** 2 / (Pxx * Pyy + 1e-30)
+    side, mid = Pxx + Pyy - 2 * Pxy.real, Pxx + Pyy + 2 * Pxy.real
+    out = []
+    for fc in centres:
+        m = (f >= fc * 2 ** (-1 / 12)) & (f < fc * 2 ** (1 / 12))
+        if m.any():
+            out.append((float(fc), float(np.median(coh[m])),
+                        float(10 * np.log10((max(side[m].sum(), 0.0) + 1e-30) / (max(mid[m].sum(), 0.0) + 1e-30)))))
+    return out
+
+
+def _ch_band(f, Sxy, Sxx, Syy, lo, hi):
+    """(median coherence of the bins in lo-hi Hz, side-to-mid power dB there, mid power) from spectra over some blocks."""
+    m = (f >= lo) & (f < hi)
+    Pxy, Pxx, Pyy = Sxy.sum(0)[m], Sxx.sum(0)[m], Syy.sum(0)[m]
+    coh = np.abs(Pxy) ** 2 / (Pxx * Pyy + 1e-30)
+    side, mid = max(float((Pxx + Pyy - 2 * Pxy.real).sum()), 0.0), max(float((Pxx + Pyy + 2 * Pxy.real).sum()), 0.0)
+    return (float(np.median(coh)) if len(coh) else 0.0, float(10 * np.log10((side + 1e-30) / (mid + 1e-30))), mid)
+
+
+def _ch_fit(curve, f_hi):
+    """(d m, A, B, rms) of the best A sinc^2(2 pi f d / c) + B over the bands up to f_hi (A > 0); None where none fits."""
+    fc = np.array([c[0] for c in curve if c[0] <= f_hi])
+    y = np.array([c[1] for c in curve if c[0] <= f_hi])
+    if len(fc) < 4:
+        return None
+    ds = np.arange(*CH_D_GRID)
+    S = np.sinc(2 * fc[None, :] * ds[:, None] / C_SOUND) ** 2      # np.sinc(u) = sin(pi u) / (pi u), u = kd / pi
+    sm, ym = S.mean(1, keepdims=True), y.mean()
+    var = ((S - sm) ** 2).sum(1)
+    A = np.where(var > 0, ((S - sm) * (y - ym)).sum(1) / np.where(var > 0, var, 1.0), 0.0)
+    B = np.clip(ym - A * sm[:, 0], 0.0, 1.0)        # held to a field's own bounds: B >= 0, A + B <= 1
+    A = np.clip(((S * (y - B[:, None])).sum(1)) / np.maximum((S ** 2).sum(1), 1e-30), 0.0, 1.0 - B)
+    rms = np.sqrt((((A[:, None] * S + B[:, None]) - y) ** 2).mean(1))
+    rms = np.where(A > 0, rms, np.inf)
+    i = int(np.argmin(rms))
+    return None if not np.isfinite(rms[i]) else (float(ds[i]), float(A[i]), float(B[i]), float(rms[i]))
+
+
+def _ch_dip(curve):
+    """(median coherence of the low bands, the deepest 3-band running median under CH_DIP_TOP, its band's centre)."""
+    low = [c[1] for c in curve if c[0] <= CH_LOW_TOP]
+    mid = [c for c in curve if CH_LOW_TOP < c[0] <= CH_DIP_TOP]
+    if not low or len(mid) < 3:
+        return None, None, None
+    run = [float(np.median([q[1] for q in mid[max(0, i - 1):i + 2]])) for i in range(len(mid))]
+    i = int(np.argmin(run))
+    return float(np.median(low)), run[i], mid[i][0]
+
+
+def _ch_lines(x2, ls, d, fs=FS):
+    """Per steady line: the two channels' coherence, phase difference (degrees) with its standard error, and level
+    difference (dB) at the line, from CH_LINE_S Hann windows; and what that makes it. A sound from one place in the air
+    reaches two microphones with a steady phase difference (up to 360 f d / c degrees); a tone made inside the recorder,
+    or mixed in, is the same in both channels -- as is a sound from straight ahead, so the same phase shows no more."""
+    n = int(CH_LINE_S * fs)
+    m = min(len(x2), int(CH_LINE_MAX_S * fs)) // n
+    if m < 3:
+        return []
+    seg = np.asarray(x2[:m * n], float).reshape(m, n, 2)
+    w, t = np.hanning(n), np.arange(n) / fs
+    out = []
+    for L in ls:
+        hz = L.get("hz") or 0.0
+        if not L.get("steady") or not (0 < hz < 0.45 * fs):
+            continue
+        e = w * np.exp(-2j * np.pi * hz * t)
+        a, b = seg[:, :, 0] @ e, seg[:, :, 1] @ e
+        P, pa, pb = np.sum(a * np.conj(b)), float(np.sum(np.abs(a) ** 2)), float(np.sum(np.abs(b) ** 2))
+        msc = float(abs(P) ** 2 / (pa * pb + 1e-30))
+        ph = float(np.degrees(np.angle(P)))
+        sd = float(np.degrees(np.sqrt(max(1 - msc, 0.0)) / (np.sqrt(msc) * np.sqrt(2 * m)))) if msc > 0 else 180.0
+        reach = 360.0 * hz * d / C_SOUND
+        if msc < CH_LINE_COH:
+            kind = "unsteady"
+        elif abs(ph) > max(CH_PHASE_MIN, 3 * sd):
+            kind = "air"
+        elif reach < 2 * CH_PHASE_MIN:
+            kind = "too low"
+        else:
+            kind = "same"
+        out.append(dict(hz=hz, coh=round(msc, 3), phase_deg=round(ph, 1), phase_sd_deg=round(sd, 1),
+                        level_db=round(10 * np.log10((pa + 1e-30) / (pb + 1e-30)), 1), reach_deg=round(reach, 1),
+                        kind=kind, line_is=L.get("is")))
+    return out
+
+
+def _ch_spans(f, Sxy, Sxx, Syy, spans):
+    """Per (t0 s, t1 s) span of the record: the coherence and side-to-mid power in CH_VOICE_BAND over the blocks it
+    touches, and what that makes it: heard through the air, mixed in on a wire, or not told."""
+    out = []
+    nb = len(Sxy)
+    for t0, t1 in spans:
+        a, b = max(0, int(np.floor(t0 / CH_BLOCK_S))), min(nb, int(np.floor(t1 / CH_BLOCK_S)) + 1)
+        if b <= a:
+            continue
+        coh, sm, _ = _ch_band(f, Sxy[a:b], Sxx[a:b], Syy[a:b], *CH_VOICE_BAND)
+        kind = "air" if coh < CH_VOICE_AIR else "wire" if coh >= CH_VOICE_WIRE and sm <= CH_PIECE_SM_DB else "not told"
+        out.append(dict(t0_s=round(float(t0), 2), t1_s=round(float(t1), 2), coh=round(coh, 3), sm_db=round(sm, 1),
+                        kind=kind))
+    return out
+
+
+def _ch_pieces(f, Sxy, Sxx, Syy):
+    """Stretches of one signal inside a two-microphone record: runs of CH_PIECE_MIN or more CH_PIECE_S pieces whose
+    coherence over CH_PIECE_BAND reaches CH_PIECE_COH with side-to-mid power at most CH_PIECE_SM_DB, none of them quiet."""
+    per = max(1, int(round(CH_PIECE_S / CH_BLOCK_S)))
+    pcs = []
+    for a in range(0, len(Sxy) - per + 1, per):
+        coh, sm, mid = _ch_band(f, Sxy[a:a + per], Sxx[a:a + per], Syy[a:a + per], *CH_PIECE_BAND)
+        pcs.append((a * CH_BLOCK_S, coh, sm, mid))
+    live = [10 * np.log10(p[3]) for p in pcs if p[3] > 0]
+    if not live:
+        return []
+    med = float(np.median(live))
+    one = [p[3] > 0 and 10 * np.log10(p[3]) >= med - CH_PIECE_QUIET_DB and p[1] >= CH_PIECE_COH
+           and p[2] <= CH_PIECE_SM_DB for p in pcs]
+    out, i = [], 0
+    while i < len(pcs):
+        if one[i]:
+            j = i
+            while j + 1 < len(pcs) and one[j + 1]:
+                j += 1
+            if j - i + 1 >= CH_PIECE_MIN:
+                out.append(dict(t0_s=pcs[i][0], t1_s=pcs[j][0] + CH_PIECE_S,
+                                coh=round(min(p[1] for p in pcs[i:j + 1]), 4),
+                                sm_db=round(max(p[2] for p in pcs[i:j + 1]), 1)))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def channels(path, info=None, t0=0.0, seconds=None, fields=None, fs=FS):
+    """What the two channels of the first audio stream are (IDEAS Ac30): {layout, ...}, the layout one of `one channel`,
+    `silent`, `one silent`, `copied` (one signal in both), `too short`, `separate` (a signal per channel), `two
+    microphones` (one place heard by two microphones a short distance apart), `related` (none of these), or `parametric`
+    (rebuilt from one channel by the encoder: not read). For two microphones, also: the spacing a diffuse field fits,
+    with an interval; each steady line of `fields` heard in the air or the same in both channels; stretches of one
+    signal inside the record; and the voiced bursts of `fields`' impulses, heard through the air or mixed in on a wire."""
+    info = info or probe(path)
+    a = (info.get("audio") or [{}])[0]
+    nch = int(a.get("channels") or 0)
+    out = dict(channels=nch)
+    if nch < 2:
+        out["layout"] = "one channel"
+        return out
+    if "HE-AACv2" in str(a.get("profile") or ""):
+        out["layout"] = "parametric"
+        return out
+    x2 = decode_stereo(path, t0, seconds, fs)
+    out["read_s"] = round(len(x2) / fs, 2)
+    lv = [loudness(x2[:, i]) for i in (0, 1)]
+    out["peak_dbfs"] = [round(v[0], 1) if np.isfinite(v[0]) else None for v in lv]
+    out["mean_dbfs"] = [round(v[1], 1) if np.isfinite(v[1]) else None for v in lv]
+    quiet = [v[0] < SILENT_DBFS for v in lv]
+    if all(quiet):
+        out["layout"] = "silent"
+        return out
+    if any(quiet) or abs(lv[0][1] - lv[1][1]) >= CH_SILENT_DB:
+        out.update(layout="one silent", silent="right" if (quiet[1] or lv[1][1] < lv[0][1]) else "left")
+        return out
+    d_ = np.asarray(x2[:, 0], float) - np.asarray(x2[:, 1], float)
+    s_ = np.asarray(x2[:, 0], float) + np.asarray(x2[:, 1], float)
+    sm_all = float(10 * np.log10((np.sum(d_ ** 2) + 1e-30) / (np.sum(s_ ** 2) + 1e-30)))
+    out["side_to_mid_db"] = round(sm_all, 1)
+    edge = (fields or {}).get("edge") or {}
+    top = min(CH_TOP, 0.9 * edge["edge_hz"]) if edge.get("edge_hz") else CH_TOP
+    f, Sxy, Sxx, Syy, n = _ch_blocks(x2, fs)
+    curve = _ch_curve(f, Sxy, Sxx, Syy, _ch_centres(fs, top))
+    out["curve"] = [[round(c[0], 1), round(c[1], 3), round(c[2], 1)] for c in curve]
+    out["top_hz"] = round(curve[-1][0]) if curve else None
+    heard_s = float(n.sum()) * CH_HOP / fs
+    cohs = [c[1] for c in curve]
+    if sm_all <= CH_COPIED_SM_DB or (cohs and n.sum() >= CH_COPIED_MIN_WIN
+                                     and float(np.percentile(cohs, CH_COPIED_PCT)) >= CH_COPIED):
+        out.update(layout="copied", least=round(min(cohs), 3) if cohs else None,
+                   nine_in_ten=round(float(np.percentile(cohs, CH_COPIED_PCT)), 3) if cohs else None)
+        return out
+    if heard_s < CH_MIN_S or not cohs:
+        out["layout"] = "too short"
+        return out
+    out.update(least=round(min(cohs), 3), most=round(max(cohs), 3))
+    if max(cohs) <= CH_SEPARATE:
+        out["layout"] = "separate"
+        return out
+    low, deep, at = _ch_dip(curve)
+    out.update(low=None if low is None else round(low, 3), deep=None if deep is None else round(deep, 3),
+               deep_hz=None if at is None else round(at), dip=None if low is None else round(low - deep, 3))
+    if low is None or low < CH_LOW_MIN or low - deep < CH_DIP:
+        out["layout"] = "related"
+        return out
+    out["layout"] = "two microphones"
+    above = [c for c in curve if c[0] > at]
+    run = [float(np.median([q[1] for q in above[max(0, i - 1):i + 2]])) for i in range(len(above))]
+    back = next((above[i][0] for i, v in enumerate(run) if v >= CH_RECOVER), None)
+    if back:
+        out["recovers_hz"] = round(back)
+    f_hi = at * 2 ** (2 / 6)                        # the fall, and two bands past its deepest point
+    fit = _ch_fit(curve, f_hi)
+    if fit:
+        d, A, B, rms = fit
+        out.update(spacing_cm=round(100 * d, 1), fit_A=round(A, 2), fit_B=round(B, 2), fit_rms=round(rms, 3),
+                   fit_top_hz=round(f_hi), poor=rms > CH_FIT_POOR)
+        g = max(1, int(round(CH_BOOT_BLOCK_S / CH_BLOCK_S)))
+        groups = [np.arange(i, min(i + g, len(Sxy))) for i in range(0, len(Sxy), g)]
+        if len(groups) >= CH_BOOT_MIN:
+            rng = np.random.default_rng(CH_BOOT_SEED)
+            cen, ds = _ch_centres(fs, min(top, f_hi * 1.01)), []
+            for _ in range(CH_BOOT):
+                idx = np.concatenate([groups[j] for j in rng.integers(0, len(groups), len(groups))])
+                b = _ch_fit(_ch_curve(f, Sxy[idx], Sxx[idx], Syy[idx], cen), f_hi)
+                if b:
+                    ds.append(100 * b[0])
+            if len(ds) >= CH_BOOT // 2:
+                out["spacing_cm_interval"] = [round(float(np.percentile(ds, 2.5)), 1),
+                                              round(float(np.percentile(ds, 97.5)), 1)]
+        if not out["poor"] and not back:
+            out["size"] = next(s[1] for s in CH_SIZES if d < s[0])
+    d_use = out["spacing_cm"] / 100.0 if out.get("size") else CH_D_ASSUMED
+    out["lines"] = _ch_lines(x2, (fields or {}).get("lines") or [], d_use, fs)
+    out["one_signal"] = _ch_pieces(f, Sxy, Sxx, Syy)
+    bursts = [(b["t0_s"], b["t1_s"]) for b in ((fields or {}).get("impulses") or {}).get("bursts") or []
+              if b.get("syllables")]
+    out["voices"] = _ch_spans(f, Sxy, Sxx, Syy, bursts)
+    return out
+
+
+def channel_spans(path, spans, t0=0.0, seconds=None, fs=FS):
+    """The voices' reading (`_ch_spans`) for given (t0 s, t1 s) spans, such as the speech option's segments."""
+    x2 = decode_stereo(path, t0, seconds, fs)
+    f, Sxy, Sxx, Syy, _ = _ch_blocks(x2, fs)
+    return _ch_spans(f, Sxy, Sxx, Syy, spans)
+
+
+def speech_channels_said(r, segs):
+    """Each transcribed segment, heard through the air or mixed in on a wire (for the speech option's printout)."""
+    out = []
+    for q, s in zip(r, segs):
+        how = {"air": "through the air", "wire": "on a wire (the same in both channels)", "not told": "not told"}[q["kind"]]
+        out.append(f"  {q['t0_s']:6.1f}-{q['t1_s']:6.1f} s  {how} (coherence {q['coh']:.2f})  {s.get('text', '')[:60]}")
+    return "\n".join(["speech on the two channels:"] + out)
+
+
+def _hz_list(ls, digits=1, most=6):
+    return _serial([f"{q['hz']:.{digits}f}" for q in ls[:most]]) + (" and more" if len(ls) > most else "") + " Hz"
+
+
+def channels_said(c):
+    """The two channels, said (for `finding`); "" where there is one channel or nothing to say."""
+    if not c or c.get("layout") in (None, "one channel", "silent"):
+        return ""
+    lay = c["layout"]
+    if lay == "parametric":
+        return "The encoder rebuilt the two channels from one (parametric stereo), so how they differ cannot be read."
+    if lay == "one silent":
+        live = "left" if c.get("silent") == "right" else "right"
+        return f"Only the {live} channel carries sound; the {c.get('silent')} one is silent."
+    if lay == "copied":
+        how = (f"coherence at least {c['least']:.2f} in every band to {c['top_hz'] / 1000:.1f} kHz"
+               if c.get("least") is not None else f"side-to-mid power {c['side_to_mid_db']:.0f} dB")
+        return (f"The two channels carry one signal ({how}): a mono recording, or one line copied to both. That does not "
+                "say where it was recorded: a phone can record in mono too.")
+    if lay == "too short":
+        return f"The two channels differ, but under {CH_MIN_S:g} s of sound is too little to say how."
+    if lay == "separate":
+        return (f"The two channels carry different signals (coherence at most {c['most']:.2f} in every band): two lines "
+                "or tracks, not two microphones hearing one place.")
+    if lay == "related":
+        return (f"The two channels are partly alike (coherence {c['least']:.2f} to {c['most']:.2f}), without the fall "
+                "that two nearby microphones make: a mix, a tape's two tracks, or microphones in wind.")
+    say = [f"Two microphones hear one place: the channels' coherence is {c['low']:.2f} under {CH_LOW_TOP:g} Hz and "
+           f"falls to {c['deep']:.2f} near {c['deep_hz']:.0f} Hz, as two microphones a short distance apart hear a "
+           "room's sound."]
+    if c.get("spacing_cm") is not None:
+        iv = c.get("spacing_cm_interval")
+        if c.get("recovers_hz"):
+            say.append(f"Above {c['recovers_hz']:.0f} Hz the channels agree again, as a phone's own processing can make "
+                       "them, so their spacing is not read from the fall.")
+        elif c.get("poor"):
+            say.append(f"A diffuse field fits the fall poorly (rms {c['fit_rms']:.2f}), so their spacing is not read.")
+        else:
+            size = next(s[2] for s in CH_SIZES if s[1] == c.get("size"))
+            say.append(f"A diffuse field fits a spacing of {c['spacing_cm']:.0f} cm"
+                       + (f" ({iv[0]:.0f}-{iv[1]:.0f} cm)" if iv else "") + f": {size}.")
+    say.append("The sound was recorded in the air where the video was made, not copied from a camera's or a sensor's "
+               "own line.")
+    air = [q for q in c.get("lines") or [] if q["kind"] == "air"]
+    same = [q for q in c.get("lines") or [] if q["kind"] == "same"]
+    if air:
+        say.append("Heard in the air, with a steady phase between the channels: "
+                   + _serial([f"{q['hz']:.1f} Hz ({q['phase_deg']:+.0f} deg, {q['level_db']:+.1f} dB)" for q in air[:6]])
+                   + (" and more" if len(air) > 6 else "") + ".")
+    if same:
+        say.append(f"The same in both channels: {_hz_list(same)} (made in the recorder or mixed in, or a sound from "
+                   "straight ahead).")
+    for p in c.get("one_signal") or []:
+        say.append(f"From {p['t0_s']:.0f} to {p['t1_s']:.0f} s the channels carry one signal (coherence {p['coh']:.3f} "
+                   f"at {CH_PIECE_BAND[0]:.0f}-{CH_PIECE_BAND[1]:.0f} Hz): a sound mixed in on a wire, or copied from "
+                   "one channel.")
+    vs = c.get("voices") or []
+    va, vw = [v for v in vs if v["kind"] == "air"], [v for v in vs if v["kind"] == "wire"]
+    if va:
+        say.append(f"{len(va)} voiced burst{'s' if len(va) != 1 else ''} heard through the air (coherence "
+                   f"{min(v['coh'] for v in va):.2f}-{max(v['coh'] for v in va):.2f} at "
+                   f"{CH_VOICE_BAND[0] / 1000:g}-{CH_VOICE_BAND[1] / 1000:g} kHz).")
+    if vw:
+        say.append(f"{len(vw)} voiced burst{'s' if len(vw) != 1 else ''} mixed in on a wire: "
+                   + _serial([f"{v['t0_s']:.1f}-{v['t1_s']:.1f} s" for v in vw[:4]]) + ".")
+    return " ".join(say)
+
+
+def channels_plainly(c):
+    """The two channels in plain words (None where there is nothing to say), written to `sciencespeak`."""
+    if not c or c.get("layout") in (None, "one channel", "silent", "too short"):
+        return None
+    lay = c["layout"]
+    if lay == "parametric":
+        return "The way this sound was saved rebuilt its two channels from one, so they cannot be compared."
+    if lay == "one silent":
+        return "Only one of the two sound channels holds any sound."
+    if lay == "copied":
+        return ("Both sound channels hold the same sound, as when one microphone or one sound line feeds both. That "
+                "alone does not say where the sound was recorded, because phones often record this way too.")
+    if lay == "separate":
+        return ("The two sound channels hold different sounds, as two separate sound lines would. They are not two "
+                "microphones hearing one place.")
+    if lay == "related":
+        return ("The two sound channels are partly alike, but not in the way two nearby microphones are. A mix, the two "
+                "tracks of a tape, or wind on the microphones can do this.")
+    txt = ("Two microphones a short distance apart recorded this sound. They hear low pitches alike and high pitches "
+           "differently, as two microphones in a room do.")
+    if c.get("size"):
+        txt += {"camera": " They are a few centimeters apart, like a camera's built-in pair.",
+                "phone": f" They are about {c['spacing_cm']:.0f} centimeters apart, the size of a phone or a tablet.",
+                "wider": " They are wider apart than a phone's, as a stereo microphone pair would be. A stereo sound added "
+                         "later would look the same."}[c["size"]]
+    txt += (" So the sound was picked up in the air where the video was made. It was not copied from a camera's or a "
+            "sensor's own sound line.")
+    air = [q for q in c.get("lines") or [] if q["kind"] == "air"]
+    same = [q for q in c.get("lines") or [] if q["kind"] == "same"]
+    if air:
+        one = len(air) == 1
+        txt += (f" {'A steady tone' if one else 'Steady tones'} at {_hz_list(air, 0, 3)} "
+                f"{'reaches' if one else 'reach'} the two microphones at different moments. "
+                f"{'It' if one else 'They'} came through the air, from something near the microphones.")
+    if same:
+        one = len(same) == 1
+        txt += (f" {'A steady tone' if one else 'Steady tones'} at {_hz_list(same, 0, 3)} {'is' if one else 'are'} the "
+                f"same in both channels. {'It was' if one else 'They were'} made inside the recorder, or "
+                f"{'it' if one else 'they'} reached both microphones at once.")
+    for p in c.get("one_signal") or []:
+        txt += (f" From {p['t0_s']:.0f} to {p['t1_s']:.0f} seconds both channels hold exactly the same sound. That "
+                "stretch was most likely added later, such as narration or music.")
+    vs = c.get("voices") or []
+    if any(v["kind"] == "air" for v in vs):
+        txt += " The voices were heard through the air by the same two microphones."
+    if any(v["kind"] == "wire" for v in vs):
+        txt += " Some voices are the same in both channels: they were mixed in on a wire, not heard by the microphones."
+    return txt
+
+
 # ---- the stage ----------------------------------------------------------------------------------------
 def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=None, platform=None, light=False):
     """Read the sound track of `path` (from t0, for `seconds`, at most max_s): a Found. `fps` overrides the
@@ -7284,6 +7761,11 @@ def measure(path, t0=0.0, seconds=None, fps=None, rpm=None, max_s=MAX_S, out=Non
             fields["marks"] = chunk_marks(path, info, t0, span, fields.get("timing"))
     except Exception as e:                          # the lines stand without it
         fields["marks"], fields["marks_error"] = None, str(e)
+    try:                                            # the two channels (IDEAS Ac30): read last, from the fields above
+        if not light:
+            fields["channels"] = channels(path, info, t0, span, fields)
+    except Exception as e:                          # the rest stands without it
+        fields["channels"], fields["channels_error"] = None, str(e)
     if rate is None:
         needs.append("the video's frame rate (--fps) to fold the heard rhythms into the beat band")
     if used and res and res > 1.0 / WIN_S + 1e-6:
@@ -7309,7 +7791,8 @@ def finding(fields):
         return (f"Sound ({fields.get('peak_dbfs')} dBFS peak), but no steady tone {EXCESS_DB:g} dB over the noise "
                 f"in half the {fields.get('windows')} windows." + (" " + edge_said(fields["edge"]) if fields.get("edge") else "")
                 + (" " + low_cut_said(fields.get("low_cut_hz")) if low_cut_said(fields.get("low_cut_hz")) else "")
-                + (" " + ms if ms else "") + (" " + ds if ds else ""))
+                + (" " + ms if ms else "") + (" " + ds if ds else "")
+                + (" " + channels_said(fields.get("channels")) if channels_said(fields.get("channels")) else ""))
     say = [f"{len(ls)} steady tone{'s' if len(ls) != 1 else ''}."]
     for c in fam.get("codec", []):
         say.append(f"{len(c['members'])} are the codec's ({c['what']}, multiples of {c['frame_hz']:g} Hz)"
@@ -7516,6 +7999,9 @@ def finding(fields):
     ms = marks_said(fields.get("marks"))
     if ms:
         say.append(ms)
+    cs = channels_said(fields.get("channels"))
+    if cs:
+        say.append(cs)
     if fields.get("impulses"):
         say.append(impulses_said(fields["impulses"], fields.get("platform")))
     for q in (fam.get("searched") or []):
@@ -7672,7 +8158,7 @@ def plainly(fields):
         return ("There is sound, but no steady tone in it.",
                 ["What is heard, such as voices, wind or noise, does not name a machine or a power supply."]
                 + [q for q in [edge_plainly(fields.get("edge")), low_cut_plainly(fields.get("low_cut_hz")),
-                               marks_plainly(fields.get("marks"))] if q])
+                               marks_plainly(fields.get("marks")), channels_plainly(fields.get("channels"))] if q])
     else:
         head, nothing = "There is sound, with steady tones in it, but they name nothing known.", True
     rest = []
@@ -7776,6 +8262,9 @@ def plainly(fields):
     mp = marks_plainly(fields.get("marks"))
     if mp:
         rest.append(mp)
+    cp = channels_plainly(fields.get("channels"))
+    if cp:
+        rest.append(cp)
     ip = impulses_plainly(fields.get("impulses"), fields.get("platform"))
     if ip:
         rest.append(ip)
@@ -9091,6 +9580,12 @@ def main():
                                             prompt=args.speech_prompt, device=args.speech_device,
                                             vad=args.speech_vad == "on")
             print(speech_said(found.fields["speech"]))
+            ch = found.fields.get("channels") or {}
+            segs = (found.fields["speech"] or {}).get("segments") or []
+            if ch.get("layout") == "two microphones" and segs:
+                ch["speech"] = channel_spans(video, [(q["t0_s"], q["t1_s"]) for q in segs], args.t0,
+                                             args.seconds or args.max_s)
+                print(speech_channels_said(ch["speech"], segs))
     code = vc.EXIT_NOTHING if found.no_power else 0
     if args.json:
         env = found.envelope("audio", inputs_of(args), None, said=told, exit_code=code, error=None)
