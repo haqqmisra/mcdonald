@@ -12,7 +12,22 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## STATE 2026-11-27 (later): ROUND 4 ADOPTED; THE FINAL CODE (start here)
+## STATE 2026-11-30: THE TWO-CHANNEL READING ADDED (start here)
+
+Jacob, 2026-11-30: "build it on a branch. it will be some time before the paper is submitted, so let's include it" --
+a reading of a file's two channels (`channels`; method §11 "The two channels"; IDEAS Ac30), so that the stage tells a
+phone filming a screen from a recorder's own sound line. It was built on branch `audio-twomic` from 606a883: reading
+432fc5d, docs and goldens after it, src unchanged since 432fc5d. The code of record for the paper moves from 606a883 to
+this branch's head, which is 606a883 plus the reading. Every other field of every reading is unchanged: the round-5
+corpus harness (PURSUE 152, AARO 34) and T4's field-set reader (94) on the snapshot were compared field by field with
+606a883 (uap `analysis/corpus/audio_twomic/compare_*.txt`): 279 identical, one differing only by a NaN in both. The
+sealed tests (T1-T4) stay 606a883's. The reading's own test is a known-answer set built blind by an agent
+(`/models/data/mcdonald/channels_2026-11-30`; private phone items in scratch), read once by a protocol fixed first (uap
+`analysis/corpus/audio_channels_test/`): no false two microphones in 78; 15 of 72 pairs found (all 17 out of the wind
+but two; none of 55 under a drone's rotor wash); spacing low (median 0.75). The 0.6 line (open question A3 on rel-0.6)
+merges `audio-paper` when its code is final: it is again final at this head, with the reading.
+
+## STATE 2026-11-27 (later): ROUND 4 ADOPTED; THE FINAL CODE
 
 **Round 4 is on the branch** (this commit's parent chain: round 3 e790b2e, then round 4). Three agents removed the wrong
 names the new mixing test found on development recordings (scratch `/hugespace/scratch/mcdonald/audio-paper/round4/`,
