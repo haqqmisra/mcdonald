@@ -2111,6 +2111,20 @@ a tone 40 degrees off axis read at 77 degrees where 73 are expected, one added t
 low) and `test_channels_cases` in `tests/test_golden.py` (six released tracks). About 0.3 s of processor time for a
 minute of sound.
 
+*The test* (uap `analysis/corpus/audio_channels_test/`: PROTOCOL.md fixed before the reading, score.txt, and a post-hoc
+diagnosis). The set `channels_2026-11-30` (152 items, sha256 of SHA256SUMS 9c6f3db...; three private phone clips kept
+apart) was built by an agent blind to this code and labeled from how each file was made. It was read once, by 432fc5d,
+through `measure`, as the .m4a (ffmpeg's AAC at 96 kb/s) and the WAV. No item not made by two microphones was called two
+microphones: copied 24 of 24, separate 24 of 24, one silent 20 of 20, related 10 of 10. No two-microphone item was
+called copied or separate. Of the 72 pairs under 50 cm apart, 15 were called two microphones (16 from the WAV) and the
+rest `related`. By how they were made: DREGON with its motors off 9 of 9, RECORD 139's flyover pairs 4 of 5, phone clips 2
+of 3, and DREGON in flight 0 of 52, where the rotors' wash on its own microphones takes the low bands' agreement to
+0.001-0.07 (the trap of microphones in wind). Where a size was said, the spacing ran low: fitted over true 0.75 in the
+median (0.32-1.32), 6 of 13 within a quarter, and 4 of 13 intervals holding the truth. So the spacing is a rough size,
+not a measurement. Inserts were found to 1.5 s in all four pairs read as two microphones; the other ten lay in pairs in
+flight. One stretch was found where none was planted, in an app-edited phone clip whose sound may hold one. Planted
+tones in pairs read as two microphones: 3 of 3 in the air and 1 of 1 from the recorder.
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a
