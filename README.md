@@ -40,7 +40,8 @@ on it. They finish several times sooner and give the same measurement. See
 [A graphics card (optional)](https://github.com/haqqmisra/mcdonald/blob/main/docs/install.md#a-graphics-card-optional).
 
 New to Python or the terminal? [docs/install.md](https://github.com/haqqmisra/mcdonald/blob/main/docs/install.md) walks through each step in
-detail.
+detail. Use Anaconda? Give mcdonald a conda environment of its own: see
+[If you use Anaconda](https://github.com/haqqmisra/mcdonald/blob/main/docs/install.md#if-you-use-anaconda).
 
 ## Use
 

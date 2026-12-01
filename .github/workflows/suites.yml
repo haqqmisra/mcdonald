@@ -41,6 +41,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # Qt's own system libraries, as the linux job below installs them: without libEGL.so.1 the runner could not
+      # import PySide6's QtGui, and nine of the 88 modules failed to import (suites run 85, 2026-11-29, the job's first)
+      - name: Qt's system libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-render-util0 libxcb-image0
       - name: install
         run: python -m pip install ".[dev]"
       - name: every file compiles, every module imports
