@@ -390,7 +390,7 @@ mcdonald symbology CLIP.mp4 --method atflir --read "az:A=-8,B=-7;zoom:A=1,B=2;fo
 mcdonald symbology CLIP.mp4 --method atflir --clock X0,Y0,X1,Y1 --clock-at 1:5
                                             # each look's reading suggested from the clip's own clock's digits
 
-# Several copies of one clip: which keeps the most, the frames each holds or drops, a relabelled frame rate
+# Several copies of one clip: which keeps the most, the frames each holds or drops, a frame rate relabelled or converted
 mcdonald versions COPY1.mpg COPY2.mp4 COPY3.webm --names 2007,dvids,commons
 mcdonald versions BASE.mp4 RENDITION_1080.mp4 --width 1920      # at the smaller copy's full width, not 480
 

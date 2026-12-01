@@ -1096,8 +1096,25 @@ def test_versions():
                             "-i", "-", *codec, "-pix_fmt", "yuv420p", path], input=np.stack(frames).tobytes(), check=True)
         f = versions.compare([a, b], ["first", "second"])
     c0, c1 = f.fields["copies"]
-    check(c0["fps"] == "30000/1001" and c1["fps"] == "30" and any("relabelled" in x for x in f.notes),
-          "the second copy's 30 for the same frames: relabelled, not resampled", f"{c0['fps']} {c1['fps']}")
+    check(c0["fps"] == "30000/1001" and c1["fps"] == "30" and any("relabelled, not resampled" in x for x in f.notes)
+          and (c1["rate_change"] or {}).get("kind") == "relabelled" and c0["rate_change"] is None,
+          "the second copy's 30 for the same frames: relabelled, not resampled (a frame repeated and one dropped add up "
+          "to none, and 240 frames call for a quarter of one)", f"{c0['fps']} {c1['fps']} {c1['rate_change']}")
+    # converted or relabelled (2026-12-01): the frames the two rates call for, against the frames the lag steps add up to
+    st = lambda *by: [dict(by=b) for b in by]
+    rc = versions.rate_change(2287, "30", "30000/1001", st(1, 1))
+    check(rc["kind"] == "converted" and rc["found"] == 2 and rc["every"] == 1001 and abs(rc["expected"] - 2.28) < 0.01,
+          "FLIR1's numbers: two frames repeated in 2287 where 30000/1001 to 30 calls for 2.28 -> converted", f"{rc}")
+    check(versions.rate_change(2287, "30", "30000/1001", st())["kind"] == "relabelled"
+          and versions.rate_change(2287, "30", "30000/1001", st(1, 1, 1, 1, 1))["kind"] == "relabelled"
+          and versions.rate_change(2287, "30", "30000/1001", st(-1, -1))["kind"] == "relabelled",
+          "no frame repeated, five repeated, or two dropped where 2.28 repeated are called for -> relabelled", "")
+    rc = versions.rate_change(3000, "25", "30", st(*[-1] * 600))
+    check(rc["kind"] == "converted" and rc["every"] == 5 and rc["expected"] == -600.0,
+          "30 to 25 a second by dropping one frame in every 5 -> converted", f"{rc}")
+    check(versions.rate_change(900, "30", "30000/1001", st(1))["kind"] == "relabelled"
+          and versions.rate_change(2287, "30", "30", st(1)) is None and versions.rate_change(2287, "0/0", "30", st(1)) is None,
+          "a clip too short to call for one frame is not said to be converted; equal or unreadable rates say nothing", "")
     steps = c1["lag_steps"]
     check(len(steps) == 2 and steps[0]["by"] == 1 and abs(steps[0]["near"] - 61) <= 30 and steps[1]["by"] == -1
           and abs(steps[1]["near"] - 180) <= 30, "a frame repeated near 61 and one dropped near 180, from the lag's steps",

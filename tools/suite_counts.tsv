@@ -10,12 +10,12 @@ test_aspect	10	0
 test_audio	114	0
 test_batch	74	0
 test_beat	72	0
-test_camera	152	0
+test_camera	156	0
 test_cli	165	0
 test_controls	118	0
 test_drift	373	0
 test_focus	19	0
-test_golden	304	0
+test_golden	305	0
 test_gpu	137	0
 test_gui	875	1
 test_haze	9	0

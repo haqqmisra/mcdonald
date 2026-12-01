@@ -3,6 +3,20 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased: `mcdonald versions` tells a converted frame rate from a relabelled one (branch `versions-rate`, 2026-12-01)
+
+A copy whose header gave another frame rate for the same frames was always said to be "relabelled, not resampled, and
+its times are off by the ratio". That is wrong for a copy converted by repeating frames, which keeps its running time.
+FLIR1's official copies are such copies: 30 frames a second against the 2007 copy's 30000/1001, with a frame repeated
+at 985 and at 1986. Two rates 1001 to 1000 apart call for 2.28 repeated frames over 2287, and the copy has 2.
+
+`versions.rate_change` now sets the frames the two rates call for against the frames the copy's lag steps add up to.
+Where they agree within a frame, on a clip long enough to call for one, the copy is said to be converted: its times
+hold to within a frame, and each repeated frame is a one-frame stop in anything measured from frame to frame. Otherwise
+the old note stands. Each copy's case file field `rate_change` carries the verdict and both counts. The method's
+section 24, the module's account of FLIR1 and the two tests say so (test_camera 152 to 156 checks, test_golden 304 to
+305; all 29 suites pass, 4,556 checks).
+
 ## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks

@@ -2904,7 +2904,14 @@ mcdonald versions f4_2007_archive.mpg DOD_110872545.mp4 aaro_1080.mp4 commons.we
   are its encoder's.
 - *Detail kept*: each copy's median, against the best copy's. The best source: the most detail, the fewest held frames
   of its own.
-- A copy whose header gives another frame rate for the same frames was relabelled, not resampled.
+- A copy whose header gives another frame rate for the same frames was relabelled, not resampled: its times are off
+  by the ratio. Unless its frames say otherwise (2026-12-01, `versions.rate_change`). A converter that keeps a clip's
+  running time repeats frames to raise the rate and drops them to lower it, one in every 1 / |1 - r0 / r| for a
+  change from r0 to r (1001 from 30000/1001 to 30). Over N frames that is N (1 - r0 / r) frames. The copy was
+  *converted* where the clip is long enough to show it (at least one such frame called for) and its lag steps add up
+  to that count within a frame, with its sign. Its times then hold to within a frame, and each repeated frame is a
+  one-frame stop in anything measured from frame to frame (a dropped one, a jump). A clip too short to call for one
+  frame cannot tell the two apart, and over it they are the same thing.
 
 **On FLIR1's four copies** (2026-10-20, 36 s):
 
@@ -2917,10 +2924,13 @@ mcdonald versions f4_2007_archive.mpg DOD_110872545.mp4 aaro_1080.mp4 commons.we
 
 - The 2007 copy is the best source: the most detail, and its encoder held 7 % of its blocks from frame to frame against
   20-36 % in the official copies.
-- The official copies were relabelled from 29.97 to 30 frames a second without being resampled. Each repeats a frame
-  at 985 and again at 1986 (their lag steps 0 -> +1 -> +2, each step placed to the frame between the windows either
-  side; DVIDS holds a frame of its own at 986), and ends four
-  frames before the 2007 copy.
+- The official copies were converted from 29.97 to 30 frames a second by repeating frames, not relabelled (corrected
+  2026-12-01). Each repeats a frame at 985 and again at 1986 (their lag steps 0 -> +1 -> +2, each step placed to the
+  frame between the windows either side; DVIDS holds a frame of its own at 986), and ends four frames before the 2007
+  copy. Two rates 1001 to 1000 apart call for 2.28 repeated frames over DVIDS's 2287, one in every 1001, and the two
+  steps are 1001 frames apart. So the official copies keep the recording's running time: their times hold to within a
+  frame, where a relabelled copy's would run 0.1 % fast (76 ms by the end). The sound agrees: against the 2007 copy's
+  it keeps its rate to 0.01 ms over 70 s.
 - Held in every copy, so the recording's: 530-532, 1052, 1233-1236 (the switch from the television camera to the
   infrared), 1297-1298 and 1300.
 - The AARO rendition is an upscale of the same 352x264 file: at the common raster it keeps no more than the DVIDS file.

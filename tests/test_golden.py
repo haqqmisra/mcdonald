@@ -1666,7 +1666,8 @@ def test_atflir_navy():
 
 def test_flir1_versions():
     """FLIR1's 2007 copy against the official 2020 file (2026-10-20): the 2007 copy keeps more detail and holds fewer of
-    its blocks; the official one was relabelled to 30 a second, repeats a frame near 1000 and 2000 (985, 1986), and holds the
+    its blocks; the official one was converted to 30 a second by repeating a frame near 1000 and 2000 (985, 1986), which
+    is what the two rates call for over its length (2026-12-01: said as converted, not relabelled), and holds the
     recording's own frames where the 2007 copy does."""
     print("\nFLIR1 -- two copies set side by side")
     mpg, why = _flir1("f4_2007_archive.mpg")
@@ -1685,8 +1686,14 @@ def test_flir1_versions():
     check(len(steps) == 2 and all(x["by"] == 1 for x in steps) and 900 <= steps[0]["near"] <= 1100
           and 1900 <= steps[1]["near"] <= 2150, "FLIR1: the official copy repeats a frame twice, near 1000 and near 2000",
           f"{steps}")
-    check(any("relabelled" in n for n in f.notes) and set(range(1233, 1236)) <= set(f.fields["held_in_every_copy"]),
-          "FLIR1: relabelled to 30 a second, and the switch from TV to IR held in both", f"{f.fields['held_in_every_copy']}")
+    check(set(range(1233, 1236)) <= set(f.fields["held_in_every_copy"]),
+          "FLIR1: the switch from TV to IR held in both", f"{f.fields['held_in_every_copy']}")
+    rc = c1["rate_change"] or {}
+    check(rc.get("kind") == "converted" and rc.get("found") == 2 and rc.get("every") == 1001 and 2.0 <= rc.get("expected", 0) <= 2.5
+          and any("converted to its rate by repeating frames" in n and "one frame in every 1001" in n for n in f.notes)
+          and not any("relabelled" in n for n in f.notes),
+          "FLIR1: converted to 30 a second by repeating frames (2 found, 2.28 called for), not relabelled: its times hold",
+          f"{rc}")
 
 
 def _tether(video, track_file, **kw):
