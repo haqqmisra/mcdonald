@@ -14,8 +14,8 @@ Gifts go through Blue Marble Space, a 501(c)(3) nonprofit, and are tax-deductibl
 
 ## How your name is listed
 
-Every gift helps, and a gift of $25 or more puts your name on this page. Larger gifts, or gifts made every month,
-also put your name in our journal articles and in the program itself.
+Every gift helps. A gift of $25 or more, or $5 or more a month, puts your name on this page, and so does any gift
+from our first 20 donors. Larger gifts also put your name in our journal articles and in the program itself.
 
 | | One-time gift | Monthly gift | Your name appears |
 |---|---|---|---|
@@ -49,11 +49,13 @@ No names yet.
 
 ## Supporters
 
-No names yet. Founding Supporters will be marked ★. Names are listed in alphabetical order.
+Founding Supporters are marked ★. Names are listed in alphabetical order.
+
+- Erik Thurnher ★
 
 ## Grants
 
 Development of mcDonald is supported by a grant from
 [Emergent Ventures](https://www.mercatus.org/emergent-ventures) at the Mercatus Center.
 
-*This page was last updated on November 19, 2026.*
+*This page was last updated on December 1, 2026.*
