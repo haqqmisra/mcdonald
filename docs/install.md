@@ -82,6 +82,24 @@ do next.
 3. **Check**: `mcdonald setup`. On a Linux desktop it also puts mcdonald in the applications menu.
 4. **Start it**: from the applications menu, or `mcdonald-gui`.
 
+## If you use Anaconda
+
+Anaconda and Miniconda keep their own Python, with packages of their own. One of them may be PySide6 or shiboken6,
+the libraries behind mcdonald's window. Then pip cannot replace Anaconda's copy with the version mcdonald needs. The
+install stops with an error that names one of them. So give mcdonald a conda environment of its own, a separate
+Python with its own packages. Anaconda's packages stay as they are. On any of the three systems, after installing
+ffmpeg as above:
+
+```bash
+conda create -n mcdonald python=3.12
+conda activate mcdonald
+python -m pip install mcdonald
+mcdonald setup
+```
+
+Keep `python=3.12` in the first line. Without it the environment has no Python of its own, and pip installs into
+Anaconda's again. Each time you open a new terminal, type `conda activate mcdonald` before `mcdonald-gui`.
+
 ---
 
 ## A graphics card (optional)
