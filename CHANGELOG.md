@@ -14,6 +14,11 @@ exactly. `mcdonald audio` reads a sound track's history, as its methods paper de
 package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every change to what a report says was chosen
 by the maintainer (docs/open-questions.md).
 
+
+- **Find, on labelled clips it was never developed on** (the benchmark's held-out third, read once at this release;
+  method section 78). On 138 objects in 119 infrared clips, Find's first row is on the object 109 times, where 0.5.11
+  had 94 (68 % to 79 %), and it lands on nothing half as often. On 119 objects in 95 visible clips the first row is
+  unchanged (88), and it lands on nothing about a quarter more often.
 - **One route in for videos of known objects** (`tools/known_set.py`, `tools/known_set.sbatch`, `tools/known_sets/`;
   method section 123; IDEAS.md KS1-KS4; ROADMAP 0.6 item 2). A set of videos whose objects are known now goes in by
   one route, in five steps. First comes a table of truth. It says what each object is and where that answer comes

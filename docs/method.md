@@ -11776,6 +11776,25 @@ following camera (a median step of 0.03 px a frame for the 17 in clips where Fin
   CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
 - It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
 
+**The held-out third, read once at 0.6.0 (2026-12-02).** The split's held part (119 infrared clips, 138 objects; 95
+visible clips, 119 objects), never developed on, was scored once with `--part holdout --holdout-once-at-release`, by
+0.6.0 (4b2d7fc) and, in the same reading, by 0.5.11 (its package code with 0.6.0's benchmark tool, which came after it),
+the last release before the development round of sections 72-73 and 95-96 (arthur, one CPU a clip, arrays 81359 and
+81414; summaries in the coordinator's scratch, `holdout/find_{060,0511}/bench_holdout_summary.txt`).
+
+| held-out part | first row | shortlist | any row | first row on nothing, a frame | clips wrong at the top | CPU a minute |
+|---|---|---|---|---|---|---|
+| infrared, 0.5.11 | 94 of 138 (68 %) | 113 (82 %) | 116 (84 %) | 0.0173 | 13 of 119 | 122 s |
+| infrared, 0.6.0 | **109 (79 %)** | **126 (91 %)** | 127 (92 %) | **0.0073** | **6** | 133 s |
+| visible, 0.5.11 | 88 of 119 (74 %) | 112 (94 %) | 115 (97 %) | 0.0085 | 8 of 95 | 370 s |
+| visible, 0.6.0 | 88 (74 %) | 114 (96 %) | 116 (97 %) | **0.0106** | 7 | 452 s |
+
+The development part's infrared gain holds on clips it never saw, and more so: first row +15 objects (airplanes 14 ->
+23 of 26, helicopters 10 -> 14 of 21, distant 40 -> 49 of 58), output on nothing less than half. On visible clips the
+first row is unchanged and the shortlist gains two, but the first row's output on nothing rises by a quarter (0.0085 ->
+0.0106 a frame), as the development part's own reading had warned for the following-camera forms (section 96); the
+gate held on the development part, so this is the held-out part's own answer, to be read with it.
+
 ## 79. A case sooner, the same to the bit: the encoding control's dots begun ahead, and two loops taken off the main thread (gpu-speed2; added 2026-11-18)
 
 **What it answers.** What can be taken out of a case's time, after section 76, without moving a number on the CPU or on
