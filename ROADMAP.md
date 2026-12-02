@@ -33,12 +33,12 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   sentence.
 - **In 0.5.11 (2026-11-29):** Python 3.10 and 3.11 work again (a tester's report): measuring had stopped there since
   0.5.0, and the window would have closed itself after a few minutes with the newest PySide6. Nothing else changed.
-- **On the 0.6 line since 0.5.9 (to 2026-11-28, not yet released):** the triangulated objects as a standing test
-  (item 1 below, met); Find's development round against a held-out third of the labelled clips; the card and the CPU
-  in the same words; the amateur round (each frame's own clock, `edits`, `stars` and a blind plate solve, `sky`,
-  satellites, the object as its own template, the zoom's scale, the hand-held guard); and decision 14's file of open
-  questions, [docs/open-questions.md](docs/open-questions.md), answered by the maintainer on 2026-11-28. Its answer A2
-  set what 0.6.0 must meet (below).
+- **In 0.6.0 (2026-12-02):** known answers at scale. The triangulated objects as a standing test (item 1) and one route
+  in for footage of known objects, AARO's cases first (item 2); Find's development round against a held-out third of
+  the labelled clips; the card and the CPU the same to the bit; the amateur round (each frame's own clock, `edits`,
+  `stars` and a blind plate solve, `sky`, satellites, the object as its own template, the zoom's scale, the hand-held
+  guard); `mcdonald audio` for its methods paper; and decision 14's file of open questions,
+  [docs/open-questions.md](docs/open-questions.md), whose answers set what 0.6.0 had to meet.
 - **Known answers in hand.** The Yemen clip, AARO's Puerto Rico lanterns and the Santa Barbara helicopter (the drift
   paper's three); AARO's fourteen resolved cases; the labelled infrared set (432 tracks of birds, drones, airplanes
   and helicopters); the five Galileo Project flyers; and since 2026-11-12 the Galileo Project's triangulated objects

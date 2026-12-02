@@ -3,7 +3,16 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased (0.6.0)
+## 0.6.0 (2026-12-02)
+
+Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind
+test, the size, the speed and the beat. Footage of known objects goes in by one route and is run blind, AARO's resolved
+cases first. Find lists one object once more often, and tests a join a person makes. A report reads an object's rate
+against the background where whole blocks of frames show it, gives a beat's place among the PURSUE videos' own
+backgrounds, and takes "the camera stood still" as something known. A graphics card now gives the CPU's numbers
+exactly. `mcdonald audio` reads a sound track's history, as its methods paper describes. Seven phone clips taught the
+package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every change to what a report says was chosen
+by the maintainer (docs/open-questions.md).
 
 - **One route in for videos of known objects** (`tools/known_set.py`, `tools/known_set.sbatch`, `tools/known_sets/`;
   method section 123; IDEAS.md KS1-KS4; ROADMAP 0.6 item 2). A set of videos whose objects are known now goes in by
@@ -670,7 +679,7 @@ absolute. The old rule and the new find the same differences on their 31 objects
   the numbers that differed between the card and the CPU before. No verdict, word or count of tests changes. The
   method section lists every changed line.
 
-## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-28)
+### In 0.6.0 too: `mcdonald audio` for its methods paper (2026-11-22 to 2026-11-28)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
 ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
