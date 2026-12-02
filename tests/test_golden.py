@@ -423,7 +423,7 @@ def test_checklist_on_the_case_files():
         print(f"  SKIP  no case files in {folder}")
         SKIP.append("checklist on the case files")
         return
-    seen, bad, tables, graded, by_blocks = {}, [], 0, {}, set()
+    seen, bad, tables, graded, by_blocks, stages = {}, [], 0, {}, set(), {}
     with tempfile.TemporaryDirectory() as td:
         for path in files:
             with zipfile.ZipFile(path) as z:
@@ -437,6 +437,7 @@ def test_checklist_on_the_case_files():
                     graded[f"{path.stem}/{name.split('/')[-2]}"] = (c.conclusion()[0], c.grade(), c.reasons())
                     if c.against_blocks():                # a file made since 0.6.0: its rate against the blocks (method 129)
                         by_blocks.add(f"{path.stem}/{name.split('/')[-2]}")
+                    stages[f"{path.stem}/{name.split('/')[-2]}"] = c.stages
                     bad += [f"{path.stem}: {r}" for r in rows if r["answer"] not in ANSWERS or not r["said"] or "|" in r["said"]
                             or r["test"] != CHECKS[r["key"]]]
                     md = c.markdown()
@@ -524,6 +525,30 @@ def test_checklist_on_the_case_files():
           and moved.get("real", {}).get("answer") == "Partly" and "115 m/s" in moved.get("real", {}).get("said", ""),
           "PR149: the camera moved, so its rate against the background is Can't tell; the ship of known size gives a Partly",
           str({k: r["answer"] for k, r in moved.items()}))
+    # The set made again on the branch toward 0.6 (2026-11-19; the maintainer's decisions 5, 7 and 13; method sections 74
+    # and 84): every shake test prints its inverse slope to three significant figures from the field that keeps it whole;
+    # FLAT leaves PR41's scene held still over 30 frames in 97 % of the pairs; and with every pass of the tether stage on
+    # the grey as read, PR099 object 1's stack features move 131 px against it. The 0.5.8 files say "-646.25", 96 % and
+    # 116 px, so these checks go into the data folder's tests with those files (the staging folder's install_cases.sh)
+    import re
+    from mcdonald.integrity import three_figures
+    printed, wrong = 0, []
+    for k, st in stages.items():
+        for part in ("object", "selftest"):
+            sh = ((st.get("integrity") or {}).get("fields") or {}).get(part, {}).get("shake") or {}
+            for axis, s1, s2 in re.findall(r"\b([xy]): r = [^;]*?slopes (-?[\d.]+) and (-?[\d.]+|-?inf)", sh.get("finding", "")):
+                v = sh.get(f"slope_inverse_{axis}")
+                printed += 1
+                if s2 != ("inf" if v is None else three_figures(v)):
+                    wrong.append(f"{k} {part} {axis}: {s2} for {v}")
+    check(printed >= 24 and not wrong, f"the shake test's inverse slope in words to three significant figures, from its field "
+          f"(since 2026-11-19), on every object that has the test: {printed} printed", "; ".join(wrong[:4]))
+    held = ((stages.get("pr41/object-1", {}).get("layers") or {}).get("result") or {}).get("scene held still", "")
+    tied = ((stages.get("pr099/object-1", {}).get("tether") or {}).get("fields") or {}).get("finding", "")
+    check(held.endswith("held still over those too in 97%") and "(the scene moves 131 px against the object" in tied,
+          "PR41: a box with no picture in it is not matched (FLAT), so the scene held still over 30 frames in 97 % of the pairs "
+          "(96 % in the 0.5.8 file); PR099 object 1: every pass of the tether stage on the grey as read, so its stack's features "
+          "move 131 px against the object (116 px in the 0.5.8 file)", f"{held[-40:]}; {tied[60:120]}")
 
 
 def test_aaro_blind():
