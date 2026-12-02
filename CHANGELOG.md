@@ -670,7 +670,7 @@ absolute. The old rule and the new find the same differences on their 31 objects
   the numbers that differed between the card and the CPU before. No verdict, word or count of tests changes. The
   method section lists every changed line.
 
-## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
+## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-28)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
 ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
@@ -695,6 +695,14 @@ losing 0.74 ms at each join (not the 0.12 ms first measured).
 
 **Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
 sourced gun rates, and only on an aircraft.
+
+**The two channels (2026-11-30).** The stage read the two channels mixed into one. It now compares them: one signal
+copied to both channels, a signal per channel, a silent channel, or two microphones a short distance apart hearing one
+place, whose agreement falls from low to high frequencies. For two microphones it gives their spacing where a diffuse
+field fits, whether each steady tone came through the air or from inside the recorder, stretches where one signal was
+mixed in, and whether voices were heard through the air or mixed in on a wire. Corbell's earlier copies of PR123/PR124
+and of AARO's Al Taqaddum clip read as two microphones (the Omaha copy about 13 cm apart); PURSUE's sensor tracks read
+as lines (method §11, "The two channels").
 
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
@@ -734,6 +742,117 @@ code (docs/method.md §11, "The completion round"):
   the range sits at a bound, or other rest tones fit as well.
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
+**Round 5 (2026-11-27 to 2026-11-28): the reference version. Three more aircraft, rotors heard through phones, passes,
+small drones, speech, and a file's history read more closely.** Nine agents worked on development recordings only, after
+a new sealed set had been put aside, and every change was run on every study before it was kept (docs/method.md §11,
+"Round 5"). On the mixing test's five development sets the round names the right aircraft in 9,761 readings where the
+code of record named 8,298, and in 7,811 through a phone where it named 5,151, with no new wrong name: the three wrong
+or false readings left are the old code's own. Read alone, no recording of any development set is named as the wrong
+aircraft. The new sealed set is read once, by the final version.
+- *Three more aircraft.* The CH-53E Super Stallion, named by its tail rotor's hum and its main rotor's beat at the
+  drive's fixed ratio (Roscoe 1993's shaft speeds); the UH-1N Twin Huey, by its tail rotor and a 771-Hz cabin tone (the
+  FAA's type data sheet and MIL-STD-810H); and the T-6 Texan II, by its power turbine, whose ratio to the propeller was
+  read from the engine's FAA data sheet before it was measured. The table now holds ten aircraft.
+- *Through a phone.* The report says where the recording's lowest pitches were cut, and which of the table's rotors turn
+  under that cut; a cut over 120 Hz is more than a phone's own microphone makes (a call's, a voice memo's, or a
+  messaging app's copy). A rotor whose lowest tones were cut is read from its higher ones. A second comb read under the
+  cut is not taken for a second setting of the same aircraft unless the two are heard at different times, and a comb
+  read over the cut is not a rotor where a propeller of the table turns in its window. Read alone through the test's
+  phone, 157 of 486 recordings are named where 115 were, none wrongly.
+- *Fainter aircraft.* Where nothing else names an aircraft, its tones are added up window by window before any threshold
+  is set, and held to every test the other readings ask. The gap to an ideal detector told where the tones are was
+  measured stage by stage: most of it is the comb's test, and about 1-2 dB is to be had without more false names.
+- *New guards, each set by a false name found in development.* A comb on an audio codec's own frame rate (46.875 Hz at
+  48 kHz) names nothing. A naming tone under the record's own low cut names only where it stands out by itself. The
+  T-6's and the C-2A's tones must lie nearer their own ratio than their propeller's shaft order beside it (the C-2A's
+  sits on its 30th, so a C-2A heard only through those two lines is not named). A propeller's shaft orders are no 400-Hz
+  power supply.
+- *An aircraft heard passing* (`passes`), found anywhere in 16-6,000 Hz without being told where to look, with its speed
+  and closest range where every check holds. RECORD 139's A320, which the band-limited `flyover` could not follow, is
+  measured on 42 of its 47 development microphones (closest range 0.93 of the truth, speed 1.01). Outdoors it detects
+  aircraft within about 5 km. It is read on any recording not made on an aircraft.
+- *A small drone* (`drones`): two or more rotors whose speeds keep changing, as a multirotor's flight controller drives
+  them, with their speed. No drone is named in 2,174 development recordings without one; a geared engine, a slower
+  machine's orders, and a passing aircraft's tones are refused.
+- *Shots.* A shot's echoes and the small sounds beside it are counted with it, and records of 2 s or more are read: on
+  gunshot clips that no benchmark protocol scored, the onsets per shot fell from 1.92 to 1.18, precision within 10 ms
+  rose from 0.42 to 0.72, and recall from 0.81 to 0.85. A regular run of voiced sounds is a voice's syllables and is set
+  against no gun, "most within" a gun's rate means more than half, and a gun's rate is set only on an aircraft: the
+  eight NASA tapes and the lecture that were "within the rate of the GAU-23/A" no longer are, and the AC-130's live fire
+  reads as before.
+- *What was said.* `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
+  `mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most
+  accurate reading, `--speech-prompt radio` for air traffic and crew radio phraseology, and `--speech-vad off` for keyed
+  radio that the voice gate drops. Each setting was measured on development air-traffic speech; the gate stays on by
+  default because without it Whisper writes words on noise. Nothing else waits for it.
+- *A file's history, read more closely.* Joins found from the sound's level alone, channel by channel, placed to the
+  sample: PR36, PR44, PR113, and AARO's PR-002 were each processed in pieces of about 20 s, each join losing about 34
+  samples (0.7 ms). A step's instant is placed on the clock lines to a few milliseconds, so PR113's period is 20.0000 s
+  (it was 19.986) and NASA D009's pieces are 20 s too. PR106's two 400-Hz supplies, 0.2 Hz apart, are read apart. Two
+  steep band edges a few hundred hertz apart are told as one filter heard at two loudnesses (Gimbal, NASA D010, AARO's
+  PR-017) or two stages (PR111).
+- *Faster where less is asked.* `flicker`'s look-alikes read only the sound's lines, not the round's slower readings.
+- Tried and withdrawn: scanning an aircraft's whole speed range for the added-up tones; several ways of reading a rotor
+  under a phone's cut (each lost right names or made a second setting); stricter rules for when a pass's speed and range
+  are measurements. Not built: the CH-53K, the AH-64, the MQ-9, the P-3's own tones, and other aircraft without a
+  sourced speed or recordings.
+
+**Rounds 3 and 4 (2026-11-26 to 2026-11-27): named more often in noise, never as the wrong aircraft, and a seventh
+aircraft.** A test that mixes held-out on-board recordings into the corpus's sound tracks, from 36 dB under the track to
+24 dB over it, now measures how loud an aircraft must be to be named (the PURSUE analysis, `audio_mixtest.py`; its
+protocol was sealed before it was read). Round 3 raised the named share of such mixes; round 4 removed every wrong name
+the test found on open recordings. On the sealed set the final version names half of the aircraft it names alone with
+them 3 dB under the rest of the track; it named no aircraft as another in 22,128 readings, and other aircraft in 2 of
+13,104. Read alone, it names 71 of 133 sealed recordings of its seven aircraft, none wrongly, and none of 78 others.
+
+- *A C-130's comb of two members* (`_few_members`). In noise a C-130 keeps its blade-pass and the double and loses the
+  rest. Two members now name it where the tone lies within 0.06 % of its ratio and is one steady line.
+- *A helicopter's geared tones added up* (`tones_summed`). Each tone is ranked against the same reading at speeds 2-8 %
+  off, and the ranks are combined, so tones too faint to stand alone count together.
+- *A comb names an aircraft only at the speeds it flies* (`_in_flight`). Governed propellers and rotors hold their speed
+  to a few tenths of a per cent. The window was 3 % wide; it is now the range measured in flight, plus 0.2 % for a
+  propeller and 0.3 % for a rotor.
+- *A blade-pass that belongs to a slower machine names nothing* (`_slower_comb`). A CH-47's sixth and ninth rotor tones
+  sit at a C-130's and a C-130J's blade-pass.
+- *The UH-1Y*, the Marines' four-bladed Huey, joins the table. Its rotor beats beside an Osprey's, and it had been
+  named one. It is named only by two of its geared tones together; a comb that holds both aircraft's tones names
+  neither.
+
+**Round 2 (2026-11-25 to 2026-11-26): an aircraft is named more often, and no more often wrongly.** Cabin recordings
+planted in the corpus's sound tracks were named in 41 % of runs. A sealed set of on-board recordings read alone gave 40
+of 72 right. Each change below was set on open recordings only, after a new sealed set was sourced, and was checked on
+recordings no rule was tuned on. The method notes give each rule's numbers (docs/method.md §11, "Round 2").
+
+The result, on the frozen code. A new sealed set of 121 on-board recordings was read once by the new version and once
+by the old. The old version named 44 of them and the new one 64, neither any wrongly, and the new one named none of 90
+recordings of other aircraft. Planted cabin recordings are now named in 52 % of runs, and in 43 % through a phone's
+recording (18 % before). Where the second tone itself stands clear of the track's noise, 88 % are named.
+
+- *The search reads the comb's pitch where its tones peak.* A strong comb made the search's sum flat over a stretch
+  up to 2 % wide, and the search took the stretch's low end. A CH-47's rotor read 11.188 Hz for 11.243, so its second
+  tone was looked for 4 Hz away. The pitch now comes from the tones' own centers, each weighed by how well it is known.
+- *A rotor's second tone is followed in step with the rotor* (`tone_in_step`). A rotor's speed wanders by a few tenths
+  of a per cent, and a tone geared to it wanders with it, too far for a 4-s window to hold. The tool now follows the
+  rotor's own tones through the recording and reads the second tone at its fixed ratio to them. A steady tone from
+  another source does not keep step, and loses. A comb that holds still proves nothing this way, and names nothing.
+- *A helicopter is named by several of its tones together* (`tones_together`). Every recording was laid on one axis,
+  the multiple of the rotor's hum. On it a CH-47 carries seven tones that recur from unit to unit, and an H-60 five:
+  shafts, the tail rotor, and gears. One of them alone is too easy to meet by chance. Five of a CH-47's seven standing
+  together with its rotor's hum name it, and so do four of an H-60's five.
+- *The Osprey has three rotor speeds, not two.* The table gains its top setting, near 410 turns a minute, used for
+  takeoff, hover, and landing. The earlier note that the second tone was too weak there to say was wrong.
+- *A rotor is heard without its lowest tones.* Many cameras record nothing under 20 Hz, and a phone cuts everything
+  under 150 Hz. A rotor's comb is now read tone by tone up to its 24th, so the missing low tones no longer hide it.
+  Through a phone's recording, planted cabins are named more than twice as often as before.
+- *Guards against chance.* On a recording under 40 seconds the search's second tone must stand above every place beside
+  it. A second tone that belongs to another comb in the recording is that comb's. A propeller's comb and a tone heard
+  at different times are not one aircraft's.
+- *What the window says.* An aircraft the search names now leads the window's sentence, with the evidence that named it.
+- *Not shipped.* Four ideas named something wrongly, or could not be told from chance. They are a propeller comb of
+  only two tones, a second tone looked for over a wider stretch, a steady propeller's tone read in longer windows, and
+  any single tone standing in for the table's. A cabin whose second tone is not there to hear is still not named. Most
+  such recordings are from the flight deck, where a C-130's pump tone does not reach.
 
 ## 0.5.11 (2026-11-29)
 

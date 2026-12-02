@@ -985,7 +985,8 @@ The window's players also play the sound (`speaker.py`, `mark_qt.SoundControl`):
   SDL gives it (`speaker.outputs`), passed in `SDL_AUDIO_DEVICE_NAME`. SDL plays nothing for a name it does not know,
   so one ffplay refuses is played around, on the system default, for the rest of the session (`speaker.refused`).
 
-**Tested.** `tests/test_audio.py` (95 checks, portable, on 2026-11-23; the 54 of 2026-10-16 are listed here, and each later section says what it added):
+**Tested.** `tests/test_audio.py` (95 checks, portable, on 2026-11-23; 389 with round 5's, on 2026-11-28; the 54 of
+2026-10-16 are listed here, and each later section says what it added):
 - a four-bladed propeller with its second tone, and a six-bladed one heard alone, with and without it;
 - a lone line 1.2 % off;
 - the codec's frames, at the file's rate and at another;
@@ -1285,6 +1286,107 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   controls give the scan's false-step rate. PR111, PR166 and FLIR: no timing step over floors of
   0.10-0.18 ms. Most tracks have no two clocks to read (no carriers).
 
+*A step's instant on the lines, and the period with its error* (`_place_step`, `_period_fit`; IDEAS Ac12, round 5,
+2026-11-27, agent `history`). The scan reads the phase every 0.05 s through a 1-Hz low-pass with fits 0.4 s away, so it
+knows a step's instant to about +-0.2 s, and PR113's eight joins gave it a period of 19.986 s. Each step is now placed
+on its agreeing carriers' own phase: blocks of PLACE_BLK (10 ms) over +-2 s (PLACE_HALF 0.8 s plus PLACE_SPAN 1.2 s; 20-
+and 40-ms blocks, PLACE_BLKS, where no carrier is steady enough in 10), a cubic for the wander (PLACE_DEG) plus a jump
+at every block edge within PLACE_HALF of the scan's instant, the carriers' residuals summed as a chi-square, the least
+sum refined between edges by a parabola, its error where the sum rises by 1 (at least a block over the root of 12). A
+placement more than PLACE_REACH (0.4 s) from the scan's instant is not taken (planted cuts on D026 and FLIR were placed
+0.3-0.5 s off on a wandering carrier); a step that cannot be placed keeps the scan's instant, known to STEP_SCAN_ERR
+(0.2 s). The period is refitted on the placed instants by weighted least squares (errors scaled by the scatter where it
+is wider), its mark nearest the record's start given with its error, and its chance: given the two steps that set it,
+each other mark holding one of the record's steps within the window a step had to fall in, at the record's own rate of
+steps, over every period tried (under `PERIOD_P`, 0.001, it is said as "pieces joined"). Where the period plus the step
+(plus up to PIECE_N = 2 periods of the lowest agreeing line) lands within PIECE_SIGMAS (two) errors of a whole number of
+PIECE_UNIT (1 s), the period known to PIECE_MAX_ERR (2 ms), the pieces' length is said with the chance of so close a
+fit. PR113: 20.0000 +- 0.0010 s (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was
+19.981), marks at -0.700 s, so its pieces were cut on a longer recording's timeline; period and step fit pieces of
+19.99993 +- 0.00024 s that each lost 12.07 ms (the step read -4.60 ms plus one 60-Hz period; a fit that close to 20 s by
+accident 0.005), as the PURSUE analysis found by hand (11.75 +- 0.29 ms). Placed, a step's instant is known to a median
+5.3 ms on planted joins through the release encode (7.2 through the phone, 3.9 on ENF-WHU's), against 45-84 ms for the
+scan. The steps called are those of 9c3653c; only their instants, their dt, and the period's reading move. A placed
+step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on the branch nearest the scan's:
+planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091) where the scan read +0.197 (+0.098
+to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688 +- 0.013). Tried and
+dropped: a wider dt search on two-source steps (25 ms; the 237 planted events were hit alike, unwrapped dt within 0.2 ms
+39 % against 38 %).
+
+*Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5, agent `history`). A sound
+processed in pieces and joined can mark each join in its level: on PR36, PR44, PR113, and AARO's PR-002 the level falls
+12-36 dB within a quarter of a millisecond and comes back over 2-20 ms (a fade-in from nought, as a decoder makes at the
+first frame of a piece encoded on its own; on PR44's left channel a steady offset falls to nought and ramps back). Each
+channel is read on its own at the file's own rate (two carrying the same sound, once): block levels of MARK_BLK (0.25
+ms); a drop where the next MARK_AFTER_S (1 ms) stands MARK_DB (12 dB) under the median of the MARK_REF_S (20 ms) before
+and the block before is still within MARK_ABRUPT_DB (6 dB) of it, back within MARK_BACK_DB (3 dB) in MARK_BACK_S (40
+ms); its sample where the energy over MARK_PLACE_S (0.5 ms) before most exceeds that after. A channel with more than
+MARK_RATE_MAX (two) drops a second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117-PR119,
+AARO's Satellite, Gimbal, and Go Fast) is not read. A block holds MARK_MIN_B (six) samples at least and a fall must hold
+over MARK_AFTER_N (24) samples (at 8 kHz, ENF-WHU's phone recordings, two-sample blocks fell 12 dB by chance 11-18 times
+a second; with these, 0.01-0.6 a second, and a 13-ms fade-in is still seen, a 2.5-ms one not); at 44.1 and 48 kHz
+nothing changes. Every drop-to-drop gap over 1, 2, and 3 (MARK_M) votes for a period of a second or more (MARK_P_MIN);
+the MARK_TOP (200) most voted are grown out from their drops (a drop within MARK_TOL, 0.3 ms, of each mark, the period
+refitted each round); the chance, given the two drops that set it, of so many of the other marks holding a drop at the
+channel's own rate, times the number of periods there were to try, must be under MARK_P (0.001), and no more than
+MARK_SIMS_P (1 %) of MARK_SIMS (199) records of as many drops at random instants may do as well (the bound alone called
+1 of 200 random records of one drop a second over 60 s). Where the deep marks fall on twice the period of the clock
+lines' steps (PR113's every other join is shallow), or the marks between them stand at their instants (each fall against
+the same fall at MARK_SUB_NULL, 2,000, of the record's own instants, over MARK_SUB_DB and the null's MARK_SUB_Q
+quantile, the chances combined by Fisher's method), the period is the shorter one; where the lines' steps fall on the
+same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
+- *PURSUE and AARO* (rerun of the corpus, round 5): PR36 left 19.9992958 +- 0.0000087 s (6 of 6, chance 2e-17); PR44
+  left 19.9992915 +- 0.0000032 s (15 of 15, 2e-56; right 11 of 15); PR113 both 19.999298 +- 0.000011 s (4 of 4 deep, on
+  every other of the lines' eight joins; chance 5e-8); PR-002 left 19.999292 +- 0.000072 s (3 of 3, 5e-4). Their marks
+  start at the files' first samples (offsets +0.02 to +0.10 ms). Together 19.9992924 +- 0.0000029 s (chi-square 0.5 on
+  3): pieces of 20.000 s (960,000 samples at 48 kHz) each losing 33.96 +- 0.14 samples, 34; PR113's lines measure the
+  loss apart, +0.688 +- 0.013 ms (33.0 samples; the scan's own reading +0.723 +- 0.023), so its pieces were
+  19.999986 +- 0.000017 s. No other read channel of the 36 tracks gives a period (best chance on the others: 1).
+- *Where there are none*: 2,091 development files (ENF-WHU, DVIDS spans, AeroSonicDB's training clips), 576 channels
+  read, no period (least chance 0.004); 1,000 records of random drops at one and at two a second over 60 s, none; the
+  outdoor microphone's 593 pieces (Argyle, integration round r9a), none.
+- *Planted* chunk processing through a later AAC encode: a period on 5 of 25 read channels with fade-ins alternating
+  2.5 and 13 ms, on 19 of 25 with 13-ms fade-ins (corpus 2 of 2, DVIDS training spans 7 of 9, dev_2026-11-25 10 of
+  14); controls none; each mark within 2-20 samples of its join.
+- *Tested* (`test_audio`): a quiet channel cut into 20-s pieces, each losing 34 samples and fading in, beside a busy
+  one: 6 of 6 marks, the period to 7 us, each mark within one sample of its join, the busy channel not read; the quiet
+  channel unprocessed, or with twelve such notches at random instants, gives none; an 8-kHz record.
+
+*Two supplies in one short piece* (`part_supplies`; IDEAS Ac13, round 5, agent `history`). In PR106's one 5-s piece
+(bins 0.2 Hz) the full-resolution step blended its two supplies, 0.22 Hz apart, into 399.75 Hz, read the second's x5
+(1997.9 Hz) as a sideband of the bus and its 199.80-Hz family as unlocked. Each harmonic's peaks within PART_SPAN
+(0.4 Hz) of k times the bus, divided by k, are split into the two groups the most harmonics hold, each read from the
+harmonics where the two stand PART_LOBES (two bins) apart (PART_MIN_K, three, or more each; PART_BOTH, two, holding
+both): PR106 399.806 Hz (x3, 5, 6, 9) and 399.597 Hz (x5-x10), the ledger's 399.82 and 399.58-399.61; its 199.80-Hz
+family is half the second (locked to the power supply). It runs after the namings, so the targeted search reads the
+record as before; only PR106's readings move on the corpus (its bus, sideband, clock kind, and the frame-rate folds of
+the bus). Tested on 4.5 s of two drawn supplies (both within 0.03 Hz; one supply alone is not parted).
+
+*A propeller's members are no supply* (`_bus_comb`, `BUS_COMB_P`, `BUS_COMB_HELD`; round 5, found by agent `props`,
+built by agent `history`). A T-6 cockpit (DVIDS 568694) had its propeller's 400.26 Hz (3 x 133.42, the 12th of its
+shaft orders on 33.36 Hz) read as an aircraft's 400-Hz power, and a drawn T-6 its x3 and x6: the bus had no guard like
+the mains' denser comb (`_denser_comb`, which also asks half the comb's places under f0 to be filled, where a
+propeller's shaft orders fill few). Lines that would make a supply are that comb's where they sit, with DENSE_MORE (4)
+more of the record's free lines, two of them under the supply's fundamental, on a comb f0 / m (m = 2-16), so many that
+the record's own lines fall on it by accident under BUS_COMB_P (0.001: each other line within its tolerance of a
+multiple, Poisson, times the spacings tried), and the comb's members over 500 Hz are not held as a crystal (under
+BUS_COMB_HELD, half, of them; a supply's own family, FLIR's quarter or PR111's half of its bus, is held). The refused
+supply is kept as `not_bus`. 568694: refused, the comb on 33.355 Hz holding 6 lines, 4 under it, chance 4e-5. On 2,124
+development recordings (the 36 tracks, ENF-WHU's 180, 429 DVIDS recordings, AeroSonicDB's 1,479 training clips) the
+guard fires on that one alone and keeps 55 buses; no reading of the corpus moves; a drawn propeller wandering at
+66-99 Hz, which had made false buses at 395.6-405.3 Hz, makes none.
+
+*One filter at two loudnesses* (`_two_loudnesses`; IDEAS Ac15, round 5, agent `history`). Where the background (the
+median over 1-s segments: the completion round's `_background_apart`, below) ends EDGE_TWO_HZ (200 Hz) or more under the
+loud passages at a steep edge or a wall, the two spectra's difference within EDGE_ABOVE (600 Hz) above the lower edge
+is set against what it was 0.5-2 kHz below it (EDGE_BELOW), counted where the loud passages still stand EDGE_FLOOR_DB
+(10 dB) over their floor. Through one filter the difference holds (the quieter sound only crosses the -30-dB mark
+sooner); through a stage of its own the background falls away by its wall's depth. A rise of EDGE_PART_DB (10 dB) or
+more is two stages (PR111: 56.5 dB at its 11.22-kHz wall), under EDGE_ONE_DB (5 dB) one filter (Gimbal 2.9 dB, 14.07
+over 13.80 kHz; NASA D010 4.7 dB; AARO PR-017 4.1 dB), between the two undecided (`edges_compared`); the background is
+said apart only where it is not one filter. Tested on a drawn steep filter heard quiet and loud (one filter, the edges
+340 Hz apart) and on PR111's drawn case (two stages).
+
 **A targeted search** (`airframe_search`; added 2026-11-22, the acoustics survey's Ac7, harmonic-sum detection). A line
 must stand 12 dB over its surroundings in half the 4-s windows; a weak propeller does not, though its power, averaged
 over every window and summed over its harmonics, stands clear of the noise. For each airframe of the table not already
@@ -1324,6 +1426,89 @@ named:
 - *Read*: the AC-130J's live fire (DVIDS 826283, 62-220 s): regular bursts at 133-207 a minute, most within the
   GAU-23/A's; PR117-PR119: no shot. Tested on drawn clicks 0.3 s apart (200 a minute), a record starting loud
   mid-word (cut), a half-second fade in and out (not cut), and noise (nothing).
+- *One sound event, one count* (round 5, 2026-11-27, agent `events`; `_impulse_onsets`, `_impulse_events`). On Kabealo
+  et al.'s gunshots (the benchmark, read once on 4a5422c) the reader gave 2.5 onsets a labeled shot. Set on the clips no
+  protocol scored (the 521 one-device clips under 4 s and the 1,301 single array channels: development data, though they
+  share the scored clips' sessions and range), the extra onsets were a shot's echoes off the range's berms and
+  buildings, 0.05-0.7 s later at each device's own delays, a median 12.5 dB weaker and short (15 ms over the median,
+  against a shot's 55 ms), and small sounds (wind, handling) 20-45 dB under the shot beside them. Shape does not mark an
+  echo: the next shot is a closer copy of a shot than its echo is (band profiles correlate 0.89 against 0.50). So an
+  onset is timed at the largest excursion of its first two blocks (`IMP_PEAK_S`, its blast's peak: a block's start led
+  the labels by a median 5 ms); an onset within `ECHO_S` (1 s: a reflector within 170 m) after an impulse, `ECHO_DB` (6
+  dB) or more under it and held over the median for at most `ECHO_HELD_S` (0.1 s; a weaker shot that follows, quieter
+  because a phone's gain dropped, holds a median 135 ms), is its echo; and an event more than `MASK_DB` (20 dB) under an
+  impulse within `MASK_S` (2 s) is not counted. An *impulse* rises `IMP_SHARP_DB` (20 dB) within two blocks: Kabealo's
+  shots a median 30.5 dB (84.5 % at 20 dB or more), the PURSUE and AARO tracks' speech a median 4.8-9.8 dB (0-5 %).
+  Grouping after every onset had turned speech's syllables into regular bursts (NASA D029 12 -> 28). Inside a cabin
+  (`CABINS`: an aircraft, a car) an echo is looked for only within `ECHO_CABIN_S` (0.15 s, a C-17's hold and back): with
+  1 s, six sounds 0.35-0.96 s after a shot of the AC-130J's live fire were taken for its echoes where the gun fires
+  every 0.3 s. Bursts are read on the events' blocks, as before (the peak's place moved a spacing by up to 10 ms and
+  flipped D029's vote on the GAU-23/A's rate). Records of `IMP_MIN_S` (2 s) or more are read (4 s before: PR119's 2.78 s
+  and 522 of Kabealo's 847 clips were not). On the 1,822 development clips, within 10 ms: precision 0.42 -> 0.72 (95 %
+  over the 391 recordings: +0.26 to +0.34), recall 0.81 -> 0.85 (+0.02 to +0.06); events 1.92 -> 1.18 a labeled shot;
+  burst counts agree in 83 % -> 95 % of clips; within 50 ms recall 0.912 -> 0.897 (a shot lost in 70). Unchanged where
+  nothing should move: every other field of the 152 PURSUE and 34 AARO records; the same 8 records said to be within a
+  gun's rate (no new one); the AC-130J's live fire read exactly as before; 425 development cabin spans, the same 12 with
+  a gun's rate; AeroSonicDB's 1,479 training clips, 130 -> 132 with a regular burst (two flyovers whose dense onsets
+  thinned into short regular runs). PR117-PR119: no shot, cut at both ends (PR119 read for the first time).
+- *A run of syllables is not a burst of shots* (round 5, IDEAS Ac23, agent `events`; `_voiced`, `VOICE_F0`, `VOICE_S`,
+  `SYLLABLE_VOICED`). Eight PURSUE records -- NASA debriefings and air-ground tapes (D008, D010, D011, D013, D025, D026,
+  D027) and Ruppelt's lecture (PR160) -- carried "most within the rate of the GAU-23/A": their syllables come in regular
+  runs at 80-200 a minute. On every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS
+  spans and the AC-130J's live fire, Kabealo's development clips, the 825 ATCOSIM and UWB-ATCC development utterances
+  read), what told them apart was voicing: the 60 ms after a syllable's onset repeat at the speaker's pitch period. The
+  median over a burst's events of the best normalized correlation at a lag of 3.3-12.5 ms (80-300 Hz) was 0.69 for 312
+  runs of speech (5 % under 0.28) and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the
+  AC-130W's 401135 0.17-0.27). Silero's gate separated them as well (every speech run inside its speech, no gun burst)
+  but is optional; rise time, hold, level, spectral tilt and flatness, and the sameness of a burst's events overlapped.
+  A regular run with a median of 0.4 or more is said as syllables and set against no gun. Two more rules, each a
+  correction of a mismatch: "most within" now means more than half of the regular bursts (at exactly half, D013's two
+  runs of 7.5-ms clicks had carried it), and a gun's rate is set only on an aircraft, where alone it has been said (the
+  field had been set on 60 of ENF-WHU's 338 recordings and 56 of AeroSonicDB's 1,479 clips). After: none of the eight,
+  and no record of the corpus, within a gun's rate (every other field unchanged); the AC-130J's live fire and the
+  AC-130W's 401135 unchanged; of the 425 DVIDS spans, gun's rates 17 -> 8 (firing 1 -> 1; spans labeled only with a
+  gunner in the cabin 4 -> 2: UH-60 87263, a voiced run, and AC-130W 763614, a vote of one in two; spans with no gun 12
+  -> 5); no new one on any set; Kabealo's development scores unchanged. Two bursts in firing spans (245 and 214 a
+  minute, faster than the GAU-23/A's, voicing 0.45) are now said as syllables.
+
+**Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad off]
+[--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as noise, and the toolkit
+had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py`
+(Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error.
+`speech` runs Whisper through faster-whisper (the optional `mcdonald[speech]`; the weights are fetched the first time),
+in int8 on a processor. It runs only when asked: `measure` does not call it, so no other reading waits for it or depends
+on it. Its settings were measured on development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's
+training shard 0 and 565 of UWB-ATCC's test split (real VHF traffic over Czechia: the nearest free corpus to ATCO2,
+whose free hour was scored whole). The development sets behave as the scored ones: large-v2 read zero-shot as van Doorn
+et al. read it gives 19.2 % on ATCOSIM's development shard against their 18.0 % on its validation split. Normalized word
+error, ATCOSIM / UWB-ATCC, with the gate and beam 5:
+- small.en 25.2 / 70.1 %; medium.en 20.2 / 60.7 %; large-v3-turbo 19.4 / 60.8 %; large-v2 17.4 / 53.0 %; large-v3
+  16.3 / 56.6 %; distil-large-v3 27.0 / 67.1 % and distil-large-v3.5 23.2 / 67.3 % (no better than small.en, and a
+  prompt does not help them).
+- *The radio prompt* (`SPEECH_PROMPTS["radio"]`: a short transcript in air-traffic phraseology, the NATO alphabet, and
+  numbers spoken digit by digit, passed as the text before the recording) helps every model but the distilled ones,
+  most on real radio: small.en 22.1 / 54.3 %, large-v3-turbo 17.6 / 52.0 %, large-v3 16.1 / 49.9 %.
+- *The gate stays on* (`SPEECH_VAD`). Without it every model wrote words on noise: on 15-21 of the 22 PURSUE and AARO
+  channels that hold no speech (by the crew-speech study's reading) and on 22-120 of 120 AeroSonicDB background
+  clips, against none of either with it (with the radio prompt too). Without it Whisper also reads keyed radio the gate
+  drops (it heard none of D009's 115 s of air-ground speech; on UWB-ATCC large-v3 left 68 of 565 utterances empty with
+  it, 15 without; 53.8 % and, with the prompt, 46.8 %): `--speech-vad off` is for such a recording, and the reading
+  then says that words on noise are possible. Ungated, a segment is kept only where the speech band (300-3,400 Hz)
+  stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
+  no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
+  no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
+- *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
+  of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
+- *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
+- int8 on a processor reads as float16 on a graphics card (small.en: 27.1 against 27.6 % on the same 48 utterances).
+  Not bit for bit across processors: held to AVX2, large-v3 read 9 words of Go Fast where it read 47 with arthur's AMX
+  units (its decoding fell back to higher temperatures), so a hard record's reading can differ from computer to
+  computer.
+- *Cost* (int8, 4 threads; NASA D012, 211 s of crew and air-ground speech; arthur's Xeon with its AMX units, and held to
+  AVX2 as on most desktop and laptop processors): small.en 2.4 and 4.3 s a minute of sound, large-v3-turbo 4.1 and
+  11.4, large-v3 12.4 and 20.8. Hence the defaults (`SPEECH_MODEL` large-v3-turbo; `SPEECH_FAST` small.en,
+  `SPEECH_BEST` large-v3), the gate on, beam 5, and no prompt unless asked: no reference text says what the radio
+  prompt does to speech that is not air traffic.
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
@@ -1411,6 +1596,7 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   straight-path test (residual structure in time, or approach and recession fitted apart) did not separate turning passes.
   Test set: RECORD 139 (DLR's A320 flyover with its trajectory), read once on 4a5422c: 138 of 231 channels held no
   line to follow; the 93 fits made were all wrong (median an eighth of the true range and speed) and all refused.
+  Why, and the reading that measures those passes, is round 5's (`passes`, below).
 - *The mains frame by frame* (`mains_track`): each harmonic's own track (16-s frames stepped 1 s, rectangular window),
   and the mean of the two that wander together best (correlation >= 0.5) -- a grid moves every harmonic alike, a device's
   line near k x the nominal holds still, noise jumps; else the 2nd harmonic (a transformer's acoustic hum). On ENF-WHU
@@ -1426,11 +1612,530 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   Kabealo precision 0.30, recall 0.76 within 10 ms (2.5 onsets a shot); small.en 48.8 % (ATCO2) and 23.9 % (ATCOSIM)
   normalized word error, against large-v2's 29.1 % and 18.0 % zero-shot.
 
+**Round 2 (2026-11-25/26): naming airframes more often.** Real cabin recordings planted in the 35 tracks at 24 dB were
+named in 41 % of runs (281 of the 692 the tool names alone), and a sealed held-out set of on-board recordings read alone
+gave 40 of 72 right, none wrong (2026-11-24). The diagnosis (the PURSUE analysis, `analysis/corpus/audio_diag_named41`),
+a span-by-span reading of both spent held-out sets, and a stack of every development recording on the order axis found
+what stood in the way; each rule below was set on development recordings only (the training cabins, the held-out sets of
+2026-11-22 and 2026-11-23, the planted studies), a new sealed set having been sourced first, and checked on a second
+open set that no rule was tuned on (`dev_2026-11-25`, 64 spans of table airframes and 41 look-alikes), on Argyle's 593
+outdoor pieces, and on AeroSonicDB's 1,479 training clips. The rounds are in `docs/handoff-audio-paper.md` ("Round 2:
+log").
+- *The search's fundamental* (`_search_places`, `_search_humps`, `_search_f0`). Where every harmonic stands over
+  SEARCH_CAP the capped sum is exactly flat, over the whole stretch in which the same bins fall in the harmonics' windows
+  (a CH-47's: 44 grid points, 2.2 % wide), and the grid's "best" place was the flat stretch's low end: CH-47 DVIDS 909460
+  read 11.188 Hz on every track because 2 x 11.1875 + 0.125 = 22.5 (the number came from the bin grid), and the tone,
+  61.44 times further out, was looked for 4 Hz away. The search's F was more than 0.15 % off on 40 held-out spans, 32 of
+  them low; on the CH-47 0.4-1.2 % low on 15 of 23. Now a flat stretch is one place, at its middle; a harmonic's place is
+  its hump's center of power, with an uncertainty from its width and height; and a ladder lets a harmonic join the fit
+  only within 3 sigma of where the fit so far puts it, with weights of order squared over variance (the weighted estimator
+  for a harmonic comb: Li, Stoica, and Li 2000). A fitted F outside the entry's own range names nothing (`in_range`: a
+  P-3's shaft orders had been refined 1.7 % past an Osprey's blade-pass). Misreads over 0.15 % among the planted runs:
+  117 -> 23, of which 22 have no tone to find.
+- *A rotor's second tone followed in step* (`follow_comb`, `tone_in_step`): order tracking without a tachometer. The
+  comb's own phase is followed through the record from its members (each brought to rest, the phase steps divided by the
+  order and averaged with weights of order squared times signal-to-noise), the sound is put on an axis of blade-pass
+  cycles, and the tone is read at its order in 16-s blocks against the same reading at orders 2-8 % off. On 19 CH-47
+  spans the heard ratio is 61.4414 within 3 parts in 10^4 while the rotor wanders 0.1-0.5 %, and the tone stands 3.3 dB
+  higher followed than plain (H-60 +1.1 dB, MV-22 at 333 rpm +1.7 dB). It is a lock of frequency, not of phase at the
+  microphone: against the ratio times the comb's phase the tone keeps 35 % of its power over 4 s and 7 % over 30 s, so
+  one long spectrum gains little, and what the following buys is the wander undone, a ratio known three times closer, the
+  comb's F found again by itself, and a test of whether a line at the place belongs to the comb at all. It names only
+  where a steady line at the place would have lost FOLLOW_LOSS_DB = 6 dB in the same resampling and the tone stands
+  FOLLOW_GAIN_DB = 1 dB higher followed than plain: **a comb that holds still claims nothing** (every steady line keeps
+  step with it). The four-engine C-130s keep the windows' tests: their heard blade-pass is the sum of four propellers and
+  not the phase of the engine whose tone is heard (followed, T56 -0.1 dB on 13 spans, C-130J -0.1 dB on 12).
+- *An airframe's geared tones read together* (`tones_together`; table key `geared`). Stacked on the order axis, the 34
+  development CH-47 spans (27 units) carry a set of orders that recur from unit to unit: the 6,912-rpm synchronizing
+  shafts' own turning at 10.24 x the blade-pass with its 2nd, 3rd, and 6th multiples (10.2398 from the transmission's
+  tooth counts; the table's 61.44 x is the 6th), the 12,263-rpm shafts at 18.167 x, the engines' output shafts at
+  22.32 x, and four tones whose source was not found (124.11, 131.40, 133.83, and 158.72 x); the H-60's are its tail rotor
+  (4.611 x, and twice it), 57.51 x (992 Hz, on 11 of 11 units), 20.26 x, 11.44 x, and 113.67 x. The table tone is the one
+  that depends on where the camera is (a CH-47's 61.44 x passes on 0 of 5 spans with a cockpit in them; 10.24 x stands in
+  4 of 4). One tone accepted alone in place of the table's is clean for no airframe (on the bare tracks a single order
+  passes at 0.6-2.6 % of comb places under 350 Hz, about 3 % at 550-700 Hz, 4-10 % over 800 Hz); the sources counted
+  together at one common fundamental are: a CH-47 with 5 of its 7 sources standing where its comb stands, or all 7
+  whatever the comb; an H-60 with 4 of 5, or all 5. A shaft's line and its multiples count once (a hum with harmonics
+  matches a 1 : 2 : 3 pattern as one thing). Chance: 0 of 6,560 and 0 of 7,008 placements off the airframe's range.
+- *The table* (`PROPELLERS`, `_match`). A third Osprey entry: its proprotors run at three settings in steps (333, 397, and
+  about 410 rpm: 218 windows on 24 clips at 20.41-20.60 Hz, with the same 55.49 x tone; 2 of 821 windows lie between the
+  upper two), so the earlier note that near 409 rpm there was too little of the tone to say was wrong. Its window is its
+  own, +-0.75 % (a CH-53E's main rotor beats 1.2 % above it), read wherever MATCH was. The CH-47's entry accepts the 1st
+  and 3rd members of its tone's family together (115.2 and 345.6 Hz) where the 6th is not heard; the 3rd alone named an
+  H-60 a CH-47, so never alone. A comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F (a
+  C-130J's 102.06-Hz blade-pass is x5 and x10 of 20.41 Hz, where the new entry looks; m = 2 is spared where the
+  blade-pass lies under the band). What turns at the tones (the PURSUE analysis,
+  `analysis/methods/audio_order_tracking_refs.md`): the T56 C-130's 8.129 x and the C-130J's 5.390 x fit a nine-piston
+  engine-driven hydraulic pump on a geared pad (2.403 an engine turn against 2.4006-2.4015 measured; the C-130J's on the
+  condition of nine pistons), which the P-3 does not have; the H-60's ratio from tooth counts is 4.6136. The P-3's own
+  1,590-Hz tone is its supply's 4th harmonic and holds its frequency while the blade-pass moves.
+- *A rotor's comb read member by member* (`_long_comb`): each harmonic to x24 ranked among the record's own places
+  beside it, the ranks combined by Fisher's method over all members and over those off every 2nd, 3rd, 5th, and 7th.
+  Where it stands it does for the sum's z and for the fundamental's two tests, so a camera that never recorded a rotor's
+  17-20 Hz, or a phone's 150-Hz cut, no longer hides it (through the phone chain the planted cabins are named 297 times
+  of 770 at 24 dB against 124). The denser-comb and other-comb guards spare the rotor's OWN shaft orders only (blade-pass
+  over blades and its multiples, 10 dB under the comb): spared wholesale they name an MV-22 a CH-47.
+- *The tone's chance.* On a record under SEARCH_SHORT = 20 windows the search's tone must stand unrivalled among the
+  places beside it (`_tone_rivals`: ratios 2-8 % off, the comb's own shaft orders left out): a 10-s background clip with a
+  three-bladed rotor's comb on an Osprey's blade-pass and a peak of z 9.6 at the tone's place had been named, where the
+  same test passed at 5 of 42 places beside it. On the lines' path a tone in fewer windows than COMPANION_SHARE is heard
+  where so many windows are less likely than 1e-7 at the record's own rate (15 % of them and five at least), or where it
+  is held through one passage of the record with the comb (`_tone_stretch`); a second tone that is a member of another
+  comb of the record is that comb's (`_tone_on_other_comb`: a lone 147.5-Hz line with the 21st harmonic of the clip's own
+  26.3-Hz series had been named a C-2A, by the code of record too); and a fixed-wing comb and tone heard at different
+  times are not one aircraft's (`_apart`), which refuses the planted MQ-9-like comb completing a pair through PR111's
+  own 554-Hz line (IDEAS Ac14): the first test with power there, and only where the track's line comes and goes.
+- *Tried and not shipped.* A fixed-wing comb of two members in place of SEARCH_MOST (it named an Argyle piece a T56
+  C-130: 68.75 and 137.5 Hz with a steady 559.6-Hz line through ten minutes at night); the tone looked for over the
+  comb's own 3 sigma with F then taken from the tone (three wrong candidates stopped only by later tests); a governed
+  propeller's tone held in long blocks (nothing measured tells it from a track's own steady line: co-modulation,
+  steadiness, and the tone's harmonics do not separate); any single alternative tone. What no rule reaches: a cabin whose
+  tone is not there to hear. Of the 2026-11-23 set's 18 spans still unnamed, most are flight decks and cockpits (a T56
+  flight deck holds the 8.129 x tone 3.8-4.8 dB over its floor, where noise alone gives 4-5; cargo compartments
+  12.9-23.9 dB), music, or speech.
+- *Tested.* The sealed set of round 2 (`heldout_2026-11-25`: 121 spans of the table's airframes and 90 of 31 other
+  kinds, from 148 DVIDS clips of 92 units, sourced from page text and keyframes with no frequency analysis), read once by
+  the round's frozen code (72e7113) and once by the code of record (50d5c53): **44 -> 64 of 121 right (36 % -> 53 %),
+  none wrong by either**; span for span, 20 gained and none lost (exact McNemar p = 2e-6); T56 C-130 12 -> 12 of 24,
+  C-130J 12 -> 13 of 23, H-60 10 -> 12 of 21, CH-47 8 -> 11 of 20, V-22 2 -> 16 of 33. Of the 90 other spans the code of
+  record names one (an A-29, as a C-130J) and the frozen code none. On development data: planted cabins named at 24 dB
+  281 -> 358 of the 692 runs the code of record names alone (41 % -> 52 %), 124 -> 297 through a phone; where the second
+  tone itself stands 6 dB or more over the track's noise 66 % -> 88 % of runs (the 41 % was set by tones under the
+  noise); synthetic plants 1,074 -> 1,146 of 2,080; spans read alone: the 2026-11-23 set 40 -> 54 of 72, the open
+  validation set 25 -> 39 of 64, none wrong. False namings: synthetic decoys 3 -> 1 of 1,050; real decoys 12 -> 11 of
+  1,680; a cabin named as another airframe 0 encoded and 1 through a phone, the same run as before; look-alike spans
+  named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and propellers); Argyle none in 593 pieces;
+  AeroSonicDB's training clips none of 1,479 (the code of record names one).
+
+**Rounds 3 and 4 (2026-11-26/27): the ceiling, the mixing test, and wrong names in noise.** An ideal detector handed
+each planted cabin recording alone heard what a name needs in 63-70 % of the old planted runs at 24 dB, where the
+method named 52 % (the PURSUE analysis, `analysis/corpus/audio_ideal_detector_72e7113`). That planted study set its
+level on one line of the recording, and on a broadband scale its "24 dB" ran from -36 to +24 dB; it was replaced by a
+mixing test (`analysis/tools/audio_mixtest.py`): held-out spans mixed into stretches of the tracks at eleven levels of
+broadband power, through the release's encode and a phone, read beside the ideal detector, with intervals from whole
+clips and tracks. Round 3 (`analysis/corpus/audio_round3_prototype/`): `_few_members` (a C-130's or C-130J's comb of two
+members: blade-pass in the range measured in flight, the tone's own peak within 0.06 % of the ratio, one line, not a
+hump; `SEARCH_FEW_RANGE`, `SEARCH_FEW_BESIDE`), `tones_summed` (each geared source ranked among 202 places 2-8 % off,
+Fisher's method, `SUMMED_P` = 1e-5, at a comb already found; the CH-47's `geared["more"]`), and `SEARCH_OWN_K` (a
+propeller entry's searched tone on a member of another searched comb is that comb's: an MQ-9 heard from the ground had
+passed every test of a T56 C-130 but the sum's z). Round 4 (scratch `audio-paper/round4/`): on open recordings the
+mixing test found 12 wrong readings in 8 pairs, each with its comb outside the range its aircraft fly; `_in_flight`
+(`measured_flight_hz` re-measured on every development span; `FLIGHT_MARGIN` 0.2 %, `FLIGHT_MARGIN_ROTOR` 0.3 %, from
+the scatter of a fitted fundamental, on every naming path), `_slower_comb` and `SEARCH_MOST_UNDER` (a blade-pass that is
+a member of a slower comb that stands names nothing; a comb with no fundamental in the band needs four of five), and the
+UH-1Y entry (named by 34.50 x and its partner 139.5 x; `_contenders`: a comb that holds two overlapping entries' tones
+names neither). Development: 12 -> 0; the open validation set 4 -> 1. The sealed set: read alone 71 of 133, none wrong,
+none of 78 others; in mixes (1,477 pairs) half of those named alone still named at -3.3 dB (-8.5 to +2.8), the ideal
+detector 17.5 dB more sensitive, no table aircraft named as another, 2 false names in 13,104 readings of others.
+Numbers: the PURSUE analysis, `analysis/corpus/audio_paper/round4_numbers.txt`.
+
+**Round 5 (2026-11-27/28): the reference version.** Jacob, 2026-11-27: this paper is to be the reference paper for
+`mcdonald audio`, so each reading is made as good as it can be made without one more wrong answer, then tested once.
+Nine agents worked in parallel (one of them building the sealed set) on development data only (scratch
+`audio-paper/round5/`: `RULES.md`, `LEAD.md`, and each agent's report): the training recordings, the held-out sets of
+2026-11-22, 2026-11-23, and 2026-11-25, the two open sets, the PURSUE and AARO tracks, ENF-WHU, AeroSonicDB's training
+clips, and the benchmarks' development splits (or, where a benchmark has none, material its protocol did not score). A
+new sealed set (`heldout_2026-11-28`, 522 spans of 363 clips from 347 shoots) was sealed before any change and is read
+once by the final code; the lead's validation sets (`val_2026-11-28`, and the reserve of 2026-11-25) were never tuned
+on. The work was merged in three integration rounds (r9a, r9b, r9c: branches `integ5`, `integ5b`, `integ5c`), each
+frozen and run on every study; r9b made 5 wrong readings in about 82,000 development mixes and 1 among the synthetic
+decoys, which the rules below now refuse, and r9c is the code these notes describe. The readings of a file's history are
+described where those readings are (placed steps and chunk marks under the clock's phase; two supplies and the bus guard
+beside them; one filter at two loudnesses), as are shots' echoes and syllables (impulses) and speech. This paragraph
+holds the naming paths and the record's low cut; passes and small multirotors follow it.
+- *Three entries* (`PROPELLERS`), each with a sourced speed, each second tone measured on development spans in flight:
+  - *CH-53E Super Stallion* (agent `rotors`), named by its four-bladed TAIL rotor's comb at 699 rpm (46.6 Hz): in its
+    own cabin the seven-bladed main rotor's comb (20.9 Hz) is faint (its long comb stands on none of 12 spans), and the
+    main rotor's blade-pass at the drive's fixed ratio, 0.4479 x the tail's, is the second tone (the main-to-tail ratio
+    as a helicopter's name, as the H-60's entry reads it the other way round). Roscoe (M.S. thesis, University of
+    Tennessee, 1993; the Naval Air Test Center's tests of 1985) gives every shaft of the drive: power turbines 14,280
+    rpm, nose gearboxes 6,323, main rotor 179, intermediate gearbox 4,271, tail rotor 699. On 18 in-flight spans of 15
+    DVIDS clips of 13 unit-months, each read on the tail rotor's own axis (`follow_comb`), the main rotor's blade-pass
+    sits at 0.4474-0.4485 x (14 spans) and every one of Roscoe's shafts within 0.07 % of what the recordings hold. Its
+    seven geared sources (`geared`: the main rotor's blade-pass and its 2nd and 3rd harmonics, the intermediate
+    gearbox's input, the nose gearboxes' output, the power turbines, and three gear-mesh tones at 14.14, 39.64, and
+    61.06 x) name it at 4 of 7 with the comb standing, or all 7 (chance: 0 of 16,928 placements where nothing is geared
+    to it; 11 of the 18 CH-53E spans). `measured_flight_hz` (45.91, 47.29) is the part of the measured 45.66-47.36 Hz
+    that MATCH's window holds. Read alone, 13 of 18 development spans (none before) and nothing else moved; on its own
+    mixing set named alone on 90 of 133 (68 %), half still named at -1.4 dB, none wrong in 1,596 readings an arm, and no
+    CH-53K (tail 48.0-48.1 Hz, without the CH-53E's gear-mesh tones) in 336. The window calls its comb "the tail rotor's
+    hum" (`hum`). The MH-53E has the same rotors; no recording of one was measured, and the name does not claim it.
+  - *UH-1N Twin Huey* (agent `rotors`): two-bladed main rotor at 324 rpm (FAA TCDS H4SW, Rev. 37: 314-324 rpm power on;
+    MIL-STD-810H, Table 514.8C-XIVa: 1P 5.40 Hz, tail 1T 27.7 Hz, both two-bladed), blade-pass 10.8 Hz under the band,
+    heard from x2 as a CH-47's is. Its second tone is the tail rotor's blade-pass at 5.1296 x (5.1292 and 5.1298 on two
+    cabin spans; 5.128 and 5.132 heard from the ground at the hover), and the name needs a `partner` too, a tone at
+    71.35 x (771 Hz; what turns there was not found) on all three cabin and cockpit spans in flight (three shoots) and
+    not heard from the ground: a tone near 55 Hz alone is where tracks carry hum's sidebands. `measured_flight_hz`
+    (10.64, 10.80). On its mixing set named alone on 17 of 21, none of 252 others. Measured on the spans it names (not
+    independent); its two tones alone stand together at 4.4 % of null placements, so it rests on the comb's tests too; a
+    UH-1H and the two-bladed AH-1 share its rotor speed and tail ratio, and no recording of either was measured (a
+    TH-1H, DVIDS 966241, passes the comb and the tail tone and is refused only by the missing 771-Hz partner).
+  - *T-6 Texan II* (agent `props`): a PT6A-68 turning a four-bladed Hartzell propeller at 2,000 rpm (FAA TCDS A00009WI,
+    Rev. 20; four blades by P15EA, Note 1). The engine is a free turbine: its power turbine turns 14.990 times a
+    propeller turn (FAA TCDS E26NE, Rev. 17: Np 100 % = 29,906 rpm at a propeller speed of 1,995), so the second tone is
+    predicted at 14.990 / 4 = 3.7476 x the blade-pass (500 Hz at 133.4 Hz) and was found there before it was fitted: in
+    step 3.7467-3.7481 x on 14 of 15 cockpit spans of 7 of 8 shoots (median 3.7475), 7-27 dB over its floor;
+    `measured_flight_hz` (133.41, 133.52) from 15 spans of 8 shoots. It lies 0.064 % under the propeller's 15th shaft
+    order (15 / 4 = 3.75), inside the tone's window, and an AeroSonicDB background clip with no aircraft, its lone lines
+    at 133.42 and 500.34 Hz (3.750 x), was named a T-6: so the entry has a `ceiling`, halfway to that order (3.7488),
+    asked on every naming path of its tone read between the bins (`_tone_over`, `_tone_place`; costs 9 of the lines' 61
+    namings in development mixes). On its own mixing set named alone on 67 of 105 (64 %), half still named at -10.1 dB,
+    none wrong in 1,428 readings an arm and no other aircraft in 3,528; read alone 12 of 15 T-6 spans in flight, and
+    none of 207 development recordings of other fixed-wing propeller aircraft. Other PT6As turning four-bladed
+    propellers (a King Air 200's, a TBM's) put their turbine at 3.771 or 3.768 x, 0.6 % off, outside the window. On the
+    ground the cockpit holds no tone.
+  - Not built, for want of a sourced speed or of recordings: CH-53K, AH-64, MH-65, UH-72; MQ-9, the P-3's own family
+    (3.385 x on 3 of 8 shoots, contending with the C-130), A400M, HC-144 and CN-235, C-146, C-145, C-23, C-27A, MQ-1,
+    AeroSonicDB's civil turboprops (no recurring non-integer order outdoors), and piston aircraft (no geared tone).
+- *The C-2A's ceiling* (agent `props`; `companion["ceiling"]` = (3.749 + 30 / 8) / 2 = 3.7495, by `_tone_over` on the
+  lines, the windows' tone, the tone in step, and the integrated reading). The pump's 2.4015 strokes an engine turn
+  times the gearbox's 13,820 / 1,106 engine turns a propeller turn is 30.006 a propeller turn: the C-2A's tone sits on
+  its eight-bladed propeller's 30th shaft order within what is measured (3.7481-3.7502; predicted 3.7508). Lines at 8
+  and 30 times one spacing near 147.4 Hz (two lone lines, or a comb of members 8, 16, 24, and 30 alone, drawn) had named
+  a C-2A. On development mixes the ceiling costs 6 of 348 right readings, all at -36 to -6 dB with the tone read at
+  3.7502-3.7526, none of the spans read alone, and makes no wrong reading. By ratio the tone cannot be told from that
+  shaft order, so a C-2A heard only through those two lines is refused by design (a limit).
+- *A comb on a codec's frame rate names nothing* (`_on_codec_frames`, `CODEC_COMB_HZ`, `CODEC_COMB_SIGMAS`; agent
+  `rotors`). An AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window: a CH-47 cabin planted
+  at 12 dB in PURSUE's PR39 (DOD_111689057, 5.8 s, three windows, its lines holding the AAC frame family; the `real`
+  study) was named a CH-53E on a searched comb fitted at 46.875 Hz with a chance peak of z 6.6 at 21.0 Hz. A comb within
+  CODEC_COMB_HZ (0.003 Hz) of an AAC or MP3 frame rate at any of CODEC_RATES is the encoder's frame lines, which hold
+  their frequency exactly, and names nothing: in the search's `comb_ok`, the geared tones' comb, the lone line, and the
+  integrated reading (at the candidate's place and at the followed one). Where the record's own lines read that codec's
+  frame family, the tolerance is CODEC_COMB_SIGMAS (two) of the comb's own fitted uncertainty (`_search_f0`'s sd) if
+  that is wider: on a record of a few windows the fit places a comb only so closely (r9b: a V-22 and a C-130J cabin
+  named CH-53E on PR39 at 46.878 and 46.879 Hz, sd 0.0061 and 0.0066, and an MQ-9 decoy from a candidate at 46.875
+  followed to 46.853). Of the 857 CH-53E namings of the development mixes, 2 lie within 0.003 Hz of 46.875 (its tail
+  rotor really turns there: 614 within 0.3 Hz).
+- *The record's own low cut* (`low_cut`, `LOW_CUT_EDGES`, `LOW_CUT_REF`, `LOW_CUT_PCT`, `LOW_CUT_DB`; agent `phone`).
+  The harness's phone arm (a 150 Hz-7 kHz band-pass run forward and back, a +-15 dB gain rider, AAC at 128 kb/s) is a
+  voice band's worst case; the phones measured (PURSUE's PR117/PR118, an iPhone 13, AARO's "Flyby", an editing app's
+  copy of a phone clip) cut at 35-100 Hz, -9 to -12 dB at 40-55 Hz and -21 to -26 at 28-32, ride no measurable gain, and
+  remove no steady tone; two chains like them were added to the studies (an iPhone-like one, a 4th-order high-pass at 45
+  Hz with a causal gain control and AAC at 160 kb/s, and one like PR117's). A phone's cost is the rotorcraft: the lines
+  never named a rotor through the harness's phone (0 of 2,443). The cut is read from the record itself: the floor of the
+  mean spectrum of its 4-s windows (each band's LOW_CUT_PCT-th, 20th, percentile) in the bands of LOW_CUT_EDGES (8-150
+  Hz), from the bottom up while each lies LOW_CUT_DB (20 dB) or more under the floor at LOW_CUT_REF (200-500 Hz); the
+  cut is the top of that run, or BAND[0] where the lowest band does not lie so. It is a reading of the chain, not of any
+  comb. The 38 released tracks read 12 Hz but the phones' PR117-PR119 (42) and Flyby (30), two NASA tape transfers (72,
+  16), and PR106 and PR107 (30, 72); cabins alone mostly 12, some 16-50 (their cameras' own cuts); through the harness's
+  phone 42-150, the iPhone-like chain 12-60, the PR117-like 12-72. The finding says it where it lies over BAND[0]
+  (`low_cut_said`, `low_cut_plainly`; field `low_cut_hz`), with the table's rotors whose blade-pass lies under it
+  (`_rotors_under`: their fundamental not heard is no evidence either way) and, at LOW_CUT_CALL (120 Hz) or more, that
+  the cut is more than the phones measured make (LOW_CUT_PHONES, 35-100 Hz): a call's, a voice memo's, or a messaging
+  app's copy. The sentence changes no reading.
+- *A rotor heard from above its low cut* (`read_high`, `READ_HIGH_M`). A low cut takes a rotor's lowest members, and the
+  lines then read what is left as a series on 2F or 3F: a CH-47 cabin (held-out 2026-11-22, DVIDS 955248) through a
+  phone with a 45-Hz cut gave series on 22.48 Hz (its x4, x6 ... x18) and 33.75 Hz (x3, x9, x15) while its own comb
+  stood on 11.242 Hz at 22 of 23 members, and `on_other` gave three quarters of its members to "another comb". A series
+  or lone line on m F (m = 2 to READ_HIGH_M = 4) is now F's own comb heard from above where F's long comb stands
+  (`_long_comb` asks its members off every 2nd, 3rd, 5th, and 7th to stand without the rest: a comb on m F fills only
+  every m-th). Not further: a CH-47's x6 is a T56's blade-pass (67.5 Hz). Read alone (487 pairs; release, harness phone,
+  iPhone-like, PR117-like): 185 / 115 / 153 / 150 -> 191 / 124 / 165 / 162 named, none lost, none wrong. The integrated
+  reading asks the same of a lines' series on m F (`read_high_ig`, `INTEGRATED_READ_HIGH`: all its lines F's harmonics,
+  and two of F's own members off every m-th standing).
+- *A rotor whose blade-pass lies under the cut* (`airframe_search`'s `freed`, `comb_up`). For a rotor or proprotor entry
+  whose blade-pass window lies under the record's cut, and only where the chain took the comb's bottom (its lowest
+  in-band member, the fundamental or a CH-47's x2, fails the fundamental's own test, SEARCH_TONE_Z), the comb is read as
+  one under the band is: from its first SEARCH_K members over the cut, its summed comb against its own null at 2,500
+  fundamentals (`comb_up`), SEARCH_MOST, SEARCH_MOST_UNDER, and the multiples' rule asked of those members, its
+  fundamental and its loudness not asked. Where the bottom passes it is read as before (an H-60 cabin whose camera's
+  floor lies 20 dB down under 50 Hz, held-out 2026-11-25 DVIDS 556528 from 4 s, holds its 17.2-Hz fundamental at z 12).
+  The row says `under_cut`. Read alone 195 / 157 / 186 / 191 of the 487 pairs (one reading through the iPhone-like chain
+  named two settings, which the next rule ends); mixing at one level of each pair (K = 1, five sets): right readings
+  through the harness's phone 793 -> 1,093, through the release encode 1,186 -> 1,224, no new wrong; the cost, 10 right
+  readings, each a cut read from the floor above members that still stand.
+  - *A codec frame line on the lines' paths* (agent rotors, after r9d; `_line_sd`, `_series_sd`, `LINE_REFINE_SD`
+    0.0029 Hz): a lone line within CODEC_COMB_SIGMAS (2) of its own uncertainty of a codec frame rate is the
+    encoder's frame line, whether or not the record's lines read that codec's family (a lone line has no other member
+    for a family to be read from); a series is refused within CODEC_COMB_SIGMAS of its own uncertainty where the family
+    is read, as the search's comb already is. The line's uncertainty is its spread over its windows over their root
+    (one window: 1 / WIN_S), in quadrature with the between-bin refinement's own bias (steady tones placed every
+    0.0125 Hz from 46.75 to 47.00 Hz read up to 0.005 Hz off, rms 0.0029). It ends a CH-53E named by a lone line at
+    46.878 Hz on the lead's validation set (a small UAS under AARO's DOD_110692805 at -24 dB) and changes no name in
+    613 development pairs (every pair on the five short or framed tracks, every CH-53E and UH-1N span), the CH-53 and
+    UH-1N sets, real, or airframes.
+  - *A propeller in the window* (`shaft_in_window`, `SEARCH_SHAFT_FREED`). The fundamental was the one test that told a
+    rotor's comb from a propeller's shaft orders there, and `shaft_of` asks only at the comb's own F: a C-130J cabin
+    (held-out 2026-11-25, DVIDS 826391 from 78 s) mixed 18 dB over NASA D024 read a 25-Hz cut, and its shaft orders on
+    17.007 Hz, the blade-pass 17.7 dB over every other order, gave an H-60 comb on 17.30 Hz (1.7 % off, out of
+    `shaft_of`'s reach) its x2 and x6 from their flanks, with a line at 80.0 Hz for its tone. A freed comb is now asked
+    whether a fixed-wing propeller of the table turns in the rotor's window: the record's highest local maximum at its
+    blade count times the window, where that propeller's MATCH reaches into it, standing SEARCH_BLADE_DB (6 dB) over
+    every other order of that shaft, another of which stands (a lone line there is no propeller's). In 11,688 mixed
+    readings (K = 1) no name changed, and in the 682 pairs on the tracks that carry a cut (16,320 readings) one: that
+    pair, H-60 -> nothing. It costs the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333
+    rpm on PR36's track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's
+    blade-pass, its other orders standing by chance). A version that asks the propeller's own second tone instead (agent
+    phone, 9e4222b) recovers those 2 but let a C-130 cabin be named an Osprey at 333 rpm at +24 dB on the lead's
+    validation set (no Osprey in the span's label text): one wrong reading against two right ones, so this code keeps
+    the form above.
+  - Tried and withdrawn: the long comb read over the cut only (a cut read at 72 Hz dropped x1-x4 though x2-x4 stood); a
+    comb under the cut read from above whether or not its bottom was taken (it named a 333-rpm Osprey beside the 397); a
+    comb freed only where no member under the cut stands (it gave up a third to a half of the gains); a comb freed only
+    where its bottom neither stands out nor stands at all (it would lose 116 of 271 freed right namings through the
+    release encode: true cabins hold a weak bottom too); its members over the cut read by `_peak_in` (it refused the
+    C-130J but lost 30 and 47 of about 500 right namings).
+- *One aircraft, one setting at a time* (`yields_to`, `_settings_apart`, `_over_cut_standing`, `APART_MIN`, `APART_N`,
+  `APART_P`; agent `phone`). A setting named with its fundamental not asked (`under_cut`) yields to another setting of
+  the same aircraft named in the record by the lines, by the search off the cut, or under the cut with more of its first
+  SEARCH_K members over the cut standing, unless the two combs are heard at different times: each heard beside the other
+  in under APART_MIN (half) of its own windows, APART_N (three) windows of each without the other, and so few windows
+  with both less likely than APART_P (0.05) by chance. Both ways: a 397-rpm Osprey's cabin through a phone (held-out
+  2026-11-22, DVIDS 673626) held a 16.61-Hz comb in 18 windows, 9 of them beside its own 19.80-Hz comb, and both
+  settings were named; an Osprey changes its speed between airplane and helicopter flight, and DVIDS 967062 is a montage
+  of both. Read alone (486 pairs read by both): 195 / 157 / 187 / 191 against the code of record's 185 / 115 / 153 /
+  150, none lost, none wrong, no other aircraft.
+- *A naming tone under the record's own cut* (`TONE_UNDER_CUT`; agent `rotors`). Under the cut the chain kept nothing
+  that does not stand out by itself, and a sum of windows each under its threshold reads the chain's leavings. A naming
+  tone there names only where the windows' own test hears it (`stands`): the tone in step and the integrated reading are
+  not asked. In r9b, through the harness's phone (cuts read at 72 and 85 Hz), an H-60 and a C-295 cabin were named
+  CH-53E by its 21-Hz main-rotor tone integrated, the windows' tone at z 0.1 and 0.7. With the codec guard's sd, on the
+  455 pairs that carried r9b's wrong readings at full scale: wrong or false 4 -> 0; right readings lost 9 (6 through the
+  phone by the integrated reading under the cut, 1 on a NASA tape under its own cut, 1 true CH-53E 0.020 Hz from 46.875
+  with sd 0.0139, 1 more through the phone under the cut); the CH-53's own set unchanged read alone (90 and 31 of 133),
+  its half level through the phone -0.6 -> +6.5 dB (the integrated reading through a phone had carried part of it).
+- *The tones integrated over every window* (`integrated`, `integrated_places`, `_Windows`, `_ring_z`, `INTEGRATED_*`;
+  agent `match`). Every reading above sums the record first and thresholds after, so a tone heard in a tenth of the
+  windows counts a tenth, and a rotor's tone that wanders 0.2-0.5 % is smeared over 3 to 14 bins. The round's ceiling
+  study (the 2026-11-25 mixes, release encode, of the pairs the code of record names alone): the ideal detector hears
+  half at -20.8 dB; told the tones only and reading the comb itself, -12.4; with the search's comb test at the true F,
+  -2.4; the method's tone test at the tone's true place with the ideal comb, -6.6; the method, -3.3. Given the comb, the
+  comb statistic is the largest loss (about 10-14 dB), the tone test about 5 dB, knowing F 0-2 dB; a blind integrated
+  detector unguarded names 79 table readings as another aircraft on that set (structural look-alikes); at the method's
+  false-alarm rate about 1-2 dB is to be had. So, for an entry no other path names, its tones are read window by window
+  and summed before any threshold, at the search's own candidates and the lines' series (at most FOLLOW_TRY + 1, four):
+  a tone's cell is the higher of two bins at its place, the highest within INTEGRATED_HALF (one) bin, capped at
+  INTEGRATED_CAP_TONE (13 dB), summed as it stands (`plain`) and as the likelihood ratio of a tone of unknown strength,
+  u - 1 - ln u for u > 1, capped at INTEGRATED_CAP_LR (`lr`: a tone heard in a few windows counts where it stands); a
+  fixed-wing tone at every place within the windows' own tone window of the comb's F (no farther than that test
+  reaches); a rotor's tone in step with each window's own fundamental, found within INTEGRATED_WANDER (0.4 %) of F from
+  its members to the 24th and to 420 Hz (INTEGRATED_COMB_K, INTEGRATED_COMB_TOP), capped at INTEGRATED_CAP_COMB (10 dB),
+  its place the mean of the windows' fundamentals. Each sum stands against the same reading at ratios INTEGRATED_RING
+  (2-8 %) off, the comb's shaft orders and the ring's places that hold a steady line of their own (INTEGRATED_LINES
+  robust spreads) left out, as a robust z; on a record under SEARCH_SHORT windows the tone must also beat every place of
+  its ring; tones are read to INTEGRATED_TOP (3 kHz: the UH-1Y's partner reaches 2,777 Hz), the UH-1Y's and UH-1N's by
+  the weaker of their two. A place names where the comb passes every test of `comb_ok` (the capped sum's z at
+  INTEGRATED_COMB_Z, 6, or the long comb) and the naming tone reaches INTEGRATED_TONE_Z (8), or the geared tones summed
+  INTEGRATED_GEARED_Z (12), each source at most INTEGRATED_SOURCE_CAP (6: a CH-47's seven reach 15.9 at most, an H-60's
+  five 13.4), and then passes every guard of the other paths (in flight, the codec's frame rate, the ceiling, the tone
+  under the cut, a tone on another comb or on another searched comb, apart, a sideband, a tone the lines gave to another
+  airframe, contended by another entry's tone in the windows or integrated) and two of its own: a stronger line just
+  beside a fixed-wing tone's window, and a fixed line within a followed rotor tone's reach holding more than the tone
+  (`INTEGRATED_STEADY_BESIDE`; a C-130J cabin's line near 78.5 Hz caught 0.9 Hz under an H-60 tail rotor's place). The
+  thresholds were set on the blind detector's null tails: at a comb z of 4 it named 35 other-aircraft readings of 13,104
+  (an NP2000 C-130H as a C-2A, MQ-9s, a C-27J, a P-8) and at 6, 4; AeroSonicDB's 1,479 training clips reach a tone z of
+  7.9 with the comb at 4. A rotor's comb is asked nothing of its fundamental here (`INTEGRATED_ROTOR_FIRST` False: with
+  the tests kept the path named 177 new readings of the 2026-11-25 mixes, without them 623, none wrong), except a rotor
+  beating within MATCH of a propeller's shaft speed (the H-60: a C-130J cabin, DVIDS 826391, had been named an H-60 in 5
+  of 1,410 readings with its fundamental at z -2.1 to 1.6); and a comb whose fundamental fails those tests is named by
+  its own naming tone only, never by its geared tones alone (an H-60's geared tones read at 17.2 Hz are a C-130J cabin's
+  own lines read at its propellers' 17.0 Hz). `INTEGRATED_ONE`: the integrated reading is the search's weakest evidence
+  and names one aircraft, none beside another named by any reading (826391 at -18 dB had been named an H-60 beside its
+  own lone line's C-130J), and an Osprey's setting only where its comb stands higher than the comb at either other
+  setting (DVIDS 673626, 396 rpm, had been named at 333 by this path alone at -6 dB); this cost 9 of the path's 570 new
+  right readings of that set, all on tracks that hold a T56 gunship of their own (PR117-PR119). Not adopted: scanning
+  the whole range in flight for places (`INTEGRATED_SCAN`: it changed one of 782 replayed readings, the search's own
+  candidates already sitting where the tones pass). The agent's own measure, on Cannon at full scale before the
+  integration's guards: +1,085 right readings over the five development sets, no new wrong.
+- *The light reading* (`measure(..., light=True)`). `heard`, which gives `flicker` the sound's look-alikes, reads only
+  the lines' families, so it skips the round's slow readings (the drones, the passes, the chunk marks, and the low cut's
+  field): with them the footage suite ran past its 1.5-hour limit on r9b (job 65699; the passes alone made `measure`
+  about 2.3 times slower on ground recordings, 1.8 -> 4.1 s a clip).
+- *Measured on the final integration (r9c), against the code of record 9c3653c, on development data only.* The mixing
+  test at K = 7 on the five development sets (81,816 readings, both arms): right readings 8,298 -> 9,761 through the
+  release encode and 5,151 -> 7,811 through the harness's phone, no new wrong or false reading (the 3 left are the code
+  of record's own: a UH-1Y over a track named an Osprey at 397 rpm, a CH-53K named a C-130 and a C-130J, a KC-46 named a
+  C-130 through the phone); on the 2026-11-25 set named alone 401 -> 487 of 971 pairs (phone 263 -> 407), half of those
+  still named at -4.1 dB (-3.3 before; phone -4.8, -3.9 before). Read alone, none wrong on any set (the table's spans,
+  now counting the new entries': 28 of 36 on 2026-11-22, 60 of 81 on 2026-11-23, 83 of 140 on 2026-11-25, 53 of 81 on
+  dev_2026-11-25); the diagnosis study's runs named 394 -> 396; synthetic decoys 4 of 1,050 and real decoys 1 of 1,680,
+  as before; AeroSonicDB's training clips none of 1,479; on the corpus no naming changed and no pass or multirotor
+  called; ALL SUITES PASS (job 68996; test_audio 389 checks). The lead's validation sets, read alone: `val_2026-11-28`
+  44 -> 52 of 87, the reserve 24 -> 24 of 45, none wrong. On the outdoor microphone (Argyle's 593 pieces, r9b): no
+  naming, the same mains (467) and timing steps, no chunk-mark period, no gun's rate set (the aircraft-only rule), and
+  four multirotor calls, each since refused but one (below). Numbers: scratch `audio-paper/round5/LEAD.md`.
+
+**Passes found without a band** (`passes`, `PASS_*`; round 5, 2026-11-27, agent `flyover`). RECORD 139's flyovers
+measured nothing (the completion round's flyover checks, above). Why, on 47 of its microphones set aside as development
+data before any was read (every fifth): below 1.5 kHz the channel holds no tone at all, only the jet's, the gear's, and
+the airframe's broadband sound, and `flyover` followed noise there. The A320's tones are its fan tones, heard at 1.9-4.0
+kHz on the approach and 2.0-2.6 kHz after it (rest 1,478, 2,180, 2,372, and 3,050 Hz forward; about 2,300 Hz aft): above
+FLY_FS / 2, sweeping up to 250 Hz/s (eight times what the follower's step allows; a 0.5-s window smears them over 60-120
+Hz), and fading for 1-2 s about the closest point (the fan's directivity), so that no tone spans it. Not units,
+harmonics, or bounds: the protocol's band held no tone, and the tool could neither reach nor follow the tones there
+were. Every microphone of RECORD 139 hears the same single pass, so the split holds out microphones, not passes, and its
+test reading is not independent of this development.
+- *The reading.* Sweeping tones are looked for anywhere in PASS_BAND (16-6,000 Hz), each followed at the window its
+  sweep needs (PASS_WINS: 0.5, 0.25 or 0.125 s, hop a tenth, at most PASS_STEP / W Hz a hop, 0.75 Hz s), in a
+  spectrogram first set against each bin's own median in time (what holds still is no pass's). Pieces and pairs of
+  pieces (one tone either side of a fade) suggest passes; the pass that explains the most tone-seconds is fitted to all
+  of them, each tone with its own rest frequency and one speed, range, and time (`_fly_fit_multi`, residuals in each
+  tone's own resolution). Where the tones lie on one side of the closest point, the trade is walked (PASS_TRADE, Mach
+  0.04-0.7) and the rest of the record read in the source's own frame at each step (`_pass_rest`); the step whose
+  rest-frame spectrum holds a tone highest over its own spread (PASS_REST_Z = 7; drawn one-sided passes with nothing on
+  the far side gave 4.2-5.2) places the far side. Its chance: the same search on the record played backwards (a straight
+  pass only falls in pitch; PASS_OVER, twice as much tone explained, and PASS_MIN_S, 4 s).
+- *Called, and measured.* An aircraft is called passing where its checks hold (`pass_checks`, as `fly_checks` with the
+  residual in each tone's own resolution and a speed at the fit's bound; all but the rest tones' trade), at PASS_V
+  (30-300 m/s; under PASS_V_SAY, 40 m/s, "or a road vehicle" is said), turning over (r0 / v) in PASS_THETA (a second) or
+  more, with PASS_SPAN (1.5) turnovers of tone, and the record PASS_LEVEL_DB (4 dB) louder about the closest point than
+  the quietest quarter of the rest (cabin spans the search had called stood -3.7 to 1.8 dB); not where its tones are
+  heard in under PASS_COVER (40 %) of the time they span AND the level's correlation with spherical spreading is under
+  PASS_RHO (0.3) (voiced fragments of the Apollo 14 debriefing tape, NASA D026, made a "pass" at 0.26 and 0.09); its
+  speed and range are measurements only where no check fails, the trade included. The kind comes from a comb among its
+  rest tones (PASS_KIND_MEMBERS, three; PASS_KIND_COMB: 8-30 Hz a rotor, 30-300 Hz a propeller), else from its
+  rest-frame spectrum; no comb and every tone over PASS_KIND_FAN (400 Hz), a jet. `measure` reads passes on any record
+  not made on an aircraft (`PASS_IN_MEASURE`; a microphone that rides with an aircraft hears its machinery without
+  Doppler), and `flyover` is unchanged.
+- *Development.* RECORD 139's 47 development microphones: measured on 42 (none before; closest range 0.926 of the truth,
+  16-84 % 0.913-0.939; speed 1.013, 1.009-1.022; closest time 0.08 s early; none wrong; all 42 "a jet's"); the drawn
+  self-test of the harness 88.0 m/s and 185 m (`flyover` there: 83.3 m/s, 164 m). AeroSonicDB's training folds: 198 of
+  526 aircraft called (37.6 %; turbofans 102 of 397, turboprops 85 of 96, pistons 9 of 29, turboshafts 2 of 4), 79
+  measured, 2 of 953 background clips called; the kind right for 61 of 65 "propeller" calls and 26 of 26 "jet", 0 of 3
+  "rotor". None called on 487 cabin spans (two MQ-9 spans heard from the ground are called, rightly), the training
+  cabins and decoys, or the PURSUE and AARO tracks. Every other reading of every study unchanged.
+- *Outdoors* (Argyle, the lead's runs). On the 593 test pieces 53 passes are called; against ADS-B about 10 of the 52
+  that can be scored are aircraft within 10 km beyond chance, 6 of 21 passes within 3 km and 5 of 35 at 3-5 km are
+  found, and beyond 5 km no more than chance; of the 2 measured passes that can be checked, 1 is right and 1 wrong. On a
+  truth set of 272 ADS-B passes from the flyover study's hours that hold none of the test pieces: 134 found, 80 called
+  (propellers 46 of 61, helicopters 14 of 16, jets 19 of 193), 41 measured, range within 25 % on 36 and speed within 25
+  % on 38 (within 10 %: 24 and 33). Rules that would have said "measured" more strictly were tried there and not
+  adopted: one tone half a turnover either side of the closest point left 2 of RECORD 139's 42, and a +-30 % trade, the
+  tones' coverage, or the kind alone removed one or two passes each, which is fitting. So outdoors the reading is a
+  detector of aircraft within about 5 km, and its speed and range hold as the truth set says. Not built: passes with no
+  tone at all (broadband), a jet's tones integrated along candidate curves, a rotor's kind from its blade slap.
+
+**A small multirotor** (`drones`, `drones_said`, `drones_plainly`, `DRONE_*`; round 5, agent `drones`). A small electric
+multirotor is heard as harmonic combs on its rotors' blade-pass (or shaft rate), one a rotor, a few percent apart,
+whose speeds its flight controller changes all the time, so no member holds still for a 4-s window: DREGON's second room
+(IDEAS Ac16) has four rotors within 7 % of each other, each wandering 2-8 % in 4 s, and gave no line and no series. From
+the ground there is no motor tone at p/B times the blade-pass under 4 kHz (DroneNoise: the half and fractional orders
+lie within 1.5 dB of the orders beside them), so the combs themselves are the signature.
+- *The reading* (every record, any platform). Frames of DRONE_WIN_S (0.5 s, Hann, zero-padded DRONE_PAD times) every
+  DRONE_HOP_S (0.25 s), each bin's excess over its running median (MEDIAN_HZ), on a log grid of DRONE_LOG_STEP (0.1 %)
+  from DRONE_LO to DRONE_TOP (30 Hz to 4 kHz), capped at DRONE_CAP (10 dB), a cell's maximum over DRONE_TOL_CELLS either
+  side; the members k = 1 to DRONE_K (16) summed for every fundamental in DRONE_F (40-1,000 Hz), each fundamental
+  standardized against DRONE_NULL_N (24) combs whose members k >= 2 are moved DRONE_NULL_OFF (2-8 %) off k F (their
+  level and spread from DRONE_STATS_FRAMES frames). In pieces of DRONE_SEG_S (6 s) every DRONE_SEG_HOP_S (3 s) the comb
+  is followed by the path of largest mean that moves at most DRONE_SLEW (3 %) a frame (Viterbi), and scored as z against
+  the null combs followed the same way.
+- *Named* where, in a piece, the first comb stands z >= DRONE_Z (8) and is held (frame z DRONE_FRAME_Z, 2.5) in
+  DRONE_PRESENT (75 %) of the frames; it wanders as a controlled rotor does (median step DRONE_STEP, 0.3 %, a frame;
+  spread DRONE_WANDER, 0.7 %, over the piece; drones 0.4-1.5 % and 0.7-5.4 %, governed propellers, rotors, clocks and
+  supplies 0.0-0.6 % a frame); the sound holds its level (DRONE_LEVEL_DB: the half-second levels' 90th less 10th
+  percentile at most 25 dB; drones' pieces 6.9 at the median, 22.1 at most; a UH-60 cabin clip gated on and off by its
+  recorder 43.8, speech 24-28); the comb is no family the lines explain (DRONE_KNOWN_TOL, 0.4 %: mains, bus, hum, frame
+  rate, codec, clock, steady series); and a second comb, the first's members masked (DRONE_MASK: 6 Hz or 0.5 %), lies
+  DRONE_PAIR (3-30 %) from it, z >= DRONE_Z2 (6) against half as many null paths, held in DRONE_PRESENT2 (70 %) of the
+  frames. Up to DRONE_TRIES (3) combs are tried a piece, each under the earlier ones' members masked (a DVIDS quadcopter
+  clip's steady 59.34-Hz camera hum, z 17-28, stood over the drone's comb in every piece). Pieces whose combs lie a
+  whole number of octaves apart (within DRONE_OCTAVE) are one comb read on its shaft rate and its blade-pass.
+- *Refused as one machine.* A pair whose ratio holds while both move is one geared machine, not two rotors: within a
+  piece (DRONE_LOCK_SMOOTH, DRONE_LOCK_MOVE, DRONE_LOCK_SHARE: an MQ-1 on a taxiway, its engine and propeller through a
+  2.43:1 gearbox at 0.8233, 0.8228, and 0.8234 in three pieces, ratio spread 0.07 of the comb's own, drones' 0.18 at the
+  1st percentile) or across DRONE_LOCK_PIECES (3) pieces holding one ratio within DRONE_LOCK_ACROSS while their combs
+  lie DRONE_LOCK_SPAN apart. *A slower shaft*: where the comb's primitive sub-orders k / m (m = 4 to DRONE_SUB_M, 16),
+  read over DRONE_SUB_S (60 s) within DRONE_SUB_BAND of its fundamental, stand DRONE_SUB_DB (1.2 dB) over the places
+  beside them, the comb is an engine's or a gearbox's orders (8 or more lines a fundamental), not a small rotor's
+  blade-pass, whose shaft makes halves or thirds at most: development drones at most 0.72 dB (131 named recordings); on
+  the outdoor microphone a machine near the site 1.62 dB (combs at 8 and 9 times a 12.7-Hz shaft) and a road vehicle
+  1.99. *A passing aircraft* (`drones_vs_passes`, `DRONE_PASS_*`, in `measure` after both readings): a piece within a
+  called pass's heard stretch, widened by DRONE_PASS_TURNS (one) turnover either side, of a pass at DRONE_PASS_V (30
+  m/s, the pass reading's own floor) or faster, with DRONE_PASS_TONES (two) and half of its rest tones, Doppler-shifted
+  to the piece's middle, within DRONE_PASS_TOL (1.5 % of F) of the combs' members, is that aircraft's
+  (`aircraft_pieces`); by chance a tone falls so about 6 % of the time.
+- *Said.* The finding gives the combs, their wander, and the rotors' speed, also where no line holds; the half orders
+  (DRONE_HALF_J, DRONE_HALF_DB: halves 2 dB over the quarters beside them) say a two-bladed blade-pass, and the rotors'
+  speed is then given once (Yuneec H520E 3.6-5.1 dB; DREGON on board at most 1.3), else both ways. It names nothing
+  itself.
+- *Measured* (development; the final gates DRONE_Z, DRONE_Z2, and DRONE_PRESENT2 were set on the negatives that failed
+  the earlier ones, two C-130Hs passing a camera together, DVIDS 752745, and 5 of 858 mixtures, so the sealed reading is
+  their first test). No multirotor in 2,174 recordings without one (PURSUE 30, AARO 34, controls 32, 489 spans of the
+  spent sets, AeroSonicDB 1,479, Svanström 40, ARIS 17, D3Set on the ground 23, DREGON 21, a calibrator 9) or in 858
+  mixtures of cabin spans with tracks. Named: DroneNoise hovers 27 of 28 and flyovers 30 of 81 microphones;
+  Mięsikowska's hovers 150 of 180 (with speech 65 of 180); Svanström 2 of 20; ARIS 6 of 25; D3Set 2 of 153 pieces; DVIDS
+  4 of 27 clips; DREGON's on-board tails 0 of 9 (its on-board microphones hear the downwash, and the second comb is weak
+  there). The rotors' speed: D3Set's best comb within 2 % of k times a motor's blade-pass in 66 % of 67 pieces (90 %
+  within 5 %, median 0.998), DREGON's tails 8 of 9 within 2 %. On the outdoor microphone r9b called four pieces: two
+  refused since by the slower shaft (a machine, a road vehicle), one by the passing aircraft (a propeller aircraft about
+  3 km off, 8 of its 9 tones on the comb), and one, a propeller aircraft passing about 2.6 km off, still named on one of
+  its pieces. About 0.08 s of processor time a second of sound. Not built: a fixed-wing small drone (one propeller is
+  one wandering comb, as any engine's); music and two aircraft passing together are the risks left.
+
+**The two channels: two microphones, one line copied, or two lines** (`channels`, `channels_said`,
+`channels_plainly`, `CH_*`; added 2026-11-30, IDEAS Ac30). The stage reads a downmix, so it could not tell a phone
+filming a screen from a recorder's own sound line. Jacob asked for exactly that on the audio paper's earlier public
+copies of PR123, PR124, and AARO's Al Taqaddum clip. Two microphones a short distance apart in a room hear the same
+sound at low frequencies and different sound at high ones. In a diffuse field their magnitude-squared coherence falls as
+sinc^2(2 pi f d / c), reaching its first zero near c / 2d (Cook, Waterhouse, Berendt, Edelman and Thompson 1955). One
+signal copied to both channels keeps a coherence near 1 at every frequency, and a signal per channel one near 0.
+
+- *The curve.* Both channels at 16 kHz; 2048-sample Hann windows every 1000 samples, their cross and power spectra
+  summed per 1-s block; the coherence of each 1/6-octave band from 63 Hz to 4 kHz (CH_TOP: over it AAC's intensity
+  stereo makes the high bands one signal; the Omaha radar copy's top band read 0.9 at 5.7 kHz) is the median over its
+  bins.
+- *The layout.* `one channel`; `silent`; `one silent` (digital silence, or 60 dB under the other); `copied`
+  (side-to-mid power -40 dB or less, or nine bands in ten at 0.98 or more, from about 1 s: the released copies read
+  0.989 or more, PR111 0.973 in one band at its wall); `too short` (under 4 s otherwise); `separate` (every band 0.15
+  or less: the released ones 0.084 or less); `two microphones` (the bands up to 160 Hz at 0.8 or more, and a dip of
+  0.4 or more to the deepest 3-band running median under 2.5 kHz); `related` (the rest: a mix, a tape's two tracks,
+  microphones in wind); `parametric` (HE-AAC v2 rebuilt the two channels from one: not read).
+- *The spacing.* For two microphones, A sinc^2(2 pi f d / c) + B (0 <= B, A + B <= 1) is fitted from 63 Hz to two
+  bands past the dip, d from 2 to 60 cm; a 95 % interval from 200 draws of 5-s groups of blocks where there are four
+  or more. A size is said (a camera's pair under 6 cm, a phone's or a tablet's under 25 cm, wider) only where the fit's
+  rms is 0.12 or less and the channels do not agree again above the dip (a running median of 0.9 or more): PR-017, a
+  phone, recovers from 1.6 kHz and an iPhone 13 recording from 2 kHz, the phones' own processing, and PR-017's fall
+  alone fitted 39 cm where a phone's microphones are about 15 cm apart.
+- *Each steady line* of the record, over at most 300 s in 4-s windows: the coherence, the phase difference with its
+  standard error (Bendat and Piersol), and the level difference between the channels at the line. A steady phase of
+  more than 3 degrees and three standard errors is `air`: a sound from one place reaches the two microphones at
+  different moments. The same phase is `same`: made inside the recorder or mixed in, or a sound from straight ahead,
+  which it cannot exclude. A line whose largest possible phase at the spacing (360 f d / c; 10 cm where none is said)
+  is under 6 degrees is `too low`; one under 0.8 coherence is `unsteady`.
+- *Stretches of one signal* inside a two-microphone record: runs of three or more 1-s pieces at 0.99 coherence or more
+  and side-to-mid power of -25 dB or less over 300-2000 Hz, none 20 dB under the median piece: a sound mixed in on a
+  wire (narration, music), found to about a second (a window across an end mixes the two).
+- *Voices*: the impulses' voiced bursts (and the speech option's segments) at 1-3.4 kHz: under 0.8 coherence heard
+  through the air, 0.97 or more with -25 dB side-to-mid power mixed in on a wire.
+
+Development data: the 36 released tracks with sound and the field set's copies, read first outside the toolkit (uap
+`analysis/tools/audio_copy_chain.py`, `analysis/corpus/audio_copy_chain/`). A fixed-band first test missed PR-017, which
+set the dip and the recovery rules. On them: PR117-PR119, PR111, the FLIR, Gimbal and Go Fast videos, and 13 others
+`copied`; PR36 `one silent`; PR44 and NASA D026, D027 `separate`; PR072 (a phone, 10 cm, 9-10) and AARO's Flyby (filmed
+by the pilot, 14.5 cm) `two microphones`; PR-017 two microphones recovering; Puerto Rico, the Animation, PR-002 and NASA
+D010, D011, D014, D024, D025 `related`. The copies: Omaha 12.7 cm (10.2-15.5), the Omaha radar video 19.5 cm with a
+483.21-Hz family in the air, Al Taqaddum two microphones with a poor fit. Tested: five portable tests in
+`tests/test_audio.py` (diffuse fields of 150 sources at 4, 8 and 15 cm through AAC: 3.7, 7.2 and 13.7 cm; copies, two
+lines, a silent channel, a mix, 3 s; phones' high band made one signal; 8 s of one signal at 10-18 s found at 10-17 s;
+a tone 40 degrees off axis read at 77 degrees where 73 are expected, one added to both channels the same, 20 Hz too
+low) and `test_channels_cases` in `tests/test_golden.py` (six released tracks). About 0.3 s of processor time for a
+minute of sound.
+
+*The test* (uap `analysis/corpus/audio_channels_test/`: PROTOCOL.md fixed before the reading, score.txt, and a post-hoc
+diagnosis). The set `channels_2026-11-30` (152 items, sha256 of SHA256SUMS 9c6f3db...; three private phone clips kept
+apart) was built by an agent blind to this code and labeled from how each file was made. It was read once, by 432fc5d,
+through `measure`, as the .m4a (ffmpeg's AAC at 96 kb/s) and the WAV. No item not made by two microphones was called two
+microphones: copied 24 of 24, separate 24 of 24, one silent 20 of 20, related 10 of 10. No two-microphone item was
+called copied or separate. Of the 72 pairs under 50 cm apart, 15 were called two microphones (16 from the WAV) and the
+rest `related`. By how they were made: DREGON with its motors off 9 of 9, RECORD 139's flyover pairs 4 of 5, phone clips 2
+of 3, and DREGON in flight 0 of 52, where the rotors' wash on its own microphones takes the low bands' agreement to
+0.001-0.07 (the trap of microphones in wind). Where a size was said, the spacing ran low: fitted over true 0.75 in the
+median (0.32-1.32), 6 of 13 within a quarter, and 4 of 13 intervals holding the truth. So the spacing is a rough size,
+not a measurement. Inserts were found to 1.5 s in all four pairs read as two microphones; the other ten lay in pairs in
+flight. One stretch was found where none was planted, in an app-edited phone clip whose sound may hold one. Planted
+tones in pairs read as two microphones: 3 of 3 in the air and 1 of 1 from the recorder.
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a
 tape dub with mains, the bus and its NTSC clock, and the NASA, Ruppelt and IIR records are ground recordings: mains
-hum (four as clocks, five through a transport), sidebands, and one possibly retimed transfer (D008).
+hum (four as clocks, five through a transport), sidebands, and one possibly retimed transfer (D008). Round 5 (r9c, the
+152 PURSUE and 34 AARO records read whole): no naming changed, and no pass or multirotor is called. What moved: the
+joins' period on PR113 and NASA D009, and their steps placed (on D027 and AARO's DOD_110692805 too); chunk marks on
+PR36, PR44, PR113, and AARO's PR-002; PR106's two supplies; the band edges compared on Gimbal, D010, and PR-017 (one
+filter) and PR111 (two stages); and the impulses: no record is said to be within a gun's rate any more (the eight NASA
+tapes and Ruppelt's lecture were), 171 of the PURSUE records' 191 regular bursts are now syllables, and PR119 is read.
 
 ## 12. Frequencies with their errors, and the codec's slice, in `mcdonald flicker` (added 2026-10-17)
 

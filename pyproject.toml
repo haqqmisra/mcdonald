@@ -60,6 +60,9 @@ gui = []
 # builds are the same module. A computer that has a CUDA toolkit installed already needs only `cupy-cuda12x` or
 # `cupy-cuda13x` itself. CuPy needs NumPy 2.
 gpu = ["cupy-cuda12x[ctk]>=14"]
+# What was said, for `mcdonald audio --speech` (audio.speech): Whisper through faster-whisper (CTranslate2), never
+# required; the model's weights (0.5-3 GB) are fetched from Hugging Face the first time.
+speech = ["faster-whisper>=1.1"]
 gpu-cuda13 = ["cupy-cuda13x[ctk]>=14"]
 
 [project.scripts]

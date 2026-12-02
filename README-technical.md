@@ -307,6 +307,11 @@ mcdonald flicker CLIP.mp4 --track track.csv --scene-shift --json
 # What does the sound track record? The codec, a supply's hum (a clock), a propeller (the platform), and where
 # each folds through the frame rate (no track needed; a sound file works with --fps)
 mcdonald audio CLIP.mp4
+# ... and what was said (needs pip install "mcdonald[speech]"): Whisper large-v3-turbo with a voice gate by default;
+# small.en is faster, large-v3 more accurate; the radio prompt for air traffic and crew radio; the gate off for keyed
+# radio it drops, knowing that Whisper then writes words on noise (docs/method.md section 11, "Speech")
+mcdonald audio CLIP.mp4 --speech
+mcdonald audio CLIP.mp4 --speech large-v3 --speech-prompt radio --speech-vad off
 
 # A screen filmed by a phone: hold the display still, and write the display's own video (frame n = frame n),
 # CLIP/clip_stable.mkv, for every other command to run on; --to-clip carries a track made on it back to the clip

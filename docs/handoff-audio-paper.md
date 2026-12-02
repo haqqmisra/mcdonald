@@ -12,7 +12,88 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## START HERE: IMPROVEMENT ROUND 2 -- NAMING AIRFRAMES (Jacob, 2026-11-25, for a new session)
+## STATE 2026-11-30: THE TWO-CHANNEL READING ADDED (start here)
+
+Jacob, 2026-11-30: "build it on a branch. it will be some time before the paper is submitted, so let's include it" --
+a reading of a file's two channels (`channels`; method §11 "The two channels"; IDEAS Ac30), so that the stage tells a
+phone filming a screen from a recorder's own sound line. It was built on branch `audio-twomic` from 606a883: reading
+432fc5d, docs and goldens after it, src unchanged since 432fc5d. The code of record for the paper moves from 606a883 to
+this branch's head, which is 606a883 plus the reading. Every other field of every reading is unchanged: the round-5
+corpus harness (PURSUE 152, AARO 34) and T4's field-set reader (94) on the snapshot were compared field by field with
+606a883 (uap `analysis/corpus/audio_twomic/compare_*.txt`): 279 identical, one differing only by a NaN in both. The
+sealed tests (T1-T4) stay 606a883's. The reading's own test is a known-answer set built blind by an agent
+(`/models/data/mcdonald/channels_2026-11-30`; private phone items in scratch), read once by a protocol fixed first (uap
+`analysis/corpus/audio_channels_test/`): no false two microphones in 78; 15 of 72 pairs found (all 17 out of the wind
+but two; none of 55 under a drone's rotor wash); spacing low (median 0.75). The 0.6 line (open question A3 on rel-0.6)
+merges `audio-paper` when its code is final: it is again final at this head, with the reading.
+
+## STATE 2026-11-27 (later): ROUND 4 ADOPTED; THE FINAL CODE
+
+**Round 4 is on the branch** (this commit's parent chain: round 3 e790b2e, then round 4). Three agents removed the wrong
+names the new mixing test found on development recordings (scratch `/hugespace/scratch/mcdonald/audio-paper/round4/`,
+`LEAD.md` there; each agent's report in `agents/<name>/REPORT.md`): a comb names an airframe only inside its blade-pass
+range measured in flight plus a margin (0.2 % propellers, 0.3 % rotors; `_in_flight`, `FLIGHT_MARGIN*`), on every naming
+path; a blade-pass on a slower machine's comb names nothing (`_slower_comb`), and a comb with no fundamental in the band
+needs four of five members (`SEARCH_MOST_UNDER`); and a UH-1Y entry (Jacob: "Add it, cite NAVAIR"), named by two geared
+tones (34.50 x and 139.5 x), with "one comb is one aircraft's" between contending entries (`_contenders`). Development
+mixing study: wrong or false readings 12 (8 pairs) -> 0; the lead's validation set dev_2026-11-25 (never tuned on):
+4 -> 1 (a UH-1Y over AARO PR-017, whose own lines near 1,095 Hz complete an Osprey); UH-1Y named alone on 5 of 9 of its
+spans; nothing else named; named alone and half levels unchanged for the other aircraft. ALL SUITES PASS (job 54264,
+4,701 checks). The section below is the state before round 4.
+
+## STATE 2026-11-27: ROUND 3 ADOPTED, ROUND 4 (wrong names in mixes) IN PROGRESS
+
+**Round 3 is on the branch** (Jacob, 2026-11-26: "Adopt it without the passage rule and update the paper"): a C-130's or
+C-130J's comb of two members (`_few_members`), a helicopter's geared tones ranked and summed at a found comb
+(`tones_summed`, the CH-47's `geared["more"]`), and a guard for the propeller entries (a searched tone on a member of
+another searched comb is that comb's: `SEARCH_OWN_K`). The round, its measurements, what was tried and dropped, and what
+was found about 72e7113 itself are in the PURSUE analysis repository, `analysis/corpus/audio_round3_prototype/README.md`
+(and the lead's notes beside it); the ceiling study that started it is `analysis/corpus/audio_ideal_detector_72e7113/`.
+On development data: planted cabins at 24 dB 358 -> 383 of 692 (through a phone 297 -> 319), no false-naming count
+moved, Argyle none of 593. ALL SUITES PASS (job 49985: 4,662 checks, audio 222, golden 307).
+
+**Not yet done for this code, on purpose:** the final studies, the sealed set, the paper. Jacob's decisions of
+2026-11-26/27 (asked as multiple choices): (1) the planted study of cabin recordings is replaced by a new MIXING TEST
+(the PURSUE analysis, `analysis/tools/audio_mixtest.py`; protocol in `analysis/corpus/audio_mixtest_heldout_2026-11-25/`):
+the sealed set's spans mixed into the tracks on a broadband scale, floor to plateau, with the ideal detector beside it
+and intervals from whole clips and tracks; (2) the sealed set is read alone once more by the final code, paired with
+72e7113's reading; (3) **fix first, then test:** the pilot on development recordings found 2 of 143 mixed pairs named as
+the WRONG aircraft at some level (by 72e7113 too), so the mixing test is first run at full scale on development
+recordings, guards are built, and only the final code reads the sealed set. So the code of record for the paper is NOT
+this commit but round 4's result; `main` is untouched; nothing is pushed.
+
+## STATE 2026-11-26: ROUND 2 IS DONE
+
+**Code of record: 72e7113** (branch `audio-paper`; frozen snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-72e7113`;
+ALL SUITES PASS on b6f5a25, the same code: job 42474, 4,643 checks). `main` holds the branch as it was before the round
+(fcb8957, merged on Jacob's word of 2026-11-25); round 2 is NOT merged into `main`:
+`git -C /hugespace/models/mcdonald merge --ff-only audio-paper` does it (a fast-forward). Nothing is pushed or tagged.
+
+**The result** (uap `analysis/corpus/audio_paper/round2_numbers.txt`, uap commit 5fab8f9d; "Round 2: log" below has every
+step): the new sealed set, read once by each code, 44 -> 64 of 121 right, none wrong, none of 90 other aircraft named
+(the code of record named one); planted cabins at 24 dB 41 % -> 52 % (through a phone 18 % -> 43 %), and 88 % where the
+second tone itself stands 6 dB over the track's noise; every false-naming count equal or lower.
+
+**Paper:** draft 4 is a LOCAL commit in `manuscript/audio` (4ea1e1c; not pushed to Overleaf: Jacob's word), preview at uap
+`analysis/corpus/audio_paper/main_draft4_preview.pdf`. It runs to six pages by 21 lines of references (draft 3 filled
+five exactly). Cuts are Jacob's to choose; candidates, each about two to four lines: the sentence on synthetic tones
+(Validation), the "Public benchmarks" paragraph under Table 2, the earlier version's counts on the sealed set, the
+tone-level sentence, the table's third MV-22 row's range. Left out for length, with their numbers in
+`round2_numbers.txt`: the open validation set (25 -> 39 of 64), the first sealed set as development data (40 -> 54 of
+72), AeroSonicDB's training clips (1 -> 0 of 1,479), the comparison with the earlier version on the planted study, the
+CH-47's tone family, and what turns at the C-130's tone (a nine-piston hydraulic pump: its source, FAA data sheet
+E-282, was read from an archive capture and needs a person's re-read; `refs_check.md`).
+
+**Jacob's:** push the paper; merge round 2 into `main`, tag, release, Zenodo; the 17 usual first citations for order
+tracking that no agent could read (uap `analysis/methods/audio_order_tracking_refs.md` marks each); co-authors, funding.
+**Spent:** `heldout_2026-11-25` (read once by each code) and `dev_2026-11-25` (read at each integration round as the
+validation set; never tuned on). For a later round: the reserve of 65 reviewed, never-analysed spans
+(scratch `audio-paper/reserve_reviewed_unused_2026-11-25.tsv`), and IDEAS Ac18-Ac22 (flight decks; a UH-1Y entry once
+its rotor speed is sourced; the tone's window from the comb's own uncertainty; the two-member comb; what turns at the
+unexplained tones). `/models/data/mcdonald/README.md` and its checksum list still name none of the held-out sets.
+Scratch to delete when no longer wanted: `round2/agents/wpb/cache` (18 GB), `round2/agents/*/cache*`, `bank`.
+
+## ROUND 2 AS IT WAS SET UP (Jacob, 2026-11-25; done 2026-11-26)
 
 Jacob, on the paper's abstract ("recordings made inside aircraft were named correctly in 41 % of trials at the loudest
 level tested"): "Can't we do better than 41%?" Then: "That is fine. We want mcdonald audio to be as good as we possibly
@@ -83,6 +164,217 @@ Cannon); `docs/method.md` §11; memory note `mcdonald-audio-paper`.
 
 **Done when:** the named share at 24 dB rises clearly on development data with no rise in false namings, the new sealed
 set has been read once on the frozen code, and the paper carries the result, good or bad.
+
+## Round 2: log (from 2026-11-25)
+
+**How the round is run.** Workspace `/hugespace/scratch/mcdonald/audio-paper/round2/` (arthur): `RULES.md` (what every
+agent works by), `eval.sh SNAP OUT diag|airframes|real|heldout22|heldout23` (one study on one frozen copy; `--summary`
+prints its table), `proto/` (its own git, from the branch at 4b6a21f: `audio.py` is the code of record 50d5c53 but for
+`refine`'s docstring), `agents/<name>/` (each agent's clone, snapshots, outputs and `REPORT.md`), `rounds/rN/` (frozen
+integration rounds). Agents: `sealer` (the new sealed set `heldout_2026-11-25` and an open `dev_2026-11-25`; working
+folder scratch `audio-paper/airframes4/`), `wpa` (the fundamental), `wpb` (the order-tracked second tone), `wpc` (combs
+never found, guards, MV-22 967062), `hdiag` (why the spent held-out sets' recordings, read alone, are not named), `lit`
+(references read and checked, and the gear trains behind each second tone: uap
+`analysis/methods/audio_order_tracking_refs.md`). The lead merges the agents' changes by hand into `proto`, freezes a
+round, and reruns everything on it.
+
+- 2026-11-25: Jacob: "Go ahead and merge to main first." `main` (c87311a) merged into `audio-paper` (48c1422, no file in
+  common); `refine`'s docstring corrected (4b6a21f); ALL SUITES PASS on 4b6a21f (job 29121: 4,551 checks, audio 114,
+  golden 304); the counts of record raised to them (fcb8957); **`main` fast-forwarded to fcb8957** (local; not pushed, not
+  tagged, version still 0.5.10). Round 2's work goes on the branch `audio-paper` from there.
+- 2026-11-25, `hdiag` (report `round2/agents/hdiag/REPORT.md`; per-span tables in its `out/`): why the spent held-out sets,
+  read alone, are not named. 11-23 set, 32 misses: a guard refusing a sound case 9, the tone absent with the comb strong 9
+  (six are flight decks or cockpits: a T56 flight deck has the tone 3.8-4.8 dB over its floor, a cabin 12.9-23.9), F
+  misread 3, the tone under the thresholds 3 (by 0.3-5.6 dB), off the entry 3, nothing to hear 3, comb missed 2. Ceiling
+  with the curable ones cured: 57 of 72, 59 with a third MV-22 entry; 11-22 set 32 of 36. **Why the search misreads F:**
+  where every member is over SEARCH_CAP the capped sum is exactly flat (CH-47 420225: 44 grid points, 2.2 % wide) and the
+  grid takes the flat top's low edge; `_comb_f0` cannot climb back from more than 0.6 %; 32 of 40 misreads are low, and
+  the CH-47's F is 0.4-1.2 % low on 15 of 23 spans. The refined F is not held to MATCH (P-3 465041 ended 1.72 % off an
+  MV-22's and is 0.04 short of being named). **About the aircraft:** the MV-22 has three rotor settings in steps (333,
+  397, about 410 rpm: 20.41-20.60 Hz, the same 55.49x tone; the table's note on 409 rpm was wrong); the CH-47's 61.44x is
+  the 6th member of a family on 10.24x (115.2, 345.6, 691.2 Hz); the P-3's tone holds near 1,583-1,599 Hz and does not
+  follow the blade-pass; the C-27J carries the C-130J's tone (5.3905). `hdiag` is now building these into the table.
+- 2026-11-25, `lit` (uap `analysis/methods/audio_order_tracking_refs.md`): the T56 C-130's and C-130J's tones fit a
+  nine-piston engine-driven hydraulic pump on a geared pad (2.403 an engine turn for 2.4006-2.4015 measured; the C-130J's
+  on the condition of nine pistons); the P-3 has no such pump; the H-60's ratio from tooth counts is 4.6136; the CH-47's
+  61.4387 is six a turn of its synchronizing shafts; the MV-22's is not found; MQ-9: three blades, 1,591 rpm at 100 %.
+  The main-to-tail-rotor ratio as a helicopter's name is published prior art (DE 39 29 077, US 6,307,810): the H-60 entry
+  is an instance of it; no fixed-ratio tone naming a propeller aircraft was found in print. 17 of the usual first
+  citations could not be read from this host (the note marks each): a person with library access before they are cited.
+- 2026-11-25, **r1 = `wpb`'s tone followed in step** (`follow_comb`, `tone_in_step`; proto 0ea4896, frozen `rounds/r1`):
+  the rotorcraft's tones keep the ratio (CH-47 61.4414 within 3 parts in 10^4 on 19 spans while the rotor wanders
+  0.1-0.5 %), a lock of frequency, not of phase at the microphone (coherence 2-8 s), so the gain is robustness, not
+  depth: diag 287 -> 324 of 700 (CH-47 909460 18 -> 49: the follower finds the comb's F itself, and a tone in step is
+  not refused for lying on the CH-47's own 115-Hz series), real 281 -> 316 of 692, heldout23 40 -> 42, no false-naming
+  count moved (3 / 12 / 0 / 1, the same runs). The four-engine C-130s keep the windows' tests (their heard blade-pass is
+  four propellers' sum; following adds noise). A comb that holds still claims nothing. Three of the five "weak-tone"
+  training recordings are spans cut from several takes, the tone in one part and the comb in another.
+- **THE NEW HELD-OUT SET IS SEALED (2026-11-25 18:45):** `/models/data/mcdonald/aircraft_audio/heldout_2026-11-25/`,
+  read-only, 211 spans from 148 DVIDS clips (15,471 s), `sha256sum SHA256SUMS` =
+  e71e3fb1a9d70cd48649ea4acc7dff6b08ec0a9ba70ac99cc54c074aeb0e3c36 (653 files; re-sealed at 19:07 after four lines of
+  its README were corrected: the first sealing's list, 136b3be3..., differs in the README's line alone, checked by the
+  lead against the copy kept in scratch `airframes4/tmp/SHA256SUMS_sealed_first`). Table airframes 121 spans (112 in flight,
+  9 on the ground): T56/54H60 C-130 24, C-130J 23, H-60 21, CH-47 20, V-22 33 (4 airplane mode, 7 helicopter mode, 22 not
+  seen); C-2A/E-2 none found. Look-alikes and negatives 90 spans of 31 kinds (UH-1Y 12, MQ-9 from the ground 9, A400M,
+  C-130H NP2000, C-146, C-295, E-3 and KC-135 4 each, A-29, CH-46, CH-53E, CH-53K, P-8, NH90, T-6 3 each, and others).
+  Sourced by the agent `sealer` as the 2026-11-23 set was (page text and keyframes; loudness and a Whisper screen; NO
+  frequency analysis), same layout and columns; 93 spans carry an inferred part of the label (its README lists them);
+  repeats of used footage posted by a second DVIDS unit were caught by title, date, and length and dropped. No code
+  change of the round had reached the branch when it was sealed (prototypes in scratch only). READ IT ONCE, on the final
+  frozen code (and on 50d5c53 beside it). An open `dev_2026-11-25/` (76 spans planned) and a reserve of reviewed,
+  never-analysed clips follow.
+- 2026-11-25, `sealer`'s report (working folder scratch `audio-paper/airframes4/`): **`dev_2026-11-25/`** built, 105 spans from
+  70 clips (table 53: T56 C-130 13, C-130J 8, H-60 21, CH-47 10, V-22 12; look-alikes 52), sharing no clip or shoot with
+  the sealed set. **The lead holds it as a VALIDATION set: no agent tunes on it** (`eval.sh ... dev25`); it is read at each
+  integration round to see whether rules set on the older sets hold on recordings nobody tuned on, before the sealed set
+  is spent. A reserve of 65 reviewed, never-analysed spans (50 clips) is listed in scratch
+  `audio-paper/reserve_reviewed_unused_2026-11-25.tsv`; used ids now 602 (`dvids_ids_already_used_2026-11-25_after_round2.txt`).
+  Found on the way: (1) `get_clip.py` stamped contact-sheet tiles with the wrong time on old renditions (a later keyframe
+  than asked); in the earlier sets no label changes airframe, but five span starts take in boarding or a slate (11-23:
+  128149, 137639, 336023 from 30 s; dev 11-23: 158563; 11-22: 302350), 146457's airplane mode was not seen, and P-3 160670
+  is a narrated report; corrected sheets in `airframes4/oldsets/`. (2) 892431 of the 11-23 set (CH-47) is the same shoot
+  as training clip 892553 (same unit and subject, a day apart): one of that set's 12 CH-47 spans was not independent.
+  (3) `/models/data/mcdonald/README.md` and its checksum list name none of the held-out or dev sets: add rows at release.
+  Not found on DVIDS: any on-board C-2A or E-2; AH-64, AH-1Z, MH-6, Mi-17 on board.
+- 2026-11-25, `wpa` (report `round2/agents/wpa/REPORT.md`; clone head 2399f48 = its frozen s3): **the search's F.** The
+  capped sum is exactly flat wherever the same bins fall in the harmonics' windows; the three "best places" were the
+  three lowest grid points of one flat stretch (CH-47 909460 reads 11.188 on every track because 2 x 11.1875 + 0.125 =
+  22.5: the number comes from the bin grid), and `_comb_f0` could not climb back. Now: each flat stretch one place at its
+  middle (`_search_places`), a harmonic's place its hump's centre of power (`_search_humps`), a ladder that lets a
+  harmonic join only within 3 sigma of the fit so far, weights k^2 / sigma^2 (`_search_f0`), and a fitted F outside the
+  entry's range names nothing (`in_range`). Alone: misreads 117 -> 23 (22 of them with no tone at the right F), but named
+  only 287 -> 293 of 700; heldout23 40 -> 42, heldout22 18 -> 17 (MV-22 389015 lost: the old low reading had happened to
+  reach its tone); synthetic plants 1,074 -> 1,122; no false naming new (real decoys 12 -> 11). What it unlocks is then
+  refused by guards (comb found, tone z >= 6, refused: 28 -> 71 runs): `wpc`'s. Its s4 (the tone looked for over the
+  comb's 3 sigma, F from the tone; branch `wpa-s4`) is measured and NOT merged: +9 namings, three wrong candidates
+  stopped only by later tests.
+- 2026-11-25, `orders` (report saved by the lead, `round2/agents/orders/REPORT.md`; catalog `out/CATALOG.md`): every
+  development recording stacked on the order axis. Each airframe carries a set of orders that recur from unit to unit
+  (CH-47 47 windows with 12 or more of 27 witnesses; chance 0.04): the CH-47's synchronizing shafts (10.24, 20.48,
+  30.72, 61.44 x), its 12,263-rpm shafts (18.167 x), its engines' output shafts (22.32 x), and four unexplained; the
+  H-60's tail rotor, 57.51 x (992 Hz, on 11 of 11 units), 20.26 x, 11.44 x, 113.67 x; the T56's pump (8.129), 4 a turn of
+  the engine (13.535 x), and the supply's harmonics (the "P-3's tone", 1,590 Hz, is the supply's 4th); the C-130J's pump,
+  a 929.5-Hz family heard with the ramp open, 2.33 x (the power turbine). The CH-47's table tone is the one that
+  depends on where the camera is (0 of 5 spans with a cockpit; 10.24 x in 4 of 4). T56 flight decks carry nothing that
+  would name them. No alternative tone accepted ALONE is clean for any airframe (chance on the tracks 3 % at 550-700 Hz,
+  4-10 % over 800 Hz). **Built: `tones_together`** (table key `geared`): the CH-47's 7 sources and the H-60's 5 counted at
+  one common fundamental; named with 5 (4) sources where the comb stands, or all 7 (5) whatever the comb. On development
+  spans and cached mixes against r1: CH-47 spans 20 -> 26 of 34, H-60 13 -> 15 of 19, CH-47 cabins planted 69 -> 89 of 140
+  at 24 dB, no look-alike named (0 of 60), the same 7 wrong namings on mixes; chance 0 of 6,560 and 0 of 7,008 null
+  placements. It touched 44 spans of `dev_2026-11-25` before the set was reserved (results unread, quarantined).
+- 2026-11-25, `hdiag` as `tables` (notes `round2/agents/hdiag/TABLES.md`; clone head 988f7c4): **a third MV-22 entry**
+  (3 blades, 410 rpm, 20.50 Hz, its own window +-0.75 % through a new `_match(a)`; Karem US 6,641,365 and 218 windows on
+  24 clips); **the multiples rule** (a comb whose standing members all lie on multiples of one m >= 2 is the comb of
+  m x F; m = 2 spared where the blade-pass lies under the band); **the CH-47's family** (10.24 x and 30.72 x TOGETHER
+  stand in for a 61.44 x not heard; the 3rd member alone named an H-60 a CH-47, so never alone); the table's notes. On
+  its own: heldout23 41, heldout22 19, real + 20 encoded and + 5 through a phone (all CH-47), no false naming new.
+  `audio_validate` scores an MV-22 named at its other setting as wrong (5 runs of DVIDS 431732, which holds two
+  settings): count them apart (`agents/hdiag/scripts/count_planted.py`).
+- 2026-11-25, **integration** (`round2/proto`, branch `integ`; the lead merges by hand; `freeze.sh` + `eval.sh` + `cmp.py`):
+  r2 = r1 + `orders` + `wpa` (75b73a7; `in_range` joins `comb_ok`); r3 = r2 + `tables` (c2124ba; `multiple` joins
+  `comb_ok`, the family's naming takes `comb_ok`, the in-range guard and the follower read an entry's own window). 156
+  portable checks pass on r3. Their studies (diag, airframes, real, heldout22, heldout23, dev25) are queued. Still
+  out: `wpc` (guards, combs never found), `wpb`'s second pass (the chance door, steady combs, passages, co-modulation).
+- 2026-11-25 night, **r2 and r3 against the code of record** (`python3 round2/cmp.py round2/rounds/rN/out`):
+
+  | study | 50d5c53 | r2 | r3 |
+  |---|---|---|---|
+  | diag (training cabins planted at 24 dB, of 700) | 287 | 352 | 353 |
+  | real, training, 24 dB encoded, of those named alone (of 692): the paper's 41 % | 281 | 342 | 343 (50 %) |
+  | real, training, 24 dB through a phone (of 692) | 124 | 233 | 234 (34 %) |
+  | synthetic plants named (of 2,080) | 1,074 | 1,122 | 1,122 |
+  | heldout23 read alone, table spans right (of 72) / wrong | 40 / 0 | 46 / 0 | 47 / 0 |
+  | **dev25, the validation set, table spans right (of 64) / wrong** | 25 / 0 | 36 / 0 | 37 / 0 |
+  | synthetic decoys named (of 1,050) | 3 | 3 | 3 |
+  | real decoys named (of 1,680) | 12 | 11 | 11 |
+  | cabins named as another airframe, encoded / phone (of 3,048) | 0 / 1 | 0 / 1 | 0 / 1 |
+  | look-alikes named: heldout23 (30), dev25 (41) | 0, 0 | 0, 0 | 0, 0 |
+
+  The gain is the helicopters' (dev25: CH-47 2 -> 6 of 10, H-60 10 -> 17 of 21; the C-130s do not move: 6 of 13 and 5 of
+  8). heldout22: + CH-47 787980 and 547600, - MV-22 389015; its unverified "uh60?" span (1000475 from 0 s) is named an
+  H-60. r3's five "wrong" namings by the harness's old scoring are DVIDS 431732 named at 397 AND at 410 rpm (it holds
+  both): `audio_validate.py` now gives the new entry its own name (`name_of`: " 410") and counts an MV-22 named at
+  another of its settings apart (`other_setting`; uap, uncommitted). Audio golden cases on r3 (a scratch copy of the
+  branch with r3's `audio.py`): 52 pass, 1 fails as it should (the MV-22 door gunner is named at two settings; the check
+  expects one name). **Argyle on r3** (Cannon, `results_r2r3`, job 63775103, 95 % of 8 CPUs): no airframe named in the
+  593 pieces, mains 467, as 50d5c53. **AeroSonicDB's 1,479 TRAINING clips on r3** (`round2/tools/aero_dev.py`; the test
+  fold untouched): one background clip named a C-2A by a lone line (147.468 Hz) whose "second tone" is the 21st
+  harmonic of the clip's own 26.317-Hz series -- **and 50d5c53 names it too**: the claim above that the training folds
+  gave no false naming rested on five check clips. The lines' path has no "tone on another comb" test; `wpb` has it.
+- 2026-11-26, `wpc` (report `round2/agents/wpc/REPORT.md`, section 0; rebased by the agent onto r3): **r4 = r3 + the guards'
+  cures** (9e6f49d): a rotor's or proprotor's comb read member by member to x24 against the record's own spectrum
+  (`_long_comb`, Fisher's method over the members' ranks, and over those off every 2nd, 3rd, 5th, and 7th): where it stands
+  it does for the sum's z and for the fundamental's two tests, so a camera that never recorded x1, or a phone's 150-Hz
+  cut, no longer hides a rotor; `denser` / `other_comb` spare the rotor's OWN shaft orders only (by frequency and
+  strength); `read_low`; `shaft_of`. Against r3, run by run, nothing lost: diag 353 -> 364, heldout23 47 -> 52,
+  heldout22 21 -> 27, real 24 dB encoded 343 -> 351 and through a phone 234 -> 294, every false-naming count r3's.
+  MV-22 967062 (never named alone) is a montage of two rotor speeds and is now named at 333 rpm where the harness
+  expects 397. **Its second commit (a fixed-wing comb of two members in place of SEARCH_MOST, 91b55ab; diag 378,
+  heldout23 54) is NOT taken:** on Argyle it named piece 20250509T071500_p4 a T56 C-130 (68.75 and 137.5 Hz with a
+  steady 559.6-Hz line through ten minutes at 3 am: a source at the site, the very case the agent said it did not guard).
+- 2026-11-26, **AeroSonicDB's training clips found a false naming of r4's**: the background clip
+  000000_2022-12-08_16-17-03 (10 s, no aircraft) named an Osprey at 397 rpm: a true rotor's comb on 19.77 Hz (21 of 22
+  members to x24; a three-bladed light helicopter at 394 rpm has that blade-pass) and a peak of z 9.6 at the tone's place,
+  where the same test passes at 5 of 42 places beside it. **The lead's rule (6c17527): on a record under SEARCH_SHORT = 20
+  windows the search's tone must stand unrivalled among the places beside it** (`_tone_rivals`: ratios 2-8 % off, the
+  comb's own shaft orders left out). Of the 31 held-out spans the search names by the windows' tone, the 6 on 18 windows
+  or fewer have no rival; the 3 that have one run 51-134 windows (`round2/tools/tone_null*.py`).
+- 2026-11-26, `wpb`'s second pass (report `round2/agents/wpb/REPORT2.md`; branch `t2r3`, d1129a5), merged: (1) the lines'
+  second door: a tone in fewer windows than COMPANION_SHARE (0.15 at least, 5 windows) is heard where so many are less
+  likely than 1e-7 at the record's own rate; (2) a tone held through one passage with the comb (`_tone_stretch`); (3) a
+  fixed-wing comb and tone heard at different times are not one aircraft's (`_apart`, hypergeometric chance 0.05):
+  refuses the synthetic MQ-9 decoy's namings through PR111's own 554-Hz line (the first test with power on an Ac14
+  case; it has power only where the track's line comes and goes); (4) a lines' second tone that is a member of another
+  comb of the record is that comb's (`_tone_on_other_comb`): removes the AeroSonicDB C-2A naming the code of record
+  makes, at the price of 6 of 1,633 lines' namings in the synthetic study (four of them a track's own line read as the
+  planted tone). NOT built or not shipped: a governed propeller's tone held in long blocks (nothing tells it from a
+  track's own steady line: co-modulation, steadiness, and the tone's harmonics were measured and do not separate).
+  On r3 alone the stack gave diag 361, heldout23 49, synthetic decoys 3 -> 1.
+- 2026-11-26, **r6 = r4 + the short-record rule + `wpb`'s second pass** (proto 96614d1; 200 portable checks pass). Its
+  studies, the validation set, AeroSonicDB's training clips, Argyle, and the audio golden cases are running.
+  The PURSUE and AARO corpus on r3: PR117, PR118, and PR119 named a T56 C-130 as before, nothing else named.
+- 2026-11-26, **r6 against the code of record** (`round2/rounds/r6/out`): diag 287 -> 372 of 700 (53 %); real, training at
+  24 dB 281 -> 358 of 770 encoded and 124 -> 297 through a phone; synthetic plants 1,074 -> 1,146; heldout23 40 -> 54 of 72,
+  heldout22 20 -> 28 of 38, **dev25 (validation) 25 -> 39 of 64**, none wrong anywhere; synthetic decoys 3 -> 1, real decoys
+  12 -> 11, another airframe 0 / 1 (the same run), look-alike spans 0 of 30 and 0 of 41, Argyle none (`results_r2r6`),
+  AeroSonicDB's training clips 1 -> 0 of 1,479. By family on dev25: T56 C-130 6 of 13, C-130J 5 of 8, H-60 17 of 21,
+  CH-47 6 of 10, V-22 5 of 12.
+- 2026-11-26, **to the branch as one change** (fb22c4f; b6f5a25, 72e7113): `audio.py` and `tests/test_audio.py` = round2/proto
+  51f4da4 (r6 + the window's words: `plainly` leads with an airframe the search named and says which evidence named it;
+  a rotor's hum is called a rotor's); the golden check of the MV-22 door gunner accepts the Osprey at two settings, and
+  three golden checks are new (1009490 from 30 s and 749465 at the 410-rpm setting; 967062 by its long comb); method
+  §11 "Round 2"; CHANGELOG; IDEAS Ac14 and Ac18-Ac22. **ALL SUITES PASS** on b6f5a25 (job 42474: 4,643 checks, audio
+  203, golden 307); counts of record raised (72e7113).
+- **FROZEN 2026-11-26 11:00: commit 72e7113**, snapshot `/scratch/mcdonald/audio-paper-2026-11-22/snap-72e7113` (read-only;
+  `snap-72e7113.SHA256SUMS` beside it, 348 files; its `audio.py` is byte for byte round2/proto's 51f4da4). Final runs from
+  it (uap `analysis/tools/audio_final_runs.sh`, which gained `diag`, `heldout23`, `dev25`, `aero_train`, and `heldout_r2`):
+  first every development study (validate, enf, corpus, mains, conc, heldout_old, diag, heldout23, dev25, aero_train;
+  Argyle on Cannon, `results_72e7113`), to be set against r6's numbers; **then the sealed set, once, by 72e7113 and by
+  50d5c53**. `audio_heldout.py` records the search's evidence in each row; `audio_validate.py` knows the 410-rpm entry.
+- **FINAL RESULTS on 72e7113 (2026-11-26; uap `analysis/corpus/audio_paper/round2_numbers.txt`, gathered by
+  `analysis/tools/audio_round2_numbers.py` with the code of record beside the frozen code).** The frozen snapshot gives
+  r6's counts in every study (checked line for line before the sealed set was opened).
+  - **THE SEALED SET (`heldout_2026-11-25`), read once by each code** (uap `analysis/corpus/audio_heldout_r2_50d5c53`,
+    `audio_heldout_r2_72e7113`): of 121 spans of the table's airframes the code of record names **44 right (36 %)**, the
+    round's code **64 right (53 %)**, neither any wrong; paired, 20 spans gained and none lost (exact McNemar p = 2e-6).
+    T56 C-130 12 -> 12 of 24, C-130J 12 -> 13 of 23, H-60 10 -> 12 of 21, CH-47 8 -> 11 of 20, V-22 2 -> 16 of 33; in flight
+    only 43 -> 61 of 112; spans under 40 s 13 -> 26 of 57. Of the 90 spans of other aircraft (31 kinds) the code of
+    record names one (an A-29's span, 969523 from 122 s, as a C-130J) and the round's code none. This set is harder than
+    the 2026-11-23 one for both codes (34 spans under 18 s; 93 labels with an inferred part).
+  - Development data: planted cabins at 24 dB, of the 692 runs the code of record names alone, 281 (41 %) -> 358 (52 %)
+    encoded and 124 (18 %) -> 297 (43 %) through a phone (at 12 dB 110 -> 182 and 27 -> 141); the diagnostic 287 -> 372
+    of 700, and **where the second tone itself stands 6 dB or more over the track's noise 196 -> 259 of 296 (66 % ->
+    88 %)**: the 41 % was set by tones under the noise (246 of the 700 runs have the tone 10 dB or more under it);
+    synthetic plants 1,074 -> 1,146 of 2,080; the 2026-11-23 set 40 -> 54 of 72 and the 2026-11-22 set 20 -> 28 of 38
+    (one lost: MV-22 389015), the validation set 25 -> 39 of 64, none wrong.
+  - False namings: synthetic decoys 3 -> 1 of 1,050; real decoys 12 -> 11 of 1,680; a cabin as another airframe 0 of
+    3,048 encoded and 1 of 3,048 through a phone (the same run); look-alike spans named: 2026-11-23 none of 30 (the
+    C-27J's two as a C-130J, as before), validation none of 41; AeroSonicDB's training clips 1 -> 0 of 1,479; Argyle
+    none in 593 pieces (mains 467); the corpus as before (PR117-PR119 a T56 C-130, nothing else on PURSUE or AARO).
+  - Unchanged, as they must be: clocks, edge, timing, joins (the planted studies' tables identical), ENF-WHU (98 of 130,
+    0 of 50), the steadiness study, the corpus's summaries.
+- Planned for the final test: the new sealed set is read once by the final code AND by the code of record (50d5c53),
+  span for span, so the gain is a paired comparison on recordings neither code was set on.
 
 ## STATE 2026-11-24: THE COMPLETION ROUND IS DONE
 

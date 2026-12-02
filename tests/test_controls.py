@@ -388,6 +388,8 @@ GOLDEN_KINDS = {
     "test_nothing_tied_leaves_nothing_in_the_record": ("regression", "the record's fields and words as 0.5.2 writes them"),
     "test_audio_cases": ("control", "aircraft of known type in known phases of flight (DVIDS)"),
     "test_flyover_cases": ("control", "known aircraft over a camera, and ADS-B for the approaches"),
+    "test_channels_cases": ("regression", "the two-channel reading's development tracks as 432fc5d reads them; how each "
+                                          "was made is AARO's word, but the rules were set on these tracks (Ac30)"),
     "test_pr051_zoom_with_no_blank": ("control", "the data bar's FVW and SLR, read by eye"),
     "test_pr051_scene_path_against_the_data_bar": ("control", "the data bar's target motion"),
     "test_pr051_released_track_against_the_scene": ("regression", "the released-track null on the tool's own scene path "

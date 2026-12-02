@@ -2169,8 +2169,26 @@ def test_audio_cases():
             continue
         f = _audio(p, **kw)
         hits = [q["airframe"].split()[0] for q in (f.get("families") or {}).get("searched", []) if q["identified"]]
-        check(not _airframes(f) and hits == [frame], f"{what}: no line names it; the targeted search finds {frame}",
+        # (the same airframe at two of its settings is one airframe: the door gunner's span holds the Osprey's 397 and
+        # its 410 rpm, each an entry of the table since round 2, 2026-11-25)
+        check(not _airframes(f) and set(hits) == {frame}, f"{what}: no line names it; the targeted search finds {frame}",
               f"lines {_airframes(f)}, search {hits}")
+    # round 2 (2026-11-25/26): the Osprey's third rotor setting, and a rotor's comb read member by member
+    for name, kw, lo, hi, long_, what in (
+            ("dvids_749465.m4a", dict(t0=36, seconds=64), 20.35, 20.65, None,
+             "MV-22 door gunner: its rotors' top setting (about 410 rpm) is named beside 397 rpm"),
+            ("dvids_1009490.m4a", dict(t0=30, seconds=70), 20.35, 20.65, None,
+             "MV-22 cabin and ramp, takeoff and landing practice: named at its rotors' top setting, by the search"),
+            ("dvids_967062.m4a", dict(t0=0, seconds=92), 16.40, 16.90, True,
+             "MV-22 ramp gunner, a span cut from two rotor speeds, never named before: an Osprey by its long comb")):
+        p = reference_data.aircraft_audio() / name
+        if not p.exists():
+            SKIP.append(f"audio round 2 {name}")
+            continue
+        f = _audio(p, **kw)
+        s_ = [q for q in (f.get("families") or {}).get("searched", []) if q["identified"] and lo <= q["f0_hz"] <= hi]
+        check(len(s_) == 1 and s_[0]["airframe"].startswith("MV-22/CV-22") and (long_ is None or s_[0].get("long_comb") is True),
+              what, f"{[(q['airframe'][:40], q['f0_hz'], q.get('long_comb'), q.get('tone_z')) for q in (f.get('families') or {}).get('searched', []) if q['identified']]}")
     for rid in ("PR113", "PR166", "PR39", "PR106", "PR111"):
         path, why = have_clip(rid)
         if path is not None:
@@ -2180,7 +2198,7 @@ def test_audio_cases():
     from mcdonald import audio as _a
     p = reference_data.aircraft_audio() / "dvids_826283.m4a"
     if p.exists():
-        r = _a.impulses(_a.decode(p, 62, 158))
+        r = _a.impulses(_a.decode(p, 62, 158), platform="aircraft")      # a cabin: its echo window, and a gun's rate
         reg = [b for b in r["bursts"] if b["regular"]]
         check(len(reg) >= 3 and r["within"] and "GAU-23" in r["within"][0]
               and all(120 <= b["per_min"] <= 215 for b in reg),
@@ -2359,6 +2377,36 @@ def test_held_pictures_known_cadences():
           f"(random words {p.get('balance_random')}), top {p.get('top_hz')} Hz")
 
 
+def test_channels_cases():
+    """IDEAS Ac30 on released tracks (its development data, kept as goldens). The phone recordings read as they were
+    made: PR117 one signal in both channels (a phone can record in mono), PR072 two microphones of a phone's size, and
+    AARO's PR-017 two microphones whose channels agree again above the dip (no size said). The sensor tracks read as
+    lines: PR111 one signal copied, PR36 one silent channel, PR44 a signal per channel."""
+    from mcdonald import audio
+    print("the two channels on released tracks (Ac30)")
+    want = {"PR117": ("copied", None), "PR111": ("copied", None), "PR36": ("one silent", None),
+            "PR44": ("separate", None), "PR072": ("two microphones", "phone")}
+    for rid, (lay, size) in want.items():
+        path, why = have_clip(rid)
+        if path is None:
+            print(f"  SKIP  {why}")
+            SKIP.append(f"channels {rid}")
+            continue
+        c = audio.channels(path)
+        check(c.get("layout") == lay and (size is None or c.get("size") == size),
+              f"{rid}: {lay}" + (f", {size}-sized" if size else ""),
+              f"{c.get('layout')}, {c.get('spacing_cm')} cm, {c.get('size')}, dip {c.get('dip')}")
+    p = reference_data.root() / "aaro" / "videos" / "DOD_111415215.mp4"
+    if not p.exists():
+        print(f"  SKIP  {p} not found")
+        SKIP.append("channels PR-017")
+    else:
+        c = audio.channels(p)
+        check(c.get("layout") == "two microphones" and c.get("recovers_hz") and not c.get("size"),
+              "AARO PR-017 (a phone): two microphones that agree again above the dip, so no size is said",
+              f"{c.get('layout')}, back at {c.get('recovers_hz')}, {c.get('spacing_cm')} cm")
+
+
 def main():
     full = "--full" in sys.argv
     print("mcDonald UAP Toolkit — golden check against real clips")
@@ -2396,6 +2444,7 @@ def main():
     test_no_pendulum_on_the_birds()
     test_nothing_tied_leaves_nothing_in_the_record()
     test_audio_cases()
+    test_channels_cases()
     test_flyover_cases()
     test_pr051_zoom_with_no_blank()
     test_pr051_scene_path_against_the_data_bar()
