@@ -1243,6 +1243,9 @@ def _clocked(td, name, clock, n=300, W=160, H=120, v=(6.0, 2.0), hz=None, share=
              ["-c:v", "mpeg4", "-q:v", "1", "-pix_fmt", "yuv420p"])
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}",
                     "-framerate", "30", "-i", "-", "-vf", f"settb=1/600,setpts={expr}", *clipmod.every_frame(), *codec,
+                    # the encoder's own time base, or ffmpeg 9 takes the input's 1/30 s and rounds the 1/20-s steps of
+                    # the uneven clock onto it (every other frame 1/60 s late: Windows run 135, Cannon's 9.0.2)
+                    "-enc_time_base", "1/600",
                     "-video_track_timescale", "600", str(video)], input=b"".join(f.tobytes() for f in frames), check=True)
     return video, track
 

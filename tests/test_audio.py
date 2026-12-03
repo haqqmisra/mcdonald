@@ -596,7 +596,9 @@ def test_the_band_edge_records_an_earlier_encode():
     release = ["-ac", "2", "-c:a", "aac", "-b:a", "96k", "-cutoff", "15000"]
     x = RNG.normal(0, 0.2, 48000 * 12)
     with tempfile.TemporaryDirectory() as tmp:
-        twice = _encoded(tmp, "twice", x, [["-ac", "2", "-c:a", "aac", "-b:a", "64k"], release], eti)
+        # the earlier encode's wall is set, not left to the encoder: ffmpeg 7.1 puts it at 12.05 kHz at 64 kb/s, ffmpeg 9
+        # at 14.3 kHz (Windows run 135; Cannon's 9.0.2), too near the release's own to read as an earlier encode
+        twice = _encoded(tmp, "twice", x, [["-ac", "2", "-c:a", "aac", "-b:a", "64k", "-cutoff", "12000"], release], eti)
         once = _encoded(tmp, "once", x, [release], eti)
         y = sosfiltfilt(butter(2, 3000, fs=48000, output="sos"), x) * 3        # a gentle roll-off: the sound runs out
         soft = _encoded(tmp, "soft", y, [release], eti)
@@ -628,7 +630,7 @@ def test_a_backgrounds_wall_the_loud_passages_pass():
           "passages that end under the wall, not two walls 0.4 kHz apart")
     eti = "ETI ISO Audio Media Handler"
     release = ["-ac", "2", "-c:a", "aac", "-b:a", "96k", "-cutoff", "15000"]
-    early = ["-ac", "2", "-c:a", "aac", "-b:a", "64k"]       # 32 kb/s a channel: a wall near 12 kHz
+    early = ["-ac", "2", "-c:a", "aac", "-b:a", "64k", "-cutoff", "12000"]  # a wall at 12 kHz, set: ffmpeg 9 left alone puts it at 14.3
     n = 48000 * 12
     bursts = np.zeros(n)
     for s0 in (1, 5, 9):

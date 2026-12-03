@@ -15,6 +15,11 @@ package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every ch
 by the maintainer (docs/open-questions.md).
 
 
+- **Fixed: with ffmpeg 8 or later, a phone's copy was not said to be one** (found by the Windows test run, whose
+  ffmpeg is 9.1). A QuickTime file can hold its creation time twice, in its header and as a tag. ffprobe 8 and later
+  join the two with a ";", and the time could not then be read, so the sentence that the file was written hours after
+  the phone's own time went missing. The first time that reads is now taken. ffmpeg 7 and earlier gave one time, and
+  read as before.
 - **`rank`'s table of known objects made again with this release's batch** (method section 64). It now holds 344 of
   the labelled infrared set's 432 objects, where it held 309, and each class still calls 5 % or so of its own members
   unlike it at the 5 % level, as a fair class should. Two ordinary balloons from AARO's cases now come out unlike every

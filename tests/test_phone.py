@@ -293,6 +293,12 @@ def test_provenance_and_k(tmp):
     flags = " | ".join(p["flags"])
     check("written 9.9 h after" in flags, "a file written hours after the phone's own creation time is said to be a copy "
                                           "written later", flags[:160])
+    # ffprobe 8 and later join a tag held twice with ";" (this clip's creation_time, in the header and as a key, under
+    # ffmpeg 9: Windows run 135); the time is read from the first value, whatever ffmpeg made or reads the file
+    joined = phone._when("2026-01-02T17:00:00.000000Z;2026-01-02T17:00:00Z")
+    check(joined is not None and joined == phone._when("2026-01-02T17:00:00Z") and phone._when("x;y") is None,
+          "a creation time read twice and joined (ffprobe 8 and later) is read from its first value; nothing readable, none",
+          str(joined))
     check("35-mm tag (26 mm) is one number" in flags and "39 mm" in flags,
           "the 35-mm tag against the zoom record: the tag at the lowest zoom (4.0), so 39 mm at the usual 6.0")
     k, how, share = phone.k_at(rec, p, W, H, 1)

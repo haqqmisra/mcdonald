@@ -374,16 +374,21 @@ def zoom_curve(record):
 
 # ---- what the container says ---------------------------------------------------------------------
 def _when(text):
-    """An ISO time in the container's spellings, as UTC; None where it cannot be read."""
+    """An ISO time in the container's spellings, as UTC; None where it cannot be read. ffprobe 8 and later join a tag
+    the file holds twice with ";" -- a QuickTime file with its creation time both in its header and as a metadata
+    key reads "2026-01-02T17:00:00.000000Z;2026-01-02T17:00:00Z" (ffmpeg 9.0.2 on Cannon, 9.1 on GitHub's Windows
+    runner; 7.1 gives one) -- so the first value that reads is the time."""
     if not text:
         return None
-    s = str(text).strip().replace("Z", "+00:00")
-    s = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", s)
-    try:
-        t = datetime.fromisoformat(s)
-    except ValueError:
-        return None
-    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    for part in str(text).split(";"):
+        s = part.strip().replace("Z", "+00:00")
+        s = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", s)
+        try:
+            t = datetime.fromisoformat(s)
+        except ValueError:
+            continue
+        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    return None
 
 
 def _tags_of(path):
