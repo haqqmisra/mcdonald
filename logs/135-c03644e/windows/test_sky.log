@@ -1,0 +1,126 @@
+
+sky: the vendored engine and the shipped catalogue
+  PASS  the engine is Astronomy Engine 2.1.19's astronomy.py, unchanged  5f3a17c0b14290d0
+  PASS  its MIT notice is at its head
+  PASS  the catalogue file is the one built from the Yale Bright Star Catalogue  75e8d718ae457e93
+  PASS  9,096 stars, 8,404 of them to V 6.5, brightest first  9096, 8404
+  PASS  Vega (HR 7001) where the catalogue has it, with its proper motion
+  PASS  Sirius first; 341 IAU names  Sirius, 341
+
+sky: the engine against JPL Horizons
+  PASS  A Sun: sky.body's bearing and height as the engine's  1.7" from Horizons
+  PASS  A Moon: sky.body's bearing and height as the engine's  3.3" from Horizons
+  PASS  A Mars: sky.body's bearing and height as the engine's  1.7" from Horizons
+  PASS  A Jupiter: sky.body's bearing and height as the engine's  3.8" from Horizons
+  PASS  B Sun: sky.body's bearing and height as the engine's  1.4" from Horizons
+  PASS  B Moon: sky.body's bearing and height as the engine's  3.7" from Horizons
+  PASS  B Mars: sky.body's bearing and height as the engine's  0.6" from Horizons
+  PASS  B Jupiter: sky.body's bearing and height as the engine's  1.9" from Horizons
+  PASS  C Sun: sky.body's bearing and height as the engine's  1.9" from Horizons
+  PASS  C Moon: sky.body's bearing and height as the engine's  1.4" from Horizons
+  PASS  C Mars: sky.body's bearing and height as the engine's  1.4" from Horizons
+  PASS  C Jupiter: sky.body's bearing and height as the engine's  4.7" from Horizons
+  PASS  every place within an arcminute of Horizons (the engine's accuracy)  Sun 1.9", Moon 16.2", Mars 2.2", Jupiter 4.7"
+
+sky: two stars against astropy
+  PASS  A HR 7001: within an arcminute  0.3"
+  PASS  A HR 5340: within an arcminute  0.9"
+  PASS  B HR 7001: within an arcminute  0.7"
+  PASS  B HR 5340: within an arcminute  1.0"
+  PASS  C HR 7001: within an arcminute  0.6"
+  PASS  C HR 5340: within an arcminute  0.1"
+
+sky: the twilight
+  PASS  every step Horizons marks civil, nautical, astronomical or night is said the same  24 of 24
+  PASS  the edges: day to -0.833 degrees, then -6, -12 and -18
+
+sky: the Earth's shadow, drawn
+  PASS  straight up, the Sun 6 degrees down: sunlit from 35.09 km  35.093 km
+  PASS  straight up, the Sun 12 degrees down: sunlit from 142.33 km  142.332 km
+  PASS  straight up, the Sun 18 degrees down: sunlit from 327.87 km  327.866 km
+  PASS  straight up, the Sun 30 degrees down: sunlit from 985.60 km  985.597 km
+  PASS  a slanted line: where the cylinder's closed form says  1146.810 against 1146.810 km
+  PASS  the Sun up: lit from the eye
+  PASS  the Sun straight below: the line never leaves the shadow
+  PASS  a line into the ground meets it
+  PASS  the Sun's first limb before its centre, its whole disc after  317.8, 327.9, 338.0 km
+  PASS  Boulder at 01:15 UTC, straight up: sunlit from about R (1 / cos d - 1) above the ground (within 10 km: the place's up is the ellipsoid's, 0.19 degrees off the sphere's radius there, which moves it 7 km at most)  329.23 km against 330.65 (the Sun 18.075 degrees down)
+
+sky: the command
+  PASS  no time or place: exit 5, no power  exit 5: nothing in the sky can be placed without the time and the place: give --time (UTC) and --place LAT,LON[,HEIGHT_M]
+  PASS  a place without a time: no power, and the time is named  nothing in the sky can be placed without the time: give --time (UTC) and --place LAT,LON[,HEIGHT_M]
+  PASS  with a time and a place: exit 0 and one object on stdout  000 random lines of sight); it crosses at 0.0041 deg/s; the object 123 times its rate, 27 deg off its direction
+sunlight on that line: the Sun's centre 2437.4 km up, 2613.0 km out; its first limb 2392.3 km up, 2565.7 km out; its whole disc 2482.9 km up, 2660.8 km out (a sphere of 6370.9 km, no air)
+
+  PASS  the Sun 40 degrees down: night  night
+  PASS  Mars where Horizons has it
+  PASS  the direction finds Jupiter first, within a hundredth of a degree, a chance under 1 in 1,000  ('Jupiter', 0.0013, 3.128327102117159e-10)
+  PASS  an object at 0.5 degrees a second: over 50 times Jupiter's own rate across the sky  123 times
+  PASS  and the least sunlit height on that line, the Sun 40 degrees down  2437 km
+  PASS  it prints Jupiter near the direction
+  PASS  --tle naming a file that is not there: no power for the satellites, saying it cannot be read  elements.txt: the element file cannot be read (No such file or directory)
+  PASS  --field: a plate solve's field centred on Jupiter's place lists Jupiter, within half its diagonal  ('Jupiter', 0.385)
+  PASS  --field with no solve: a usage error that says why  AppData\Local\Temp\tmpunebi273\none.json: its stars were not identified (no plate solve), so it has no field on the sky
+
+  PASS  and says a place alone does not identify it (IDEAS F37)  The nearest body is Jupiter (magnitude -2.4), 0.0013 degrees away. A body that bright lies that close to under 0.01 % of
+
+sky: satellites, the hook
+  PASS  a source's satellites become bodies of the sky
+  PASS  straight up, at their ranges  90.0000, 90.0000 deg; 500.000, 20000.000 km
+  PASS  the low one in the Earth's shadow and the high one lit, as the least sunlit height says  sunlit from 1965 km
+  PASS  the low one crosses the sky at 7 / 500 radians a second  0.8021 against 0.8021 deg/s
+  PASS  near the zenith both are found, each with its chance  ['HIGH', 'LOW']
+  PASS  measure lists them above the horizon, and the nearest body to the zenith is one  HIGH
+  PASS  --tle naming a file that is not there: no satellites, and the need says it cannot be read  ['elements.txt: the element file cannot be read (No such file or directory)']
+
+sky: the plate solve on drawn fields
+  PASS  60 degrees at RA 84, Dec +2, raw: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.09' (stated 0.09), -0.002 deg (0.003), k +0.007 % (0.678), 33 stars of 36
+  PASS    no lens term where none was drawn  {'k1': 5.4635353422488955e-05, 'kept': False, 'chi2_drop': 0.06110804876843641, 'why': 'the misfit falls by less than chance would give'}
+  PASS  60 degrees at RA 84, Dec +2, CRF 23: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.08' (stated 0.11), -0.001 deg (0.004), k +0.008 % (0.678), 33 stars of 36
+  PASS  60 degrees at RA 84, Dec +2, CRF 28: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.21' (stated 0.14), +0.004 deg (0.005), k -0.001 % (0.678), 33 stars of 36
+  PASS  60 degrees at RA 84, Dec +2, CRF 33: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.46' (stated 0.30), +0.011 deg (0.012), k -0.007 % (0.678), 33 stars of 36
+  PASS  35 degrees at RA 250, Dec -30, raw: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.04' (stated 0.09), +0.005 deg (0.005), k -0.019 % (0.025), 43 stars of 52
+  PASS    the lens's term found  {'k1': 0.019614740514762426, 'kept': True, 'chi2_drop': 1690.9422689142507, 'why': None}
+  PASS  35 degrees at RA 250, Dec -30, CRF 23: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.15' (stated 0.15), -0.004 deg (0.008), k -0.017 % (0.039), 42 stars of 52
+  PASS  35 degrees at RA 250, Dec -30, CRF 28: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.39' (stated 0.30), +0.011 deg (0.017), k -0.025 % (0.080), 42 stars of 52
+  PASS  35 degrees at RA 250, Dec -30, CRF 33: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.24' (stated 0.51), -0.018 deg (0.029), k -0.091 % (0.138), 27 stars of 52
+  PASS  15 degrees at RA 20, Dec +60, raw: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.05' (stated 0.05), -0.009 deg (0.007), k +0.004 % (0.926), 22 stars of 51
+  PASS    no lens term where none was drawn  {'k1': -5.76130129254126e-05, 'kept': False, 'chi2_drop': 0.009356389298316567, 'why': 'the misfit falls by less than chance would give'}
+  PASS  15 degrees at RA 20, Dec +60, CRF 23: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.05' (stated 0.10), +0.006 deg (0.013), k +0.008 % (0.914), 22 stars of 51
+  PASS  15 degrees at RA 20, Dec +60, CRF 28: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.19' (stated 0.17), -0.003 deg (0.022), k +0.007 % (0.924), 12 stars of 51
+  PASS  15 degrees at RA 20, Dec +60, CRF 33: solved
+  PASS    its centre, roll and k as drawn, each within three of its stated errors  0.08' (stated 0.14), +0.023 deg (0.018), k -0.005 % (0.949), 7 stars of 51
+
+sky: the plate solve refuses where there is no sky
+  PASS  60 random points on 1280 x 720: refused  182,539 hypotheses; no pattern of the stars matched: 182,539 hypotheses tried, and the best matched 3 stars be
+  PASS  30 random points on 640 x 360: refused  161,851 hypotheses; no pattern of the stars matched: 161,851 hypotheses tried, and the best matched 3 stars be
+  PASS  Orion mirrored: refused  no pattern of the stars matched: 227,071 hypotheses tried, and the best matched 4 stars be
+  PASS  Orion with its points' x places shuffled: refused  no pattern of the stars matched: 227,399 hypotheses tried, and the best matched 2 stars be
+  PASS  four points: refused, too few  too few points of light (4): a solve needs 5 or more
+  PASS  stars.plate on two points: None
+
+sky: stars with its plate solve, on a drawn clip
+  PASS  the clip's stars are identified
+  PASS  k as drawn, within 0.3 % and three of its stated errors  879.06 against 879.19; stated 1.15 %
+  PASS  the frames placed on the sky by the named stars  75 frames, 22 tracks named
+  PASS  the camera's axis turned as drawn  3.156 deg
+  PASS  the mover on the sky: 1.5 degrees a second toward 60 degrees  1.500146117765327 +- 0.00026803901821122726, toward 60.66153798076702
+  PASS  the rates in degrees a second from the solve's k  the plate solve: 15.34 pixels a degree, 19 stars
+  PASS  a point drawn at Jupiter's place is said to be at it  {'body': 'Jupiter', 'mag': -2.436100343286565, 'x': 370.475333698841, 'y': 180.4656683211451, 'alt_deg': 64.8246899206151, 'point_px': [370.46236377479073, 180.48382032351662], 'miss_px': 0.022309507389565695, 'sep_deg': 0.0014539979149974674, 'chance': 3.896612907431031e-10, 'chance_from': "0 of 200,000 random lines of sight; the bodies' areas added up"}
+  PASS  the field's height near Jupiter's, and no horizon in the picture  centre at height 65.60120896598553, Jupiter 64.8
+  PASS  the object's line of sight: sunlit only far up, the Sun 40 degrees down  {'state': 'lit', 'least_height_km': 2397.3377975517733, 'twilight': 'night', 'frame': 38}
+  PASS  the report's words: the stars identified, and a point at Jupiter's place with its chance  The stars were identified: 19 of them on one frame, among them Regulus, Zosma, and Eps Leo. The picture spans 40 by 23 degrees, about 15 pixels a degree. A poin
+  PASS  without plate=True nothing of the solve is done, and the measurement against the stars is the same
+
+all passed
