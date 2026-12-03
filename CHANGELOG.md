@@ -26,9 +26,20 @@ on Galileo flyer 1 the published track starts at 11.0 s, two seconds after the b
 frame rate from the frames' own times when the header misstates it (PowerPoint for Mac stores frames on a 1/600-s
 clock), and says so. A sound encoded again with a span silenced (ffmpeg's nearest equivalent of `--mute`) is said
 to be encoded again: the check counts the replaced coded frames away from the muted span, and calls differences
-outside it the decoder's noise only when there are none. New suite `test_redact` (54 checks, portable).
+outside it the decoder's noise only when there are none. New suite `test_redact` (54 checks then, portable).
 
 **In the window** (File → Redact this video…, 2026-12-03), for the people who redact: they would otherwise drag a black rectangle over a slide. The card makes the next drag on the video a box, drawn black as the copy will have it, on the picture's colour grid, at any zoom; it lists the boxes, each with a way to remove it; and its one button, Redact, writes a copy of the whole video, not only the segment open, where `mcdonald redact` writes it. Then it says whether only the boxes changed; what the check found, what else the file carries, where the copy is and how big fold under More. A phone's video, stored on its side, is filled where the box was drawn on the upright picture. Cancel stops the job and leaves nothing: the copy is written under a passing name and named only once it is whole and checked, so a copy made before stays. A video it cannot redact says why in the card. Method section 137; test_gui's `drive_redact`.
+
+**Leaving out, the note, and a copy for viewing** (2026-12-03, for the audio paper's Supplementary Information 2).
+`--drop` also takes `place`, `tags`, `tag:NAME` and `chapters`; the check counts a tag left out as asked as no change,
+and says which. The card lists what else the file carries above Redact with a tick each that leaves it out, a place
+and a data stream ticked to start with. The record and a new note in plain words, `_redaction_note.txt`, can go out
+with the copy: they name files alone, never their folders, and what the file carries without its values, and the note
+gives what was redacted in the person's own words (`--note`, the card's box), each file's SHA-256, the boxes, what was
+left out, the check and the tools. `--viewing-copy` (the card's tick, ticked to start with) also writes a smaller H.264
+copy that ordinary players play, each frame at its time, labelled as a viewing copy, since the lossless copy (High
+4:4:4 Predictive) may not play in the players built into Windows and macOS. The card's conclusion for a video with no
+sound now reads "every pixel and each frame's time are the original's". test_redact 71 checks, drive_redact 40.
 
 ## 0.6.0 (2026-12-02)
 

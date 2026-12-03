@@ -17622,13 +17622,46 @@ does the job, and what was concluded first: the maintainer's three rules for the
   second picture stream, or a turn that is not a quarter turn; at Redact for uneven frame times in a grey or
   more-than-8-bit picture.
 
-test_gui's `drive_redact` (32 checks) drags boxes at two zooms and checks them to the pixel against its own working,
+**Leaving out, the note, and a copy for viewing** (2026-12-03, the maintainer, for the audio paper's Supplementary
+Information 2, which walks a person who redacts in a presentation program through the card).
+- *Leaving out.* `--drop` takes words besides streams: `place` (the tags that hold a location: `LOCATION_TAGS`),
+  `tags` (every tag of the content, in the file and its streams), `tag:NAME` and `chapters`. Each tag is written empty
+  (`-metadata KEY=`, `-metadata:s:N KEY=`), which ffmpeg takes as none; tested with ffmpeg 7.1 on an MP4 whose place
+  ffprobe reports as both `location` and `location-eng`, and whose time is on the file and on each stream. The writer's
+  own tags (`CONTAINER_TAGS`) and a stream's tags on how it is stored (`STREAM_TAGS_OWN`) are never left out.
+  `check` does not count a tag the record says was left out as a change, so the copy still has only its boxes changed,
+  and it says which tags were left out. `carried_items` lists what else the file carries, one item to each tag, data
+  stream, subtitle stream and the chapters, each with the `--drop` values that leave it out; the card shows them above
+  Redact with a tick each, a place and a data stream (a sensor's KLV metadata) ticked to start with.
+- *The record and the note go out with the copy* (`released`). They name each file alone, never the folder it was in,
+  which carries a person's folders and user name, and name what the file carries without its values: the record had
+  held the original's path as given (absolute from the window) and repeated a place in the tags word for word. A
+  track's file stays as given on the command line, where `--check --record` finds it. `_redaction_note.txt`
+  (`note_text`) says in plain words what part 3, step 8 of SI 2 asks a note to say: what was redacted, in the person's
+  own words (`--note`; the card's box above Redact), each file with its SHA-256, the boxes, what was left out, the sound
+  silenced, the check's lines, and the versions of mcdonald and ffmpeg.
+- *A copy for viewing* (`viewing_copy`, `--viewing-copy`; the card's tick, ticked to start with). Lossless H.264 is the
+  High 4:4:4 Predictive profile, which the players built into Windows and macOS may not play, and the copy is about ten
+  times the original's size. The viewing copy is H.264 at CRF 18 in 4:2:0, High profile, each frame at the redacted
+  copy's time, turned upright, the sound copied (AAC where MP4 does not take it); its comment tag and its name say it
+  is a viewing copy, smaller and not exact. On flyer 1: 7.2 MB, beside the lossless copy's 70.3 MB. A viewing copy left
+  from an earlier redaction is removed when a new one is made without, since it would not match.
+- *Words.* The card's conclusion for a video with no sound read "every pixel, each frame's time are the original's";
+  it is now "every pixel and each frame's time are" (`redact.concluded`, shared by the card and the note).
+
+test_redact holds these with 17 more checks (71): a file with a place, a title, a time and a chapter; `--drop place`,
+`tag:title` and `chapters` leave out those and nothing else; the check still finds only the boxes changed; the record
+and the note hold no folder and no value; the viewing copy's profile, size, times and label; `--drop tags`; a stale
+viewing copy removed; an unknown word refused; the ticks' starting state. drive_redact holds the card's side.
+
+test_gui's `drive_redact` (40 checks; 32 before the ticks, the note and the viewing copy) drags boxes at two zooms and checks them to the pixel against its own working,
 removes one, redacts a segment's video with sound and a place in its tags, decodes the copy again and finds black
 inside the box in all 60 frames and every other pixel the original's, cancels a second run and finds the first copy
 byte for byte, redacts a phone video stored on its side and finds the black where it was drawn once the copy is turned
 upright, and shows two refusals in the card.
 
-**What it cannot do.** Spans of frames, boxes that follow a track, `--mute` and `--drop` are the command line's only.
+**What it cannot do.** Spans of frames, boxes that follow a track, `--mute` and leaving out a stream the card does not
+list (an audio stream) are the command line's only.
 A video ffmpeg turns by other than a quarter turn is refused in the card. The lossless copy of a long 1080p video is
 several GB and takes minutes to encode on a laptop; the card says the copy's size. `clear.set_aside` (File -> Start
 this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they

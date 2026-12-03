@@ -19,6 +19,13 @@ before it lists what the check found, what else the file carries, and where the 
 - The copy and its record go where `mcdonald redact` writes them, `<tag>_redacted.<ext>` and `<tag>_redaction.json`
   in the video's results folder (not a segment's). The copy is written under a passing name and given its own only
   once it is checked, so a copy made before stays until a new one replaces it.
+- Above Redact (Jacob, 2026-12-03, for SI 2 of the audio paper): what else the file carries, each with a tick that
+  leaves it out of the copy (`redact.carried_items`; a place and a data stream start ticked); a box for what was
+  redacted, in the person's own words, for the note released with the copy (part 3, step 8 of SI 2); and a tick for a
+  smaller copy for viewing (`redact.viewing_copy`), since the lossless copy is about ten times the original's size
+  and the players built into Windows and macOS may not play it. The record and the note
+  (`<tag>_redaction_note.txt`) are written as they go out with the copy (`redact.released`): files by name only, and
+  what the file carries without its values.
 
 The video is shown upright, and a phone's video is stored on its side (`clip.rotation`: ffmpeg turns its frames as
 it decodes them, and `redact` fills the frames as stored). `Picture` turns a box drawn on the upright picture into
@@ -48,7 +55,7 @@ class Picture:
     sentence that says why `redact` cannot fill it, or None."""
 
     def __init__(self, video):
-        info = redact.probe(video)
+        info = self.info = redact.probe(video)
         v = redact.main_video(info)
         self.pix_fmt = v.get("pix_fmt")
         self.W, self.H = int(v["width"]), int(v["height"])           # as stored
@@ -114,10 +121,11 @@ def video_folder(window):
     return base.parent if segments.NAME.match(base.name) else base
 
 
-def command_line(video, boxes, folder):
+def command_line(video, boxes, folder, drop=(), viewing=False, note=""):
     """The same job from a terminal, as a person would type it there."""
     args = ["mcdonald", "redact", str(video)] + [a for b in boxes for a in ("--box", f"{b.x},{b.y},{b.w},{b.h}")]
-    args += ["--out", str(folder)]
+    args += [a for d in drop for a in ("--drop", d)] + (["--viewing-copy"] if viewing else [])
+    args += (["--note", note] if note else []) + ["--out", str(folder)]
     return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 
 
@@ -126,16 +134,11 @@ def size_said(n):
 
 
 def conclusion(fields):
-    """(only the boxes changed, the sentence that says so first)."""
-    pic = fields.get("picture") or {}
-    sound_kept = all(s.get("coded_frames_identical") for s in fields.get("sound", []))
-    others_kept = all(o["state"] != "changed" for o in fields.get("other_streams", []))
-    ok = (fields.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
-          and pic.get("share_black_inside_boxes") == 1.0 and sound_kept and others_kept and not fields.get("tags_changed"))
-    if ok:
-        return True, ("Only the boxes changed. Inside them every pixel is black; outside them every pixel, each frame's "
-                      "time" + (" and the sound are" if fields.get("sound") else " are") + " the original's.")
-    return False, "The copy differs from the original in more than the boxes. Read what the check found, below."
+    """(only the boxes changed, the sentence that says so first): `redact.concluded`."""
+    return redact.concluded(fields)
+
+
+VIEWING_FIRST = True          # the tick for a viewing copy starts ticked: the copy most people will watch
 
 
 class RedactCard(QtWidgets.QFrame):
@@ -204,6 +207,41 @@ class RedactCard(QtWidgets.QFrame):
         self.list_box.setContentsMargins(0, 0, 0, 0)
         self.list_box.setSpacing(2)
         lay.addLayout(self.list_box)
+        # what else the file carries, each with a tick that leaves it out; what was redacted; a copy for viewing
+        self.carried_, self.ticks = [], []
+        if not refused:
+            try:
+                self.carried_ = redact.carried_items(self.picture.info, redact.main_video(self.picture.info))
+            except (vclip.Stop, KeyError, ValueError):
+                self.carried_ = []
+        self.also = _small("Also in the file. What is ticked is left out of the copy:", None)
+        lay.addWidget(self.also)
+        for item in self.carried_:
+            row, tick = _tick(item["said"] + (f": {item['values']}" if item["values"] else ""), item["first"],
+                              "ticked, it is left out of the copy")
+            tick.toggled.connect(lambda _=False: self._changed())
+            self.ticks.append(tick)
+            lay.addWidget(row)
+        self.also.setVisible(bool(self.carried_))
+        self.note_label = _small("What was redacted, for the note released with the copy:", None)
+        lay.addWidget(self.note_label)
+        self.note = QtWidgets.QPlainTextEdit()
+        self.note.setPlaceholderText("For example: Box 1 hides the sensor's position.")
+        self.note.setToolTip("what each box hides, in your own words, for the note beside the copy")
+        self.note.setTabChangesFocus(True)
+        line = self.note.fontMetrics().lineSpacing()
+        self.note.setFixedHeight(int(3 * line + 14))
+        self.note.textChanged.connect(self._changed)
+        lay.addWidget(self.note)
+        # the redacted copy keeps every pixel: about ten times the original's size, and the players built into Windows
+        # and macOS may not play it (lossless H.264 is the High 4:4:4 Predictive profile)
+        row, self.viewing = _tick("Also make a smaller copy for viewing: it plays anywhere, but is not exact",
+                                  VIEWING_FIRST, "the redacted copy keeps every pixel, so it is large and plays in fewer "
+                                  "players")
+        self.viewing.toggled.connect(lambda _=False: self._changed())
+        lay.addWidget(row)
+        for w in (self.note_label, self.note, row):
+            w.setVisible(not refused)
         self.go = QtWidgets.QPushButton("Redact")
         self.go.setStyleSheet(PRIMARY)
         self.go.setToolTip("write a copy of the whole video with the boxes filled black, then check it")
@@ -293,6 +331,8 @@ class RedactCard(QtWidgets.QFrame):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
             self.list_box.addWidget(row)
         n = len(self.boxes)
+        for w in (*self.ticks, self.viewing, self.note):
+            w.setEnabled(not self.running())
         self.draw_button.setText("Draw another box" if n else "Draw a box")
         self.draw_button.setEnabled(not self.refused and not self.running())
         self.go.setEnabled(bool(n) and not self.refused and not self.running())
@@ -308,6 +348,11 @@ class RedactCard(QtWidgets.QFrame):
         return (folder, folder / f"{tag}_redacted{suffix}", folder / f"{tag}_redacting{suffix}",
                 folder / f"{tag}_redaction.json")
 
+    def chosen(self):
+        """(the --drop values the ticks ask for, whether to make a viewing copy, what was redacted in the note)."""
+        drop = [d for item, tick in zip(self.carried_, self.ticks) if tick.isChecked() for d in item["drop"]]
+        return drop, self.viewing.isChecked(), self.note.toPlainText().strip()
+
     def start(self):
         """Redact: the whole original file, in a thread, behind a wait's card that counts its frames."""
         from .mark_qt import BusyCard, show_busy
@@ -316,7 +361,9 @@ class RedactCard(QtWidgets.QFrame):
         self.window_.stop_boxing()
         folder, out, passing, record = self.paths()
         boxes = [self.picture.box(b) for b in self.boxes]
-        self.command = command_line(self.video, boxes, folder)
+        drop, viewing, note = self.chosen()
+        view, note_path = folder / f"{out.stem}_viewing_copy.mp4", folder / f"{record.stem}_note.txt"
+        self.command = command_line(self.video, boxes, folder, drop, viewing, note)
         n = len(boxes)
         self.busy = BusyCard(self.window_, "Redacting",
                              f"Filling {n} box{'es' if n != 1 else ''} on every frame of {self.video.name}, and writing a "
@@ -333,18 +380,25 @@ class RedactCard(QtWidgets.QFrame):
         def job():
             try:
                 folder.mkdir(parents=True, exist_ok=True)
-                rec = redact.redact(video, boxes, passing, progress=lambda k, m: step.emit(0, k, m), stop=stop)
+                rec = redact.redact(video, boxes, passing, drop=drop, note=note,
+                                    progress=lambda k, m: step.emit(0, k, m), stop=stop)
                 made = Path(rec["output"])
                 try:
                     found = redact.check(video, made, rec, progress=lambda k, m: step.emit(1, k, m), stop=stop)
                     final = out.with_suffix(made.suffix)
+                    if viewing:                         # made from the checked copy, named for it, before either is named
+                        rec["viewing_copy"] = redact.viewing_copy(made, view, progress=lambda k, m: step.emit(2, k, m),
+                                                                  stop=stop, of=final.name)
                     made.replace(final)                # checked: under its own name, in place of any copy before it
                 except BaseException:
                     made.unlink(missing_ok=True)
                     raise
+                if not viewing:
+                    view.unlink(missing_ok=True)       # one from an earlier redaction would not match this copy
                 rec["output"] = found.fields["copy"] = str(final)
                 rec["check"] = found.fields
-                record.write_text(json.dumps(rec, indent=1, default=str))
+                record.write_text(json.dumps(redact.released(rec), indent=1, default=str))
+                note_path.write_text(redact.note_text(rec), encoding="utf-8")
                 got = (rec, found, record)
             except BaseException as e:                # whatever it is goes to the card, not to a dead thread
                 got = e
@@ -371,11 +425,14 @@ class RedactCard(QtWidgets.QFrame):
         b = self.busy
         if b is None or self.stop_.is_set():
             return
-        if b.maximum() != n:
+        if b.maximum() != n or phase != getattr(b, "phase_", 0):
             b.bar.setRange(0, n)
+            b.phase_ = phase
             if phase == 1:
                 b.label.setText("Checking the copy against the original, frame by frame: every pixel outside the boxes, "
                                 "each frame's time, and the sound.")
+            elif phase == 2:
+                b.label.setText("Making the copy for viewing: smaller, and not exact.")
         b.setValue(k)
 
     @QtCore.Slot(object)
@@ -434,16 +491,24 @@ class RedactCard(QtWidgets.QFrame):
         only the boxes changed and open when not (its sentence sends the reader to them): what the check found, line by
         line; what else the file carries; where the copy and its record are, and how big the copy is; the command."""
         ok, first = conclusion(fields)
+        if ok and rec.get("left_out"):
+            first += " Left out, as ticked: " + "; ".join(rec["left_out"]) + "."
         lines = [(ln, None) for ln in redact.said(fields)]
-        if rec.get("carried"):
+        kept = rec.get("carried_values", rec.get("carried", []))
+        if kept:
             lines.append(("Also in the file, and kept as it was. Look at these before the copy goes out:", WARN))
-            lines += [(f"• {c}", WARN) for c in rec["carried"]]
+            lines += [(f"• {c}", WARN) for c in kept]
         for s, why in rec.get("streams_left_out", []):
             lines.append((f"Left out of the copy: stream {s}, {why}.", MUTED))
-        copy = Path(rec["output"])
+        here = lambda name: Path(name) if Path(name).is_absolute() else Path(record).parent / Path(name).name  # noqa: E731
+        copy = here(rec["output"])                     # a record from disk names its files alone, beside it
         size, was = copy.stat().st_size, self.video.stat().st_size
-        lines.append((f"Written: {copy.name} ({size_said(size)}, where the original is {size_said(was)}) and its record "
-                      f"{record.name}, in {copy.parent}.", MUTED))
+        view = rec.get("viewing_copy")
+        view_said = (f", a smaller copy for viewing, {Path(view['file']).name} ({size_said(here(view['file']).stat().st_size)},"
+                     " not exact)" if view else "")
+        note = record.with_name(f"{record.stem}_note.txt")
+        lines.append((f"Written: {copy.name} ({size_said(size)}, where the original is {size_said(was)}){view_said}, "
+                      f"the note to release with it, {note.name}, and its record {record.name}, in {copy.parent}.", MUTED))
         self._said((("✓ " if ok else "⚠ ") + first, GOOD if ok else WARN), lines, open_=not ok)
         tech = QtWidgets.QLabel(f"The same from a terminal:\n{self.command}")
         tech.setObjectName("technical")               # the command line's words, which the plain-words test passes by
@@ -472,6 +537,25 @@ class RedactCard(QtWidgets.QFrame):
             if item.scene() is not None:
                 item.scene().removeItem(item)
         self.items = []
+
+
+def _tick(text, ticked, tip):
+    """(a row, its tick box): a tick box with its words beside it, wrapped to the card's width (a QCheckBox's own text
+    does not wrap); a click on the words ticks it too."""
+    row = QtWidgets.QWidget()
+    h = QtWidgets.QHBoxLayout(row)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(6)
+    tick = QtWidgets.QCheckBox()
+    tick.setChecked(bool(ticked))
+    tick.setToolTip(tip)
+    tick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    lab = _small(text, None)
+    lab.setToolTip(tip)
+    lab.mousePressEvent = lambda e: tick.isEnabled() and tick.toggle()
+    h.addWidget(tick, 0, Qt.AlignmentFlag.AlignTop)
+    h.addWidget(lab, 1)
+    return row, tick
 
 
 def _small(text, colour=MUTED):

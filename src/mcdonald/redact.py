@@ -18,8 +18,17 @@ This command makes the smallest change a redaction needs:
 - **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To silence a
   span of the sound, such as a voice, `--mute` replaces only the coded sound frames that cover it, in place.
 - **Everything else, listed.** It says what else the file carries (metadata tags such as a location, a data stream,
-  chapters), because a redaction can leak there. It leaves out what `--drop` names. A thumbnail picture is always left
+  chapters), because a redaction can leak there. It leaves out what `--drop` names: a stream, `place` (a location in
+  the tags), `tags` (every tag of the content), `tag:NAME` (one tag) or `chapters`. A thumbnail picture is always left
   out, because it is a frame of the unredacted video.
+- **A note to release beside it.** The record (`_redaction.json`) and a note in plain words (`_redaction_note.txt`)
+  give the boxes, what was left out, the tools, the check's findings, each file's SHA-256 and, with `--note`, what was
+  redacted in the person's own words. Both name files only, never the folders they were in, and name what else the file
+  carries without its values, so that they can go out with the copy.
+- **A copy for viewing, if asked.** The lossless copy is about ten times the original's size, and the players built
+  into Windows and macOS may not play it (lossless H.264 is the High 4:4:4 Predictive profile). `--viewing-copy` also
+  writes `_redacted_viewing_copy.mp4`: H.264 at CRF 18, each frame at its own time, labelled in its name and its tags
+  as a viewing copy, smaller and not exact.
 
 Then it checks its own work. `--check ORIGINAL COPY` does the same for any two files: the frames and their times,
 every pixel outside the boxes, the sound's coded frames and samples, the other streams and the tags. A copy that is
@@ -78,6 +87,9 @@ MP4_LIKE = {".mp4", ".m4v", ".mov"}           # containers whose coded frames li
 AAC_FRAME = 1024                               # samples in one AAC-LC frame
 CONTAINER_TAGS = ("encoder", "major_brand", "minor_version", "compatible_brands")   # the writer's, not the content's
 LOCATION_TAGS = ("location", "com.apple.quicktime.location.iso6709", "location-eng", "©xyz", "gps")
+STREAM_TAGS_OWN = ("language", "handler_name", "vendor_id", "encoder")   # a stream's tags that say how it is stored
+DROP_WORDS = ("place", "tags", "chapters")      # what --drop takes besides streams, and tag:NAME
+VIEWING = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-profile:v", "high"]
 
 
 # ---------------------------------------------------------------------------------------------------- reading files
@@ -360,16 +372,35 @@ def _matches(spec, s, info):
     return k.isdigit() and int(k) < len(same) and same[int(k)]["index"] == s["index"]
 
 
+def drop_parts(drop):
+    """(the stream specifiers, what to leave out of the tags and chapters) in --drop's values: `place`, `tags`,
+    `chapters` and `tag:NAME` are words, anything else a stream (`_matches`). Raises Stop for one that is neither."""
+    streams, meta = [], dict(place=False, tags=False, chapters=False, keys=set())
+    for d in drop:
+        d = str(d).strip()
+        if d.lower() in DROP_WORDS:
+            meta[d.lower()] = True
+        elif d.lower().startswith("tag:") and d[4:].strip():
+            meta["keys"].add(d[4:].strip().lower())
+        elif re.fullmatch(r"\d+|[vasdt](:\d+)?", d):
+            streams.append(d)
+        else:
+            raise Stop(f"--drop takes a stream (its index, such as 2; its type, a, s, d or t; or a:1), or place, tags, "
+                       f"chapters or tag:NAME, not {d!r}", EXIT_USAGE)
+    return streams, meta
+
+
 def plan_streams(info, video, drop):
     """(kept stream indices, [(index, why left out)]) for every stream but the one redacted."""
     kept, left = [], []
+    streams, _ = drop_parts(drop)
     for s in info["streams"]:
         if s["index"] == video["index"]:
             continue
         if s.get("disposition", {}).get("attached_pic"):
             left.append((s["index"], "a thumbnail picture: a frame of the unredacted video"))
             continue
-        if any(_matches(d, s, info) for d in drop):
+        if any(_matches(d, s, info) for d in streams):
             left.append((s["index"], "left out by --drop"))
             continue
         if s.get("codec_type") == "video":
@@ -379,33 +410,79 @@ def plan_streams(info, video, drop):
     return kept, left
 
 
-def carried(info, kept):
-    """Sentences on what else the file carries and keeps: where a redaction can leak besides the picture."""
-    said = []
+def _is_place(key):
+    return any(t in key.lower() for t in LOCATION_TAGS)
+
+
+def tags_left_out(info, video, kept, drop):
+    """{output stream number, or None for the file's own: [the tag names left out]}, as the original names them: what
+    `drop` asks (`drop_parts`) among the file's tags and the tags of the streams written, in the order written (the
+    picture first). The writer's own tags (`CONTAINER_TAGS`) and a stream's tags on how it is stored
+    (`STREAM_TAGS_OWN`) are not the content's and are never left out."""
+    _, meta = drop_parts(drop)
+
+    def chosen(k):
+        return meta["tags"] or (meta["place"] and _is_place(k)) or k.lower() in meta["keys"]
+    out = {}
+    fmt = [k for k in (info.get("format", {}).get("tags") or {}) if k.lower() not in CONTAINER_TAGS and chosen(k)]
+    if fmt:
+        out[None] = fmt
+    by_index = {s["index"]: s for s in info["streams"]}
+    for n, i in enumerate([video["index"], *kept]):
+        ks = [k for k in (by_index[i].get("tags") or {}) if k.lower() not in STREAM_TAGS_OWN and chosen(k)]
+        if ks:
+            out[n] = ks
+    return out
+
+
+def carried_items(info, video, drop=()):
+    """What else the file carries, item by item: where a redaction can leak besides the picture. Each item is a dict:
+    `drop`, the --drop values that leave it out; `said`, a sentence naming it without its values (for the record and
+    the note, which go out with the copy); `values`, what it holds (for the person's own screen only); `first`, whether
+    the window's tick to leave it out starts ticked (a place, and a data stream: a sensor's KLV metadata); and
+    `left_out`, whether `drop` leaves it out."""
+    items = []
+    _, meta = drop_parts(drop)
     tags = info.get("format", {}).get("tags", {}) or {}
-    loc = [f"{k}={v}" for k, v in tags.items() if any(t in k.lower() for t in LOCATION_TAGS)]
-    if loc:
-        said.append("a place in its tags: " + "; ".join(loc))
-    other = [k for k in tags if k.lower() not in ("major_brand", "minor_version", "compatible_brands", "encoder")
-             and not any(t in k.lower() for t in LOCATION_TAGS)]
-    if other:
-        said.append("tags: " + ", ".join(f"{k}={tags[k]}" for k in other))
+    place = [k for k in tags if _is_place(k)]
+    if place:
+        items.append(dict(drop=["place"], said="a place in its tags (" + ", ".join(place) + ")",
+                          values="; ".join(dict.fromkeys(str(tags[k]) for k in place)), first=True,
+                          left_out=meta["place"] or meta["tags"]))
+    for k in tags:                                      # each other tag on its own, to be left out on its own
+        if k.lower() not in CONTAINER_TAGS and not _is_place(k):
+            items.append(dict(drop=[f"tag:{k}"], said=f"the tag {k}", values=str(tags[k]), first=False,
+                              left_out=meta["tags"] or k.lower() in meta["keys"]))
+    streams, _ = drop_parts(drop)
     for s in info["streams"]:
-        if s["index"] not in kept:
+        if s["index"] == video["index"] or s.get("disposition", {}).get("attached_pic"):
             continue
         kind = s.get("codec_type")
         name = s.get("codec_name") or s.get("codec_tag_string") or "unknown"
+        gone = any(_matches(d, s, info) for d in streams)
         if kind == "data":
-            said.append(f"a data stream ({name}, stream {s['index']}): a sensor's KLV metadata travels this way")
+            items.append(dict(drop=[str(s["index"])], values="", first=True, left_out=gone,
+                              said=f"a data stream ({name}, stream {s['index']}): a sensor's KLV metadata travels this way"))
         elif kind in ("subtitle", "attachment"):
-            said.append(f"a {kind} stream ({name}, stream {s['index']})")
+            items.append(dict(drop=[str(s["index"])], values="", first=False, left_out=gone,
+                              said=f"a {kind} stream ({name}, stream {s['index']})"))
         st = {k: v for k, v in (s.get("tags") or {}).items()
-              if k.lower() not in ("language", "handler_name", "vendor_id", "encoder", "creation_time")}
-        if st:
-            said.append(f"stream {s['index']}'s tags: " + ", ".join(f"{k}={v}" for k, v in st.items()))
+              if k.lower() not in STREAM_TAGS_OWN and k.lower() != "creation_time"}
+        for k, val in (st.items() if not gone else ()):
+            items.append(dict(drop=[f"tag:{k}"], said=f"stream {s['index']}'s tag {k}", values=str(val),
+                              first=False, left_out=meta["tags"] or k.lower() in meta["keys"]))
     if info.get("chapters"):
-        said.append(f"{len(info['chapters'])} chapters, with their titles")
-    return said
+        n = len(info["chapters"])
+        items.append(dict(drop=["chapters"], said=f"{n} chapter{'s' if n != 1 else ''}, with their titles", values="",
+                          first=False, left_out=meta["chapters"]))
+    return items
+
+
+def carried(info, kept):
+    """Sentences on what else the file carries and keeps, with what it holds: for the person's own screen."""
+    v = main_video(info)
+    return [i["said"] + (f": {i['values']}" if i["values"] else "") for i in carried_items(info, v)
+            if not any(d.isdigit() and int(d) not in kept for d in i["drop"])]
 
 
 # ---------------------------------------------------------------------------------------------------- the redaction
@@ -446,7 +523,44 @@ def _cancel(stop, said=None):
         raise Cancelled(*([said] if said else []))
 
 
-def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None, stop=None):
+def _watched(cmd, n_all, progress=None, stop=None):
+    """Run ffmpeg's `cmd`: `progress(frames done, n_all)` as it reports, and killed within about half a second once
+    `stop` is set, which raises `Cancelled`. Returns (its exit code, what it said on stderr)."""
+    watch = progress is not None or stop is not None
+    cmd = cmd + (["-progress", "pipe:1", "-nostats"] if watch else [])
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE if watch else subprocess.DEVNULL, stderr=subprocess.PIPE)
+    stopped = False
+    try:
+        if watch:
+            for line in p.stdout:                     # a block of lines every half second
+                if stop is not None and stop.is_set():
+                    stopped = True
+                    p.kill()
+                    break
+                if progress and line.startswith(b"frame="):
+                    progress(int(line[6:] or 0), n_all)
+        err = p.stderr.read().decode("utf-8", "replace")
+        p.wait()
+    except BaseException:                             # ffmpeg ended before the part file is removed (Windows)
+        p.kill()
+        p.wait()
+        raise
+    if stopped:
+        raise Cancelled()
+    return p.returncode, err
+
+
+def ffmpeg_version():
+    """`ffmpeg 7.1.5`: the version that wrote the copy, for the record and the note."""
+    try:
+        first = _run(["ffmpeg", "-hide_banner", "-version"], "ffmpeg could not say its version").decode().split("\n")[0]
+    except Stop:
+        return "ffmpeg"
+    m = re.match(r"ffmpeg version (\S+)", first)
+    return f"ffmpeg {m.group(1)}" if m else first.strip()
+
+
+def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None, stop=None, note=""):
     """Write `out_path`: `video` with `boxes` filled black, losslessly, every frame at its own time, every other
     stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads.
 
@@ -457,7 +571,12 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
 
     The copy is written under a passing name (`<stem>.part<suffix>`) and given its own name only when it is whole,
     so a copy made before is not lost to one that fails or is stopped. `stop` (a threading.Event), when set, ends
-    ffmpeg within about half a second, removes the part written and raises `Cancelled`."""
+    ffmpeg within about half a second, removes the part written and raises `Cancelled`.
+
+    `drop` leaves out streams and, by the words `drop_parts` takes, tags and chapters: each tag is written empty, which
+    ffmpeg takes as none. `note` is what was redacted in the person's own words, for the record and the note.
+
+    The record holds the paths as given, for the caller; `released` makes the one that goes out with the copy."""
     video, out_path = Path(video), Path(out_path)
     info = probe(video)
     v = main_video(info)
@@ -466,6 +585,10 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
     pts = packet_times(video, v["index"])
     n_all = len(pts)
     kept, left = plan_streams(info, v, drop)
+    gone_tags = tags_left_out(info, v, kept, drop)
+    _, meta = drop_parts(drop)
+    no_chapters = meta["chapters"] and bool(info.get("chapters"))
+    items = carried_items(info, v, drop)
     full = pix_fmt.startswith("yuvj") or v.get("color_range") == "pc"
     suffix, key = out_path.suffix.lower(), None
     if not boxes:
@@ -503,13 +626,15 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
             pic = ["-c:v:0", enc, *extra, "-pix_fmt", pix_fmt, *colour]
         return ([a for i in kept for a in ("-map", f"{src}:{i}")] + ["-c", "copy", *pic, "-fps_mode", "passthrough"]
                 + (["-enc_time_base:v:0", "demux"] if how == "drawbox" else [])
-                + ["-map_metadata", str(src), "-map_metadata:s:0", f"{src}:s:{v['index']}", "-map_chapters", str(src)]
+                + ["-map_metadata", str(src), "-map_metadata:s:0", f"{src}:s:{v['index']}",
+                   "-map_chapters", "-1" if no_chapters else str(src)]
+                + [a for n, ks in gone_tags.items() for k in ks
+                   for a in (("-metadata", f"{k}=") if n is None else (f"-metadata:s:{n}", f"{k}="))]
                 + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
                 + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
                 + [str(part)])
 
     head = ["ffmpeg", "-nostdin", "-v", "error", "-y"]
-    watch = progress is not None or stop is not None
     stopped = False
     try:
         if how in ("copy", "drawbox"):
@@ -528,30 +653,13 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
                     vf = ["-/vf", str(script)]
                 elif graph:
                     vf = ["-vf", graph]
-            cmd = (head + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}"] + vf + out_opts(0)
-                   + (["-progress", "pipe:1", "-nostats"] if watch else []))
-            p = subprocess.Popen(cmd, stdout=subprocess.PIPE if watch else subprocess.DEVNULL, stderr=subprocess.PIPE)
+            cmd = head + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}"] + vf + out_opts(0)
             try:
-                if watch:
-                    for line in p.stdout:                 # a block of lines every half second
-                        if stop is not None and stop.is_set():
-                            stopped = True
-                            p.kill()
-                            break
-                        if progress and line.startswith(b"frame="):
-                            progress(int(line[6:] or 0), n_all)
-                err = p.stderr.read().decode("utf-8", "replace")
-                p.wait()
-            except BaseException:                     # ffmpeg ended before the part file is removed (Windows)
-                p.kill()
-                p.wait()
-                raise
+                code, err = _watched(cmd, n_all, progress, stop)
             finally:
                 if script is not None:
                     script.unlink(missing_ok=True)
-            if stopped:
-                raise Cancelled()
-            if p.returncode:
+            if code:
                 raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
             n = n_all
         else:
@@ -621,10 +729,17 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
         part.unlink(missing_ok=True)
         raise
     part.replace(out_path)
-    return dict(tool="mcdonald redact", source=str(video), source_sha256=sha256(video), output=str(out_path),
+    from . import __version__
+    return dict(tool="mcdonald redact", version=__version__, ffmpeg=ffmpeg_version(), note=str(note or "").strip(),
+                source=str(video), source_sha256=sha256(video), output=str(out_path),
                 output_sha256=sha256(out_path), boxes=[b.spec() for b in boxes], frames=n, frames_with_boxes=filled,
                 codec=CODECS[key][0] if key else "copy", drawn_by=how, pix_fmt=pix_fmt, streams_kept=kept,
-                streams_left_out=left, mutes=muted, carried=carried(info, kept))
+                streams_left_out=left, tags_left_out=sorted({k for ks in gone_tags.values() for k in ks}),
+                chapters_left_out=len(info.get("chapters") or []) if no_chapters else 0, mutes=muted,
+                left_out=[i["said"] for i in items if i["left_out"]],
+                carried=[i["said"] for i in items if not i["left_out"]],
+                carried_values=[i["said"] + (f": {i['values']}" if i["values"] else "") for i in items
+                                if not i["left_out"]])
 
 
 # ---------------------------------------------------------------------------------------------------- muting sound
@@ -959,9 +1074,13 @@ def check(original, copy, record=None, progress=None, stop=None):
     f["other_streams"] = others
     tga = (ia.get("format", {}).get("tags") or {})
     tgb = (ib.get("format", {}).get("tags") or {})
-    f["tags_changed"] = sorted(k for k in set(tga) | set(tgb) if tga.get(k) != tgb.get(k) and k not in CONTAINER_TAGS)
+    asked = set((record or {}).get("tags_left_out", []))   # left out as the redaction was asked to: not a change
+    f["tags_left_out"] = sorted(k for k in tga if k in asked and k not in tgb and k not in CONTAINER_TAGS)
+    f["tags_changed"] = sorted(k for k in set(tga) | set(tgb) if tga.get(k) != tgb.get(k) and k not in CONTAINER_TAGS
+                               and k not in f["tags_left_out"])
     if record:
-        f["record"] = {k: record[k] for k in ("boxes", "mutes", "codec", "streams_left_out") if k in record}
+        f["record"] = {k: record[k] for k in ("boxes", "mutes", "codec", "streams_left_out", "tags_left_out")
+                       if k in record}
     f["boxes_partial"] = boxes_partial(record, len(pa), f["frame_rate"][0])
     return Found("redact", fields=f, notes=[])
 
@@ -1057,12 +1176,123 @@ def said(f):
         lines.append(f"Stream {o['stream']} ({o['kind']}, {o['codec']}): {o['state']}.")
     lines.append("Tags changed: " + (", ".join(f["tags_changed"]) if f["tags_changed"] else "none")
                  + " (the writer's own, such as the encoder's name, aside).")
+    if f.get("tags_left_out"):
+        lines.append("Tags left out, as asked: " + ", ".join(f["tags_left_out"]) + ".")
     for b in f.get("boxes_partial", []):
         when = f" ({b['seconds'][0]:.2f}-{b['seconds'][1]:.2f} s)" if b["seconds"] else ""
         lines.append(f"Box {b['box']}: covers only frames {b['frames'][0]}-{b['frames'][1]}{when} of "
                      f"{f['frames'][0]}; what it hides shows in the others"
                      + (" (a track must reach every frame where its object shows)." if b["track"] else "."))
     return lines
+
+
+def concluded(f):
+    """(whether only the boxes changed, the sentence that says so first): for the window's card and the note."""
+    pic = f.get("picture") or {}
+    sound_kept = all(s.get("coded_frames_identical") for s in f.get("sound", []))
+    others_kept = all(o["state"] != "changed" for o in f.get("other_streams", []))
+    ok = bool(f.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
+              and pic.get("share_black_inside_boxes") == 1.0 and sound_kept and others_kept and not f.get("tags_changed"))
+    if ok:
+        return True, ("Only the boxes changed. Inside them every pixel is black; outside them every pixel"
+                      + (", each frame's time and the sound are" if f.get("sound") else " and each frame's time are")
+                      + " the original's.")
+    return False, "The copy differs from the original in more than the boxes. Read what the check found, below."
+
+
+def released(rec):
+    """The record as it goes out with the copy: each file by its name only, never the folders it was in (they carry a
+    person's folders and user name), and what else the file carries named without its values (`carried`, not
+    `carried_values`), so that the record does not give away what the redaction left out or kept back. A track box's
+    file stays as it was given on the command line, where `--check --record` finds it (the window draws no tracks)."""
+    name = lambda p: Path(str(p)).name                  # noqa: E731
+    r = {k: v for k, v in rec.items() if k != "carried_values"}
+    for k in ("source", "output"):
+        if k in r:
+            r[k] = name(r[k])
+    if r.get("viewing_copy"):
+        r["viewing_copy"] = dict(r["viewing_copy"], file=name(r["viewing_copy"]["file"]))
+    if isinstance(r.get("check"), dict):
+        c = dict(r["check"])
+        for k in ("original", "copy", "output"):
+            if k in c:
+                c[k] = name(c[k])
+        r["check"] = c
+    return r
+
+
+def viewing_copy(copy, out_path, progress=None, stop=None, of=None):
+    """A smaller copy of the redacted `copy`, for watching: H.264 at CRF 18 in 4:2:0 (`VIEWING`), which the players built
+    into Windows and macOS play, each frame at its own time and turned upright, with the sound copied (or AAC, where
+    MP4 does not take it). Lossy coding changes pixels a little, so it is not exact, and it says so in its name and its
+    comment tag (`of`, the redacted copy's name when `copy` is still under a passing one). Returns {file, sha256,
+    frames, frames_at_their_times, codec}; written under a passing name and named when whole, as `redact` writes, and
+    `stop` ends it with `Cancelled`, leaving nothing."""
+    copy, out_path = Path(copy), Path(out_path).with_suffix(".mp4")
+    info = probe(copy)
+    v = main_video(info)
+    tb = Fraction(v["time_base"])
+    pts = packet_times(copy, v["index"])
+    sound = [s for s in info["streams"] if s.get("codec_type") == "audio"][:1]
+    a = (["-map", f"0:{sound[0]['index']}", "-c:a", "copy" if sound[0].get("codec_name") in ("aac", "mp3") else "aac"]
+         if sound else [])
+    W, H = int(v["width"]), int(v["height"])
+    even = ["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"] if W % 2 or H % 2 else []
+    label = f"A viewing copy of {of or copy.name}: smaller, and not exact."
+    part = out_path.with_name(out_path.stem + ".part.mp4")
+    cmd = (["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(copy), "-map", f"0:{v['index']}", *a, *even, *VIEWING,
+            "-fps_mode", "passthrough", "-enc_time_base:v:0", "demux", "-video_track_timescale", str(tb.denominator),
+            "-map_metadata", "0", "-map_chapters", "-1", "-metadata", f"comment={label}", "-movflags", "+faststart",
+            str(part)])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        code, err = _watched(cmd, len(pts), progress, stop)
+        if code:
+            raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+        vb = main_video(probe(part))
+        tv = Fraction(vb["time_base"])
+        got = packet_times(part, vb["index"])
+        same = sum(x * tb == y * tv for x, y in zip(pts, got))
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    part.replace(out_path)
+    return dict(file=str(out_path), sha256=sha256(out_path), frames=len(got), frames_at_their_times=same,
+                codec="libx264 crf 18 yuv420p")
+
+
+def note_text(rec):
+    """The note to release beside the copy, in plain words, from a record (`released` first: names only, no values):
+    what was redacted in the person's words, the files and their SHA-256, the boxes, what was left out, the sound
+    silenced, the check's findings, and the tools."""
+    rec = released(rec)
+    f = rec.get("check") or {}
+    lines = ["A redaction that changes only its boxes", ""]
+    lines += ["What was redacted:", "  " + (rec.get("note") or "(not described)").replace("\n", "\n  "), ""]
+    lines += ["Files (SHA-256):", f"  original      {rec['source']}  {rec['source_sha256']}",
+              f"  redacted copy {rec['output']}  {rec['output_sha256']}"]
+    vc = rec.get("viewing_copy")
+    if vc:
+        lines.append(f"  viewing copy  {vc['file']}  {vc['sha256']}  (smaller, and not exact: for watching only)")
+    lines += ["", "Boxes, filled solid black (pixels from the top left: left edge, top edge, width, height):"]
+    for b in rec.get("boxes", []):
+        fr = b.get("frames")
+        span = f", frames {fr[0]} to {fr[1]}" if fr else ", every frame"
+        lines.append(f"  following the track {b['track']}, {b['w']} x {b['h']}" if "track" in b
+                     else f"  {b['x']}, {b['y']}, {b['w']}, {b['h']}{span}")
+    gone = list(rec.get("left_out", [])) + [why.split(":")[0] for _, why in rec.get("streams_left_out", [])
+                                            if "thumbnail" in why]
+    lines += ["", "Left out of the copy: " + ("; ".join(gone) if gone else "nothing")]
+    for m in rec.get("mutes", []):
+        lines.append(f"Sound silenced: {m['silent_s'][0]:.3f} to {m['silent_s'][1]:.3f} s (stream {m['stream']}), "
+                     f"{m['frames_replaced']} coded frames replaced in place")
+    if rec.get("carried"):
+        lines.append("Also in the file, kept as it was: " + "; ".join(rec["carried"]))
+    if f:
+        ok, first = concluded(f)
+        lines += ["", "The check of the copy against the original:", "  " + first] + ["  " + ln for ln in said(f)]
+    lines += ["", f"Made with mcdonald {rec.get('version', '')} (mcdonald redact) and {rec.get('ffmpeg', 'ffmpeg')}."]
+    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------------------------------------------- command line
@@ -1082,8 +1312,14 @@ def main():
                          "only: the track must reach every frame where the object shows")
     ap.add_argument("--mute", action="append", default=[], metavar="T0-T1",
                     help="silence the sound from T0 to T1 seconds, replacing only the coded frames that carry it")
-    ap.add_argument("--drop", action="append", default=[], metavar="STREAM",
-                    help="leave a stream out: its index (2), its type (a, s, d, t) or type:number (a:1)")
+    ap.add_argument("--drop", action="append", default=[], metavar="WHAT",
+                    help="leave out a stream (its index, 2; its type, a, s, d or t; or type:number, a:1), a place in "
+                         "the tags (place), every tag (tags), one tag (tag:NAME) or the chapters (chapters). Repeat "
+                         "for more")
+    ap.add_argument("--note", default="", metavar="TEXT",
+                    help="what was redacted, in your own words, for the note released with the copy")
+    ap.add_argument("--viewing-copy", action="store_true",
+                    help="also write a smaller copy for watching (_redacted_viewing_copy.mp4): H.264, not exact")
     ap.add_argument("--codec", choices=sorted(CODECS), help="the lossless encoder (default: the source's family)")
     ap.add_argument("--check", action="store_true", help="compare ORIGINAL and COPY and say what the copy changed")
     ap.add_argument("--record", help="with --check: the redaction's record (_redaction.json), for its boxes")
@@ -1100,6 +1336,9 @@ def main():
             if not b.exists():
                 raise Stop(f"{b} is not there")
             record = json.loads(Path(args.record).read_text()) if args.record else None
+            for spec in (record or {}).get("boxes", []):       # a released record names a track by its file alone
+                if "track" in spec and not Path(spec["track"]).exists():
+                    spec["track"] = str(Path(args.record).parent / Path(spec["track"]).name)
             found = check(a, b, record)
             print(f"{b.name} against {Path(a).name}:")
             for ln in said(found.fields):
@@ -1125,28 +1364,37 @@ def main():
             out = Path(f"{prefix}_redacted{path.suffix.lower() or '.mp4'}")
             if out.resolve() == path.resolve():
                 raise Stop("the redacted copy would be written over the original", EXIT_USAGE)
-            rec = redact(path, boxes, out, mutes, args.drop, args.codec)
+            rec = redact(path, boxes, out, mutes, args.drop, args.codec, note=args.note)
             out = Path(rec["output"])
             for s, why in rec["streams_left_out"]:
                 print(f"left out stream {s}: {why}")
             for m in rec["mutes"]:
                 print(f"muted stream {m['stream']}: silent {m['silent_s'][0]:.3f}-{m['silent_s'][1]:.3f} s, samples "
                       f"changed {m['changed_s'][0]:.3f}-{m['changed_s'][1]:.3f} s")
-            if rec["carried"]:
-                print("Also in the file, kept as it was (leave out with --drop, or strip the tags, if it must not go out):")
-                for c in rec["carried"]:
+            for c in rec["left_out"]:
+                print(f"left out: {c}")
+            if rec["carried_values"]:
+                print("Also in the file, kept as it was (leave it out with --drop if it must not go out):")
+                for c in rec["carried_values"]:
                     print(f"  {c}")
             found = check(path, out, rec)
             rec["check"] = found.fields
-            rpath = Path(f"{prefix}_redaction.json")
-            rpath.write_text(json.dumps(rec, indent=1, default=str))
-            found.files += [str(out), str(rpath)]
-            found.fields["output"] = str(out)
+            view = Path(f"{prefix}_redacted_viewing_copy.mp4")
+            if args.viewing_copy:
+                rec["viewing_copy"] = viewing_copy(out, view)
+            else:
+                view.unlink(missing_ok=True)              # one from an earlier redaction would not match this copy
+            rpath, npath = Path(f"{prefix}_redaction.json"), Path(f"{prefix}_redaction_note.txt")
+            rpath.write_text(json.dumps(released(rec), indent=1, default=str))
+            npath.write_text(note_text(rec), encoding="utf-8")
+            found.files += [str(out), str(rpath), str(npath)] + ([str(view)] if args.viewing_copy else [])
+            found.fields = dict(found.fields, output=str(out))
             print(f"{out.name}: {rec['frames']} frames, " + ("the picture copied as it was coded" if rec["codec"] == "copy"
                   else f"{rec['frames_with_boxes']} with a box, {rec['codec']} lossless"))
             for ln in said(found.fields):
                 print("  " + ln)
-            print(f"wrote {out}\nwrote {rpath}")
+            print(f"wrote {out}" + (f"\nwrote {view} (a viewing copy: smaller, not exact)" if args.viewing_copy else "")
+                  + f"\nwrote {rpath}\nwrote {npath}")
     if args.json:
         emit(found.envelope("redact", inputs_of(args), None, said=lines))
     return 0

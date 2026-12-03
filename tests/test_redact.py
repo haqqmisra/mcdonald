@@ -17,6 +17,13 @@ sound and frames bear the marks of a presentation's video export (the `mcdonald 
 - a silent AAC frame of any size from 7 bytes up decodes to exact zeros (1, 2 and 6 channels);
 - what else the file carries is said (a place in its tags, a subtitle stream), kept unless `--drop` names it, and a
   thumbnail picture is always left out;
+- `--drop place`, `tag:NAME`, `tags` and `chapters` leave out the place, one tag, every tag of the content and the
+  chapters, and nothing else: the check still finds only the boxes changed, and says which tags were left out; a word
+  it does not know is refused (Jacob, 2026-12-03, for the window's ticks);
+- the record and the note (`_redaction_note.txt`) can go out with the copy: files by name only, what was left out and
+  what is kept named without its values, the person's own words on what was redacted, and each file's SHA-256;
+- `--viewing-copy` writes a smaller H.264 copy (High profile, 4:2:0) of the redacted copy, every frame at its time,
+  labelled as a viewing copy; without it, a viewing copy left from an earlier redaction is removed;
 - `--check` says when a copy is not frame for frame (another rate), when pixels changed outside the boxes (a lossy
   copy), when the pixels' shape changed (the aspect ratio), and when the sound was resampled;
 - stopped on the way (the window's Cancel), it leaves nothing: no part file, and a copy made before is kept as it was;
@@ -345,6 +352,92 @@ def main():
                   f"{env['results']['codec'][1]}, {rec.get('drawn_by')}")
         else:
             check(False, "a grey video is redacted", f"exit {rc}: {err[-200:]}")
+
+        print("\nleaving out what else the file carries; the note; a copy for viewing")
+        meta = td / "chapters.txt"
+        meta.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1500\ntitle=first part\n")
+        tagged = td / "tagged.mp4"
+        ff("-i", src, "-i", meta, "-map", "0", "-map_chapters", "1", "-c", "copy", "-metadata", "title=a test video",
+           "-metadata", "location=+40.7128-074.0060/", "-metadata", "creation_time=2026-01-01T00:00:00Z", tagged)
+        info0 = R.probe(tagged)
+        check(info0.get("chapters") and "title" in info0["format"]["tags"] and "location" in info0["format"]["tags"],
+              "the test file has a place, a title, a time and a chapter in it", str(sorted(info0["format"]["tags"])))
+        note = "Box 1 hides the sensor's position."
+        rc, out, err = mcdonald("redact", tagged, "--box", "40,30,60,40", "--drop", "place", "--drop", "tag:title",
+                                "--drop", "chapters", "--viewing-copy", "--note", note, "--out", td / "leave", "--json")
+        env = as_json(out)
+        check(rc == 0 and env is not None, "the command ran", f"exit {rc}: {err[-300:]}")
+        red5 = td / "leave" / "tagged_redacted.mp4"
+        info5 = R.probe(red5) if red5.exists() else {"format": {}, "streams": []}
+        t5 = info5["format"].get("tags", {})
+        check(not any(R._is_place(k) for k in t5) and "title" not in t5 and t5.get("creation_time")
+              and not info5.get("chapters")
+              and any(s.get("codec_type") == "subtitle" for s in info5["streams"]),
+              "--drop place, tag:title and chapters leave out the place, the title and the chapter, and keep the rest "
+              "(the time, the subtitles)", str(sorted(t5)))
+        f5 = env["results"] if env else {}
+        check(R.concluded(f5)[0] and f5.get("tags_changed") == [] and {"location", "title"} <= set(f5.get("tags_left_out", [])),
+              "the check still finds only the boxes changed, and names the tags left out as asked",
+              f"left out {f5.get('tags_left_out')}, changed {f5.get('tags_changed')}")
+        check(any(ln.startswith("Tags left out, as asked: ") for ln in R.said(f5)) if f5 else False,
+              "... and says so to a person")
+        rpath, npath = td / "leave" / "tagged_redaction.json", td / "leave" / "tagged_redaction_note.txt"
+        rtext = rpath.read_text() if rpath.exists() else ""
+        ntext = npath.read_text() if npath.exists() else ""
+        rec5 = json.loads(rtext) if rtext else {}
+        check(rec5.get("source") == "tagged.mp4" and rec5.get("output") == "tagged_redacted.mp4"
+              and rec5.get("check", {}).get("original") == "tagged.mp4" and str(td) not in rtext,
+              "the record names the files alone, never the folders they were in", f"{rec5.get('source')}, {rec5.get('output')}")
+        check("40.7128" not in rtext and "first part" not in rtext and "a test video" not in rtext
+              and "2026-01-01" not in rtext,
+              "... and what the file carried without its values, left out or kept",
+              f"left out {rec5.get('left_out')}; kept {rec5.get('carried')}")
+        check(any(x.startswith("a place in its tags") for x in rec5.get("left_out", []))
+              and "the tag title" in rec5.get("left_out", []) and "1 chapter, with their titles" in rec5.get("left_out", [])
+              and "the tag creation_time" in rec5.get("carried", []) and rec5.get("note") == note
+              and "carried_values" not in rec5,
+              "it says what was left out, what is kept, and what was redacted in the person's words")
+        sums = {R.sha256(tagged), R.sha256(red5)} if red5.exists() else set()
+        check(npath.exists() and note in ntext and all(h in ntext for h in sums) and "Left out of the copy: a place" in ntext
+              and "Only the boxes changed." in ntext and str(td) not in ntext and "40.7128" not in ntext,
+              "the note in plain words: what was redacted, each file and its SHA-256, what was left out, the check, "
+              "and no folder or value", npath.name)
+        view = td / "leave" / "tagged_redacted_viewing_copy.mp4"
+        vinfo = R.probe(view) if view.exists() else {"streams": [], "format": {}}
+        vv = next((s for s in vinfo["streams"] if s.get("codec_type") == "video"), {})
+        check(view.exists() and vv.get("codec_name") == "h264" and vv.get("profile") == "High"
+              and vv.get("pix_fmt") == "yuv420p" and view.stat().st_size < red5.stat().st_size,
+              "--viewing-copy: a smaller copy in H.264's High profile, which ordinary players play",
+              f"{vv.get('profile')}, {view.stat().st_size if view.exists() else 0} < {red5.stat().st_size if red5.exists() else 0}")
+        check(view.exists() and times(view) == times(red5) and len(times(view)) == N,
+              "every frame of the viewing copy at the redacted copy's time")
+        check(str(vinfo["format"].get("tags", {}).get("comment", "")).startswith("A viewing copy of tagged_redacted.mp4")
+              and rec5.get("viewing_copy", {}).get("file") == view.name
+              and rec5.get("viewing_copy", {}).get("sha256") == (R.sha256(view) if view.exists() else None)
+              and rec5.get("viewing_copy", {}).get("frames_at_their_times") == N,
+              "labelled a viewing copy in its tags, and named with its SHA-256 in the record")
+        rc, out, err = mcdonald("redact", tagged, "--box", "40,30,60,40", "--drop", "tags", "--out", td / "leave", "--json")
+        env = as_json(out)
+        info6 = R.probe(red5)
+        own = set(R.CONTAINER_TAGS)
+        check(rc == 0 and set(info6["format"].get("tags", {})) <= own
+              and not any("creation_time" in (s.get("tags") or {}) for s in info6["streams"])
+              and env and R.concluded(env["results"])[0],
+              "--drop tags: no tag of the content is left, in the file or its streams; still only the boxes changed",
+              str(sorted(info6["format"].get("tags", {}))))
+        check(not view.exists(), "a viewing copy from the earlier redaction is removed when none is asked for")
+        rc, out, err = mcdonald("redact", tagged, "--box", "4,4,8,8", "--drop", "colour", "--out", td / "leave")
+        check(rc == 2 and "place, tags, chapters or tag:NAME" in err, "a --drop it does not know is refused, and why",
+              err.strip()[-120:])
+        fake = {"format": {"tags": {"location": "+1+2/", "comment": "a note"}}, "streams": [
+            {"index": 0, "codec_type": "video"}, {"index": 1, "codec_type": "audio"},
+            {"index": 2, "codec_type": "data", "codec_name": "klv"}]}
+        items = {i["said"].split(":")[0].split(" (")[0]: i for i in R.carried_items(fake, fake["streams"][0])}
+        check(items.get("a place in its tags", {}).get("first") and items.get("a data stream", {}).get("first")
+              and items.get("a data stream", {}).get("drop") == ["2"] and not items.get("the tag comment", {}).get("first", True),
+              "for the window's ticks: a place and a data stream start ticked, a tag does not", str(sorted(items)))
+        items = {i["said"].split(" (")[0]: i for i in R.carried_items(fake, fake["streams"][0], drop=["d"])}
+        check(items.get("a data stream", {}).get("left_out"), "--drop d leaves the data stream out", str(items.keys()))
 
         print("\nstopped on the way (the window's Cancel)")
         import threading

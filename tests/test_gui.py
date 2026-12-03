@@ -5195,6 +5195,10 @@ def drive_redact(td):
     from PySide6 import QtCore, QtTest, QtWidgets
     from PySide6.QtCore import Qt as _Qt
     from mcdonald import mark_qt
+    from mcdonald import redact as R_
+
+    def tags_of(path):
+        return R_.probe(path).get("format", {}).get("tags", {}) or {}
     if shutil.which("ffmpeg") is None:
         print("  SKIP  ffmpeg is not installed")
         return
@@ -5315,7 +5319,19 @@ def drive_redact(td):
         check(card.boxes == [want] and len(card.items) == 1 and card.go.isEnabled(), "and one is taken away with its button")
         w.view.fit()
 
-        # 2. Redact: the whole video, where the command line writes it
+        # 2. above Redact: what else the file carries, each with a tick that leaves it out (a place starts ticked); a box
+        # for what was redacted; a tick for a smaller copy to watch (Jacob, 2026-12-03, for SI 2 of the audio paper)
+        rows = [lab.text() for lab in labels(card) if lab.isVisible()]
+        check(card.also.isVisible() and len(card.ticks) == 1 and card.ticks[0].isChecked()
+              and any(t.startswith("a place in its tags") and "40.7128" in t for t in rows),
+              "above Redact, what else the file carries is listed with a tick that leaves it out; a place starts ticked",
+              "; ".join(t[:60] for t in rows if "place" in t))
+        check(card.note.isVisible() and card.note.placeholderText() and card.viewing.isChecked(),
+              "a box for what was redacted, for the note released with the copy, and a tick for a copy to watch, ticked")
+        said_note = "Box 1 hides the corner of the test picture."
+        card.note.setPlainText(said_note)
+
+        # 3. Redact: the whole video, where the command line writes it
         card.go.click()
         busy = card.busy
         check(busy is not None and w.busy_slot.indexOf(busy) >= 0 and busy.command.text() == "redact",
@@ -5323,6 +5339,7 @@ def drive_redact(td):
         finished(card)
         folder = home / "cases" / "street"
         copy, record = folder / "street_redacted.mp4", folder / "street_redaction.json"
+        view, note = folder / "street_redacted_viewing_copy.mp4", folder / "street_redaction_note.txt"
         lines = card.lines()
         check(bool(lines) and lines[0].startswith("✓ Only the boxes changed"),
               "what was concluded comes first: only the boxes changed", lines[0] if lines else "nothing said")
@@ -5331,16 +5348,28 @@ def drive_redact(td):
               for ln in lines) and any(ln.startswith("Sound (stream 1): every coded frame is the original's") for ln in lines),
               "then the check: every frame of the whole video (60, not the 24 open) at its time, every pixel outside the box, "
               "the sound bit for bit", "; ".join(lines[1:4]))
-        check(any("a place in its tags" in ln and "40.7128" in ln for ln in lines) and any("Look at these" in ln for ln in lines),
-              "what else the file carries is said, as something to look at before the copy goes out")
+        check("Left out, as ticked: a place in its tags" in (lines[0] if lines else "")
+              and not any(R_._is_place(k) for k in (tags_of(copy) if copy.exists() else {"location": 1})),
+              "the place ticked is left out of the copy, and the conclusion says so first", lines[0][-90:] if lines else "")
+        vinfo = R_.main_video(R_.probe(view)) if view.exists() else {}
+        check(view.exists() and vinfo.get("codec_name") == "h264" and view.stat().st_size < copy.stat().st_size
+              and any(view.name in ln for ln in lines),
+              "a smaller copy for viewing is written beside it, and said", view.name)
+        ntext = note.read_text() if note.exists() else ""
+        check(said_note in ntext and "Only the boxes changed." in ntext and "40.7128" not in ntext and str(home) not in ntext
+              and any(note.name in ln for ln in lines),
+              "the note to release with it holds what was redacted in the person's words, and no folder or place",
+              note.name)
         check(copy.exists() and record.exists() and not list(folder.glob("*redacting*")) and not list(folder.glob("*.part*"))
               and any(f"{copy.name} (" in ln and str(folder) in ln for ln in lines),
               "the copy and its record are in the video's own folder, not the segment's, under the command line's names, "
               "and the card says where and how big", str(folder))
         rec = json.loads(record.read_text()) if record.exists() else {}
-        check(rec.get("output") == str(copy) and rec.get("boxes") == [dict(x=want[0], y=want[1], w=want[2] - want[0],
-              h=want[3] - want[1], frames=None)] and rec.get("check", {}).get("copy") == str(copy),
-              "the record names the copy and the box, as `mcdonald redact` writes it", str(rec.get("boxes")))
+        check(rec.get("output") == copy.name and rec.get("boxes") == [dict(x=want[0], y=want[1], w=want[2] - want[0],
+              h=want[3] - want[1], frames=None)] and rec.get("check", {}).get("copy") == copy.name
+              and rec.get("note") == said_note and "40.7128" not in record.read_text() and str(home) not in record.read_text(),
+              "the record names the copy (by name alone) and the box, as `mcdonald redact` writes it, with the note and no "
+              "place or folder", str(rec.get("boxes")))
         a, b = luma(video), luma(copy)
         x0, y0, x1, y1 = want
         out = np.ones(a.shape[1:], bool)
@@ -5354,6 +5383,7 @@ def drive_redact(td):
               "with the same job as a command line, for a terminal", tech[0].text()[:120] if tech else "")
         words = [lab.text() for lab in labels(card) if lab.objectName() != "technical"]
         words += [b.text() for b in card.findChildren(QtWidgets.QPushButton)] + [card.go.toolTip(), card.draw_button.toolTip()]
+        words += [card.note.placeholderText(), card.note.toolTip(), card.viewing.toolTip()] + [t.toolTip() for t in card.ticks]
         check(all(plain(t) for t in words), "in plain words: a video, pixels, frames",
               "; ".join(t[:50] for t in words if not plain(t)))
         shown = [lab.text() for lab in card.result_box.findChildren(QtWidgets.QLabel) if lab.isVisible()]
@@ -5386,7 +5416,25 @@ def drive_redact(td):
               "a copy that differs in more than the boxes says so first, and its lines are open below, where its "
               "sentence sends the reader", card.lines()[0][:60])
 
-        # 3. Cancel: nothing left, and the copy made before kept as it was
+        # 4. unticked, the place is kept and said as something to look at; with no copy for viewing, an earlier one goes
+        card.ticks[0].setChecked(False)
+        card.viewing.setChecked(False)
+        check(card.head.text() == "Redact this video" and not card.result_box.isVisible(),
+              "a tick changed makes the card one to do again")
+        card.go.click()
+        finished(card)
+        lines = card.lines()
+        check(lines and lines[0].startswith("✓ Only the boxes changed") and "Left out" not in lines[0]
+              and "location" in tags_of(copy) and any("Look at these" in ln for ln in lines)
+              and any("a place in its tags" in ln and "40.7128" in ln for ln in lines),
+              "not ticked, the place is kept as it was, and said as something to look at before the copy goes out")
+        check(not view.exists(), "the viewing copy from before is removed, as it would not match the new copy")
+        rec = json.loads(record.read_text()) if record.exists() else {}
+        check(rec.get("carried") and all("40.7128" not in c for c in rec["carried"]) and "40.7128" not in record.read_text(),
+              "the record names the place kept without its value", str(rec.get("carried")))
+        card.ticks[0].setChecked(True)
+
+        # 5. Cancel: nothing left, and the copy made before kept as it was
         before = copy.read_bytes(), record.read_text()
         card.draw_button.click()
         drag(w, (200.0, 150.0), (260.0, 200.0))
@@ -5404,7 +5452,7 @@ def drive_redact(td):
         shut(w)
         w = None
 
-        # 4. a phone's video, stored on its side: the black lands where the box was drawn
+        # 6. a phone's video, stored on its side: the black lands where the box was drawn
         coded = make("coded.mp4", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=1", "-pix_fmt", "yuv420p")
         try:
             tall = make("tall.mov", "-display_rotation", "90", "-i", coded, "-c", "copy")
