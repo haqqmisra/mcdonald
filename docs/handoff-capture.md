@@ -33,9 +33,9 @@ Built and tested on ffmpeg's test sources first. `mcdonald capture --list` on ar
 microphone interface is the default). No real device has been recorded by a session, on purpose: a recording of
 arthur's room is Jacob's to make.
 
-**CP2, the window's page, built 2026-12-03** (c5a09e3, counts 754df8b; a new session, after the capture and redaction sessions had ended;
-method 136, "The window's page"): File -> Record a video or sound…, after Open a shared file…, and a quiet Record… on
-the start page (both live with no video open). A page (`capture_qt.RecordPage`) with one card (`RecordCard`):
+**CP2, the window's page, built 2026-12-03** (c5a09e3, counts 754df8b; method 136, "The window's page"), by the
+session that had built redact-gui, after a /clear: File -> Record a video or sound…, after Open a shared file…, and a
+quiet Record… on the start page (both live with no video open). A page (`capture_qt.RecordPage`) with one card (`RecordCard`):
 - *Choices:* the camera, the microphone (looked for in a thread; ffmpeg's test pattern and tone last), where the
   microphone is, a note, the folder (`recordings` in the storage folder), and, folded, the camera's size and rate.
   The last choices are remembered (settings `record/*`).
@@ -73,7 +73,8 @@ the start page (both live with no video open). A page (`capture_qt.RecordPage`) 
    handlers' last line (`"record": self.record`), `record()` right after `open_by_id`, and two lines in `closeEvent`
    after `_stop_all`. test_gui's driver list: `(drive_record, (td,))` after `drive_sound`, and redact's `drive_redact`
    goes before it (CP2's section after drive_redact, as agreed). test_gui's count after both: 888 + 27 + 40 = 955 if
-   neither moves the other's, to be confirmed by the rerun.
+   neither moves the other's, to be confirmed by the rerun. More if redact-gui takes the "leave out" ticks first
+   (session audio-98, for the audio paper's SI 2, approved by Jacob 2026-12-03, built on redact-gui).
 
 ## For the flight (whatever the state of the branch)
 
@@ -100,7 +101,8 @@ agreed on the following:
 - **The start page:** a quiet "Record…" button joins the open buttons (mark_qt.py, the `for text, act, main in (...)`
   tuple and the `self.buttons` unpack). The page itself lives on the start page and in a new `capture_qt.py`, not in
   an opened video's right column; redact's card sits there, beside `share_card`, and FrameView gains its box mode.
-- **mark_qt.py edits:** message the redaction session before the first one.
+- **mark_qt.py edits:** message the redaction session before the first one. (CP2 was built by that session itself,
+  after a /clear, so there was no one to message: its edits were placed away from redact-gui's, listed under Next 4.)
 - **The card's pattern, shared with redact:** the job runs in a thread; Cancel is a `threading.Event`; a `clip.Stop`
   shows as the card's sentence; the card is teal until done, then ✓ grey (BusyCard.finish), with the oval
   `command="capture"`.
