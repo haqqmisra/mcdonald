@@ -159,12 +159,14 @@ class RedactCard(QtWidgets.QFrame):
         self.head = heading(TITLE, 1.1)
         lay.addWidget(self.head)
         # what the last redaction found, under the heading: what was concluded comes first (filled by `said`; the
-        # introduction goes while it is shown, as the sound's card's does once the sound is read)
+        # introduction goes while it is shown, as the sound's card's does once the sound is read). The rest folds
+        # under More, closed (Jacob, 2026-12-03): `more`, `details`
         self.result_box = QtWidgets.QWidget()
         self.result = QtWidgets.QVBoxLayout(self.result_box)
         self.result.setContentsMargins(0, 0, 0, 4)
         self.result.setSpacing(4)
         self.result_box.hide()
+        self.more, self.details = None, None
         lay.addWidget(self.result_box)
         self.show_it = QtWidgets.QPushButton("Show them in their folder")
         self.show_it.setToolTip("open the folder that holds the copy and its record")
@@ -384,37 +386,55 @@ class RedactCard(QtWidgets.QFrame):
         self.thread_ = None
         self._say_boxes()
         if isinstance(got, redact.Cancelled):
-            self._said([("Stopped. Nothing was written, and a copy made before is as it was.", MUTED)])
+            self._said(("Stopped. Nothing was written, and a copy made before is as it was.", MUTED))
             return
         if isinstance(got, BaseException):
-            self._said([(f"It could not be redacted: {got}", WARN)])
+            self._said((f"It could not be redacted: {got}", WARN))
             return
         rec, found, record = got
         self.written = (Path(rec["output"]), record)
         self.said(rec, found.fields, record)
 
-    def _said(self, lines):
+    def _said(self, first, rest=(), open_=False):
+        """`first` -- (text, colour) -- under the heading, and the lines of `rest` folded under More (shown when
+        `open_`): what was concluded is all the card shows until More is pressed (Jacob, 2026-12-03)."""
+        from .mark_qt import folding_button
         while self.result.count():
             w = self.result.takeAt(0).widget()
             if w is not None:
                 w.setParent(None)
-        for i, (text, colour) in enumerate(lines):
+        self.more, self.details = None, None
+
+        def label(text, colour):
             lab = _small(text, colour)
-            if i == 0 and len(lines) > 1:
-                f = lab.font()
-                f.setBold(True)
-                lab.setFont(f)
             lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            self.result.addWidget(lab)
+            return lab
+        lab = label(*first)
+        if rest:
+            f = lab.font()
+            f.setBold(True)
+            lab.setFont(f)
+        self.result.addWidget(lab)
+        if rest:
+            self.details = QtWidgets.QWidget(self.result_box)   # its parent first: shown open, it stays shown
+            box = QtWidgets.QVBoxLayout(self.details)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(4)
+            for text, colour in rest:
+                box.addWidget(label(text, colour))
+            self.more = folding_button("More", self.details, open_)
+            self.more.setToolTip("what the check found, what else the file carries, and where the copy is")
+            self.result.addWidget(self.more)
+            self.result.addWidget(self.details)
         self.intro.hide()
         self.result_box.show()
 
     def said(self, rec, fields, record):
-        """What the redaction found, conclusion first: whether only the boxes changed; what the check found, line by
-        line; what else the file carries; where the copy and its record are, and how big the copy is."""
+        """What the redaction found, conclusion first: whether only the boxes changed. Folded under More, closed when
+        only the boxes changed and open when not (its sentence sends the reader to them): what the check found, line by
+        line; what else the file carries; where the copy and its record are, and how big the copy is; the command."""
         ok, first = conclusion(fields)
-        lines = [(("✓ " if ok else "⚠ ") + first, GOOD if ok else WARN)]     # the conclusion: bold (`_said`)
-        lines += [(ln, None) for ln in redact.said(fields)]
+        lines = [(ln, None) for ln in redact.said(fields)]
         if rec.get("carried"):
             lines.append(("Also in the file, and kept as it was. Look at these before the copy goes out:", WARN))
             lines += [(f"• {c}", WARN) for c in rec["carried"]]
@@ -424,7 +444,7 @@ class RedactCard(QtWidgets.QFrame):
         size, was = copy.stat().st_size, self.video.stat().st_size
         lines.append((f"Written: {copy.name} ({size_said(size)}, where the original is {size_said(was)}) and its record "
                       f"{record.name}, in {copy.parent}.", MUTED))
-        self._said(lines)
+        self._said((("✓ " if ok else "⚠ ") + first, GOOD if ok else WARN), lines, open_=not ok)
         tech = QtWidgets.QLabel(f"The same from a terminal:\n{self.command}")
         tech.setObjectName("technical")               # the command line's words, which the plain-words test passes by
         tech.setWordWrap(True)
@@ -432,7 +452,7 @@ class RedactCard(QtWidgets.QFrame):
         tech.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         tech.setStyleSheet(f"color: {MUTED};")
         tech.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont))
-        self.result.addWidget(tech)
+        self.details.layout().addWidget(tech)
         self.show_it.show()
         self._say_boxes()
         self._look(ok)

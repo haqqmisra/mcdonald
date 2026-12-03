@@ -12,12 +12,12 @@ beside capture's. `redact` itself is unchanged and can still be merged into main
   video… (`actions.py`, after Share for review), `FrameView.boxing` and `Blackout` in `mark_qt.py`, the window's
   `redact_video`, `start_boxing`, `stop_boxing`, `_boxed`. The copy is written as `<tag>_redacting.<ext>`, checked,
   then named `<tag>_redacted.<ext>` in the video's own folder (a segment's folder's parent).
-- **Tests**: test_gui's `drive_redact` (29 checks): boxes at two zooms to the pixel, a segment's video with sound and a
+- **Tests**: test_gui's `drive_redact` (32 checks): boxes at two zooms to the pixel, a segment's video with sound and a
   place in its tags, the copy decoded again, Cancel keeping the earlier copy byte for byte, a phone video stored on its
-  side, two refusals, the one-sentence intro and the pointer. Method section 137 (reserved with the capture session, which has 136). CHANGELOG: a paragraph
+  side, two refusals, the one-sentence intro, the pointer and the fold under More. Method section 137 (reserved with the capture session, which has 136). CHANGELOG: a paragraph
   in redact's entry. CI lists: test_redact after test_satellites.
-- **Screenshot** of the card after a redaction: `/scratch/mcdonald/redact-gui-2026-12-03/redact-card-b80c975.png`
-  (offscreen, a test video). `MCDONALD_REDACT_SHOT=PATH` makes drive_redact save one.
+- **Screenshot** of the card after a redaction: `/scratch/mcdonald/redact-gui-2026-12-03/redact-card-folded.png`
+  and `redact-card-folded-open.png` (offscreen, a test video; the result folded under More, then opened). `MCDONALD_REDACT_SHOT=PATH` makes drive_redact save one.
 
 **Coordination with capture** (session "mcDonald: Capture feature", 2026-12-03; both want the window in one 0.6.x):
 capture's row is `record`, File, "Record a video or sound…", after "Open a shared file…", on the start page

@@ -17613,15 +17613,16 @@ does the job, and what was concluded first: the maintainer's three rules for the
   folder (a segment's folder's parent), where `mcdonald redact` writes them. Cancel during the check removes the
   unchecked copy too.
 - *The result*, under the card's heading: whether only the boxes changed (every frame at its own time, no pixel
-  changed outside the boxes, all black inside, the sound's coded frames and the other streams kept, no tag changed);
-  then `said`'s lines; then what else the file carries (`carried`: a place in its tags, a data stream, subtitles), as
+  changed outside the boxes, all black inside, the sound's coded frames and the other streams kept, no tag changed).
+  The rest is folded under More (`folding_button`), closed when only the boxes changed (the maintainer, 2026-12-03) and
+  open when not, since that sentence sends the reader to it: `said`'s lines; then what else the file carries (`carried`: a place in its tags, a data stream, subtitles), as
   something to look at before the copy goes out; where the copy and its record are, with their sizes; and the same job
   as a command line, in the stored picture's pixels.
 - *Refusals* come as `clip.Stop` sentences and are shown in the card: at once for a picture format outside `PLANAR`, a
   second picture stream, or a turn that is not a quarter turn; at Redact for uneven frame times in a grey or
   more-than-8-bit picture.
 
-test_gui's `drive_redact` (29 checks) drags boxes at two zooms and checks them to the pixel against its own working,
+test_gui's `drive_redact` (32 checks) drags boxes at two zooms and checks them to the pixel against its own working,
 removes one, redacts a segment's video with sound and a place in its tags, decodes the copy again and finds black
 inside the box in all 60 frames and every other pixel the original's, cancels a second run and finds the first copy
 byte for byte, redacts a phone video stored on its side and finds the black where it was drawn once the copy is turned

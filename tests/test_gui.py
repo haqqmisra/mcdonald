@@ -5356,13 +5356,35 @@ def drive_redact(td):
         words += [b.text() for b in card.findChildren(QtWidgets.QPushButton)] + [card.go.toolTip(), card.draw_button.toolTip()]
         check(all(plain(t) for t in words), "in plain words: a video, pixels, frames",
               "; ".join(t[:50] for t in words if not plain(t)))
+        shown = [lab.text() for lab in card.result_box.findChildren(QtWidgets.QLabel) if lab.isVisible()]
+        check(shown == [lines[0]] and card.more is not None and card.more.isVisible() and not card.more.isChecked()
+              and not card.details.isVisible() and card.show_it.isVisible(),
+              "only the conclusion shows under the heading; the rest is folded under More, closed (Jacob, 2026-12-03)",
+              f"{len(shown)} lines shown")
         QtTest_wait(lambda: False, 0.5)               # laid out again with what it says
         need = card.heightForWidth(card.width())
         check(abs(card.height() - need) <= 1 and not too_tall(w) and card.width() <= w.dock.width(),
               "the card is as tall as what it says, no taller and no shorter, and no wider than the column",
               f"{card.height()} for {need}, {card.width()} in {w.dock.width()}")
-        if os.environ.get("MCDONALD_REDACT_SHOT"):    # the card after a redaction, for a person to see
-            w.grab().save(os.environ["MCDONALD_REDACT_SHOT"])
+        shot = os.environ.get("MCDONALD_REDACT_SHOT")
+        if shot:                                      # the card after a redaction, for a person to see
+            w.grab().save(shot)
+        closed = card.height()
+        card.more.click()
+        QtTest_wait(lambda: False, 0.5)
+        need = card.heightForWidth(card.width())
+        check(card.details.isVisible() and all(lab.isVisible() for lab in card.details.findChildren(QtWidgets.QLabel))
+              and card.height() > closed and abs(card.height() - need) <= 1 and not too_tall(w),
+              "More opens the rest -- the check's lines, what the file carries, where the copy is, the command -- and the "
+              "card grows to fit them", f"{closed} -> {card.height()} for {need}")
+        if shot:
+            w.grab().save(str(Path(shot).with_name(Path(shot).stem + "-open" + Path(shot).suffix)))
+        bad = json.loads(json.dumps(rec.get("check", {})))
+        bad.setdefault("picture", {})["pixels_changed_outside_boxes"] = 12
+        card.said(dict(rec, check=bad), bad, record)
+        check(card.lines()[0].startswith("⚠ The copy differs") and card.more.isChecked() and card.details.isVisible(),
+              "a copy that differs in more than the boxes says so first, and its lines are open below, where its "
+              "sentence sends the reader", card.lines()[0][:60])
 
         # 3. Cancel: nothing left, and the copy made before kept as it was
         before = copy.read_bytes(), record.read_text()
