@@ -85,6 +85,12 @@ ACTIONS = [
     Action("share", "File", "Share for review…", (),
            "make one file to send someone: this video's results, the stretches to look at, and your note. The video "
            "itself is not in it; their mcdonald finds or downloads the same one"),
+    # Jacob, 2026-12-03: the people who redact released videos would otherwise drag a black rectangle over a slide, and
+    # a presentation's video export draws every frame again (docs/handoff-redact-gui.md; `mcdonald redact`)
+    Action("redact", "File", "Redact this video…", (),
+           "black out parts of the picture. Drag a box over each part, and a copy of the whole video is written with "
+           "the boxes filled solid black. Nothing else changes: every other pixel, each frame's time, the sound. The "
+           "copy is then checked against the original, and the card says what the check found"),
     Action("save", "File", "Save", ("S", "Ctrl+S"),
            "save your marks, the track, and a strip of small pictures that shows each mark on its frame, so you can check them",
            mpl=True, sep=True),
@@ -193,6 +199,7 @@ TIPS = {
     "open_marks": "go on from marks you saved before, in a file ending _marks.json",
     "open_share": "open a file someone sent you, with their results and their notes",
     "share": "make one file to send someone, with this video's results and your note",
+    "redact": "black out parts of the picture, in a copy that changes nothing else",
     "save": "save your marks and the track, with small pictures to check them",
     "start_over": "set aside what is saved for this segment, and begin again",
     "preferences": "where files are saved, how many CPU cores to use, the sound, the graphics card",

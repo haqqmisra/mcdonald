@@ -1,0 +1,465 @@
+"""File -> Redact this video…: black boxes drawn on the video, and a copy of the whole file with them filled and nothing
+else changed (`redact.py`; `mcdonald redact` on the command line).
+
+Why it is in the window (Jacob, 2026-12-03; docs/handoff-redact-gui.md): the people who redact released videos most
+likely work in Office and drag a black rectangle over a slide, and a presentation's video export draws every frame
+again and resamples the sound (the `mcdonald audio` paper). What reaches them is the same gesture, a rectangle dragged
+over the picture, in a tool that writes the right file.
+
+Jacob's three rules for the window (2026-10-07) hold here: no pop-up window -- it is a card in the right column; one
+button does the job (Redact); and what was concluded comes first -- the card says whether only the boxes changed
+before it lists what the check found, what else the file carries, and where the copy went.
+
+- "Draw a box": the next drag on the video is a box, not a mark (`FrameView.boxing`, as the ruler's drag is a
+  length). It is drawn filled black as the copy will have it, grown to the picture's colour grid as it is drawn
+  (`redact.aligned`), and listed in the card with a way to remove it. Every box covers every frame: a box that
+  covers only some frames can leave what it hides showing in the others.
+- "Redact" runs `redact.redact` on the whole original file, not the segment open, in a thread behind a wait's card
+  that counts the frames, then `redact.check` on the copy. Cancel stops either (`stop`), and nothing is left.
+- The copy and its record go where `mcdonald redact` writes them, `<tag>_redacted.<ext>` and `<tag>_redaction.json`
+  in the video's results folder (not a segment's). The copy is written under a passing name and given its own only
+  once it is checked, so a copy made before stays until a new one replaces it.
+
+The video is shown upright, and a phone's video is stored on its side (`clip.rotation`: ffmpeg turns its frames as
+it decodes them, and `redact` fills the frames as stored). `Picture` turns a box drawn on the upright picture into
+the stored pixels `redact` fills, and back, so that it lands where it was drawn.
+"""
+import json
+import os
+import shlex
+import subprocess
+import threading
+from pathlib import Path
+
+from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtCore import Qt
+
+from . import clip as vclip
+from . import redact
+
+MUTED = "#898781"
+WARN = "#e0b04a"
+GOOD = "#7fc48f"
+TITLE = "Redact this video"
+
+
+class Picture:
+    """The video's picture as it is stored, against the picture as the window shows it (upright). `refused` is the
+    sentence that says why `redact` cannot fill it, or None."""
+
+    def __init__(self, video):
+        info = redact.probe(video)
+        v = redact.main_video(info)
+        self.pix_fmt = v.get("pix_fmt")
+        self.W, self.H = int(v["width"]), int(v["height"])           # as stored
+        rot = vclip.rotation(v) or 0.0
+        near = min((0, 90, 180, 270, 360), key=lambda k: abs(rot - k))
+        self.turn = near % 360 if abs(rot - near) < 1.0 else None     # the quarter turns ffmpeg gives the frames
+        fmt = redact.PLANAR.get(self.pix_fmt)
+        self.sx, self.sy = (fmt[2], fmt[3]) if fmt else (0, 0)
+        self.shown = (self.H, self.W) if self.turn in (90, 270) else (self.W, self.H)
+        self.refused = None
+        if fmt is None:
+            self.refused = (f"its picture is stored as {self.pix_fmt}, which cannot be filled without changing every "
+                            "pixel of it")
+        elif self.turn is None:
+            self.refused = f"it is shown turned by {rot:g} degrees, and only quarter turns can be redacted here"
+        else:
+            try:
+                redact.plan_streams(info, v, ())
+            except vclip.Stop as e:
+                self.refused = str(e)
+
+    def stored(self, r):
+        """A box (x0, y0, x1, y1) on the upright picture, in the stored picture's pixels."""
+        x0, y0, x1, y1 = r
+        W, H = self.W, self.H
+        if self.turn == 90:                           # shown: the stored picture turned a quarter to the left
+            return (W - y1, x0, W - y0, x1)
+        if self.turn == 270:                          # ... to the right (a phone held upright)
+            return (y0, H - x1, y1, H - x0)
+        if self.turn == 180:
+            return (W - x1, H - y1, W - x0, H - y0)
+        return tuple(r)
+
+    def upright(self, r):
+        """A box in the stored picture's pixels, on the upright picture: `stored` undone."""
+        x0, y0, x1, y1 = r
+        W, H = self.W, self.H
+        if self.turn == 90:
+            return (y0, W - x1, y1, W - x0)
+        if self.turn == 270:
+            return (H - y1, x0, H - y0, x1)
+        if self.turn == 180:
+            return (W - x1, H - y1, W - x0, H - y0)
+        return tuple(r)
+
+    def snap(self, r):
+        """The box on the upright picture that the copy fills for a box drawn there: grown outward to the colour grid
+        of the stored picture (2 pixels for most videos), as `redact` grows it; None where nothing of it is inside."""
+        a = redact.aligned(self.stored(r), self.W, self.H, self.sx, self.sy)
+        return None if a is None else self.upright(a)
+
+    def box(self, r):
+        """`redact.Box` for a box on the upright picture (already snapped): the stored pixels, on every frame."""
+        x0, y0, x1, y1 = redact.aligned(self.stored(r), self.W, self.H, self.sx, self.sy)
+        return redact.Box(x0, y0, x1 - x0, y1 - y0)
+
+
+def video_folder(window):
+    """The video's own results folder, where `mcdonald redact` writes: the segment's folder's parent when a segment of
+    it is open (`segments`)."""
+    from . import segments
+    base = Path(window.several_base())
+    return base.parent if segments.NAME.match(base.name) else base
+
+
+def command_line(video, boxes, folder):
+    """The same job from a terminal, as a person would type it there."""
+    args = ["mcdonald", "redact", str(video)] + [a for b in boxes for a in ("--box", f"{b.x},{b.y},{b.w},{b.h}")]
+    args += ["--out", str(folder)]
+    return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+
+
+def size_said(n):
+    return f"{n / 2 ** 30:.1f} GB" if n >= 2 ** 30 else f"{n / 2 ** 20:.1f} MB" if n >= 2 ** 20 else f"{n / 2 ** 10:.0f} KB"
+
+
+def conclusion(fields):
+    """(only the boxes changed, the sentence that says so first)."""
+    pic = fields.get("picture") or {}
+    sound_kept = all(s.get("coded_frames_identical") for s in fields.get("sound", []))
+    others_kept = all(o["state"] != "changed" for o in fields.get("other_streams", []))
+    ok = (fields.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
+          and pic.get("share_black_inside_boxes") == 1.0 and sound_kept and others_kept and not fields.get("tags_changed"))
+    if ok:
+        return True, ("Only the boxes changed. Inside them every pixel is black; outside them every pixel, each frame's "
+                      "time" + (" and the sound are" if fields.get("sound") else " are") + " the original's.")
+    return False, "The copy differs from the original in more than the boxes. Read what the check found, below."
+
+
+class RedactCard(QtWidgets.QFrame):
+    """The card, in the right column, for the video that is open. `boxes` are the boxes drawn, on the upright picture
+    and on the colour grid, in the order drawn; `items` their pictures on the video."""
+    step = QtCore.Signal(int, int, int)               # 0 writing / 1 checking, frames done, frames
+    done = QtCore.Signal(object)                      # (record, Found, record's path), or the exception that ended it
+
+    def __init__(self, window):
+        super().__init__()
+        from .mark_qt import ACCENT, PRIMARY, QUIET, heading
+        self.window_, self.boxes, self.items = window, [], []
+        self.video = Path(window.video_path())
+        self.thread_, self.stop_, self.busy, self.written = None, threading.Event(), None, None
+        self.setObjectName("redact")
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum)
+        self._accent, self._styles = ACCENT, (PRIMARY, QUIET)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(10, 8, 10, 10)
+        lay.setSpacing(6)
+        self.head = heading(TITLE, 1.1)
+        lay.addWidget(self.head)
+        # what the last redaction found, under the heading: what was concluded comes first (filled by `said`; the
+        # introduction goes while it is shown, as the sound's card's does once the sound is read)
+        self.result_box = QtWidgets.QWidget()
+        self.result = QtWidgets.QVBoxLayout(self.result_box)
+        self.result.setContentsMargins(0, 0, 0, 4)
+        self.result.setSpacing(4)
+        self.result_box.hide()
+        lay.addWidget(self.result_box)
+        self.show_it = QtWidgets.QPushButton("Show them in their folder")
+        self.show_it.setToolTip("open the folder that holds the copy and its record")
+        self.show_it.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.show_it.setAutoDefault(False)
+        self.show_it.clicked.connect(self.open_folder)
+        self.show_it.hide()
+        lay.addWidget(self.show_it)
+        try:
+            self.picture = Picture(self.video)
+        except (vclip.Stop, OSError, ValueError, KeyError) as e:
+            self.picture = None
+            refused = str(e)
+        else:
+            refused = self.picture.refused
+            if refused is None and tuple(self.picture.shown) != (window.clip.W, window.clip.H):
+                refused = (f"the window shows it {window.clip.W} by {window.clip.H} pixels, and its file stores "
+                           f"{self.picture.W} by {self.picture.H}")
+        self.refused = refused
+        self.intro = _small("Drag a box over each part of the picture that must not be seen. Each box is filled solid "
+                            "black on every frame of the whole video, not only the segment open. Nothing else changes: "
+                            "every other pixel, each frame's time and the sound stay the original's. The copy keeps "
+                            "every pixel, so it is about ten times the size of the original.")
+        lay.addWidget(self.intro)
+        self.refusal = _small(f"This video cannot be redacted here: {refused}." if refused else "", WARN)
+        self.refusal.setVisible(bool(refused))
+        lay.addWidget(self.refusal)
+        self.draw_button = QtWidgets.QPushButton("Draw a box")
+        self.draw_button.setStyleSheet(QUIET)
+        self.draw_button.setToolTip("the next drag on the video draws a box to black out")
+        self.draw_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.draw_button.setAutoDefault(False)
+        self.draw_button.clicked.connect(self.draw)
+        lay.addWidget(self.draw_button)
+        self.list_box = QtWidgets.QVBoxLayout()
+        self.list_box.setContentsMargins(0, 0, 0, 0)
+        self.list_box.setSpacing(2)
+        lay.addLayout(self.list_box)
+        self.go = QtWidgets.QPushButton("Redact")
+        self.go.setStyleSheet(PRIMARY)
+        self.go.setToolTip("write a copy of the whole video with the boxes filled black, then check it")
+        self.go.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.go.setAutoDefault(False)
+        self.go.setMinimumHeight(32)
+        self.go.clicked.connect(self.start)
+        lay.addWidget(self.go)
+        self.step.connect(self._step)
+        self.done.connect(self._done)
+        self._look(False)
+        self._say_boxes()
+
+    # -- the look: teal while there is something to do, a tick and grey once the copy is written and checked
+    def _look(self, finished):
+        self.finished = finished
+        self.head.setText(f"✓ {TITLE}" if finished else TITLE)
+        border = "#34343a" if finished else self._accent
+        self.setStyleSheet(f"QFrame#redact {{ border: 1px solid {border}; border-radius: 8px; }}")
+        primary, quiet = self._styles
+        self.go.setStyleSheet(quiet if finished else primary)
+        self.show_it.setStyleSheet(quiet)
+
+    def _changed(self):
+        """The boxes changed: the card is to do again, and what the last redaction found gives way to the
+        introduction (the copy it wrote stays where it is until the next replaces it)."""
+        self._look(False)
+        self.result_box.hide()
+        self.show_it.hide()
+        self.intro.show()
+        self._say_boxes()
+
+    # -- the boxes
+    def draw(self):
+        """The next drag on the video is a box (`QtMarker.start_boxing`)."""
+        if self.refused or self.running():
+            return
+        self.window_.start_boxing(self)
+
+    def snap(self, r):
+        return self.picture.snap(r) if self.picture is not None else None
+
+    def add(self, box):
+        """A box drawn on the video (upright pixels, on the colour grid): listed, and drawn black on the video."""
+        from .mark_qt import Blackout
+        if self.running():
+            return
+        self.boxes.append(tuple(box))
+        item = Blackout(box, len(self.boxes))
+        self.window_.view.scene().addItem(item)
+        self.items.append(item)
+        self._changed()
+
+    def remove(self, i):
+        if self.running() or not 0 <= i < len(self.boxes):
+            return
+        del self.boxes[i]
+        item = self.items.pop(i)
+        if item.scene() is not None:
+            item.scene().removeItem(item)
+        for k, it in enumerate(self.items):            # numbered as listed
+            it.number = k + 1
+            it.update()
+        self._changed()
+
+    def _say_boxes(self):
+        from .mark_qt import QUIET
+        while self.list_box.count():
+            w = self.list_box.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+        for i, (x0, y0, x1, y1) in enumerate(self.boxes):
+            row = QtWidgets.QWidget()
+            h = QtWidgets.QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            lab = QtWidgets.QLabel(f"Box {i + 1}: {x1 - x0} × {y1 - y0} pixels, its top left corner at ({x0}, {y0})")
+            lab.setWordWrap(True)
+            lab.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+            h.addWidget(lab, 1)
+            b = QtWidgets.QPushButton("Remove")
+            b.setStyleSheet(QUIET)
+            b.setToolTip("take this box away")
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setAutoDefault(False)
+            b.setEnabled(not self.running())
+            b.clicked.connect(lambda _=False, i=i: self.remove(i))
+            h.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+            self.list_box.addWidget(row)
+        n = len(self.boxes)
+        self.draw_button.setText("Draw another box" if n else "Draw a box")
+        self.draw_button.setEnabled(not self.refused and not self.running())
+        self.go.setEnabled(bool(n) and not self.refused and not self.running())
+
+    # -- the job
+    def running(self):
+        return self.thread_ is not None and self.thread_.is_alive()
+
+    def paths(self):
+        """(the folder; the copy, its suffix as the original's until `redact` chooses; the copy's name until it is
+        checked; the record): where `mcdonald redact` writes them."""
+        folder, tag, suffix = video_folder(self.window_), self.window_.ms.tag, self.video.suffix.lower() or ".mp4"
+        return (folder, folder / f"{tag}_redacted{suffix}", folder / f"{tag}_redacting{suffix}",
+                folder / f"{tag}_redaction.json")
+
+    def start(self):
+        """Redact: the whole original file, in a thread, behind a wait's card that counts its frames."""
+        from .mark_qt import BusyCard, show_busy
+        if self.running() or not self.boxes or self.refused:
+            return None
+        self.window_.stop_boxing()
+        folder, out, passing, record = self.paths()
+        boxes = [self.picture.box(b) for b in self.boxes]
+        self.command = command_line(self.video, boxes, folder)
+        n = len(boxes)
+        self.busy = BusyCard(self.window_, "Redacting",
+                             f"Filling {n} box{'es' if n != 1 else ''} on every frame of {self.video.name}, and writing a "
+                             "copy that keeps every other pixel. Then the copy is checked against the original.",
+                             0, fmt="%v of %m frames", command="redact")
+        self.busy.cancel_button.setToolTip("stop, and write nothing")
+        self.busy.cancel_button.clicked.connect(self.stop)
+        show_busy(self.window_, self.busy)
+        self.stop_ = threading.Event()
+        self.result_box.hide()
+        self.show_it.hide()
+        video, stop, step, done = self.video, self.stop_, self.step, self.done
+
+        def job():
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                rec = redact.redact(video, boxes, passing, progress=lambda k, m: step.emit(0, k, m), stop=stop)
+                made = Path(rec["output"])
+                try:
+                    found = redact.check(video, made, rec, progress=lambda k, m: step.emit(1, k, m), stop=stop)
+                    final = out.with_suffix(made.suffix)
+                    made.replace(final)                # checked: under its own name, in place of any copy before it
+                except BaseException:
+                    made.unlink(missing_ok=True)
+                    raise
+                rec["output"] = found.fields["copy"] = str(final)
+                rec["check"] = found.fields
+                record.write_text(json.dumps(rec, indent=1, default=str))
+                got = (rec, found, record)
+            except BaseException as e:                # whatever it is goes to the card, not to a dead thread
+                got = e
+            try:
+                done.emit(got)
+            except RuntimeError:                       # the window went meanwhile
+                pass
+        self.thread_ = threading.Thread(target=job, daemon=True, name="mcdonald-redact")
+        self.thread_.start()
+        self._say_boxes()
+        return self.thread_
+
+    def stop(self, wait=0.0):
+        """Cancel: the job stops within about half a second and leaves nothing (`redact.Cancelled`). `wait` seconds at
+        most for it, as the window closes."""
+        self.stop_.set()
+        if self.busy is not None and not self.busy.done:
+            self.busy.label.setText("Stopping: what was written so far is being removed.")
+        if wait and self.thread_ is not None:
+            self.thread_.join(wait)
+
+    @QtCore.Slot(int, int, int)
+    def _step(self, phase, k, n):
+        b = self.busy
+        if b is None or self.stop_.is_set():
+            return
+        if b.maximum() != n:
+            b.bar.setRange(0, n)
+            if phase == 1:
+                b.label.setText("Checking the copy against the original, frame by frame: every pixel outside the boxes, "
+                                "each frame's time, and the sound.")
+        b.setValue(k)
+
+    @QtCore.Slot(object)
+    def _done(self, got):
+        if self.busy is not None:
+            self.busy.close()
+            self.busy = None
+        self.thread_ = None
+        self._say_boxes()
+        if isinstance(got, redact.Cancelled):
+            self._said([("Stopped. Nothing was written, and a copy made before is as it was.", MUTED)])
+            return
+        if isinstance(got, BaseException):
+            self._said([(f"It could not be redacted: {got}", WARN)])
+            return
+        rec, found, record = got
+        self.written = (Path(rec["output"]), record)
+        self.said(rec, found.fields, record)
+
+    def _said(self, lines):
+        while self.result.count():
+            w = self.result.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+        for i, (text, colour) in enumerate(lines):
+            lab = _small(text, colour)
+            if i == 0 and len(lines) > 1:
+                f = lab.font()
+                f.setBold(True)
+                lab.setFont(f)
+            lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.result.addWidget(lab)
+        self.intro.hide()
+        self.result_box.show()
+
+    def said(self, rec, fields, record):
+        """What the redaction found, conclusion first: whether only the boxes changed; what the check found, line by
+        line; what else the file carries; where the copy and its record are, and how big the copy is."""
+        ok, first = conclusion(fields)
+        lines = [(("✓ " if ok else "⚠ ") + first, GOOD if ok else WARN)]     # the conclusion: bold (`_said`)
+        lines += [(ln, None) for ln in redact.said(fields)]
+        if rec.get("carried"):
+            lines.append(("Also in the file, and kept as it was. Look at these before the copy goes out:", WARN))
+            lines += [(f"• {c}", WARN) for c in rec["carried"]]
+        for s, why in rec.get("streams_left_out", []):
+            lines.append((f"Left out of the copy: stream {s}, {why}.", MUTED))
+        copy = Path(rec["output"])
+        size, was = copy.stat().st_size, self.video.stat().st_size
+        lines.append((f"Written: {copy.name} ({size_said(size)}, where the original is {size_said(was)}) and its record "
+                      f"{record.name}, in {copy.parent}.", MUTED))
+        self._said(lines)
+        tech = QtWidgets.QLabel(f"The same from a terminal:\n{self.command}")
+        tech.setObjectName("technical")               # the command line's words, which the plain-words test passes by
+        tech.setWordWrap(True)
+        tech.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        tech.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        tech.setStyleSheet(f"color: {MUTED};")
+        tech.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont))
+        self.result.addWidget(tech)
+        self.show_it.show()
+        self._say_boxes()
+        self._look(ok)
+
+    def lines(self):
+        """The result's words, as shown: for the tests and an agent."""
+        return [w.text() for w in self.result_box.findChildren(QtWidgets.QLabel)]
+
+    def open_folder(self):
+        if self.written:
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(self.written[0].parent.resolve())))
+
+    def clear(self):
+        """The video goes: its boxes come off the view, and a job under way is stopped."""
+        self.stop(wait=5.0)
+        for item in self.items:
+            if item.scene() is not None:
+                item.scene().removeItem(item)
+        self.items = []
+
+
+def _small(text, colour=MUTED):
+    lab = QtWidgets.QLabel(text)
+    lab.setWordWrap(True)
+    lab.setTextFormat(Qt.TextFormat.PlainText)
+    lab.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+    if colour:
+        lab.setStyleSheet(f"color: {colour};")
+    return lab

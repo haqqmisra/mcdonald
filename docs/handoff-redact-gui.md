@@ -1,5 +1,39 @@
 # Handoff: a redaction card in the window (`mcdonald-gui`), for people who would otherwise use PowerPoint (2026-12-03)
 
+## State (2026-12-03, end of the first session)
+
+**Built on branch `redact-gui`** (worktree `/hugespace/models/mcdonald-redact-gui`): `redact` (9f4dd1b, the handoff
+160512f) with **rel-0.6 merged in** (6314fb0, as 1b6cbfc), so the card is built on the window that goes out in 0.6.x
+beside capture's. `redact` itself is unchanged and can still be merged into main alone, if SI 2 must go out first.
+
+- **Cancel in `redact`** (c4dbaa6): `redact(stop=Event)`, `check(stop=, progress=)`, `Cancelled`; the copy is written
+  as `<stem>.part<suffix>` and renamed when whole. test_redact 54 checks.
+- **The card**: `src/mcdonald/redact_qt.py` (`RedactCard`, `Picture` for the upright/stored turn), File -> Redact this
+  video… (`actions.py`, after Share for review), `FrameView.boxing` and `Blackout` in `mark_qt.py`, the window's
+  `redact_video`, `start_boxing`, `stop_boxing`, `_boxed`. The copy is written as `<tag>_redacting.<ext>`, checked,
+  then named `<tag>_redacted.<ext>` in the video's own folder (a segment's folder's parent).
+- **Tests**: test_gui's `drive_redact` (26 checks): boxes at two zooms to the pixel, a segment's video with sound and a
+  place in its tags, the copy decoded again, Cancel keeping the earlier copy byte for byte, a phone video stored on its
+  side, two refusals. Method section 137 (reserved with the capture session, which has 136). CHANGELOG: a paragraph
+  in redact's entry. CI lists: test_redact after test_satellites.
+- **Screenshot** of the card after a redaction: `/scratch/mcdonald/redact-gui-2026-12-03/card3.png` (offscreen, test
+  video). `MCDONALD_REDACT_SHOT=PATH` makes drive_redact save one.
+
+**Coordination with capture** (session "mcDonald: Capture feature", 2026-12-03; both want the window in one 0.6.x):
+capture's row is `record`, File, "Record a video or sound…", after "Open a shared file…", on the start page
+(`capture_qt.py`); it does not touch `FrameView` or the share card. Integration: a branch `rel-0.6.1` cut from v0.6.0
+once it is tagged, both merged in (merge, not rebase), only on Jacob's word; whoever merges second reruns test_gui and
+writes its count. Expected conflicts, each resolved by keeping both: the CHANGELOG's two Unreleased entries, the CI
+lists (`... test_satellites test_capture test_redact test_measurement test_gui`), suites.sbatch (`... test_satellites
+test_capture test_redact`), suite_counts.tsv's comment lines (each on its own line), method 136 then 137.
+
+**Open, for Jacob:**
+1. Look at the card in the window (the screenshot above, then File -> Redact this video… on a video of his own).
+2. Start this segment over (`clear.set_aside`) moves a whole video's `<tag>_redacted.<ext>` and its record into
+   `earlier/` with the rest of the results, since they start with the tag. Keep them where they are, as a shared
+   file's thread is (`clear.KEEP`)? Not changed.
+3. SI 2: a line on the card, once it ships (the handoff's rule: ask first).
+
 ## Why
 
 The audio paper (uap repository, `manuscript/audio/`) finds that many released UAP videos went through a PowerPoint

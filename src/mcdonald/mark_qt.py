@@ -437,6 +437,33 @@ class Box(QtWidgets.QGraphicsItem):
             p.drawText(QtCore.QPointF(h + 3, -h + 9), self.label)
 
 
+class Blackout(QtWidgets.QGraphicsRectItem):
+    """A box to black out (File -> Redact this video…, `redact_qt`): filled solid black over the video, as the copy will
+    have it, on every frame, with a thin line round it so that it shows on a dark picture too. `rect` is (x0, y0, x1, y1)
+    in the video's pixels as shown, edges not centres: pixel (x, y) covers the scene from x - 0.5 to x + 0.5
+    (`FrameView`). `number` is drawn in its corner, as the card lists it."""
+
+    def __init__(self, rect, number=None, drawing=False):
+        x0, y0, x1, y1 = rect
+        super().__init__(QtCore.QRectF(x0 - 0.5, y0 - 0.5, x1 - x0, y1 - y0))
+        self.rect_, self.number = tuple(rect), number
+        self.setBrush(QtGui.QColor(0, 0, 0))
+        pen = QtGui.QPen(QtGui.QColor(RULER if drawing else ACCENT), 1.5, Qt.PenStyle.DashLine if drawing else Qt.PenStyle.SolidLine)
+        pen.setCosmetic(True)                         # a screen pixel wide at any zoom
+        self.setPen(pen)
+        self.setZValue(5)                             # over the frame, under the marks and the track's boxes
+
+    def paint(self, p, option, widget=None):
+        super().paint(p, option, widget)
+        if self.number is not None:
+            p.save()
+            corner = p.transform().map(self.rect().topLeft())
+            p.resetTransform()                        # the number at the screen's size, whatever the zoom
+            p.setPen(QtGui.QColor(ACCENT))
+            p.drawText(corner + QtCore.QPointF(4, 14), str(self.number))
+            p.restore()
+
+
 RULER = "#ffd84a"             # a length measured on the video: yellow on a dark edge (paint_rule)
 
 
@@ -484,6 +511,7 @@ class FrameView(QtWidgets.QGraphicsView):
     pressed = QtCore.Signal(QtCore.QPointF, bool)             # where, in image coordinates, and whether shift was held
     hovered = QtCore.Signal(QtCore.QPointF)
     measured = QtCore.Signal(QtCore.QPointF, QtCore.QPointF)  # the ruler's two ends, in image coordinates
+    boxed = QtCore.Signal(object)                             # a box drawn to black out: (x0, y0, x1, y1), `boxing`'s
     resized = QtCore.Signal()
 
     def __init__(self, w, h):
@@ -507,6 +535,10 @@ class FrameView(QtWidgets.QGraphicsView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._fitted, self._pan, self._pan_left = True, None, QtCore.QPointF()
         self.ruler, self._from, self._rule = False, None, None  # measuring a length: a drag, not a mark
+        # drawing a box to black out (redact_qt): a drag, not a mark. `boxing` takes the pixels the drag covers,
+        # (x0, y0, x1, y1) with x1 and y1 past the last, and gives the box that will be filled (grown to the picture's
+        # colour grid), or None; the box is drawn as it will look while the drag goes on (`_drawing`)
+        self.boxing, self._drawing, self._from_screen = None, None, None
 
     def draw_rule(self, a, b):
         """The ruler's line and its length, over the frame (`paint_rule`, as the screen draws it at any zoom); None, None
@@ -580,6 +612,8 @@ class FrameView(QtWidgets.QGraphicsView):
                 (left and e.modifiers() & Qt.KeyboardModifier.ControlModifier):
             self._pan, self._pan_left = e.position(), QtCore.QPointF()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        elif left and self.boxing is not None:
+            self._from, self._from_screen = self.to_image(e.position()), e.position()
         elif left and self.ruler:
             self._from = self.to_image(e.position())
             self.draw_rule(self._from, self._from)
@@ -598,13 +632,23 @@ class FrameView(QtWidgets.QGraphicsView):
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - dx)
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dy)
             self._fitted = False
+        elif self._from is not None and self.boxing is not None:
+            self._show_drawing(self.box_of(self._from, self.to_image(e.position())))
         elif self._from is not None:
             self.draw_rule(self._from, self.to_image(e.position()))
         self.hovered.emit(self.to_image(e.position()))
         e.accept()
 
     def mouseReleaseEvent(self, e):
-        if self._from is not None and e.button() == Qt.MouseButton.LeftButton:
+        if self._from is not None and self.boxing is not None and e.button() == Qt.MouseButton.LeftButton:
+            a, b, self._from = self._from, self.to_image(e.position()), None
+            moved = e.position() - self._from_screen
+            self._show_drawing(None)
+            if max(abs(moved.x()), abs(moved.y())) >= 4:  # a click is not a box: a drag of a few screen pixels at least
+                box = self.box_of(a, b)
+                if box is not None:
+                    self.boxed.emit(box)
+        elif self._from is not None and e.button() == Qt.MouseButton.LeftButton:
             a, b, self._from = self._from, self.to_image(e.position()), None
             self.draw_rule(a, b)
             self.measured.emit(a, b)
@@ -614,6 +658,25 @@ class FrameView(QtWidgets.QGraphicsView):
 
     def keyPressEvent(self, e):
         e.ignore()                                   # the window owns the keys; a scroll area would eat the arrows
+
+    def box_of(self, a, b):
+        """The box a drag from `a` to `b` (scene points) fills: every pixel the dragged rectangle touches, inside the
+        frame, then as `boxing` grows it; None where nothing of it is in the frame."""
+        x0, x1 = sorted((a.x(), b.x()))
+        y0, y1 = sorted((a.y(), b.y()))
+        r = (max(0, math.floor(x0 + 0.5)), max(0, math.floor(y0 + 0.5)),
+             min(self.W, math.ceil(x1 + 0.5)), min(self.H, math.ceil(y1 + 0.5)))
+        if r[2] <= r[0] or r[3] <= r[1]:
+            return None
+        return self.boxing(r) if self.boxing is not None else r
+
+    def _show_drawing(self, box):
+        if self._drawing is not None:
+            self.scene().removeItem(self._drawing)
+            self._drawing = None
+        if box is not None:
+            self._drawing = Blackout(box, drawing=True)
+            self.scene().addItem(self._drawing)
 
 
 class Timeline(QtWidgets.QWidget):
@@ -1827,6 +1890,12 @@ class QtMarker(QtWidgets.QMainWindow):
             card.hide()
             card.setParent(None)
         self.share_card = None
+        card = getattr(self, "redact_card", None)     # and the boxes drawn to black out, to the video they were drawn on
+        if card is not None:
+            card.clear()
+            card.hide()
+            card.setParent(None)
+        self.redact_card = None
 
     def load(self, clip, ms, out_prefix):
         """A video into this window, in place of whatever is open: its frames, its marks, and the folder it
@@ -1887,6 +1956,8 @@ class QtMarker(QtWidgets.QMainWindow):
         self._timer.stop()
         self._sound_stop()
         self.sound_card.say("none")
+        if self.redact_card is not None:              # a copy being written: stopped, and what it wrote removed
+            self.redact_card.stop(wait=5.0)
         self._cand_wait.stop()
         self._link_stop.set()
         self.auto.reset()
@@ -2190,6 +2261,7 @@ class QtMarker(QtWidgets.QMainWindow):
         self.view = FrameView(clip.W, clip.H)
         self.view.pressed.connect(self._place)
         self.view.measured.connect(self._measured)
+        self.view.boxed.connect(self._boxed)
         self.view.hovered.connect(self._hover)
         self.timeline = Timeline(clip.n0, clip.n1, float(self.fps))
         self.timeline.scrubbed.connect(self._scrub)
@@ -2469,7 +2541,7 @@ class QtMarker(QtWidgets.QMainWindow):
         """What each row of actions.ACTIONS is, in this window. Those that reach the video's own widgets
         do so when pressed, not here: the window may be built before any video is open."""
         h = {"open_clip": self.open_clip, "open_id": self.open_by_id, "whole_video": self.whole_video, "open_marks": self.open_marks,
-             "open_share": self.open_share, "share": self.share_for_review,
+             "open_share": self.open_share, "share": self.share_for_review, "redact": self.redact_video,
              "save_to": self.save_to, "start_over": self.start_over,
              "save": self.finish, "quit": self.save_and_quit, "undo": lambda: self._undo.undo(), "redo": lambda: self._undo.redo(),
              "delete": self.delete_here, "fit": lambda: self.view.fit(), "overview": self.open_overview,
@@ -2661,6 +2733,7 @@ class QtMarker(QtWidgets.QMainWindow):
         starting again, or `stop_ruler`, gives up. The video comes to the front first: the report card's form can ask
         for it while the report's page is over the video."""
         self.show_video()
+        self.stop_boxing()                            # a drag is one thing at a time: a length, not a box
         self._ruler_done = done
         self.view.ruler = True
         self.view.setCursor(Qt.CursorShape.SizeAllCursor)
@@ -3475,6 +3548,50 @@ class QtMarker(QtWidgets.QMainWindow):
         card.show()
         self.panel_area.ensureWidgetVisible(card)
 
+    # -- redacting -----------------------------------------------------------------------------
+    def redact_video(self):
+        """File -> Redact this video…: the card that draws boxes to black out and writes the copy (`redact_qt`), at the top
+        of the right column. Opened again, it is the same card, with its boxes."""
+        if self.clip is None:
+            self.note.setText("Open a video first: its boxes are drawn on the video.")
+            return None
+        from . import redact_qt
+        if self.redact_card is None:
+            self.redact_card = redact_qt.RedactCard(self)
+        card = self.redact_card
+        self.show_video()
+        self.side.layout().insertWidget(0, card)
+        card.show()
+        self.panel_area.ensureWidgetVisible(card)
+        if not card.boxes and not card.refused:
+            card.draw()                               # the first thing to do: draw a box
+        return card
+
+    def start_boxing(self, card):
+        """The next drag on the video is a box to black out, not a mark: drawn as the copy will fill it, and given to
+        `card` (`RedactCard.add`). As `start_ruler`, a drag on the video in place of a click."""
+        self.show_video()
+        self.stop_ruler()
+        self.view.boxing = card.snap
+        self.view.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self.note.setText("Drawing a box to black out: drag over the part of the picture that must not be seen. Zoom in "
+                          "with the wheel to place its edges.")
+
+    def stop_boxing(self):
+        if self.view is not None:
+            self.view.boxing = None
+            self.view._show_drawing(None)
+            self.view.setCursor(Qt.CursorShape.CrossCursor)
+        if self.note.text().startswith("Drawing a box"):
+            self.note.setText("")
+
+    def _boxed(self, box):
+        self.stop_boxing()
+        if self.redact_card is not None:
+            self.redact_card.add(box)
+            x0, y0, x1, y1 = box
+            self.note.setText(f"A box of {x1 - x0} × {y1 - y0} pixels, filled black on every frame.")
+
     # -- finding the object ------------------------------------------------------------------
     def find_object(self):
         """Track -> Find the object: what moves against the background, to say yes or no to (find_qt)."""
@@ -3585,7 +3702,8 @@ class QtMarker(QtWidgets.QMainWindow):
         speed being worked out again?"""
         cards = [self.report_card] + list(self.object_cards.values())
         return (self.clip is not None and not self.auto.running() and not self.auto.busy_elsewhere()
-                and self._listener is None and not any(c.working() for c in cards))
+                and self._listener is None and not any(c.working() for c in cards)
+                and not (self.redact_card is not None and self.redact_card.running()))
 
     def can_start_over(self):
         """... and is nothing running that would write there meanwhile?"""
