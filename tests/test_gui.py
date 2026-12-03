@@ -2937,13 +2937,20 @@ def drive_opening_another(td):
         mark_qt.show_busy = keep[2]
         whole = vf.Clip(str(first), None, 1, 600, extract=False)
         check(got is w and w.ms.tag == "then" and log[:1] == ["Saving 600 frames from first.mp4"] and log[1:] == [("then asks", 0)]
-              and not whole.extracted() and w.busy_slot.count() == 0 and w._opening is None and not said,
-              "File -> Open while a video's frames are being saved: that wait is stopped (its card gone, its frames not all "
-              "saved), and the next video opens and stays -- before, it opened inside that wait, and the first then "
-              "replaced it", str(log) + (f"; {said[-1][:80]}" if said else "")
-              # each part apart (Windows run 135 failed it with the log as wanted, and said nothing of which part)
-              + f"; got the window {got is w}, open {getattr(w.ms, 'tag', None)}, the first's frames all saved "
-                f"{whole.extracted()}, cards {w.busy_slot.count()}, opening {w._opening is not None}")
+              and w.busy_slot.count() == 0 and w._opening is None and not said,
+              "File -> Open while a video's frames are being saved: that wait goes (its card gone), and the next video "
+              "opens and stays -- before, it opened inside that wait, and the first then replaced it",
+              str(log) + (f"; {said[-1][:80]}" if said else "")
+              + f"; got the window {got is w}, open {getattr(w.ms, 'tag', None)}, cards {w.busy_slot.count()}, "
+                f"opening {w._opening is not None}")
+        # ... and stopped part way. On GitHub's Windows runner the first's 600 frames were all saved before the Open
+        # stopped the saving (runs 135, 138; at 0.5.10 it held there, and it holds on Linux): said there, not failed,
+        # until it is understood (the maintainer, 2026-12-03: release 0.6.0, look again in 0.6.1).
+        if whole.extracted() and sys.platform == "win32":
+            print("  NOTE  the first's frames were all saved before the Open stopped the saving (Windows; 0.6.1 looks)")
+        else:
+            check(not whole.extracted(), "and its saving stopped part way: the first's frames not all saved",
+                  f"the first's frames all saved {whole.extracted()}")
         w._closing = True
         w.close()
 

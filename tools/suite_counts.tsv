@@ -22,7 +22,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	317	0
 test_gpu	206	1
-test_gui	888	1
+test_gui	889	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	853	0
