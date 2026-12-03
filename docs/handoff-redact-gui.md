@@ -36,6 +36,30 @@ test_capture test_redact`), suite_counts.tsv's comment lines (each on its own li
    file's thread is (`clear.KEEP`)? Not changed.
 3. SI 2: a line on the card, once it ships (the handoff's rule: ask first).
 
+## Next: to finalize and merge (as of 2026-12-03 evening)
+
+Jacob has seen the card in the window and approved it (2026-12-03: one grey sentence, the cross-with-a-box pointer,
+the result folded under More, all done). The plan agreed with the capture session holds: **0.6.0 goes out as it is,
+then 0.6.1 = the redaction card + the Record page.** Nothing new goes into 0.6.0, whose release test ran on e6dc1fc.
+
+1. **Jacob's three answers** (any time): the "Also in the file" warning (a place in the tags) is folded under More
+   with the rest -- keep, or show it / open the fold when there is one? Start this segment over: keep the redacted
+   copy and record where they are (`clear.KEEP`)? SI 2's line on the card: yes or no?
+2. **The Record page (capture's CP2)**, in a new session in `/hugespace/models/mcdonald-capture` (the capture session
+   has ended): docs/handoff-capture.md's CP2, with this handoff's coordination section beside it.
+3. **0.6.0 tagged** (session "mcDonald: path to 0.6.0"; the tag, main and PyPI are Jacob's).
+4. **Integration**, in a new worktree: `git worktree add -b rel-0.6.1 ../mcdonald-rel061 v0.6.0`; merge `redact-gui`,
+   then `capture` (merge, not rebase); resolve as agreed (CHANGELOG two Unreleased entries, CI lists `... test_satellites
+   test_capture test_redact test_measurement ...`, suites.sbatch `... test_satellites test_capture test_redact`,
+   suite_counts comment lines each its own, method 135, 136, 137). redact-gui holds rel-0.6 up to 6314fb0 only, so the
+   merge brings the release line's later commits from v0.6.0, not from here.
+5. **Tests before the version goes up:** test_redact and drive_redact have only run on arthur's ffmpeg 7.1; run them
+   on Cannon's ffmpeg 9.0.2 (the harvard skill) before the CI runs, as the 0.6 line's ffmpeg 8/9 fixes were found there
+   (6314fb0). Then the release test in lanes on arthur (`mcdonald-test --release`), Mac and Windows CI (macos-ci,
+   windows-ci; pushing those branches is Jacob's word for this line), and test_gui's count written once both are in.
+6. **0.6.1:** version and date in `__init__.py` (test_reduction holds the READMEs, CITATION.cff and CHANGELOG to it),
+   README-technical's line on the window's card, then Jacob looks at the window on rel-0.6.1, and tags.
+
 ## Why
 
 The audio paper (uap repository, `manuscript/audio/`) finds that many released UAP videos went through a PowerPoint
