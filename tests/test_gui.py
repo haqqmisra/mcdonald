@@ -5190,7 +5190,7 @@ def drive_record(td):
     MCDONALD_RECORD_SHOT=DIR saves pictures of the card."""
     print("\nfinder: recording a camera and a microphone (File -> Record a video or sound…)")
     import re
-    from PySide6 import QtTest, QtWidgets
+    from PySide6 import QtGui, QtTest, QtWidgets
     from mcdonald import capture, capture_qt, mark_qt, storage
     from mcdonald.capture import Source
     if shutil.which("ffmpeg") is None:
@@ -5249,6 +5249,30 @@ def drive_record(td):
         b = w.home.record_button
         check(b.isVisible() and b.text() == "Record…" and b.styleSheet() == mark_qt.QUIET and b in w.home.buttons
               and w.acts["record"].isEnabled(), "the start page: a quiet Record… beside the open buttons; the menu's row is live")
+
+        def cut(win):
+            return [x.text() for x in win.home.buttons if x.width() < x.sizeHint().width()]
+        here = cut(w)
+        app = QtWidgets.QApplication.instance()
+        font = app.font()
+        f = QtGui.QFont(font)
+        f.setPointSizeF(font.pointSizeF() * 1.4)
+        app.setFont(f)                                  # a font is the window's from its making: a bigger one, a new window
+        try:
+            w2 = mark_qt.QtMarker(cases=str(home / "cases"), workdir=str(home / "frames"))
+            w2.resize(1400, 900)
+            w2.show()
+            QtTest_wait(lambda: False, 0.3)
+            big, wide = cut(w2), w2.home.column.width()
+            w2._closing = True
+            w2.close()
+            w2.deleteLater()
+        finally:
+            app.setFont(font)
+        check(not here and not big and wide > w.home.WIDTH,
+              "the four open buttons are cut neither in the window's font nor in one 1.4 times as big: the column widens "
+              "to fit them when it must (Jacob, 2026-12-03: \"Open by catalog name\" cut once Record… came)",
+              f"cut {here} and, bigger, {big} in {wide}")
         check(capture_qt.folder_default() == storage.home() / "recordings",
               "recordings go to a folder named recordings in the storage folder, until another is chosen")
         b.click()

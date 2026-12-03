@@ -1043,14 +1043,15 @@ class HomePage(QtWidgets.QWidget):
     goes. `refresh` brings the recent list and the storage line up to date."""
     HINT = ("Open a video here, from the File menu, or by dropping a video file on this window. A file someone sent you "
             "(its name ends in .mcdonald) opens the same ways.")
+    WIDTH = 620                  # the column's width, or what its row of open buttons needs if more (`_fit`)
 
     def __init__(self, window):
         super().__init__()
         self.window_ = window
         outer = QtWidgets.QHBoxLayout(self)
         outer.addStretch(1)
-        column = QtWidgets.QWidget()
-        column.setMaximumWidth(620)
+        column = self.column = QtWidgets.QWidget()
+        column.setMaximumWidth(self.WIDTH)
         column.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
         outer.addWidget(column, 100)
         outer.addStretch(1)
@@ -1091,6 +1092,7 @@ class HomePage(QtWidgets.QWidget):
             self.buttons.append(b)
         self.open_button, self.catalog_button, self.share_button, self.record_button = self.buttons
         self.record_button.setToolTip(actions.tip(ROWS["record"]))
+        self.opens = opens
         lay.addLayout(opens)
         self.hint = muted(self.HINT)
         lay.addWidget(self.hint)
@@ -1119,6 +1121,20 @@ class HomePage(QtWidgets.QWidget):
         lay.addWidget(box)
         lay.addStretch(1)
         self.refresh()
+
+    def _fit(self):
+        """The column as wide as its row of open buttons needs, and WIDTH when that is enough: with Record… the fourth,
+        "Open by catalog name…" was cut at 620 in arthur's desktop font (Jacob, 2026-12-03; Red Hat Text 11)."""
+        opens = getattr(self, "opens", None)
+        if opens is None:
+            return
+        opens.invalidate()
+        m = self.column.layout().contentsMargins()
+        self.column.setMaximumWidth(max(self.WIDTH, opens.sizeHint().width() + m.left() + m.right()))
+
+    def showEvent(self, e):
+        self._fit()
+        super().showEvent(e)
 
     def refresh(self):
         """The videos opened last, and where the data goes, as they stand now."""
