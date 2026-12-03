@@ -5192,7 +5192,7 @@ def drive_redact(td):
     leaves nothing, and a copy made before is kept."""
     print("\nredacting: black boxes, and a copy that changes nothing else")
     import re
-    from PySide6 import QtTest, QtWidgets
+    from PySide6 import QtCore, QtTest, QtWidgets
     from PySide6.QtCore import Qt as _Qt
     from mcdonald import mark_qt
     if shutil.which("ffmpeg") is None:
@@ -5271,6 +5271,14 @@ def drive_redact(td):
               "it opens a card in the right column, only as tall as it needs; Redact waits for a box, and the next drag is one")
         check(mark_qt.ACCENT in card.styleSheet() and card.head.text() == "Redact this video",
               "the card is teal while there is something to do")
+        intro = card.intro.text()
+        check(card.intro.isVisible() and intro.count(". ") == 0 and intro.endswith(".") and len(intro.split()) <= 20,
+              "under its heading, one sentence of grey text, as the other cards have (Jacob, 2026-12-03)", intro)
+        cur = w.view.cursor()
+        check(cur.shape() == _Qt.CursorShape.BitmapCursor and cur.hotSpot() == QtCore.QPoint(11, 11)
+              and not cur.pixmap().isNull(), "while a box is to be drawn the pointer is a cross with a small black box at "
+              "its corner, its hot spot the cross's centre (Jacob, 2026-12-03: not the diagonal double arrow)",
+              f"{cur.shape()}, hot spot {cur.hotSpot()}")
         marks = w.ms.count()
         w.view.fit()
         fa, fb = drag(w, (40.3, 30.2), (99.6, 70.8))
@@ -5293,8 +5301,12 @@ def drive_redact(td):
               "zoomed in three times, a drag is the box under it, to the pixel", f"{card.boxes[1:]} for {want2}")
         card.draw_button.click()
         QtTest.QTest.mouseClick(w.view.viewport(), _Qt.MouseButton.LeftButton, pos=w.view.to_view(150, 150).toPoint())
-        check(len(card.boxes) == 2 and w.ms.count() == marks, "a click is not a box, nor a mark while a box is being drawn")
+        check(len(card.boxes) == 2 and w.ms.count() == marks and w.view.boxing is not None
+              and w.view.cursor().shape() == _Qt.CursorShape.BitmapCursor,
+              "a click is not a box, nor a mark while a box is being drawn; the drawing and its pointer stay")
         w.stop_boxing()
+        check(w.view.cursor().shape() == _Qt.CursorShape.CrossCursor, "the pointer is the marking cross again once no box "
+              "is being drawn")
         rows = [lab.text() for lab in labels(card) if lab.text().startswith("Box ")]
         check(rows == [f"Box 1: {want[2] - want[0]} × {want[3] - want[1]} pixels, its top left corner at ({want[0]}, {want[1]})",
                        f"Box 2: {want2[2] - want2[0]} × {want2[3] - want2[1]} pixels, its top left corner at ({want2[0]}, {want2[1]})"],

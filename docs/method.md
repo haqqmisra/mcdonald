@@ -17590,7 +17590,10 @@ does the job, and what was concluded first: the maintainer's three rules for the
   drag). A drag covers every pixel its rectangle touches: the scene's pixel x spans x - 0.5 to x + 0.5, so a drag from
   scene x0 to x1 is pixels floor(x0 + 0.5) to ceil(x1 + 0.5), exclusive. The box is then grown to the colour grid as
   `redact` grows it and drawn black as it is dragged (`Blackout`), so the person sees the pixels that will be filled.
-  A drag of under 4 screen pixels is a click and draws nothing. Every box covers every frame: a box that covers only
+  A drag of under 4 screen pixels is a click and draws nothing. While a box is to be drawn the pointer is a thin
+  cross with a small black box at its corner (`box_cursor`), its hot spot the cross's centre: the maintainer chose
+  it (2026-12-03) over the diagonal double arrow, which reads as resizing a window. The card's grey line under its
+  heading is one sentence, as on the other cards. Every box covers every frame: a box that covers only
   some frames can leave what it hides showing in the others, and PURSUE redacts fixed elements.
 - *A phone's video.* The window shows frames turned upright (ffmpeg's autorotate, `clip.rotation`) and `redact` fills
   them as stored (`-noautorotate`). `Picture` turns a box between the two. Measured with ffmpeg 7.1 on a 160 x 96 test
@@ -17618,7 +17621,7 @@ does the job, and what was concluded first: the maintainer's three rules for the
   second picture stream, or a turn that is not a quarter turn; at Redact for uneven frame times in a grey or
   more-than-8-bit picture.
 
-test_gui's `drive_redact` (26 checks) drags boxes at two zooms and checks them to the pixel against its own working,
+test_gui's `drive_redact` (29 checks) drags boxes at two zooms and checks them to the pixel against its own working,
 removes one, redacts a segment's video with sound and a place in its tags, decodes the copy again and finds black
 inside the box in all 60 frames and every other pixel the original's, cancels a second run and finds the first copy
 byte for byte, redacts a phone video stored on its side and finds the black where it was drawn once the copy is turned

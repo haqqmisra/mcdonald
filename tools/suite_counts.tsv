@@ -8,7 +8,7 @@
 # round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27);
 # test_audio 389 with round 5's (job 68996, 2026-11-28, on the integration branch integ5c); test_audio 392 on round 5's
 # final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP).
-# test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 915 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82079, 2026-12-03).
+# test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 918 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82093, 2026-12-03).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -23,7 +23,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	317	0
 test_gpu	206	1
-test_gui	915	1
+test_gui	918	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	853	0

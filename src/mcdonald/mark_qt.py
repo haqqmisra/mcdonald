@@ -464,6 +464,33 @@ class Blackout(QtWidgets.QGraphicsRectItem):
             p.restore()
 
 
+_BOX_CURSOR = []
+
+
+def box_cursor():
+    """The pointer while a box to black out is being drawn (Jacob, 2026-12-03, in place of the diagonal double arrow):
+    a thin cross, white on a dark edge, whose centre is the pixel the drag starts on, and at its lower right a small
+    black box with a white edge, which says what the drag draws. Drawn once, at twice the size for sharp screens."""
+    if not _BOX_CURSOR:
+        size, ratio, c = 32, 2.0, 11                  # its size and the cross's centre (the hot spot), in screen pixels
+        pix = QtGui.QPixmap(int(size * ratio), int(size * ratio))
+        pix.setDevicePixelRatio(ratio)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QtGui.QPainter(pix)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, False)
+        arms = [QtCore.QLineF(c + 0.5, 1, c + 0.5, c - 2), QtCore.QLineF(c + 0.5, c + 3, c + 0.5, 2 * c),
+                QtCore.QLineF(1, c + 0.5, c - 2, c + 0.5), QtCore.QLineF(c + 3, c + 0.5, 2 * c, c + 0.5)]
+        for colour, width in ((QtGui.QColor(0, 0, 0, 200), 3.0), (QtGui.QColor("#ffffff"), 1.0)):
+            p.setPen(QtGui.QPen(colour, width))
+            p.drawLines(arms)
+        p.setPen(QtGui.QPen(QtGui.QColor("#ffffff"), 1.0))
+        p.setBrush(QtGui.QColor(0, 0, 0))
+        p.drawRect(QtCore.QRectF(c + 5.5, c + 6.5, 13, 10))
+        p.end()
+        _BOX_CURSOR.append(QtGui.QCursor(pix, c, c))
+    return _BOX_CURSOR[0]
+
+
 RULER = "#ffd84a"             # a length measured on the video: yellow on a dark edge (paint_rule)
 
 
@@ -653,7 +680,8 @@ class FrameView(QtWidgets.QGraphicsView):
             self.draw_rule(a, b)
             self.measured.emit(a, b)
         self._pan = None
-        self.setCursor(Qt.CursorShape.CrossCursor)
+        # still drawing a box (a click, or a drag that moved the picture): its pointer stays
+        self.setCursor(box_cursor() if self.boxing is not None else Qt.CursorShape.CrossCursor)
         e.accept()
 
     def keyPressEvent(self, e):
@@ -3573,7 +3601,7 @@ class QtMarker(QtWidgets.QMainWindow):
         self.show_video()
         self.stop_ruler()
         self.view.boxing = card.snap
-        self.view.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self.view.setCursor(box_cursor())
         self.note.setText("Drawing a box to black out: drag over the part of the picture that must not be seen. Zoom in "
                           "with the wheel to place its edges.")
 

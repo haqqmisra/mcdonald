@@ -184,10 +184,9 @@ class RedactCard(QtWidgets.QFrame):
                 refused = (f"the window shows it {window.clip.W} by {window.clip.H} pixels, and its file stores "
                            f"{self.picture.W} by {self.picture.H}")
         self.refused = refused
-        self.intro = _small("Drag a box over each part of the picture that must not be seen. Each box is filled solid "
-                            "black on every frame of the whole video, not only the segment open. Nothing else changes: "
-                            "every other pixel, each frame's time and the sound stay the original's. The copy keeps "
-                            "every pixel, so it is about ten times the size of the original.")
+        # one sentence, as the other cards have (Jacob, 2026-12-03); the rest is said where it matters: the whole video
+        # in the wait's card and the menu's help, nothing else changed and the copy's size in the result
+        self.intro = _small("Drag a box over each part of the picture to black out in a copy of the whole video.")
         lay.addWidget(self.intro)
         self.refusal = _small(f"This video cannot be redacted here: {refused}." if refused else "", WARN)
         self.refusal.setVisible(bool(refused))
