@@ -108,7 +108,7 @@ jobs:
   windows:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/windows-ci'
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 240              # 0.6.0's suites outran 120 on a slow Windows runner (run 136: 94 min before test_measurement and test_gui)
     defaults:
       run:
         shell: bash                   # Git's bash, on every Windows runner: the same steps as the Mac's
