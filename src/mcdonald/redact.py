@@ -13,8 +13,8 @@ This command makes the smallest change a redaction needs:
   frames, or it follows a track (`--track`).
 - **Nothing else in the picture.** The frames are encoded again losslessly, so every pixel outside the boxes keeps
   the original's value exactly. The file is larger: lossless coding keeps the sensor's noise.
-- **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames, the frame rate and each
-  frame's time stamp are the original's.
+- **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames and each frame's time
+  stamp are the original's, however unevenly the frames are spaced (a missing frame, a phone's variable rate).
 - **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To silence a
   span of the sound, such as a voice, `--mute` replaces only the coded sound frames that cover it, in place.
 - **Everything else, listed.** It says what else the file carries (metadata tags such as a location, a data stream,
@@ -26,9 +26,15 @@ every pixel outside the boxes, the sound's coded frames and samples, the other s
 not frame for frame (another frame rate, size or number of frames, as a presentation's export is) is said to be one,
 with each way it differs.
 
-What it cannot do: decide what must be hidden; keep the original's coded bytes for the picture (each frame is coded
-again, losslessly); handle a video whose frames are not evenly spaced in time (often a phone's, or a recording that
-misses a frame), or a picture format outside `PLANAR`; mute sound that is not AAC-LC or PCM, or that is not in an MP4 or MOV file.
+How: ffmpeg decodes the picture, draws the boxes with its drawbox filter and encodes it again in one pass, each frame
+with its own time stamp, as `ffmpeg -i IN -vf drawbox=...:color=black:t=fill -c copy -c:v libx264 -qp 0 -fps_mode
+passthrough -enc_time_base demux` does. drawbox fills 8-bit YUV in place; it would convert a grey picture or one of
+more than 8 bits, which changes pixels, so those frames go through a pipe and are filled here instead.
+
+What it cannot do: decide what must be hidden; keep the original's coded bytes for the picture where there are boxes
+(each frame is coded again, losslessly; with no box the picture is copied); keep uneven frame times in a grey picture
+or one of more than 8 bits (the pipe stamps the frames again at the frame rate); fill a picture format outside
+`PLANAR`; mute sound that is not AAC-LC or PCM, or that is not in an MP4 or MOV file.
 """
 import hashlib
 import json
@@ -64,6 +70,10 @@ CODECS = {
               "yuv420p10le", "yuv422p10le", "yuv444p10le", "yuv420p12le", "yuv422p12le", "yuv444p12le"}),
     "ffv1": ("ffv1", ["-level", "3"], set(PLANAR)),
 }
+# The formats ffmpeg's drawbox fills in place (ffmpeg 7.1), black at 16 and 128, or 0 and 128 in the full-range yuvj
+# formats, as Layout's. For any other it inserts a conversion to one of these and back, which changes pixels.
+DRAWBOX = {"yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p"}
+FILTER_INLINE = 32000                          # a longer filter graph (a track's many boxes) is passed in a file
 MP4_LIKE = {".mp4", ".m4v", ".mov"}           # containers whose coded frames lie whole in the file, for --mute in place
 AAC_FRAME = 1024                               # samples in one AAC-LC frame
 CONTAINER_TAGS = ("encoder", "major_brand", "minor_version", "compatible_brands")   # the writer's, not the content's
@@ -162,6 +172,12 @@ def sha256(path, block=1 << 22):
     return h.hexdigest()
 
 
+def sar_of(v):
+    """A stream's sample aspect ratio (the shape of its pixels) as "W:H", or None where it is not stored (0:1)."""
+    r = v.get("sample_aspect_ratio")
+    return None if r in (None, "", "0:1", "N/A") else r
+
+
 def main_video(info):
     """The video stream to redact: the first that is not a thumbnail picture."""
     for s in info["streams"]:
@@ -252,6 +268,38 @@ def aligned(rect, W, H, sx, sy):
 
 def rects_at(boxes, n, W, H, sx, sy):
     return [r for r in (aligned(b.at(n), W, H, sx, sy) for b in boxes if b.at(n) is not None) if r]
+
+
+def box_runs(boxes, n, W, H, sx, sy):
+    """[(rect, first, last)]: for each box, the runs of frames (1-based, of n) over which its rectangle, on the chroma
+    grid, stays the same. A box over every frame is one run; a box that follows a track, one run per position."""
+    runs = []
+    for b in boxes:
+        cur = None
+        for k in range(1, n + 1):
+            r = b.at(k)
+            r = aligned(r, W, H, sx, sy) if r is not None else None
+            if cur is not None and r == cur[0]:
+                cur[2] = k
+                continue
+            if cur is not None:
+                runs.append(tuple(cur))
+            cur = [r, k, k] if r is not None else None
+        if cur is not None:
+            runs.append(tuple(cur))
+    return runs
+
+
+def drawbox_graph(runs, n):
+    """ffmpeg's filters for `runs` (box_runs'): a solid black drawbox for each, on frames first-1 to last-1 as ffmpeg
+    counts them (from 0) unless it covers all n."""
+    parts = []
+    for (x0, y0, x1, y1), a, b in runs:
+        f = f"drawbox=x={x0}:y={y0}:w={x1 - x0}:h={y1 - y0}:color=black:t=fill"
+        if not (a == 1 and b >= n):
+            f += f":enable='between(n,{a - 1},{b - 1})'"
+        parts.append(f)
+    return ",".join(parts)
 
 
 class Layout:
@@ -385,86 +433,144 @@ def choose_codec(video, pix_fmt, asked, suffix):
 
 def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None):
     """Write `out_path`: `video` with `boxes` filled black, losslessly, every frame at its own time, every other
-    stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads."""
+    stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads.
+
+    Where drawbox fills the picture in place (DRAWBOX), one ffmpeg decodes, draws and encodes, and each frame keeps
+    its own time stamp however the frames are spaced. Otherwise the frames go through a pipe and are filled here, then
+    stamped again at the frame rate, so they must be evenly spaced. With no box the picture is copied as it was coded.
+    `progress(frames done, frames)` is called as it goes, if given."""
     video = Path(video)
     info = probe(video)
     v = main_video(info)
     pix_fmt, W, H = v.get("pix_fmt"), int(v["width"]), int(v["height"])
-    if pix_fmt not in PLANAR:
-        raise Stop(f"the picture is {pix_fmt}, which `redact` cannot fill without converting every pixel "
-                   f"(it takes {', '.join(sorted(PLANAR))})")
     rate, tb = _rate(v.get("r_frame_rate")), Fraction(v["time_base"])
     pts = packet_times(video, v["index"])
-    if rate is None or not evenly_spaced(pts, tb, rate):
-        raise Stop("this video's frames are not evenly spaced in time (as a phone's often are); `redact` keeps each "
-                   "frame's time only for evenly spaced frames, and does not handle this one yet")
+    n_all = len(pts)
     kept, left = plan_streams(info, v, drop)
     full = pix_fmt.startswith("yuvj") or v.get("color_range") == "pc"
-    lay = Layout(pix_fmt, W, H, full)
-    key, suffix = choose_codec(v, pix_fmt, codec, out_path.suffix.lower())
+    suffix, key = out_path.suffix.lower(), None
+    if not boxes:
+        how = "copy"
+    else:
+        if pix_fmt not in PLANAR:
+            raise Stop(f"the picture is {pix_fmt}, which `redact` cannot fill without converting every pixel "
+                       f"(it takes {', '.join(sorted(PLANAR))})")
+        # drawbox's black is 16 in yuv420p even when the stream is flagged full range, where black is 0
+        how = "drawbox" if pix_fmt in DRAWBOX and (pix_fmt.startswith("yuvj") or not full) else "pipe"
+        if how == "pipe" and (rate is None or not evenly_spaced(pts, tb, rate)):
+            raise Stop(f"this video's frames are not evenly spaced in time, and its picture ({pix_fmt}) is one that "
+                       f"ffmpeg's drawbox would convert; `redact` keeps each frame's time in such a picture only when "
+                       f"its frames are evenly spaced, and does not handle this one yet")
+        key, suffix = choose_codec(v, pix_fmt, codec, suffix)
     out_path = out_path.with_suffix(suffix)
     if mutes and suffix not in MP4_LIKE:
         raise Stop("--mute works on MP4 and MOV files, whose coded sound frames lie whole in the file", EXIT_USAGE)
-
-    start = Fraction(pts[0]) * tb if pts else Fraction(0)
-    enc, extra, _ = CODECS[key]
-    colour = []
-    for opt, field in (("-color_range", "color_range"), ("-colorspace", "color_space"),
-                       ("-color_primaries", "color_primaries"), ("-color_trc", "color_transfer")):
-        if v.get(field) and v[field] not in ("unknown", "reserved", "unspecified"):
-            colour += [opt, v[field]]
-    rot = []
-    for sd in v.get("side_data_list", []) or []:
-        if sd.get("side_data_type") == "Display Matrix" and sd.get("rotation") not in (None, 0):
-            rot = ["-display_rotation:v:0", str(sd["rotation"])]
-    dec_cmd = ["ffmpeg", "-nostdin", "-v", "error", "-noautorotate", "-i", str(video), "-map", f"0:{v['index']}",
-               "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"]
-    enc_cmd = (["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{W}x{H}",
-                "-framerate", f"{rate.numerator}/{rate.denominator}", *rot]
-               + (["-itsoffset", f"{float(start):.9f}"] if start else []) + ["-i", "-", "-i", str(video),
-               "-map", "0:v:0"] + [a for i in kept for a in ("-map", f"1:{i}")]
-               + ["-c", "copy", "-c:v:0", enc, *extra, "-pix_fmt", pix_fmt, *colour, "-fps_mode", "passthrough",
-                  "-map_metadata", "1", "-map_metadata:s:0", f"1:s:{v['index']}", "-map_chapters", "1"]
-               + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
-               + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
-               + [str(out_path)])
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE)
-    encp = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    n, filled = 0, 0
-    try:
-        while True:
-            buf = dec.stdout.read(lay.size)
-            if not buf:
-                break
-            if len(buf) < lay.size:
-                raise Stop(f"the decoder stopped inside frame {n + 1}")
-            n += 1
-            rects = rects_at(boxes, n, W, H, lay.sx, lay.sy)
-            if rects:
-                frame = np.frombuffer(buf, lay.dtype).copy()
-                lay.fill(frame, rects)
-                buf = frame.tobytes()
-                filled += 1
-            encp.stdin.write(buf)
-            if progress and n % 200 == 0:
-                progress(n, len(pts))
-    finally:
-        dec.stdout.close()
-        dec.wait()
-        encp.stdin.close()
-        err = encp.stderr.read().decode("utf-8", "replace")
-        encp.wait()
-    if dec.returncode or encp.returncode:
-        raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+
+    def out_opts(src):
+        """The output options: the picture encoded (or copied), every kept stream of input `src` copied, its tags and
+        chapters kept, the MP4 clock the original's."""
+        if how == "copy":
+            pic = ["-c:v:0", "copy"]
+        else:
+            enc, extra, _ = CODECS[key]
+            colour = []
+            for opt, field in (("-color_range", "color_range"), ("-colorspace", "color_space"),
+                               ("-color_primaries", "color_primaries"), ("-color_trc", "color_transfer")):
+                if v.get(field) and v[field] not in ("unknown", "reserved", "unspecified"):
+                    colour += [opt, v[field]]
+            pic = ["-c:v:0", enc, *extra, "-pix_fmt", pix_fmt, *colour]
+        return ([a for i in kept for a in ("-map", f"{src}:{i}")] + ["-c", "copy", *pic, "-fps_mode", "passthrough"]
+                + (["-enc_time_base:v:0", "demux"] if how == "drawbox" else [])
+                + ["-map_metadata", str(src), "-map_metadata:s:0", f"{src}:s:{v['index']}", "-map_chapters", str(src)]
+                + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
+                + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
+                + [str(out_path)])
+
+    head = ["ffmpeg", "-nostdin", "-v", "error", "-y"]
+    if how in ("copy", "drawbox"):
+        filled, vf, script = 0, [], None
+        if how == "drawbox":
+            lay = Layout(pix_fmt, W, H, full)
+            runs = box_runs(boxes, n_all, W, H, lay.sx, lay.sy)
+            cover = np.zeros(n_all + 1, bool)
+            for _, a, b in runs:
+                cover[a:b + 1] = True
+            filled = int(cover.sum())
+            graph = drawbox_graph(runs, n_all)
+            if len(graph) > FILTER_INLINE:
+                script = out_path.with_name(out_path.name + ".drawbox.txt")
+                script.write_text(graph)
+                vf = ["-/vf", str(script)]
+            elif graph:
+                vf = ["-vf", graph]
+        cmd = (head + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}"] + vf + out_opts(0)
+               + (["-progress", "pipe:1", "-nostats"] if progress else []))
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE if progress else subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            if progress:
+                for line in p.stdout:
+                    if line.startswith(b"frame="):
+                        progress(int(line[6:] or 0), n_all)
+            err = p.stderr.read().decode("utf-8", "replace")
+            p.wait()
+        finally:
+            if script is not None:
+                script.unlink(missing_ok=True)
+        if p.returncode:
+            raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+        n = n_all
+    else:
+        lay = Layout(pix_fmt, W, H, full)
+        start = Fraction(pts[0]) * tb if pts else Fraction(0)
+        rot = []
+        for sd in v.get("side_data_list", []) or []:
+            if sd.get("side_data_type") == "Display Matrix" and sd.get("rotation") not in (None, 0):
+                rot = ["-display_rotation:v:0", str(sd["rotation"])]
+        dec_cmd = head[:-1] + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}", "-fps_mode", "passthrough",
+                               "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"]
+        enc_cmd = (head + ["-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{W}x{H}",
+                           "-framerate", f"{rate.numerator}/{rate.denominator}", *rot]
+                   + (["-itsoffset", f"{float(start):.9f}"] if start else [])
+                   + ["-i", "-", "-i", str(video), "-map", "0:v:0"]
+                   + (["-vf", "setsar=" + sar_of(v).replace(":", "/")] if sar_of(v) else [])   # raw frames carry none
+                   + out_opts(1))
+        dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE)
+        encp = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        n, filled = 0, 0
+        try:
+            while True:
+                buf = dec.stdout.read(lay.size)
+                if not buf:
+                    break
+                if len(buf) < lay.size:
+                    raise Stop(f"the decoder stopped inside frame {n + 1}")
+                n += 1
+                rects = rects_at(boxes, n, W, H, lay.sx, lay.sy)
+                if rects:
+                    frame = np.frombuffer(buf, lay.dtype).copy()
+                    lay.fill(frame, rects)
+                    buf = frame.tobytes()
+                    filled += 1
+                encp.stdin.write(buf)
+                if progress and n % 200 == 0:
+                    progress(n, n_all)
+        finally:
+            dec.stdout.close()
+            dec.wait()
+            encp.stdin.close()
+            err = encp.stderr.read().decode("utf-8", "replace")
+            encp.wait()
+        if dec.returncode or encp.returncode:
+            raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
 
     muted = []
     for t0, t1 in mutes:
         muted += mute(out_path, t0, t1)
     return dict(tool="mcdonald redact", source=str(video), source_sha256=sha256(video), output=str(out_path),
                 output_sha256=sha256(out_path), boxes=[b.spec() for b in boxes], frames=n, frames_with_boxes=filled,
-                codec=CODECS[key][0], pix_fmt=pix_fmt, streams_kept=kept, streams_left_out=left,
-                mutes=muted, carried=carried(info, kept))
+                codec=CODECS[key][0] if key else "copy", drawn_by=how, pix_fmt=pix_fmt, streams_kept=kept,
+                streams_left_out=left, mutes=muted, carried=carried(info, kept))
 
 
 # ---------------------------------------------------------------------------------------------------- muting sound
@@ -757,6 +863,7 @@ def check(original, copy, record=None):
     if ha or hb:                                        # a header whose rate the frames' own times do not bear out
         f["header_frame_rate"] = [str(ra), str(rb)]
     f["same_size"] = f["size_px"][0] == f["size_px"][1]
+    f["sample_aspect_ratio"] = [sar_of(va), sar_of(vb)]
     f["frames_at_their_times"] = sum(x == y for x, y in zip(times_a, times_b))
     f["frame_for_frame"] = f["same_size"] and len(pa) == len(pb)
     f["every_frame_at_its_time"] = f["frame_for_frame"] and f["frames_at_their_times"] == len(pa)
@@ -833,6 +940,10 @@ def said(f):
         t = f["frames_at_their_times"]
         lines.append(f"Frames: all {f['frames'][0]} kept, " + ("each at its own time." if t == f["frames"][0] else
                      f"but only {t} at their own time."))
+        sar = f.get("sample_aspect_ratio", [None, None])
+        if sar[0] != sar[1]:
+            lines.append(f"Shape: the pixels' stored aspect ratio changed, {sar[0] or 'none'} -> {sar[1] or 'none'}, so a "
+                         f"player may show the picture at another width.")
         p = f.get("picture")
         if p is None:
             lines.append(f"Picture: stored as {f['pix_fmt'][1]} against {f['pix_fmt'][0]}; not compared pixel by pixel.")
@@ -964,7 +1075,8 @@ def main():
             rpath.write_text(json.dumps(rec, indent=1, default=str))
             found.files += [str(out), str(rpath)]
             found.fields["output"] = str(out)
-            print(f"{out.name}: {rec['frames']} frames, {rec['frames_with_boxes']} with a box, {rec['codec']} lossless")
+            print(f"{out.name}: {rec['frames']} frames, " + ("the picture copied as it was coded" if rec["codec"] == "copy"
+                  else f"{rec['frames_with_boxes']} with a box, {rec['codec']} lossless"))
             for ln in said(found.fields):
                 print("  " + ln)
             print(f"wrote {out}\nwrote {rpath}")

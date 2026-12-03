@@ -8,15 +8,19 @@ sound and frames bear the marks of a presentation's video export (the `mcdonald 
 
 - outside the boxes every pixel of every frame decodes to the original's value, in every plane; inside them every
   pixel is black (16 and 128 in limited-range YUV, 0 in grey), the box grown outward to the chroma grid;
-- every frame keeps its time: the same number of frames at the same presentation times;
+- every frame keeps its time: the same number of frames at the same presentation times, however unevenly spaced (a
+  missing frame; frames 19 and 20 ticks of 1/600 s apart, as PowerPoint for Mac writes them), with the boxes drawn by
+  ffmpeg's drawbox, also when its filters are read from a file (a track's many boxes);
+- with no box, the picture's coded frames are the original's, byte for byte;
 - the sound's coded frames are the original's, byte for byte; `--mute` replaces only the coded frames that carry the
   span, at their own sizes, and the samples change only from one AAC frame before it to one after;
 - a silent AAC frame of any size from 7 bytes up decodes to exact zeros (1, 2 and 6 channels);
 - what else the file carries is said (a place in its tags, a subtitle stream), kept unless `--drop` names it, and a
   thumbnail picture is always left out;
 - `--check` says when a copy is not frame for frame (another rate), when pixels changed outside the boxes (a lossy
-  copy), and when the sound was resampled;
-- it refuses what it cannot do faithfully: frames not evenly spaced (here a missing frame), a second picture stream.
+  copy), when the pixels' shape changed (the aspect ratio), and when the sound was resampled;
+- it refuses what it cannot do faithfully: uneven frame times in a grey picture, which drawbox cannot fill and the
+  pipe stamps again at the frame rate (here a missing frame); a second picture stream.
 
 Portable: needs ffmpeg with libx264 and the AAC encoder, and no video data.
 """
@@ -117,6 +121,8 @@ def main():
         red = Path(res["output"])
         rec = json.loads(next(Path(td / "out").glob("*_redaction.json")).read_text())
         check(red.exists() and red.suffix == ".mp4", "the redacted copy is written beside its record", red.name)
+        check(rec.get("drawn_by") == "drawbox", "8-bit YUV: the boxes drawn by ffmpeg's drawbox, in one pass",
+              str(rec.get("drawn_by")))
         a, b = frames(src, "yuv420p", W, H), frames(red, "yuv420p", W, H)
         check(len(a) == len(b) == N, "the same number of frames", f"{len(a)} -> {len(b)}")
         check(times(src) == times(red), "every frame at its own presentation time (ffprobe, decoded)")
@@ -148,6 +154,16 @@ def main():
         check(tb.at(22) == (134, 118, 154, 138) and tb.at(19) is None and tb.at(61) is None,
               "the track's box is centred on a position drawn between the tracked frames, and only within them",
               str(tb.at(22)))
+        old_inline = R.FILTER_INLINE
+        R.FILTER_INLINE = 100                           # as a long track's filters would be: passed in a file
+        try:
+            via_file = R.redact(src, boxes, td / "via_file" / "clip_redacted.mp4")
+        finally:
+            R.FILTER_INLINE = old_inline
+        c = frames(via_file["output"], "yuv420p", W, H)
+        check(np.array_equal(b, c) and not list((td / "via_file").glob("*.txt")),
+              "the same filters read from a file draw the same frames, and the file is removed after",
+              f"{len(R.box_runs(boxes, N, W, H, 1, 1))} drawbox filters")
         check(packet_sizes(src) == packet_sizes(red) and R.packet_hashes(src, 1) == R.packet_hashes(red, 1),
               "the sound's coded frames are the original's, byte for byte")
         s = res["sound"][0]
@@ -201,6 +217,14 @@ def main():
               and "decoder's own noise" not in said_out,
               "a sound encoded again with the span silenced is said to be encoded again, not decoder noise",
               f"{r.get('coded_frames_replaced_outside_mutes')} frames away from the span")
+
+        rc, out, err = mcdonald("redact", src, "--mute", "1.0-1.5", "--out", td / "mute_only", "--json")
+        env = as_json(out)
+        red3 = Path(env["results"]["output"]) if env else None
+        check(rc == 0 and red3 and R.packet_hashes(src, 0) == R.packet_hashes(red3, 0)
+              and env["results"]["every_frame_at_its_time"],
+              "with no box, the picture's coded frames are the original's, byte for byte, each at its time",
+              f"exit {rc}: {err[-200:]}" if rc else "")
 
         print("\nsilent AAC frames")
         ok = True
@@ -261,12 +285,36 @@ def main():
         check("30 -> 30.303 (from the frames' own times" in out, "... and said so to a person",
               next((l for l in out.splitlines() if "frame rate" in l), "")[:160])
 
-        print("\nwhat it refuses")
+        wide = td / "wide.mp4"
+        ff("-i", steady, "-vf", "setsar=2/1", "-c:v", "libx264", "-qp", "0", wide)
+        rc, out, _ = mcdonald("redact", "--check", steady, wide)
+        check("aspect ratio changed, 1:1 -> 2:1" in out and "every pixel of every frame is the original's" in out,
+              "a copy with the same pixels but another pixel shape: said so",
+              next((l.strip() for l in out.splitlines() if "aspect" in l), "")[:120])
+
+        print("\nframes not evenly spaced")
         gap = td / "gap.mp4"
         ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=2", "-vf", r"select=lt(n\,20)+gt(n\,20)",
            "-fps_mode", "passthrough", "-c:v", "libx264", gap)
-        rc, out, err = mcdonald("redact", gap, "--box", "0,0,8,8", "--out", td / "gap")
-        check(rc == 4 and "evenly spaced" in err, "a video with a missing frame is refused (its times could not be kept)",
+        for name, uneven, what in ((gap, "gap", "a missing frame"),
+                                   (mac, "mac", "frames 19 and 20 ticks of 1/600 s apart (PowerPoint for Mac's)")):
+            rc, out, err = mcdonald("redact", name, "--box", "10,10,40,20", "--out", td / uneven, "--json")
+            env = as_json(out)
+            r = env["results"] if env else {}
+            red4 = Path(r.get("output", td / "none"))
+            check(rc == 0 and times(name) == times(red4) and r.get("every_frame_at_its_time")
+                  and r.get("picture", {}).get("pixels_changed_outside_boxes") == 0
+                  and r.get("picture", {}).get("share_black_inside_boxes") == 1.0,
+                  f"{what}: every frame at its own time, every pixel outside the box kept",
+                  f"exit {rc}: {err[-200:]}" if rc else f"{len(times(red4))} frames")
+
+        print("\nwhat it refuses")
+        grey_gap = td / "grey_gap.mkv"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x128:rate=30:duration=2", "-vf",
+           r"select=lt(n\,20)+gt(n\,20),format=gray", "-fps_mode", "passthrough", "-c:v", "ffv1", grey_gap)
+        rc, out, err = mcdonald("redact", grey_gap, "--box", "0,0,8,8", "--out", td / "grey_gap")
+        check(rc == 4 and "evenly spaced" in err,
+              "a grey video with a missing frame is refused (drawbox would convert it; the pipe cannot keep its times)",
               f"exit {rc}")
         two = td / "two.mkv"
         ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",
@@ -287,8 +335,12 @@ def main():
             g0 = subprocess.run(["ffmpeg", "-v", "error", "-i", env["results"]["output"], "-f", "rawvideo", "-pix_fmt",
                                  "gray", "-"], capture_output=True).stdout
             g = np.frombuffer(g0, np.uint8).reshape(-1, 128, 160)
-            check((g[:, 5:25, 5:25] == 0).all() and env["results"].get("picture", {}).get("pixels_changed_outside_boxes") == 0,
-                  "black is 0 in grey, and nothing else changes", env["results"]["codec"][1])
+            rec = json.loads(next(Path(td / "grey").glob("*_redaction.json")).read_text())
+            check((g[:, 5:25, 5:25] == 0).all() and env["results"].get("picture", {}).get("pixels_changed_outside_boxes") == 0
+                  and rec.get("drawn_by") == "pipe"
+                  and env["results"].get("sample_aspect_ratio") == ["1:1", "1:1"],
+                  "black is 0 in grey, nothing else changes, and the pixels keep their shape (filled in the pipe)",
+                  f"{env['results']['codec'][1]}, {rec.get('drawn_by')}")
         else:
             check(False, "a grey video is redacted", f"exit {rc}: {err[-200:]}")
     print(f"\n{'ALL PASS' if not FAIL else 'FAILED: ' + '; '.join(FAIL)}")

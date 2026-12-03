@@ -13,13 +13,20 @@ value; every frame keeps its time; every other stream is copied. `--mute` silenc
 replacing only the coded frames that carry it, at their own sizes, in place. It lists what else the file carries (a
 place in its tags, a data stream, subtitles), leaves out what `--drop` names, and always leaves out a thumbnail, which
 is a frame of the unredacted video. `--check ORIGINAL COPY` says what any copy changed: frames and their times, pixels
-outside the boxes, the sound's coded frames and samples, the other streams and the tags. It refuses frames that are
-not evenly spaced in time, for now. It names every box that covers only some frames: a box that follows a track covers only the track's frames, and
+outside the boxes, the sound's coded frames and samples, the other streams and the tags. The boxes are drawn by
+ffmpeg's drawbox filter in the one ffmpeg that decodes and encodes, so each frame keeps its own time stamp however
+unevenly the frames are spaced (a missing frame; PowerPoint for Mac's frames 19 and 20 ticks of 1/600 s apart): the
+plain ffmpeg command a person can run, which the audio paper's Supplementary Information 2 walks through, and the
+same output, frame for frame, as the first version's pipe on Galileo flyer 1 and the PowerPoint test video. drawbox
+would convert a grey picture or one of more than 8 bits, so those still go through the pipe, which stamps the frames
+again at the frame rate and refuses uneven frame times. With no box (`--mute` or `--drop` only) the picture is copied
+as it was coded. The pixels keep their shape: the pipe had written no aspect ratio, and `--check` now says when a
+copy's changed. It names every box that covers only some frames: a box that follows a track covers only the track's frames, and
 on Galileo flyer 1 the published track starts at 11.0 s, two seconds after the bird first shows. `--check` takes a
 frame rate from the frames' own times when the header misstates it (PowerPoint for Mac stores frames on a 1/600-s
 clock), and says so. A sound encoded again with a span silenced (ffmpeg's nearest equivalent of `--mute`) is said
 to be encoded again: the check counts the replaced coded frames away from the muted span, and calls differences
-outside it the decoder's noise only when there are none. New suite `test_redact` (42 checks, portable).
+outside it the decoder's noise only when there are none. New suite `test_redact` (48 checks, portable).
 
 ## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
 
