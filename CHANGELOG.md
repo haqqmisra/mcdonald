@@ -17,7 +17,9 @@ outside the boxes, the sound's coded frames and samples, the other streams and t
 not evenly spaced in time, for now. It names every box that covers only some frames: a box that follows a track covers only the track's frames, and
 on Galileo flyer 1 the published track starts at 11.0 s, two seconds after the bird first shows. `--check` takes a
 frame rate from the frames' own times when the header misstates it (PowerPoint for Mac stores frames on a 1/600-s
-clock), and says so. New suite `test_redact` (40 checks, portable).
+clock), and says so. A sound encoded again with a span silenced (ffmpeg's nearest equivalent of `--mute`) is said
+to be encoded again: the check counts the replaced coded frames away from the muted span, and calls differences
+outside it the decoder's noise only when there are none. New suite `test_redact` (42 checks, portable).
 
 ## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
 

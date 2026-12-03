@@ -187,6 +187,21 @@ def main():
         check(sum(p != q for p, q in zip(hs, hm)) == m["frames_replaced"], "only the frames the record names are replaced",
               f"{m['frames_replaced']}")
 
+        rec_path = next(Path(td / "mute").glob("*_redaction.json"))
+        check(s.get("coded_frames_replaced_outside_mutes") == 0, "no replaced frame lies away from the muted span",
+              f"{s.get('coded_frames_replaced_outside_mutes')}")
+        # the nearest plain-ffmpeg mute encodes the whole sound again: the check must not call that decoder noise
+        again = td / "muted_again.mp4"
+        ff("-i", red2, "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", "volume=0:enable='between(t,1,1.5)'",
+           "-c:a", "aac", "-b:a", "128k", again)
+        rc, out, _ = mcdonald("redact", "--check", src, again, "--record", rec_path, "--json")
+        r = as_json(out)["results"]["sound"][0]
+        rc, said_out, _ = mcdonald("redact", "--check", src, again, "--record", rec_path)
+        check(r.get("coded_frames_replaced_outside_mutes", 0) > 0 and "encoded again, not muted in place" in said_out
+              and "decoder's own noise" not in said_out,
+              "a sound encoded again with the span silenced is said to be encoded again, not decoder noise",
+              f"{r.get('coded_frames_replaced_outside_mutes')} frames away from the span")
+
         print("\nsilent AAC frames")
         ok = True
         for ch in (1, 2, 6):

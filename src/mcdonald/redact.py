@@ -123,17 +123,21 @@ def packet_times(path, index):
     return sorted(pts)
 
 
-def packet_hashes(path, index):
-    """[(pts, md5 of the coded packet)] for stream `index`: its coded frames, compared without decoding them."""
+def packet_hashes(path, index, with_tb=False):
+    """[(pts, md5 of the coded packet)] for stream `index`: its coded frames, compared without decoding them. With
+    `with_tb`, (time base of the pts, that list)."""
     out = _run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}", "-c", "copy",
                 "-f", "framemd5", "-"], f"ffmpeg could not read the packets of {path}")
-    rows = []
+    tb, rows = None, []
     for line in out.decode().splitlines():
+        if line.startswith("#tb"):
+            tb = Fraction(line.split(":", 1)[1].strip())
+            continue
         if line.startswith("#") or not line.strip():
             continue
         f = [x.strip() for x in line.split(",")]
         rows.append((int(f[2]), f[-1]))
-    return rows
+    return (tb, rows) if with_tb else rows
 
 
 def packets(path, index):
@@ -671,13 +675,18 @@ def compare_sound(a, b, sa, sb, mutes=()):
     res = dict(stream=sa["index"], codec=[sa.get("codec_name"), sb.get("codec_name")],
                sample_rate_hz=[int(sa["sample_rate"]), int(sb["sample_rate"])],
                channels=[int(sa["channels"]), int(sb["channels"])])
-    ha, hb = packet_hashes(a, sa["index"]), packet_hashes(b, sb["index"])
+    (tba, ha), hb = packet_hashes(a, sa["index"], with_tb=True), packet_hashes(b, sb["index"])
     same_setup = (sa.get("codec_name") == sb.get("codec_name") and sa.get("extradata_hash") == sb.get("extradata_hash")
                   and res["sample_rate_hz"][0] == res["sample_rate_hz"][1] and res["channels"][0] == res["channels"][1])
     res["coded_frames"] = [len(ha), len(hb)]
     res["coded_frames_identical"] = same_setup and ha == hb
     if same_setup and len(ha) == len(hb):
         res["coded_frames_replaced"] = sum(x != y for x, y in zip(ha, hb))
+        if mutes and tba:                         # replaced frames that start more than an AAC frame from every mute
+            pad = Fraction(2 * AAC_FRAME, int(sa["sample_rate"]))
+            res["coded_frames_replaced_outside_mutes"] = sum(
+                1 for x, y in zip(ha, hb) if x != y
+                and not any(Fraction(t0) - pad <= x[0] * tba <= Fraction(t1) + pad for t0, t1 in mutes))
     if res["coded_frames_identical"]:
         res.update(samples_changed=0, changed_spans_s=[])
         return res
@@ -846,13 +855,20 @@ def said(f):
         else:
             spans = ", ".join(f"{a:.3f}-{b:.3f} s" for a, b in s.get("changed_spans_s", [])[:6])
             rep = s.get("coded_frames_replaced")
-            if "samples_changed_outside_mutes" in s:
+            if "samples_changed_outside_mutes" in s and s.get("coded_frames_replaced_outside_mutes"):
+                n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
+                lines.append(f"Sound (stream {s['stream']}): {rep} of {s['coded_frames'][0]} coded frames replaced, "
+                             f"{s['coded_frames_replaced_outside_mutes']} of them away from the muted span: the sound "
+                             "was encoded again, not muted in place. Outside the span "
+                             + ("no sample changed." if not n_out else f"{n_out:,} samples differ, the largest by "
+                                f"{20 * math.log10(peak):.0f} dB relative to full scale."))
+            elif "samples_changed_outside_mutes" in s:
                 n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
                 lines.append(f"Sound (stream {s['stream']}): {rep} of {s['coded_frames'][0]} coded frames replaced, "
                              f"silencing the muted span; outside it " + ("no sample changed." if not n_out else
-                             f"{n_out:,} samples differ by at most {20 * math.log10(peak):.0f} dB below full scale, "
-                             "where the coded frames are the original's: the decoder's own noise (AAC's noise "
-                             "substitution draws new random noise after an edit), not a change to the recording."))
+                             f"{n_out:,} samples differ, the largest by {20 * math.log10(peak):.0f} dB relative to "
+                             "full scale, where the coded frames are the original's: the decoder's own noise (AAC's "
+                             "noise substitution draws new random noise after an edit), not a change to the recording."))
             else:
                 lines.append(f"Sound (stream {s['stream']}): " + (f"{rep} of {s['coded_frames'][0]} coded frames "
                              "replaced; " if rep is not None else "encoded again; ") + f"{s['samples_changed']:,} "
