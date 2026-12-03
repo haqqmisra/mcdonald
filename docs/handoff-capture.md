@@ -52,3 +52,27 @@ track later. A phone's video beside it, with a clap at the start, gives the phon
 `audio` on a tone with no noise under it reads the 16-bit rounding's lines (every multiple of 40 Hz for 440 Hz at
 48 kHz) as mains, an aircraft's 400-Hz power and tape sidebands (IDEAS CP7, measured): a question for the audio stage,
 not for capture. The test tone carries faint pink noise since.
+
+## Agreed with the redaction session (2026-12-03)
+
+Jacob wants the redaction card and the capture page in the window together, in one 0.6.x release. The redaction
+session ("mcDonald: Redaction GUI", branch `redact-gui`, worktree /hugespace/models/mcdonald-redact-gui) and this one
+agreed on the following:
+
+- **Method sections:** 136 is capture's, 137 redact's.
+- **The menu row:** CP2 adds `record`, File, "Record a video or sound…", right after "Open a shared file…"
+  (`open_share`). It has no shortcut and no FIRST_RUN line unless Jacob asks for one.
+- **The start page:** a quiet "Record…" button joins the open buttons (mark_qt.py, the `for text, act, main in (...)`
+  tuple and the `self.buttons` unpack). The page itself lives on the start page and in a new `capture_qt.py`, not in
+  an opened video's right column; redact's card sits there, beside `share_card`, and FrameView gains its box mode.
+- **mark_qt.py edits:** message the redaction session before the first one.
+- **The card's pattern, shared with redact:** the job runs in a thread; Cancel is a `threading.Event`; a `clip.Stop`
+  shows as the card's sentence; the card is teal until done, then ✓ grey (BusyCard.finish), with the oval
+  `command="capture"`.
+- **Integration:** a branch `rel-0.6.1`, cut from v0.6.0 once it is tagged; each branch merges in (merge, not rebase),
+  on Jacob's word. Whoever merges second reruns test_gui and rewrites its count.
+- **Merge conflicts, resolved by keeping both:**
+  - the CHANGELOG's two Unreleased entries;
+  - the IDEAS rows at the table's end;
+  - the CI lists, as "test_satellites test_capture test_redact test_measurement test_gui";
+  - suite_counts.tsv's comment lines (redact writes its note on a new line).
