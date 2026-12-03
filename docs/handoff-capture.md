@@ -77,8 +77,8 @@ quiet Record… on the start page (both live with no video open). A page (`captu
    after `_stop_all`. test_gui's driver list: `(drive_record, (td,))` after `drive_sound`, and redact's `drive_redact`
    goes before it (CP2's section after drive_redact, as agreed). test_gui's count after both: 888 + 41 + 41 = 970 if
    neither moves the other's, to be confirmed by the rerun. redact-gui's 41 includes the "leave out" ticks, note and
-   viewing copy (built by the SI 2 session, approved by Jacob 2026-12-03; uncommitted in its worktree at 4599853 when
-   last heard, its suites passing in job 82116). suite_counts.tsv on merge: test_gui 970 after the rerun, test_capture
+   viewing copy (built by the SI 2 session, approved by Jacob 2026-12-03; committed on redact-gui as 7154ac3, local
+   only; its suites passing in job 82116). suite_counts.tsv on merge: test_gui 970 after the rerun, test_capture
    78 from here, test_redact 71, test_measurement 855 and test_phone 62 from redact-gui (6314fb0's ffmpeg 8/9 checks,
    not on this branch), both comment lines kept.
 
