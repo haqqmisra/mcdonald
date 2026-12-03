@@ -17555,3 +17555,88 @@ gate for an aircraft's own track yet):
   gate only) **(recommended)**, until aircraft-borne video of known single bodies with the display's own errors is in
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
+
+## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP7; added 2026-12-02)
+
+**What was asked.** The maintainer, 2026-12-02, before a flight on which a recording of the cabin was to test `audio`:
+could the package record the video and the sound itself, and then measure what it saved? A phone's camera app chooses
+the recording's chain: it compresses the sound (AAC), may set its own gain and cut the low tones (the audio study's
+phone chain cuts under 150 Hz, where a propeller's or a rotor's lines are), and its frames come at times it chooses.
+`mcdonald capture` makes the chain known and writes it down.
+
+**What it does.** ffmpeg records through its own device inputs: Video4Linux and PulseAudio (ALSA where ffmpeg has no
+PulseAudio) on Linux, AVFoundation on a Mac, DirectShow on Windows. `capture.sources` reads the devices from what
+ffmpeg prints (`-sources`, `-list_devices`, `-list_formats`), leaving out what is no camera (a UVC camera's metadata
+node, a Mac's screens). `test` stands for ffmpeg's own test pattern and tone, kept in time by the `realtime` filter
+and set on this computer's clock (`_as_a_device`), so the whole chain can be checked with no device. There are two
+passes:
+
+1. *The recording* (`record`), into `NAME.part.mkv`. Matroska can be read when the recording is cut off (power lost,
+   the computer asleep), and `--finish` makes the final file from it. The devices' own times are kept (`-copyts`). On
+   Linux, Video4Linux's monotonic times are turned into this computer's clock by ffmpeg and PulseAudio's start from
+   it, so a camera and a microphone opened one after the other stay lined up; on a Mac and on Windows one input holds
+   both on one clock. Each frame keeps its time (`-fps_mode passthrough`): none copied into a gap, none dropped to keep
+   a rate. (That ffmpeg puts both Linux devices on this computer's clock is read from its source and seen with the
+   test sources only; no real device has been recorded yet, CP4.) A camera that sends Motion JPEG (most USB cameras at full size; asked for at 1920 x 1080 where it offers
+   that) has its frames copied as sent; raw frames are encoded once, H.264 at CRF 12, or FFV1 where ffmpeg has no
+   x264. The sound goes to the file as FLAC, and the same ffmpeg sends a 16-bit copy to this process for the levels
+   shown while it records. The person is warned once when a sample reaches full scale and when 5 s pass under -80 dBFS
+   (a muted microphone, or the wrong one), and under 2 GB free. Enter, Ctrl-C, SIGTERM, `--seconds`, or the `stop`
+   event (for the window) sends ffmpeg "q", so it closes its file.
+2. *The final file* (`finish`). The part file is copied to `NAME.mkv`, or `NAME.flac` for sound alone, with nothing
+   encoded again and its times starting at zero, the gap between the picture's start and the sound's kept. PulseAudio
+   does not say how many channels a source has, so two are asked for. Two channels the same in every sample are one
+   microphone's sound copied by the computer, and one is kept; `audio`'s two-channel reading would call every line in
+   two equal channels a sound "on a wire" (section 11). A channel of zeros (a microphone on one input of a two-input
+   interface) is left out the same way. The samples kept are the device's own, to the bit (`pan` with one gain of 1 is
+   a copy). Where the two devices' first times are more than 5 s apart they were on two clocks: each start is set to
+   the other's and the record says so, and no start time is claimed unless the moment ffmpeg was started is known.
+
+**The record** (`NAME.capture.json`, `record_path`) holds:
+- the start in UTC: by the devices' own times where these are this computer's clock, else the moment ffmpeg was started;
+- whether a time server sets the clock (`timedatectl` on Linux; not read elsewhere);
+- how long the recording ran, and how it stopped;
+- the devices, and how the frames were kept;
+- the frames' count, their mean rate, the commonest step and the four commonest, and the lost frames (steps longer than
+  1.5 of the commonest) with the longest step;
+- the sound's rate, the channels recorded and kept and why, each channel's loudest and mean level, the samples at full
+  scale, and the longest silence;
+- the sound's start against the first frame's;
+- the warnings, the notes (`--platform`, which the suggested `audio` command carries, and `--note`);
+- both ffmpeg commands and ffmpeg's version, and the file's SHA-256, so a copy can be told from the file as recorded.
+The final file's own tags carry the start (`creation_time`) and a comment naming the record.
+
+**What the package then reads.** `clip.probe` reads a test recording as 30 frames a second on an even clock (section
+100): Matroska's 1-ms times step 33 and 34 ms, within a tick of 1/30 s. A real camera's times carry its driver's
+jitter, and where the steps vary `clip.read_clock` keeps each frame's own time. `audio.decode` reads the sound.
+
+**What it measured on the way (CP7).** `audio` on ffmpeg's 440-Hz test tone alone, 16-bit at -21 dBFS with nothing
+under it, found 232 steady lines, and read them as 60-Hz mains, an aircraft's 400-Hz power at 404.4 Hz, tape-transport
+sidebands and eight series of "something turning". They are the rounding's own lines. A tone of 440 Hz sampled 48,000
+times a second repeats exactly every 1,200 samples (40 times a second), so its 16-bit rounding error repeats too, with
+lines at every multiple of 40 Hz, about 50 dB over the floor of a sound that has no noise. With faint pink noise under the tone
+(amplitude 0.002, about -54 dBFS) `audio` finds one line, the tone, and the test tone carries that noise. A real
+microphone always has a floor; a synthetic or re-made sound track need not.
+
+**How it fails.** Recorded so far only from the test sources: no real camera or microphone (CP4). A Mac's and a
+Windows computer's device lists are read from their printed forms, not from those systems. ffmpeg's `-re` does not keep
+time where the times are this computer's clock (ffmpeg 7.1.5: with `-itsoffset` none were written in 4 s, with the clock
+set inside the source 1,526 frames of 30 a second in 4 s); the test sources use `realtime` instead. A frame's time is
+when the driver took it, not when the sensor exposed it. Matroska holds times to 1 ms. `--seconds` is kept by trimming
+the final file (`-t`), cut at a packet's edge. A recording stopped by a crash keeps its part file and the note beside
+it (`NAME.part.mkv.json`), from which `--finish` makes the file; without the note, the devices are not named. The
+computer's sleep stops the recording, as power loss does. There is no window page yet (CP2), so for now only the
+command line can record.
+
+**Tests.** tests/test_capture.py, 67 checks, no device:
+- the device lists from canned output: Video4Linux's formats (with a name that has colons in it), PulseAudio's (the
+  default and the monitors), AVFoundation's and DirectShow's in both printed forms;
+- choosing a device, and the refusals;
+- the plan's names and commands for each kind of device;
+- recordings of the test sources, checked for: the frames and their steps, the SHA-256, the start against the clock,
+  the clip read at 30 a second, and the tone at 440 Hz;
+- sound alone, a stop from another thread, the note beside the part file while it records, and the command with
+  `--json`;
+- part files made as a cut-off recording leaves them, checked for: times from zero with a quarter second's gap kept,
+  equal channels kept as one and a channel of zeros left out (the samples to the bit), clipping, silence, six lost
+  frames found as one 233-ms step, and two clocks lined up.

@@ -3,6 +3,19 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased: `mcdonald capture` records a camera and a microphone (branch `capture`, 2026-12-02)
+
+A recording can now be made with the package itself, and measured like any other file. `mcdonald capture` records a
+camera, a microphone or both, and keeps a record beside the file of how it was made. The sound is kept as the
+microphone gave it, without loss and with nothing filtered; a phone's camera app compresses the sound and may cut its
+low tones. Each frame keeps the moment it arrived, so a frame the camera lost shows as a gap rather than being filled
+in. The record gives the start in UTC by the computer's clock, the devices, any frames lost, the sound's levels and any
+clipping, notes such as a flight and a seat, and a fingerprint of the file (its SHA-256), so a copy can be checked
+against it. A recording cut off by a flat battery can still be finished. `--video test --audio test` checks the whole
+chain with ffmpeg's own test pattern and tone, no device needed. The method's section 136 and a new suite, test_capture
+(67 checks), say how it works. It runs on Linux and has been tried only with the test sources; a Mac's and a Windows
+computer's devices are read from what ffmpeg prints, and are untried. It has no page in the window yet.
+
 ## 0.6.0 (2026-12-02)
 
 Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind

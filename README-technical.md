@@ -313,6 +313,12 @@ mcdonald audio CLIP.mp4
 mcdonald audio CLIP.mp4 --speech
 mcdonald audio CLIP.mp4 --speech large-v3 --speech-prompt radio --speech-vad off
 
+# Record here instead: a camera, a microphone or both, straight to a file every command reads, with a record of how it
+# was made beside it (docs/method.md section 136). --list numbers what ffmpeg can record; `test` needs no device
+mcdonald capture --list
+mcdonald capture --audio default --platform aircraft --note "flight and seat"   # Enter or Ctrl-C stops
+mcdonald capture --video 1 --audio 2 --seconds 60 --save cabin.mkv
+
 # A screen filmed by a phone: hold the display still, and write the display's own video (frame n = frame n),
 # CLIP/clip_stable.mkv, for every other command to run on; --to-clip carries a track made on it back to the clip
 mcdonald stabilize CLIP.mp4
@@ -1103,6 +1109,29 @@ number. The short version of the three that matter most:
    quoted without both sourced is not a measurement.
 3. **NO POWER is a verdict.** A clip that cannot decide a test has not passed
    it, and those tests are reported, never dropped.
+
+### Recording here (`capture`)
+
+`mcdonald capture` records a camera, a microphone or both through ffmpeg's own device inputs (Video4Linux and
+PulseAudio or ALSA on Linux, AVFoundation on a Mac, DirectShow on Windows), so that the recording's chain is known
+rather than a phone app's. The sound is kept as the device gave it, without loss (FLAC), at 48,000 samples a second,
+with no filter and no software gain. A camera that sends Motion JPEG has its frames kept as sent; raw frames are
+encoded once (H.264, CRF 12). Each frame keeps the time it came at, so a lost frame shows as a long step, and the clip
+reader uses each frame's own time (docs/method.md section 100). It records into `NAME.part.mkv`, which survives a recording cut
+off, then copies it to `NAME.mkv` (a picture) or `NAME.flac` (sound alone) with nothing encoded again. Two channels
+equal in every sample are kept as one, and a channel of zeros is left out; the samples kept are the device's, to the
+bit. Beside the file, `NAME.capture.json` holds the start in UTC by this computer's clock (and whether a time server
+sets it), the devices, the frames' steps and any lost, the sound's levels and clipped samples, the notes given with
+`--platform` and `--note`, the ffmpeg commands, and the file's SHA-256. While it records it shows the time, the frames
+and the sound's loudest level, and warns once of clipping and of 5 s of silence.
+
+```bash
+mcdonald capture                                   # what can be recorded here, numbered
+mcdonald capture --video test --audio test --seconds 5   # ffmpeg's test pattern and tone: a check with no device
+mcdonald capture --finish capture-20261202-183012Z.part.mkv   # a recording cut off (power lost): the final file
+```
+
+No window page yet: recording is the command line's alone for now (IDEAS.md CP2).
 
 ### Provenance, and the PURSUE videos
 
