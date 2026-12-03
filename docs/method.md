@@ -10009,6 +10009,21 @@ can speak; where they cannot, it says nothing.
 0.76 GB), about 25 minutes as 16 at a time. AARO's 17 segments: about ten minutes an object at 1080p (PR-004's ten objects 71 minutes), peak about 4 GB.
 The ranking itself: seconds.
 
+**The table made again with 0.6.0 (2026-12-02; open questions E28, E37, R5, R6).** By the same recipe and lists, with
+the batch's 0.6.0 defaults (rule 2: Find's join and body step, every object, each group member an object; the rate
+against whole blocks of frames, sections 110, 124-125, 129); `rank.py`'s matching and axes are as they were, so every
+change is the batch's (the remake's record: the coordinator's scratch, `rankctl/NOTES.md`; about 34 CPU-hours on
+arthur). 344 of the labelled set's 432 objects found and followed (309 above): airplanes 60 (46), birds 93 (83),
+drones 150 (150), helicopters 41 (30); usable in the scored classes 57, 76, 144 and 40; the faint airplanes now 21,
+enough for a p-value. Calibration holds, held-out shares at or under 0.05: airplane 7.7 % of 52, bird 5.4 % of 74,
+drone 5.6 % of 144, helicopter 0 % of 22 (KS p 0.99 or more). Across classes birds now come out unlike airplanes 14 of
+73 times (0 of 18 above), the faint airplanes giving p-values. `rate_scene` barely moves (on 31 shared objects, 23
+before; still set aside for every class). **Two of the 12 known objects with a p-value now come out unlike every
+class** (none of 10 above): AARO PR-006 object 2 (p 0.30 -> 0.026; 9 px wide, outside the birds' range, so the drones
+alone judge it, its beat amplitude high for a drone, z +3.2) and the Middle East Red Balloon (no p-value -> 0.039;
+9 px, now inside the drones' range, steadier than drones, z -2.9). Both are ordinary balloons judged by one class at the
+edge of its width range; whether "unlike every class" should need two classes with a p-value is IDEAS RK1.
+
 ## 65. The background as a dense field: where each layer is, and how its motion changes across one (ROADMAP 0.6, objective 3; IDEAS A14; added 2026-11-16)
 
 **What it answers.** Where in the picture each layer of the background is, and how the motion of a layer changes
@@ -16571,6 +16586,13 @@ range says little here.
 
 **What it costs.** Making the table reads JSON: a second. The class step reads G's records again: 40 s on 4 CPUs for the
 set part's 128 objects (Cannon job 64599857; 0.1 GB). G itself (the batches) is the cost: about 155-185 CPU-hours a part on Cannon.
+
+**At 0.6.0 (2026-12-02; open questions E13, R3).** The release's A/B (`release/ka7_ab.sbatch`, run on arthur from the
+release snapshot, job 81416, 37 minutes on 8 CPUs): of the 8 set-part objects' 18 clips, 10 measure the same to the bit
+as the class has them, and on the other 8, 28 axis values move, the largest by 4.2 parts in a million (`speed_spread`
+of one clip; the rest by 1e-15 to 1e-9): the matching's peak read in double precision (section 133), not a change in
+what is measured. The rule asks for the class to be made again where any axis moves; such moves cannot change a
+p-value, and the maintainer chose to let the class stand (R3).
 
 ## 127. A join made by a person, tested: the track followed on from one object's marks alone (`stages.seams`, `stages.seam_test`, `propose.marks_reach`, `report.seams_tested_said`; IDEAS.md TU10; added 2026-11-28)
 

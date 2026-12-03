@@ -366,6 +366,21 @@ Card = CPU to the bit in everything from the matching (15 files + PR49, 33 objec
 - **E41** (3). The card line's new sentence ("Where those steps find how far each small patch of a frame moved, the card's numbers are the CPU's exactly."): (a) as built (rec) (b) drop it (c) your own words.
 - **E42** (4). CPU cost +10 % a case: (a) accept (rec) (b) a compiled kernel for the exact sums in 0.6.x.
 
+## F. The release round (2026-12-02)
+
+Posed in this session once the line was whole (audio merged) and the release's checks had run; each answered as
+recommended.
+
+| # | question | answer | done |
+|---|---|---|---|
+| R1 | swap the 15 case files remade with 0.6.0 into the data folder (no label, grade or beat moves on 32 objects; 15 "moves" rows Can't tell -> Yes; 297 report lines, `CHANGES.md` in the staging folder) | swap now | `install_cases.sh` run 2026-12-02; SHA256SUMS lines checked |
+| R2 | release with the held-out third's visible reading (first row unchanged, output on nothing +25 %) | release, said | CHANGELOG and method 78; a visible round on the 0.6.x list |
+| R3 | the KA7 class: 28 axis values moved by at most 4e-6 (G9.2) | the class stands | method 126 |
+| R4 | the standing test's score part read once, about 170-230 CPU-hours on Cannon | now, before the tag | |
+| R5 | install `rank`'s controls table made again with 0.6.0 | the table, the README paragraph and the two sums | installed 2026-12-02; checked |
+| R6 | method 64 with the new table | a dated paragraph, the old reading kept | method 64, CHANGELOG |
+| R7 | two balloons "unlike every class", judged by drones alone | report as it is; an IDEAS row | IDEAS RK1 |
+
 ## Yours to do (not choices)
 
 - **Your looks L1-L6**: what hangs under PR105, PR28, PR29 and AARO PR-004; the nine gliders (GL2, with GL1 after it);

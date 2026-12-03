@@ -15,6 +15,10 @@ package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every ch
 by the maintainer (docs/open-questions.md).
 
 
+- **`rank`'s table of known objects made again with this release's batch** (method section 64). It now holds 344 of
+  the labelled infrared set's 432 objects, where it held 309, and each class still calls 5 % or so of its own members
+  unlike it at the 5 % level, as a fair class should. Two ordinary balloons from AARO's cases now come out unlike every
+  class, each judged by the drones alone at the edge of their width range (IDEAS RK1).
 - **Find, on labelled clips it was never developed on** (the benchmark's held-out third, read once at this release;
   method section 78). On 138 objects in 119 infrared clips, Find's first row is on the object 109 times, where 0.5.11
   had 94 (68 % to 79 %), and it lands on nothing half as often. On 119 objects in 95 visible clips the first row is
