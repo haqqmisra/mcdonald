@@ -76,3 +76,10 @@ agreed on the following:
   - the IDEAS rows at the table's end;
   - the CI lists, as "test_satellites test_capture test_redact test_measurement test_gui";
   - suite_counts.tsv's comment lines (redact writes its note on a new line).
+- **redact-gui is built** (2026-12-03): ee1ff8e (code b80c975), not merged. It takes test_gui from 888 to 915 (1
+  SKIP) and adds test_redact at 54. Its mark_qt.py edits are a `Blackout` item; FrameView's box mode (`boxed`,
+  `boxing`); `redact_card` in `_reset`, `_stop_all` and `free()`; `"redact"` on handlers()' open_share/share line; and
+  redact_video/start_boxing/stop_boxing/_boxed just before "# -- finding the object". None of them is near HomePage's
+  open buttons. On merge, method.md's end is to be resolved as 135, 136, 137. CP2's own test_gui section comes after
+  drive_redact.
+
