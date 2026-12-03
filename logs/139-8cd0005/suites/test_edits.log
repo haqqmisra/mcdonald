@@ -1,0 +1,92 @@
+
+a clean clip: a dot on a dark sky
+  PASS  one piece of original footage, every frame  ['original'] [[1, 200]]
+  PASS  no cut, no held picture, no slowed stretch, no replay, no annotation  cuts 0, held 0, slowed 0, replays 0, annotations 0
+  PASS  and says so first  No edit was found: all 200 frames are one piece of footage, as far as these tests can tell.
+  PASS  a run over its frames needs nothing
+  PASS  the timeline figure is written
+
+one picture in 25 shown twice: a 24-to-25 conversion, not a slow-down
+  PASS  no slowed stretch: one piece  ['original']
+  PASS  its repeats are seen  9 repeats
+
+a sensor's zoom inside a burst of blank frames, under its overlay (as PURSUE's)
+  PASS  the zoom across the blank frames is not a cut  [] [{'frame': 105, 't_s': 4.16, 'before': 100, 'change': 22.9837703704834, 'kind': 'camera', 'ncc': 0.8156452775001526, 's': 2.0, 'shift': [2.5, 0.0], 'layout': 0.05606164410710335, 'unchanged': 0.0}]
+  PASS  the blank frames under the overlay are no card  []
+  PASS  no replay and no annotation
+  PASS  the original footage is one piece  ['original']
+  PASS  the pictures either side match as a zoom of about 2 times  x2.00 (ncc 0.82)
+
+a title card between two stretches of footage, its level flickering for three frames in its middle
+  PASS  the card is found, frames 101-130  [{'frames': [101, 130], 't_s': [4.0, 5.16], 'seconds': 1.2000000000000002, 'kind': 'card', 'plain': 0.896875, 'strokes': 0.06164772727272727, 'new_strokes': np.float64(1.0), 'mid': 115}]
+  PASS  pieces: footage, the card, footage  ['original', 'card', 'original']
+  PASS  a run across it needs one piece measured  one piece of original footage to measure, such as frames 1-100: frames 80-160 cross a join of the video's edit at frame 101 and frame 131
+  PASS  a run inside it is told it is a card  frames of footage, such as frames 1-100: frames 110-120 are a title card
+
+a cut between two scenes
+  PASS  one cut, at frame 81  81 (0.24)
+  PASS  two pieces of original footage  [[1, 80], [81, 160]]
+  PASS  nothing else called  0 pans explained
+  PASS  with no editor's hand elsewhere in the video, `run` is not told of it (a sensor switching between its cameras looks the same)
+  PASS  with a title card in the video too, a run across the cut names it  one piece of original footage to measure, such as frames 1-80: frames 60-100 cross a join of the video's edit at frame 81
+
+a replay enlarged 2.5 times at the original speed, and one slowed 2 times by repetition
+  PASS  two replays found  2: [126, 225] of [1, 99] x2.50 slowed 1.00; [252, 450] of [1, 100] x1.00 slowed 2.00
+  PASS  the first: enlarged 2.5 times, at the original speed  x2.503, slowed 1.001
+  PASS  of frames 1-100, shown from frame 126  [1, 99] at [126, 225]
+  PASS  the second: slowed 2 times, not enlarged  x1.000, slowed 2.000
+  PASS  the repetition is a stretch slowed 2 times, from frame 251  [{'frames': [253, 450], 't_s': [10.08, 17.96], 'k': 2.0, 'frames_per_picture': 2.0, 'own': 1.0}]
+  PASS  the original footage is frames 1-100  [[1, 100]]
+  PASS  a run inside the replay is pointed to its original  the original of these frames, frames 1-99: frames 140-200 replay them, enlarged 2.5 times
+
+an ellipse drawn round a star, growing for half a second, held a second, then gone
+  PASS  one annotation  1
+  PASS  frames 41-90  [41, 90]
+  PASS  its box is round the ellipse  [164, 64, 240, 112]
+  PASS  white, drawn over about half a second  white, 0.36 s
+  PASS  and it marks the star inside it  {'x': 202.89779663085938, 'y': 86.04358673095703, 'frame': 91, 'inside': True}
+  PASS  the clip itself is one piece  ['original']
+
+`run`'s guard: a needs line for frames in a replay or across a join, and nothing else changed
+  PASS  frames in the replay: the case names the original to measure instead  ['the original of these frames, frames 1-99: frames 140-200 replay them, enlarged 2.5 times']
+  PASS  frames of the original footage: the case has no word of the edit  ['ingest', 'survey']
+  PASS  a clip with no edit: the case is as it was  ['ingest', 'survey']
+
+`mcdonald edits VIDEO --json`
+  PASS  one envelope on stdout, exit 0  exit 0 
+  PASS  its results hold the card  [{'frames': [61, 80], 't_s': [2.4, 3.16], 'seconds': 0.8000000000000003, 'kind': 'card', 'plain': 0.8909090909090909, 'strokes': 0.056818181818181816, 'new_strokes': 1.0, 'mid': 70}]
+  PASS  the files it names exist  ['/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmp_m6mhymc/cmdcase/cmd_edits.json', '/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmp_m6mhymc/cmdcase/cmd_edits.png']
+
+daytime footage replayed: found by matching its pictures
+  PASS  enlarged 2 times after a card: one replay, found by the pictures  [176, 275] of [20, 120] x2.00 slowed 1.00 (ncc 0.95, crop 0.02 px, camera 1.37 px)
+  PASS  enlarged 2 times, at the original speed  x2.000, slowed 1.000
+  PASS  frames 176-275 replay frames 21-120  [176, 275] of [20, 120]
+  PASS  a run inside it is pointed to its original  the original of these frames, frames 20-120: frames 200-250 replay them, enlarged 2 times
+  PASS  enlarged 3 times and slowed 2 times, with no card: one replay  [152, 310] of [31, 110] x2.97 slowed 2.00 (ncc 0.92, crop 0.03 px, camera 1.44 px)
+  PASS  enlarged 3 times, slowed 2 times  x2.973, slowed 1.998
+  PASS  frames 151-310 replay frames 31-110  [152, 310] of [31, 110]
+  PASS  enlarged 2 times and slowed 4 times by blending: one replay  [176, 415] of [40, 100] x2.00 slowed 4.00 (ncc 0.93, crop 0.16 px, camera 1.32 px)
+  PASS  enlarged 2 times, slowed 4 times  x2.000, slowed 4.002
+  PASS  of frames 41-100  [176, 415] of [40, 100]
+  PASS  a cut inside a replay: its two parts, frames 226-285 of 41-100 and 286-345 of 101-160, enlarged 2 times  [226, 285] of [41, 99] x2.00 slowed 1.00 (ncc 0.94, crop 0.01 px, camera 1.35 px); [287, 345] of [101, 160] x2.00 slowed 0.98 (ncc 0.93, crop 0.20 px, camera 1.18 px)
+  PASS  and the cut found in the original (frame 101) and in the replay (frame 286)  cuts at [101, 286]
+
+the same view filmed again: no replay
+  PASS  a camera panning over a view, back over it, and over it again: no replay   (0 replays)
+  PASS  whipped back to the start and over the view again: looked for, and no replay  1 stretch(es) followed; 
+
+the reading kept per video: the same reading cold, warm and stale, and every frame read only when it must be
+  PASS  cold: every frame read once, and the reading kept in the storage folder, not among the frames  readings/edits/kept.mkv.66dcf7863b.npz
+  PASS  warm: the kept reading -- the same fields, lines and notes -- and no frame read  1 reads
+  PASS  its JSON file and its figure from the kept reading are a fresh read's, byte for byte and pixel for pixel
+  PASS  stale, the file's time of change moved: read again, the same reading
+  PASS  stale, another version of the reading: read again, the same reading
+  PASS  and this version, finding the other version's reading kept, reads again
+  PASS  fresh: every frame read again
+  PASS  another file at the same place, with the same time of change, is read, not taken for the first  held []
+  PASS  `run`'s guard in a new process takes the kept reading, and reads no frame
+
+`mcdonald edits VIDEO --json` twice: the second from the kept reading, the same envelope
+  PASS  the same envelope both times; the second says on stderr that the reading was kept
+
+ALL PASS
