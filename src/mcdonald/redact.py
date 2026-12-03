@@ -1,0 +1,961 @@
+"""`mcdonald redact` -- black out parts of a video and change nothing else; and `--check`, which says exactly what a
+copy of a video changed.
+
+A video released to the public often needs part of its picture hidden: a block of the sensor's data, a place name, a
+face. Hiding them needs only those pixels changed. The released UAP videos show far more change than that. Many were
+drawn again on a 33-ms frame clock, and the sound of some was decoded, cut into 20-s pieces, resampled and encoded
+again, as a presentation's video export does (the `mcdonald audio` paper). None of that is needed to hide a box.
+
+This command makes the smallest change a redaction needs:
+
+- **The boxes, filled solid.** Each box is filled with black in every plane of the picture. It is never blurred or
+  pixelated, which can leave what was hidden readable. A box is given in pixels, for the whole video or a span of
+  frames, or it follows a track (`--track`).
+- **Nothing else in the picture.** The frames are encoded again losslessly, so every pixel outside the boxes keeps
+  the original's value exactly. The file is larger: lossless coding keeps the sensor's noise.
+- **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames, the frame rate and each
+  frame's time stamp are the original's.
+- **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To silence a
+  span of the sound, such as a voice, `--mute` replaces only the coded sound frames that cover it, in place.
+- **Everything else, listed.** It says what else the file carries (metadata tags such as a location, a data stream,
+  chapters), because a redaction can leak there. It leaves out what `--drop` names. A thumbnail picture is always left
+  out, because it is a frame of the unredacted video.
+
+Then it checks its own work. `--check ORIGINAL COPY` does the same for any two files: the frames and their times,
+every pixel outside the boxes, the sound's coded frames and samples, the other streams and the tags. A copy that is
+not frame for frame (another frame rate, size or number of frames, as a presentation's export is) is said to be one,
+with each way it differs.
+
+What it cannot do: decide what must be hidden; keep the original's coded bytes for the picture (each frame is coded
+again, losslessly); handle a video whose frames are not evenly spaced in time (often a phone's, or a recording that
+misses a frame), or a picture format outside `PLANAR`; mute sound that is not AAC-LC or PCM, or that is not in an MP4 or MOV file.
+"""
+import hashlib
+import json
+import math
+import re
+import shutil
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+
+from . import clip as vclip
+from .clip import EXIT_INPUT, EXIT_MISSING, EXIT_USAGE, Stop
+from .report import Found
+
+# Picture formats the boxes can be drawn in without converting the frames: name -> (bytes a sample, bits, chroma
+# shift across, chroma shift down, planes). A format outside this list would have to be converted, which changes pixels.
+PLANAR = {
+    "gray": (1, 8, 0, 0, 1), "gray10le": (2, 10, 0, 0, 1), "gray12le": (2, 12, 0, 0, 1), "gray16le": (2, 16, 0, 0, 1),
+    "yuv420p": (1, 8, 1, 1, 3), "yuvj420p": (1, 8, 1, 1, 3), "yuv422p": (1, 8, 1, 0, 3), "yuvj422p": (1, 8, 1, 0, 3),
+    "yuv444p": (1, 8, 0, 0, 3), "yuvj444p": (1, 8, 0, 0, 3), "yuv420p10le": (2, 10, 1, 1, 3),
+    "yuv422p10le": (2, 10, 1, 0, 3), "yuv444p10le": (2, 10, 0, 0, 3), "yuv420p12le": (2, 12, 1, 1, 3),
+    "yuv422p12le": (2, 12, 1, 0, 3), "yuv444p12le": (2, 12, 0, 0, 3),
+}
+# The lossless encoders, and the formats each takes (ffmpeg 7.1's lists, cut to PLANAR).
+CODECS = {
+    "x264": ("libx264", ["-qp", "0", "-preset", "medium"],
+             {"gray", "gray10le", "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p",
+              "yuv420p10le", "yuv422p10le", "yuv444p10le"}),
+    "x265": ("libx265", ["-x265-params", "lossless=1:log-level=error"],
+             {"gray", "gray10le", "gray12le", "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p",
+              "yuv420p10le", "yuv422p10le", "yuv444p10le", "yuv420p12le", "yuv422p12le", "yuv444p12le"}),
+    "ffv1": ("ffv1", ["-level", "3"], set(PLANAR)),
+}
+MP4_LIKE = {".mp4", ".m4v", ".mov"}           # containers whose coded frames lie whole in the file, for --mute in place
+AAC_FRAME = 1024                               # samples in one AAC-LC frame
+CONTAINER_TAGS = ("encoder", "major_brand", "minor_version", "compatible_brands")   # the writer's, not the content's
+LOCATION_TAGS = ("location", "com.apple.quicktime.location.iso6709", "location-eng", "©xyz", "gps")
+
+
+# ---------------------------------------------------------------------------------------------------- reading files
+
+def _run(cmd, what):
+    r = subprocess.run(cmd, capture_output=True)
+    if r.returncode != 0:
+        raise Stop(f"{what}: {r.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    return r.stdout
+
+
+def probe(path):
+    """ffprobe's streams, format and chapters for `path`, as a dict."""
+    out = _run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-show_data_hash", "md5",
+                "-of", "json", str(path)], f"ffprobe could not read {path}")
+    return json.loads(out)
+
+
+def _rate_of(header, times):
+    """The frame rate to report, and the header's when it disagrees: the header's (ffprobe's r_frame_rate) unless the
+    frames' own times give a mean more than 1 % away from it. PowerPoint for Mac stores frames 19 and 20 ticks of 1/600 s
+    apart, and ffprobe then gives 600/1 or a multiple of the true rate."""
+    mean = None
+    if len(times) > 1 and max(times) > min(times):
+        mean = Fraction(len(times) - 1) / (max(times) - min(times))
+    if mean is None or (header and abs(float(mean / header) - 1) <= 0.01):
+        return str(header), None
+    return f"{float(mean):.3f}", str(header)
+
+
+def _rate(s):
+    """An ffprobe rate such as '30000/1001' as a Fraction, or None for 0/0."""
+    try:
+        r = Fraction(s)
+    except (ValueError, ZeroDivisionError, TypeError):
+        return None
+    return r if r > 0 else None
+
+
+def packet_times(path, index):
+    """The presentation times of stream `index`'s packets, in its time base, sorted, without the packets the
+    container says to discard (an edit list's): one per frame a player shows."""
+    out = _run(["ffprobe", "-v", "error", "-select_streams", str(index), "-show_entries", "packet=pts,flags",
+                "-of", "csv=p=0", str(path)], f"ffprobe could not list the packets of {path}")
+    pts = []
+    for line in out.decode().split():
+        p, _, flags = line.partition(",")
+        if "D" in flags:
+            continue
+        if p in ("", "N/A"):
+            raise Stop(f"{path}: a frame has no time stamp, so its time cannot be kept or checked")
+        pts.append(int(p))
+    return sorted(pts)
+
+
+def packet_hashes(path, index):
+    """[(pts, md5 of the coded packet)] for stream `index`: its coded frames, compared without decoding them."""
+    out = _run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}", "-c", "copy",
+                "-f", "framemd5", "-"], f"ffmpeg could not read the packets of {path}")
+    rows = []
+    for line in out.decode().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        f = [x.strip() for x in line.split(",")]
+        rows.append((int(f[2]), f[-1]))
+    return rows
+
+
+def packets(path, index):
+    """[(pts, duration, byte position, size)] of stream `index`'s packets, in file order. (Read as JSON: ffprobe's
+    CSV puts the fields in its own order, not the order asked for.)"""
+    out = _run(["ffprobe", "-v", "error", "-select_streams", str(index), "-show_entries",
+                "packet=pts,duration,pos,size", "-of", "json", str(path)], f"ffprobe could not list the packets of {path}")
+    rows = []
+    for q in json.loads(out).get("packets", []):
+        try:
+            rows.append((int(q["pts"]), int(q["duration"]), int(q["pos"]), int(q["size"])))
+        except (KeyError, ValueError):
+            raise Stop(f"{path}: a sound packet has no time, length or place in the file, so it cannot be muted in place")
+    return rows
+
+
+def sha256(path, block=1 << 22):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(block), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def main_video(info):
+    """The video stream to redact: the first that is not a thumbnail picture."""
+    for s in info["streams"]:
+        if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic"):
+            return s
+    raise Stop("there is no video stream in this file", EXIT_INPUT)
+
+
+def evenly_spaced(pts, tb, rate):
+    """True when every frame's time is the first frame's plus a whole number of frame periods, to within one tick of
+    the time base: the frames can then be written again at that rate with their times unchanged."""
+    if len(pts) < 2:
+        return True
+    period = 1 / (rate * tb)                        # ticks a frame, as a Fraction
+    return all(abs(p - pts[0] - round(i * period)) <= 1 for i, p in enumerate(pts))
+
+
+# ---------------------------------------------------------------------------------------------------- the boxes
+
+class Box:
+    """A rectangle to fill, in pixels: x, y (its top left), w, h; for frames n0..n1 (1-based, as ffmpeg numbers them),
+    or every frame where n0 and n1 are None."""
+
+    def __init__(self, x, y, w, h, n0=None, n1=None):
+        self.x, self.y, self.w, self.h, self.n0, self.n1 = x, y, w, h, n0, n1
+
+    @classmethod
+    def parse(cls, spec):
+        m = re.fullmatch(r"\s*(-?\d+),(-?\d+),(\d+),(\d+)(?:,(\d+)-(\d+))?\s*", spec)
+        if not m:
+            raise ValueError(f"--box takes X,Y,W,H or X,Y,W,H,N0-N1 in pixels and frame numbers, not {spec!r}")
+        x, y, w, h = (int(m.group(i)) for i in range(1, 5))
+        n0, n1 = (int(m.group(5)), int(m.group(6))) if m.group(5) else (None, None)
+        if w <= 0 or h <= 0 or (n0 is not None and (n0 < 1 or n1 < n0)):
+            raise ValueError(f"--box {spec!r}: a box needs a width and a height, and frames N0-N1 with 1 <= N0 <= N1")
+        return cls(x, y, w, h, n0, n1)
+
+    def at(self, n):
+        if self.n0 is not None and not self.n0 <= n <= self.n1:
+            return None
+        return (self.x, self.y, self.x + self.w, self.y + self.h)
+
+    def spec(self):
+        return dict(x=self.x, y=self.y, w=self.w, h=self.h, frames=None if self.n0 is None else [self.n0, self.n1])
+
+
+class TrackBox:
+    """A box of w x h pixels centred on a track: at each frame from the track's first to its last, the position read
+    there or drawn on a straight line between the frames either side of a gap."""
+
+    def __init__(self, path, w, h):
+        from .forensics import read_track
+        self.path, self.w, self.h = str(path), w, h
+        pos = read_track(path)
+        if not pos:
+            raise ValueError(f"{path}: the track has no positions")
+        self.frames = sorted(pos)
+        self.xy = np.array([pos[n] for n in self.frames], float)
+
+    @classmethod
+    def parse(cls, spec):
+        m = re.fullmatch(r"(.+):(\d+)x(\d+)", spec.strip())
+        if not m:
+            raise ValueError(f"--track takes TRACK.csv:WxH (the box's size in pixels), not {spec!r}")
+        return cls(m.group(1), int(m.group(2)), int(m.group(3)))
+
+    def at(self, n):
+        if not self.frames[0] <= n <= self.frames[-1]:
+            return None
+        x = float(np.interp(n, self.frames, self.xy[:, 0]))
+        y = float(np.interp(n, self.frames, self.xy[:, 1]))
+        return (math.floor(x - self.w / 2), math.floor(y - self.h / 2),
+                math.ceil(x + self.w / 2), math.ceil(y + self.h / 2))
+
+    def spec(self):
+        return dict(track=self.path, w=self.w, h=self.h, frames=[self.frames[0], self.frames[-1]])
+
+
+def aligned(rect, W, H, sx, sy):
+    """`rect` (x0, y0, x1, y1) inside the frame and grown outward to the chroma grid (2 px for 4:2:0), so that every
+    plane of the picture is filled over the same area; None where nothing of it is in the frame."""
+    x0, y0, x1, y1 = rect
+    gx, gy = 1 << sx, 1 << sy
+    x0, y0 = max(0, x0 // gx * gx), max(0, y0 // gy * gy)
+    x1, y1 = min(W, -(-x1 // gx) * gx), min(H, -(-y1 // gy) * gy)
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def rects_at(boxes, n, W, H, sx, sy):
+    return [r for r in (aligned(b.at(n), W, H, sx, sy) for b in boxes if b.at(n) is not None) if r]
+
+
+class Layout:
+    """One raw frame of a PLANAR format as numpy planes, and the value black takes in each."""
+
+    def __init__(self, pix_fmt, W, H, full_range):
+        nbytes, bits, sx, sy, planes = PLANAR[pix_fmt]
+        self.pix_fmt, self.W, self.H, self.sx, self.sy = pix_fmt, W, H, sx, sy
+        self.dtype = np.uint8 if nbytes == 1 else np.dtype("<u2")
+        cw, ch = (W + (1 << sx) - 1) >> sx, (H + (1 << sy) - 1) >> sy
+        self.shapes = [(H, W)] + [(ch, cw)] * (planes - 1)
+        self.size = sum(a * b for a, b in self.shapes) * nbytes
+        gray = planes == 1
+        self.black = [0 if (full_range or gray) else 16 << (bits - 8)] + [128 << (bits - 8)] * (planes - 1)
+
+    def planes(self, buf):
+        a = np.frombuffer(buf, self.dtype) if isinstance(buf, (bytes, bytearray)) else buf
+        out, i = [], 0
+        for h, w in self.shapes:
+            out.append(a[i:i + h * w].reshape(h, w))
+            i += h * w
+        return out
+
+    def fill(self, frame, rects):
+        """Black over each rect, in every plane (rects already on the chroma grid)."""
+        for k, p in enumerate(self.planes(frame)):
+            s = (0, 0) if k == 0 else (self.sx, self.sy)
+            for x0, y0, x1, y1 in rects:
+                p[y0 >> s[1]:-(-y1 >> s[1]), x0 >> s[0]:-(-x1 >> s[0])] = self.black[k]
+
+    def mask(self, rects):
+        """Per plane, True where the rects cover."""
+        ms = [np.zeros(s, bool) for s in self.shapes]
+        for k, m in enumerate(ms):
+            s = (0, 0) if k == 0 else (self.sx, self.sy)
+            for x0, y0, x1, y1 in rects:
+                m[y0 >> s[1]:-(-y1 >> s[1]), x0 >> s[0]:-(-x1 >> s[0])] = True
+        return ms
+
+
+# ---------------------------------------------------------------------------------------------------- streams kept
+
+def _matches(spec, s, info):
+    """Whether stream `s` is named by an ffmpeg-style specifier: an index (`2`), a type (`a`, `s`, `d`, `t`, `v`), or
+    a type and its number among that type (`a:1`)."""
+    spec = spec.strip()
+    if spec.isdigit():
+        return s["index"] == int(spec)
+    kinds = {"v": "video", "a": "audio", "s": "subtitle", "d": "data", "t": "attachment"}
+    kind, _, k = spec.partition(":")
+    if kind not in kinds:
+        raise ValueError(f"--drop takes a stream's index (2), its type (a, s, d, t) or type:number (a:1), not {spec!r}")
+    if s.get("codec_type") != kinds[kind]:
+        return False
+    if not k:
+        return True
+    same = [t for t in info["streams"] if t.get("codec_type") == kinds[kind]]
+    return k.isdigit() and int(k) < len(same) and same[int(k)]["index"] == s["index"]
+
+
+def plan_streams(info, video, drop):
+    """(kept stream indices, [(index, why left out)]) for every stream but the one redacted."""
+    kept, left = [], []
+    for s in info["streams"]:
+        if s["index"] == video["index"]:
+            continue
+        if s.get("disposition", {}).get("attached_pic"):
+            left.append((s["index"], "a thumbnail picture: a frame of the unredacted video"))
+            continue
+        if any(_matches(d, s, info) for d in drop):
+            left.append((s["index"], "left out by --drop"))
+            continue
+        if s.get("codec_type") == "video":
+            raise Stop(f"stream {s['index']} is a second picture, which would be copied unredacted: leave it out with "
+                       f"--drop {s['index']}, or redact it on its own", EXIT_USAGE)
+        kept.append(s["index"])
+    return kept, left
+
+
+def carried(info, kept):
+    """Sentences on what else the file carries and keeps: where a redaction can leak besides the picture."""
+    said = []
+    tags = info.get("format", {}).get("tags", {}) or {}
+    loc = [f"{k}={v}" for k, v in tags.items() if any(t in k.lower() for t in LOCATION_TAGS)]
+    if loc:
+        said.append("a place in its tags: " + "; ".join(loc))
+    other = [k for k in tags if k.lower() not in ("major_brand", "minor_version", "compatible_brands", "encoder")
+             and not any(t in k.lower() for t in LOCATION_TAGS)]
+    if other:
+        said.append("tags: " + ", ".join(f"{k}={tags[k]}" for k in other))
+    for s in info["streams"]:
+        if s["index"] not in kept:
+            continue
+        kind = s.get("codec_type")
+        name = s.get("codec_name") or s.get("codec_tag_string") or "unknown"
+        if kind == "data":
+            said.append(f"a data stream ({name}, stream {s['index']}): a sensor's KLV metadata travels this way")
+        elif kind in ("subtitle", "attachment"):
+            said.append(f"a {kind} stream ({name}, stream {s['index']})")
+        st = {k: v for k, v in (s.get("tags") or {}).items()
+              if k.lower() not in ("language", "handler_name", "vendor_id", "encoder", "creation_time")}
+        if st:
+            said.append(f"stream {s['index']}'s tags: " + ", ".join(f"{k}={v}" for k, v in st.items()))
+    if info.get("chapters"):
+        said.append(f"{len(info['chapters'])} chapters, with their titles")
+    return said
+
+
+# ---------------------------------------------------------------------------------------------------- the redaction
+
+def choose_codec(video, pix_fmt, asked, suffix):
+    """(codec key, output suffix): `asked` if given; else the source's family (H.265 for H.265, else H.264), and
+    FFV1 in Matroska for a format neither takes."""
+    have = _run(["ffmpeg", "-hide_banner", "-encoders"], "ffmpeg could not list its encoders").decode()
+    ok = lambda k: re.search(rf"\b{CODECS[k][0]}\b", have) is not None and pix_fmt in CODECS[k][2]  # noqa: E731
+    if asked:
+        if not ok(asked):
+            raise Stop(f"this ffmpeg cannot write {pix_fmt} with {CODECS[asked][0]}", EXIT_MISSING)
+        key = asked
+    else:
+        order = ["x265", "x264", "ffv1"] if video.get("codec_name") == "hevc" else ["x264", "x265", "ffv1"]
+        if pix_fmt.startswith("gray"):            # ffmpeg decodes a 4:0:0 H.264 or H.265 picture as 4:2:0
+            order = ["ffv1"]
+        key = next((k for k in order if ok(k)), None)
+        if key is None:
+            raise Stop(f"this ffmpeg has no lossless encoder for {pix_fmt}", EXIT_MISSING)
+    if key == "ffv1" and suffix not in (".mkv", ".mov", ".avi", ".nut"):
+        suffix = ".mkv"
+    return key, suffix
+
+
+def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None):
+    """Write `out_path`: `video` with `boxes` filled black, losslessly, every frame at its own time, every other
+    stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads."""
+    video = Path(video)
+    info = probe(video)
+    v = main_video(info)
+    pix_fmt, W, H = v.get("pix_fmt"), int(v["width"]), int(v["height"])
+    if pix_fmt not in PLANAR:
+        raise Stop(f"the picture is {pix_fmt}, which `redact` cannot fill without converting every pixel "
+                   f"(it takes {', '.join(sorted(PLANAR))})")
+    rate, tb = _rate(v.get("r_frame_rate")), Fraction(v["time_base"])
+    pts = packet_times(video, v["index"])
+    if rate is None or not evenly_spaced(pts, tb, rate):
+        raise Stop("this video's frames are not evenly spaced in time (as a phone's often are); `redact` keeps each "
+                   "frame's time only for evenly spaced frames, and does not handle this one yet")
+    kept, left = plan_streams(info, v, drop)
+    full = pix_fmt.startswith("yuvj") or v.get("color_range") == "pc"
+    lay = Layout(pix_fmt, W, H, full)
+    key, suffix = choose_codec(v, pix_fmt, codec, out_path.suffix.lower())
+    out_path = out_path.with_suffix(suffix)
+    if mutes and suffix not in MP4_LIKE:
+        raise Stop("--mute works on MP4 and MOV files, whose coded sound frames lie whole in the file", EXIT_USAGE)
+
+    start = Fraction(pts[0]) * tb if pts else Fraction(0)
+    enc, extra, _ = CODECS[key]
+    colour = []
+    for opt, field in (("-color_range", "color_range"), ("-colorspace", "color_space"),
+                       ("-color_primaries", "color_primaries"), ("-color_trc", "color_transfer")):
+        if v.get(field) and v[field] not in ("unknown", "reserved", "unspecified"):
+            colour += [opt, v[field]]
+    rot = []
+    for sd in v.get("side_data_list", []) or []:
+        if sd.get("side_data_type") == "Display Matrix" and sd.get("rotation") not in (None, 0):
+            rot = ["-display_rotation:v:0", str(sd["rotation"])]
+    dec_cmd = ["ffmpeg", "-nostdin", "-v", "error", "-noautorotate", "-i", str(video), "-map", f"0:{v['index']}",
+               "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"]
+    enc_cmd = (["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{W}x{H}",
+                "-framerate", f"{rate.numerator}/{rate.denominator}", *rot]
+               + (["-itsoffset", f"{float(start):.9f}"] if start else []) + ["-i", "-", "-i", str(video),
+               "-map", "0:v:0"] + [a for i in kept for a in ("-map", f"1:{i}")]
+               + ["-c", "copy", "-c:v:0", enc, *extra, "-pix_fmt", pix_fmt, *colour, "-fps_mode", "passthrough",
+                  "-map_metadata", "1", "-map_metadata:s:0", f"1:s:{v['index']}", "-map_chapters", "1"]
+               + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
+               + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
+               + [str(out_path)])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE)
+    encp = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    n, filled = 0, 0
+    try:
+        while True:
+            buf = dec.stdout.read(lay.size)
+            if not buf:
+                break
+            if len(buf) < lay.size:
+                raise Stop(f"the decoder stopped inside frame {n + 1}")
+            n += 1
+            rects = rects_at(boxes, n, W, H, lay.sx, lay.sy)
+            if rects:
+                frame = np.frombuffer(buf, lay.dtype).copy()
+                lay.fill(frame, rects)
+                buf = frame.tobytes()
+                filled += 1
+            encp.stdin.write(buf)
+            if progress and n % 200 == 0:
+                progress(n, len(pts))
+    finally:
+        dec.stdout.close()
+        dec.wait()
+        encp.stdin.close()
+        err = encp.stderr.read().decode("utf-8", "replace")
+        encp.wait()
+    if dec.returncode or encp.returncode:
+        raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+
+    muted = []
+    for t0, t1 in mutes:
+        muted += mute(out_path, t0, t1)
+    return dict(tool="mcdonald redact", source=str(video), source_sha256=sha256(video), output=str(out_path),
+                output_sha256=sha256(out_path), boxes=[b.spec() for b in boxes], frames=n, frames_with_boxes=filled,
+                codec=CODECS[key][0], pix_fmt=pix_fmt, streams_kept=kept, streams_left_out=left,
+                mutes=muted, carried=carried(info, kept))
+
+
+# ---------------------------------------------------------------------------------------------------- muting sound
+
+class _Bits:
+    def __init__(self):
+        self.bits = []
+
+    def put(self, value, n):
+        self.bits += [(value >> (n - 1 - i)) & 1 for i in range(n)]
+
+    def bytes(self):
+        b = self.bits + [0] * (-len(self.bits) % 8)
+        return bytes(int("".join(map(str, b[i:i + 8])), 2) for i in range(0, len(b), 8))
+
+
+# The elements of an AAC frame for each channel configuration: SCE (one channel), CPE (a pair), LFE (the bass).
+AAC_ELEMENTS = {1: ["SCE"], 2: ["CPE"], 3: ["SCE", "CPE"], 4: ["SCE", "CPE", "SCE"], 5: ["SCE", "CPE", "CPE"],
+                6: ["SCE", "CPE", "CPE", "LFE"], 8: ["SCE", "CPE", "CPE", "CPE", "LFE"]}
+_ID = {"SCE": 0, "CPE": 1, "LFE": 3, "FIL": 6, "END": 7}
+
+
+def aac_silence(channels, size):
+    """One AAC-LC frame (a raw_data_block, ISO/IEC 14496-3) of exactly `size` bytes that decodes to silence: every
+    channel with no scale-factor bands (max_sfb = 0), so every spectral line is zero, then fill elements to make up
+    the size. Written to the same length as the frame it replaces, so the file's tables of frame sizes and positions
+    are unchanged; None when `size` is too small to hold one."""
+    if channels not in AAC_ELEMENTS:
+        return None
+
+    def ics(b):                                   # individual_channel_stream with max_sfb = 0: 22 bits
+        b.put(100, 8)                             # global_gain (any value: no band uses it)
+        b.put(0, 1); b.put(0, 2); b.put(0, 1)     # ics_reserved_bit, window_sequence ONLY_LONG, window_shape sine
+        b.put(0, 6); b.put(0, 1)                  # max_sfb = 0, predictor_data_present
+        b.put(0, 1); b.put(0, 1); b.put(0, 1)     # pulse, tns, gain control: none
+
+    b, tags = _Bits(), {}
+    for el in AAC_ELEMENTS[channels]:
+        b.put(_ID[el], 3)
+        b.put(tags.get(el, 0), 4)
+        tags[el] = tags.get(el, 0) + 1
+        if el == "CPE":
+            b.put(0, 1)                           # common_window = 0
+            ics(b); ics(b)
+        else:
+            ics(b)
+    room = 8 * size - (len(b.bits) + 3)           # bits left after the elements and ID_END
+    if room < 0:
+        return None
+    while room > 7:                               # fill elements; byte alignment takes the last 0-7 bits
+        cnt = (room - 7) // 8
+        if cnt <= 14:
+            b.put(_ID["FIL"], 3); b.put(cnt, 4)
+            room -= 7 + 8 * cnt
+        else:
+            cnt = min(269, (room - 15) // 8)      # count 15 + esc_count: 14 to 269 bytes
+            b.put(_ID["FIL"], 3); b.put(15, 4); b.put(cnt - 14, 8)
+            room -= 15 + 8 * cnt
+        if cnt:
+            b.put(0, 4); b.put(0, 4)              # extension_type EXT_FILL, fill_nibble
+            for _ in range(cnt - 1):
+                b.put(0xA5, 8)                    # fill_byte
+    b.put(_ID["END"], 3)
+    out = b.bytes()
+    return out if len(out) == size else None
+
+
+def mute(path, t0, t1):
+    """Silence [t0, t1) seconds of every sound stream of `path` (an MP4 or MOV), in place, changing only the bytes
+    of the coded frames that carry it. Returns, for each stream, what was changed and what is now silent.
+
+    AAC overlaps each frame with the next: a frame's coded block sounds over its own 1024 samples and the next 1024.
+    So the frames over [t0, t1) and the one before are replaced, the span sounds as exact zeros, and the samples
+    changed run from one frame before it to the end of the frame that holds t1 (at most 21 ms either side at 48 kHz).
+    PCM is set to zero over the span alone."""
+    info = probe(path)
+    done = []
+    with open(path, "r+b") as f:
+        for s in info["streams"]:
+            if s.get("codec_type") != "audio":
+                continue
+            codec, rate, ch = s.get("codec_name", ""), int(s["sample_rate"]), int(s["channels"])
+            tb = Fraction(s["time_base"])
+            pk = packets(path, s["index"])
+            if not pk:
+                continue
+            a, b = Fraction(t0) / tb, Fraction(t1) / tb
+            if codec == "aac":
+                if s.get("profile") != "LC":
+                    raise Stop(f"stream {s['index']} is {s.get('profile')} AAC; --mute writes AAC-LC frames only")
+                hit = [i for i, (p, d, _, _) in enumerate(pk) if p < b and p + d > a]
+                if not hit:
+                    continue
+                idx = list(range(max(0, hit[0] - 1), hit[-1] + 1))
+                for i in idx:
+                    p, d, pos, size = pk[i]
+                    frame = aac_silence(ch, size)
+                    if frame is None:
+                        raise Stop(f"stream {s['index']}: the coded frame at {float(p * tb):.3f} s is too short "
+                                   f"({size} bytes) to hold a silent frame")
+                    f.seek(pos)
+                    f.write(frame)
+                first, last = pk[idx[0]], pk[idx[-1]]
+                silent = (pk[idx[1]][0] if len(idx) > 1 else last[0] + last[1], last[0] + last[1])
+                changed = (first[0], last[0] + 2 * last[1])
+                done.append(dict(stream=s["index"], codec="aac", frames_replaced=len(idx),
+                                 silent_s=[float(silent[0] * tb), float(silent[1] * tb)],
+                                 changed_s=[float(changed[0] * tb), float(changed[1] * tb)]))
+            elif codec.startswith("pcm_"):
+                m = re.fullmatch(r"pcm_([suf])(\d+)(le|be)?", codec)
+                if not m:
+                    raise Stop(f"stream {s['index']} is {codec}, which --mute does not write")
+                width = int(m.group(2)) // 8
+                zero = bytes([0x80]) if m.group(1) == "u" and width == 1 else bytes(width)
+                for p, d, pos, size in pk:
+                    lo, hi = max(a, p), min(b, p + d)
+                    if hi <= lo:
+                        continue
+                    s0, s1 = math.ceil((lo - p) * tb * rate), math.ceil((hi - p) * tb * rate)
+                    f.seek(pos + s0 * width * ch)
+                    f.write(zero * ((s1 - s0) * ch))
+                done.append(dict(stream=s["index"], codec=codec, silent_s=[float(t0), float(t1)],
+                                 changed_s=[float(t0), float(t1)]))
+            else:
+                raise Stop(f"stream {s['index']} is {codec}; --mute writes AAC-LC and PCM only")
+    return done
+
+
+# ---------------------------------------------------------------------------------------------------- the check
+
+def _decode(path, index, pix_fmt):
+    return subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-noautorotate", "-i", str(path), "-map",
+                             f"0:{index}", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"],
+                            stdout=subprocess.PIPE)
+
+
+def _samples(path, index, chunk=1 << 20):
+    p = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}",
+                          "-f", "f32le", "-c:a", "pcm_f32le", "-"], stdout=subprocess.PIPE)
+    try:
+        while True:
+            b = p.stdout.read(chunk * 4)
+            if not b:
+                break
+            yield np.frombuffer(b[:len(b) // 4 * 4], "<f4")
+    finally:
+        p.stdout.close()
+        p.wait()
+
+
+def compare_pictures(a, b, va, vb, boxes):
+    """Frame by frame, both decoded in the original's format: how many frames differ at all, and outside the boxes
+    the number of pixels that differ and the largest difference; inside, the share of pixels at black."""
+    pix_fmt, W, H = va["pix_fmt"], int(va["width"]), int(va["height"])
+    full = pix_fmt.startswith("yuvj") or va.get("color_range") == "pc"
+    lay = Layout(pix_fmt, W, H, full)
+    pa, pb = _decode(a, va["index"], pix_fmt), _decode(b, vb["index"], pix_fmt)
+    n = frames_differ = out_px = out_max = in_px = in_black = 0
+    changed_frames_outside = []
+    bbox = None
+    try:
+        while True:
+            ba, bb = pa.stdout.read(lay.size), pb.stdout.read(lay.size)
+            if not ba or not bb or len(ba) < lay.size or len(bb) < lay.size:
+                break
+            n += 1
+            if ba == bb:
+                continue
+            frames_differ += 1
+            rects = rects_at(boxes, n, W, H, lay.sx, lay.sy) if boxes else []
+            masks = lay.mask(rects)
+            black = lay.black
+            outside_here = 0
+            for k, (x, y, m) in enumerate(zip(lay.planes(ba), lay.planes(bb), masks)):
+                d = x != y
+                o = d & ~m
+                c = int(o.sum())
+                if c:
+                    outside_here += c
+                    out_max = max(out_max, int(np.abs(x.astype(np.int32) - y.astype(np.int32))[o].max()))
+                    if k == 0:
+                        ys, xs = np.nonzero(o)
+                        r = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+                        bbox = r if bbox is None else (min(bbox[0], r[0]), min(bbox[1], r[1]),
+                                                       max(bbox[2], r[2]), max(bbox[3], r[3]))
+                if m.any():
+                    in_px += int(m.sum())
+                    in_black += int((y[m] == black[k]).sum())
+            if outside_here:
+                out_px += outside_here
+                changed_frames_outside.append(n)
+    finally:
+        for p in (pa, pb):
+            p.stdout.close()
+            p.wait()
+    return dict(frames_compared=n, frames_differing=frames_differ, frames_changed_outside_boxes=len(changed_frames_outside),
+                first_frame_changed_outside=changed_frames_outside[0] if changed_frames_outside else None,
+                pixels_changed_outside_boxes=out_px, largest_change_outside_boxes=out_max,
+                changed_area_outside_boxes=list(bbox) if bbox else None,
+                share_black_inside_boxes=round(in_black / in_px, 6) if in_px else None)
+
+
+def compare_sound(a, b, sa, sb, mutes=()):
+    """The two sound streams: coded frames alike (none decoded), else their samples, where they differ. `mutes` are
+    the record's [start, end) spans of samples it changed (seconds): differences outside them are counted apart, with
+    their largest size, because a decoder can differ there although the coded frames are the original's (AAC's
+    noise substitution draws random noise, and its draws shift after an edit)."""
+    res = dict(stream=sa["index"], codec=[sa.get("codec_name"), sb.get("codec_name")],
+               sample_rate_hz=[int(sa["sample_rate"]), int(sb["sample_rate"])],
+               channels=[int(sa["channels"]), int(sb["channels"])])
+    ha, hb = packet_hashes(a, sa["index"]), packet_hashes(b, sb["index"])
+    same_setup = (sa.get("codec_name") == sb.get("codec_name") and sa.get("extradata_hash") == sb.get("extradata_hash")
+                  and res["sample_rate_hz"][0] == res["sample_rate_hz"][1] and res["channels"][0] == res["channels"][1])
+    res["coded_frames"] = [len(ha), len(hb)]
+    res["coded_frames_identical"] = same_setup and ha == hb
+    if same_setup and len(ha) == len(hb):
+        res["coded_frames_replaced"] = sum(x != y for x, y in zip(ha, hb))
+    if res["coded_frames_identical"]:
+        res.update(samples_changed=0, changed_spans_s=[])
+        return res
+    if res["sample_rate_hz"][0] != res["sample_rate_hz"][1] or res["channels"][0] != res["channels"][1]:
+        res["resampled"] = res["sample_rate_hz"][0] != res["sample_rate_hz"][1]
+        return res                                # not sample for sample: nothing more to compare here
+    ch, rate = res["channels"][0], res["sample_rate_hz"][0]
+    gap = rate // 100                             # differences closer than 10 ms are one span
+    na = nb = changed = 0                         # samples (per channel) in each, and those that differ
+    spans = []
+    edits = [(round(t0 * rate), round(t1 * rate)) for t0, t1 in mutes]
+    outside, outside_peak = 0, 0.0
+    from itertools import zip_longest
+    for xa, xb in zip_longest(_samples(a, sa["index"]), _samples(b, sb["index"])):
+        xa = np.zeros(0, "<f4") if xa is None else xa
+        xb = np.zeros(0, "<f4") if xb is None else xb
+        k = min(len(xa), len(xb)) // ch * ch      # the chunks are the same length until one stream ends
+        dk = np.abs(xa[:k].reshape(-1, ch) - xb[:k].reshape(-1, ch)).max(1)
+        rows = np.nonzero(dk > 0)[0] + na
+        far = np.ones(len(rows), bool)
+        for e0, e1 in edits:
+            far &= (rows < e0) | (rows >= e1)
+        if far.any():
+            outside += int(far.sum())
+            outside_peak = max(outside_peak, float(dk[rows[far] - na].max()))
+        extra = max(len(xa), len(xb)) // ch - k // ch
+        if extra:                                 # one stream runs on: every sample past the other's end differs
+            rows = np.concatenate([rows, na + k // ch + np.arange(extra)])
+        changed += len(rows)
+        if len(rows):
+            cut = np.nonzero(np.diff(rows) > gap)[0]
+            for s0, s1 in zip(np.r_[rows[0], rows[cut + 1]].tolist(), np.r_[rows[cut], rows[-1]].tolist()):
+                if spans and s0 - spans[-1][1] <= gap:
+                    spans[-1][1] = s1
+                else:
+                    spans.append([s0, s1])
+        na += len(xa) // ch
+        nb += len(xb) // ch
+    if edits:
+        res.update(samples_changed_outside_mutes=outside, largest_change_outside_mutes=outside_peak)
+    res.update(samples=[na, nb], samples_changed=changed,
+               changed_spans_s=[[round(s / rate, 6), round((e + 1) / rate, 6)] for s, e in spans])
+    return res
+
+
+def check(original, copy, record=None):
+    """What `copy` changed from `original`, as a Found. `record` (a redaction's, or None) gives the boxes, so that the
+    pixels inside them are not counted as changes, and the mutes."""
+    ia, ib = probe(original), probe(copy)
+    va, vb = main_video(ia), main_video(ib)
+    boxes = []
+    for spec in (record or {}).get("boxes", []):
+        if "track" in spec:
+            boxes.append(TrackBox(spec["track"], spec["w"], spec["h"]))
+        else:
+            fr = spec.get("frames") or [None, None]
+            boxes.append(Box(spec["x"], spec["y"], spec["w"], spec["h"], *fr))
+    ra, rb = _rate(va.get("r_frame_rate")), _rate(vb.get("r_frame_rate"))
+    ta, tb_ = Fraction(va["time_base"]), Fraction(vb["time_base"])
+    pa, pb = packet_times(original, va["index"]), packet_times(copy, vb["index"])
+    times_a, times_b = [p * ta for p in pa], [p * tb_ for p in pb]
+    f = dict(original=str(original), copy=str(copy),
+             size_px=[[int(va["width"]), int(va["height"])], [int(vb["width"]), int(vb["height"])]],
+             pix_fmt=[va.get("pix_fmt"), vb.get("pix_fmt")], codec=[va.get("codec_name"), vb.get("codec_name")],
+             frames=[len(pa), len(pb)])
+    (fa, ha), (fb, hb) = _rate_of(ra, times_a), _rate_of(rb, times_b)
+    f["frame_rate"] = [fa, fb]
+    if ha or hb:                                        # a header whose rate the frames' own times do not bear out
+        f["header_frame_rate"] = [str(ra), str(rb)]
+    f["same_size"] = f["size_px"][0] == f["size_px"][1]
+    f["frames_at_their_times"] = sum(x == y for x, y in zip(times_a, times_b))
+    f["frame_for_frame"] = f["same_size"] and len(pa) == len(pb)
+    f["every_frame_at_its_time"] = f["frame_for_frame"] and f["frames_at_their_times"] == len(pa)
+    if f["frame_for_frame"] and va.get("pix_fmt") == vb.get("pix_fmt") and va.get("pix_fmt") in PLANAR:
+        f["picture"] = compare_pictures(original, copy, va, vb, boxes)
+    # sound: the n-th sound stream of each
+    sa = [s for s in ia["streams"] if s.get("codec_type") == "audio"]
+    sb = [s for s in ib["streams"] if s.get("codec_type") == "audio"]
+    muted = {}
+    for m in (record or {}).get("mutes", []):
+        muted.setdefault(m["stream"], []).append(tuple(m["changed_s"]))
+    f["sound"] = [compare_sound(original, copy, x, y, muted.get(x["index"], ())) for x, y in zip(sa, sb)]
+    f["sound_streams"] = [len(sa), len(sb)]
+    # every other stream: kept as it was, changed, or left out
+    others = []
+    for s in ia["streams"]:
+        if s["index"] == va["index"] or s.get("codec_type") == "audio":
+            continue
+        same_kind = [t for t in ib["streams"] if t.get("codec_type") == s.get("codec_type")
+                     and t.get("codec_name") == s.get("codec_name") and t["index"] != vb["index"]]
+        state = "left out"
+        if same_kind and not s.get("disposition", {}).get("attached_pic"):
+            state = ("kept as it was" if any(packet_hashes(copy, t["index"]) == packet_hashes(original, s["index"])
+                                             for t in same_kind) else "changed")
+        others.append(dict(stream=s["index"], kind=s.get("codec_type"), codec=s.get("codec_name"), state=state))
+    f["other_streams"] = others
+    tga = (ia.get("format", {}).get("tags") or {})
+    tgb = (ib.get("format", {}).get("tags") or {})
+    f["tags_changed"] = sorted(k for k in set(tga) | set(tgb) if tga.get(k) != tgb.get(k) and k not in CONTAINER_TAGS)
+    if record:
+        f["record"] = {k: record[k] for k in ("boxes", "mutes", "codec", "streams_left_out") if k in record}
+    f["boxes_partial"] = boxes_partial(record, len(pa), f["frame_rate"][0])
+    return Found("redact", fields=f, notes=[])
+
+
+def boxes_partial(record, n, rate):
+    """The boxes that cover only some of the n frames, with the frames and seconds they cover. Whatever such a box hides
+    shows in the other frames: a box that follows a track covers only the track's frames, and a track that starts after
+    its object first shows leaves it visible until then."""
+    try:
+        r = Fraction(rate)
+    except (ValueError, ZeroDivisionError, TypeError):
+        r = None
+    out = []
+    for spec in (record or {}).get("boxes", []):
+        fr = spec.get("frames") or [None, None]
+        a, b = fr[0] or 1, fr[1] or n
+        if a <= 1 and b >= n:
+            continue
+        name = (f"following {Path(spec['track']).name}" if "track" in spec
+                else f"{spec['x']},{spec['y']},{spec['w']},{spec['h']}")
+        out.append(dict(box=name, track="track" in spec, frames=[a, b],
+                        seconds=[round(float((a - 1) / r), 3), round(float((b - 1) / r), 3)] if r else None))
+    return out
+
+
+def said(f):
+    """The check, for a person: one line for each thing that a redaction could have changed."""
+    lines = []
+    if not f["frame_for_frame"]:
+        why = []
+        if not f["same_size"]:
+            why.append("size {}x{} -> {}x{}".format(*f["size_px"][0], *f["size_px"][1]))
+        if f["frames"][0] != f["frames"][1]:
+            why.append(f"frames {f['frames'][0]} -> {f['frames'][1]}")
+        if f["frame_rate"][0] != f["frame_rate"][1]:
+            why.append(f"frame rate {f['frame_rate'][0]} -> {f['frame_rate'][1]}")
+            if "header_frame_rate" in f:
+                why[-1] += (" (from the frames' own times; the headers say "
+                            f"{f['header_frame_rate'][0]} -> {f['header_frame_rate'][1]})")
+        lines.append("Picture: NOT a frame-for-frame copy (" + "; ".join(why) + "). Its frames were drawn again, "
+                     "so no pixel can be compared with the original's.")
+    else:
+        t = f["frames_at_their_times"]
+        lines.append(f"Frames: all {f['frames'][0]} kept, " + ("each at its own time." if t == f["frames"][0] else
+                     f"but only {t} at their own time."))
+        p = f.get("picture")
+        if p is None:
+            lines.append(f"Picture: stored as {f['pix_fmt'][1]} against {f['pix_fmt'][0]}; not compared pixel by pixel.")
+        elif p["pixels_changed_outside_boxes"] == 0:
+            inside = p["share_black_inside_boxes"]
+            lines.append(f"Picture: outside the boxes, every pixel of every frame is the original's"
+                         + (f"; inside them, {inside:.1%} of the pixels are black." if inside is not None else "."))
+        else:
+            lines.append(f"Picture: {p['pixels_changed_outside_boxes']:,} pixel values changed outside the boxes, in "
+                         f"{p['frames_changed_outside_boxes']} of {p['frames_compared']} frames (largest change "
+                         f"{p['largest_change_outside_boxes']} levels, over x,y {p['changed_area_outside_boxes']}).")
+    for s in f["sound"]:
+        if s.get("coded_frames_identical"):
+            lines.append(f"Sound (stream {s['stream']}): every coded frame is the original's, bit for bit.")
+        elif s.get("resampled") is not None:
+            lines.append(f"Sound (stream {s['stream']}): encoded again, {s['codec'][0]} at {s['sample_rate_hz'][0]} Hz "
+                         f"-> {s['codec'][1]} at {s['sample_rate_hz'][1]} Hz ({s['coded_frames'][0]} -> "
+                         f"{s['coded_frames'][1]} coded frames)"
+                         + ("; resampled, so not comparable sample for sample." if s["resampled"] else "."))
+        else:
+            spans = ", ".join(f"{a:.3f}-{b:.3f} s" for a, b in s.get("changed_spans_s", [])[:6])
+            rep = s.get("coded_frames_replaced")
+            if "samples_changed_outside_mutes" in s:
+                n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
+                lines.append(f"Sound (stream {s['stream']}): {rep} of {s['coded_frames'][0]} coded frames replaced, "
+                             f"silencing the muted span; outside it " + ("no sample changed." if not n_out else
+                             f"{n_out:,} samples differ by at most {20 * math.log10(peak):.0f} dB below full scale, "
+                             "where the coded frames are the original's: the decoder's own noise (AAC's noise "
+                             "substitution draws new random noise after an edit), not a change to the recording."))
+            else:
+                lines.append(f"Sound (stream {s['stream']}): " + (f"{rep} of {s['coded_frames'][0]} coded frames "
+                             "replaced; " if rep is not None else "encoded again; ") + f"{s['samples_changed']:,} "
+                             "samples changed" + (f", over {spans}." if spans else "."))
+    if f["sound_streams"][0] != f["sound_streams"][1]:
+        lines.append(f"Sound: {f['sound_streams'][0]} streams in the original, {f['sound_streams'][1]} in the copy.")
+    for o in f["other_streams"]:
+        lines.append(f"Stream {o['stream']} ({o['kind']}, {o['codec']}): {o['state']}.")
+    lines.append("Tags changed: " + (", ".join(f["tags_changed"]) if f["tags_changed"] else "none")
+                 + " (the writer's own, such as the encoder's name, aside).")
+    for b in f.get("boxes_partial", []):
+        when = f" ({b['seconds'][0]:.2f}-{b['seconds'][1]:.2f} s)" if b["seconds"] else ""
+        lines.append(f"Box {b['box']}: covers only frames {b['frames'][0]}-{b['frames'][1]}{when} of "
+                     f"{f['frames'][0]}; what it hides shows in the others"
+                     + (" (a track must reach every frame where its object shows)." if b["track"] else "."))
+    return lines
+
+
+# ---------------------------------------------------------------------------------------------------- command line
+
+def main():
+    import argparse
+    from . import forensics as vf
+    from .report import emit, inputs_of, said_to_stderr
+    ap = argparse.ArgumentParser(prog="mcdonald redact", description=__doc__.split("\n\n")[0],
+                                 epilog=__doc__.split("\n\n", 1)[1], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("videos", nargs="+", help="the video to redact; with --check, the original and then the copy")
+    ap.add_argument("--box", action="append", default=[], metavar="X,Y,W,H[,N0-N1]",
+                    help="a rectangle to fill black, in pixels from the top left; for frames N0 to N1 only "
+                         "(1-based) if given. Repeat for more boxes")
+    ap.add_argument("--track", action="append", default=[], metavar="TRACK.csv:WxH",
+                    help="a W x H box that follows a track (frame, x, y), filled from its first frame to its last "
+                         "only: the track must reach every frame where the object shows")
+    ap.add_argument("--mute", action="append", default=[], metavar="T0-T1",
+                    help="silence the sound from T0 to T1 seconds, replacing only the coded frames that carry it")
+    ap.add_argument("--drop", action="append", default=[], metavar="STREAM",
+                    help="leave a stream out: its index (2), its type (a, s, d, t) or type:number (a:1)")
+    ap.add_argument("--codec", choices=sorted(CODECS), help="the lossless encoder (default: the source's family)")
+    ap.add_argument("--check", action="store_true", help="compare ORIGINAL and COPY and say what the copy changed")
+    ap.add_argument("--record", help="with --check: the redaction's record (_redaction.json), for its boxes")
+    ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
+    ap.add_argument("--json", action="store_true", help="print the result as JSON on stdout")
+    args = ap.parse_args()
+
+    with said_to_stderr(args.json) as lines:
+        if args.check:
+            if len(args.videos) != 2:
+                ap.error("--check takes two files: the original, then the copy")
+            a, _, _ = vf.resolve(args.videos[0])
+            b = Path(args.videos[1])
+            if not b.exists():
+                raise Stop(f"{b} is not there")
+            record = json.loads(Path(args.record).read_text()) if args.record else None
+            found = check(a, b, record)
+            print(f"{b.name} against {Path(a).name}:")
+            for ln in said(found.fields):
+                print("  " + ln)
+        else:
+            if len(args.videos) != 1:
+                ap.error("give one video to redact (or --check ORIGINAL COPY)")
+            try:
+                boxes = [Box.parse(s) for s in args.box] + [TrackBox.parse(s) for s in args.track]
+                mutes = []
+                for s in args.mute:
+                    m = re.fullmatch(r"\s*([\d.]+)-([\d.]+)\s*", s)
+                    if not m or float(m.group(2)) <= float(m.group(1)):
+                        raise ValueError(f"--mute takes T0-T1 in seconds with T1 > T0, not {s!r}")
+                    mutes.append((Fraction(m.group(1)), Fraction(m.group(2))))
+            except (ValueError, OSError) as e:
+                raise Stop(str(e), EXIT_USAGE)
+            if not boxes and not mutes and not args.drop:
+                ap.error("nothing to redact: give --box, --track, --mute or --drop")
+            path, tag, _ = vf.resolve(args.videos[0])
+            path = Path(path)
+            prefix = vclip.out_prefix(args.out, tag)
+            out = Path(f"{prefix}_redacted{path.suffix.lower() or '.mp4'}")
+            if out.resolve() == path.resolve():
+                raise Stop("the redacted copy would be written over the original", EXIT_USAGE)
+            rec = redact(path, boxes, out, mutes, args.drop, args.codec)
+            out = Path(rec["output"])
+            for s, why in rec["streams_left_out"]:
+                print(f"left out stream {s}: {why}")
+            for m in rec["mutes"]:
+                print(f"muted stream {m['stream']}: silent {m['silent_s'][0]:.3f}-{m['silent_s'][1]:.3f} s, samples "
+                      f"changed {m['changed_s'][0]:.3f}-{m['changed_s'][1]:.3f} s")
+            if rec["carried"]:
+                print("Also in the file, kept as it was (leave out with --drop, or strip the tags, if it must not go out):")
+                for c in rec["carried"]:
+                    print(f"  {c}")
+            found = check(path, out, rec)
+            rec["check"] = found.fields
+            rpath = Path(f"{prefix}_redaction.json")
+            rpath.write_text(json.dumps(rec, indent=1, default=str))
+            found.files += [str(out), str(rpath)]
+            found.fields["output"] = str(out)
+            print(f"{out.name}: {rec['frames']} frames, {rec['frames_with_boxes']} with a box, {rec['codec']} lossless")
+            for ln in said(found.fields):
+                print("  " + ln)
+            print(f"wrote {out}\nwrote {rpath}")
+    if args.json:
+        emit(found.envelope("redact", inputs_of(args), None, said=lines))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

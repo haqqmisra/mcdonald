@@ -3,6 +3,22 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased: `mcdonald redact`, the smallest change a redaction needs (branch `redact`, 2026-12-02)
+
+A released video often needs part of its picture hidden. The released UAP videos show far more change than that: the
+`mcdonald audio` paper finds frames drawn again on a 33-ms clock and sound cut into 20-s pieces and resampled, as a
+presentation's video export leaves them. `mcdonald redact` makes only the change a redaction needs. Its boxes are
+filled solid black, never blurred; the frames are encoded again losslessly, so every pixel outside the boxes keeps its
+value; every frame keeps its time; every other stream is copied. `--mute` silences a span of AAC-LC or PCM sound by
+replacing only the coded frames that carry it, at their own sizes, in place. It lists what else the file carries (a
+place in its tags, a data stream, subtitles), leaves out what `--drop` names, and always leaves out a thumbnail, which
+is a frame of the unredacted video. `--check ORIGINAL COPY` says what any copy changed: frames and their times, pixels
+outside the boxes, the sound's coded frames and samples, the other streams and the tags. It refuses frames that are
+not evenly spaced in time, for now. It names every box that covers only some frames: a box that follows a track covers only the track's frames, and
+on Galileo flyer 1 the published track starts at 11.0 s, two seconds after the bird first shows. `--check` takes a
+frame rate from the frames' own times when the header misstates it (PowerPoint for Mac stores frames on a 1/600-s
+clock), and says so. New suite `test_redact` (40 checks, portable).
+
 ## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
