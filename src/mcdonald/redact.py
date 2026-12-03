@@ -431,15 +431,34 @@ def choose_codec(video, pix_fmt, asked, suffix):
     return key, suffix
 
 
-def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None):
+class Cancelled(Stop):
+    """The job was stopped by the person (`stop`, a threading.Event, set): nothing it was writing is left behind."""
+
+    def __init__(self, message="stopped before it was done; nothing was written"):
+        super().__init__(message)
+
+
+CHECK_STOPPED = "the check was stopped before it was done"
+
+
+def _cancel(stop, said=None):
+    if stop is not None and stop.is_set():
+        raise Cancelled(*([said] if said else []))
+
+
+def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None, stop=None):
     """Write `out_path`: `video` with `boxes` filled black, losslessly, every frame at its own time, every other
     stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads.
 
     Where drawbox fills the picture in place (DRAWBOX), one ffmpeg decodes, draws and encodes, and each frame keeps
     its own time stamp however the frames are spaced. Otherwise the frames go through a pipe and are filled here, then
     stamped again at the frame rate, so they must be evenly spaced. With no box the picture is copied as it was coded.
-    `progress(frames done, frames)` is called as it goes, if given."""
-    video = Path(video)
+    `progress(frames done, frames)` is called as it goes, if given.
+
+    The copy is written under a passing name (`<stem>.part<suffix>`) and given its own name only when it is whole,
+    so a copy made before is not lost to one that fails or is stopped. `stop` (a threading.Event), when set, ends
+    ffmpeg within about half a second, removes the part written and raises `Cancelled`."""
+    video, out_path = Path(video), Path(out_path)
     info = probe(video)
     v = main_video(info)
     pix_fmt, W, H = v.get("pix_fmt"), int(v["width"]), int(v["height"])
@@ -466,6 +485,8 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None)
     if mutes and suffix not in MP4_LIKE:
         raise Stop("--mute works on MP4 and MOV files, whose coded sound frames lie whole in the file", EXIT_USAGE)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    part = out_path.with_name(out_path.stem + ".part" + suffix)   # ffmpeg reads the container from the last suffix
+    _cancel(stop)
 
     def out_opts(src):
         """The output options: the picture encoded (or copied), every kept stream of input `src` copied, its tags and
@@ -485,88 +506,121 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None)
                 + ["-map_metadata", str(src), "-map_metadata:s:0", f"{src}:s:{v['index']}", "-map_chapters", str(src)]
                 + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
                 + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
-                + [str(out_path)])
+                + [str(part)])
 
     head = ["ffmpeg", "-nostdin", "-v", "error", "-y"]
-    if how in ("copy", "drawbox"):
-        filled, vf, script = 0, [], None
-        if how == "drawbox":
+    watch = progress is not None or stop is not None
+    stopped = False
+    try:
+        if how in ("copy", "drawbox"):
+            filled, vf, script = 0, [], None
+            if how == "drawbox":
+                lay = Layout(pix_fmt, W, H, full)
+                runs = box_runs(boxes, n_all, W, H, lay.sx, lay.sy)
+                cover = np.zeros(n_all + 1, bool)
+                for _, a, b in runs:
+                    cover[a:b + 1] = True
+                filled = int(cover.sum())
+                graph = drawbox_graph(runs, n_all)
+                if len(graph) > FILTER_INLINE:
+                    script = out_path.with_name(out_path.name + ".drawbox.txt")
+                    script.write_text(graph)
+                    vf = ["-/vf", str(script)]
+                elif graph:
+                    vf = ["-vf", graph]
+            cmd = (head + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}"] + vf + out_opts(0)
+                   + (["-progress", "pipe:1", "-nostats"] if watch else []))
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE if watch else subprocess.DEVNULL, stderr=subprocess.PIPE)
+            try:
+                if watch:
+                    for line in p.stdout:                 # a block of lines every half second
+                        if stop is not None and stop.is_set():
+                            stopped = True
+                            p.kill()
+                            break
+                        if progress and line.startswith(b"frame="):
+                            progress(int(line[6:] or 0), n_all)
+                err = p.stderr.read().decode("utf-8", "replace")
+                p.wait()
+            except BaseException:                     # ffmpeg ended before the part file is removed (Windows)
+                p.kill()
+                p.wait()
+                raise
+            finally:
+                if script is not None:
+                    script.unlink(missing_ok=True)
+            if stopped:
+                raise Cancelled()
+            if p.returncode:
+                raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+            n = n_all
+        else:
             lay = Layout(pix_fmt, W, H, full)
-            runs = box_runs(boxes, n_all, W, H, lay.sx, lay.sy)
-            cover = np.zeros(n_all + 1, bool)
-            for _, a, b in runs:
-                cover[a:b + 1] = True
-            filled = int(cover.sum())
-            graph = drawbox_graph(runs, n_all)
-            if len(graph) > FILTER_INLINE:
-                script = out_path.with_name(out_path.name + ".drawbox.txt")
-                script.write_text(graph)
-                vf = ["-/vf", str(script)]
-            elif graph:
-                vf = ["-vf", graph]
-        cmd = (head + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}"] + vf + out_opts(0)
-               + (["-progress", "pipe:1", "-nostats"] if progress else []))
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE if progress else subprocess.DEVNULL, stderr=subprocess.PIPE)
-        try:
-            if progress:
-                for line in p.stdout:
-                    if line.startswith(b"frame="):
-                        progress(int(line[6:] or 0), n_all)
-            err = p.stderr.read().decode("utf-8", "replace")
-            p.wait()
-        finally:
-            if script is not None:
-                script.unlink(missing_ok=True)
-        if p.returncode:
-            raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
-        n = n_all
-    else:
-        lay = Layout(pix_fmt, W, H, full)
-        start = Fraction(pts[0]) * tb if pts else Fraction(0)
-        rot = []
-        for sd in v.get("side_data_list", []) or []:
-            if sd.get("side_data_type") == "Display Matrix" and sd.get("rotation") not in (None, 0):
-                rot = ["-display_rotation:v:0", str(sd["rotation"])]
-        dec_cmd = head[:-1] + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}", "-fps_mode", "passthrough",
-                               "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"]
-        enc_cmd = (head + ["-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{W}x{H}",
-                           "-framerate", f"{rate.numerator}/{rate.denominator}", *rot]
-                   + (["-itsoffset", f"{float(start):.9f}"] if start else [])
-                   + ["-i", "-", "-i", str(video), "-map", "0:v:0"]
-                   + (["-vf", "setsar=" + sar_of(v).replace(":", "/")] if sar_of(v) else [])   # raw frames carry none
-                   + out_opts(1))
-        dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE)
-        encp = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-        n, filled = 0, 0
-        try:
-            while True:
-                buf = dec.stdout.read(lay.size)
-                if not buf:
-                    break
-                if len(buf) < lay.size:
-                    raise Stop(f"the decoder stopped inside frame {n + 1}")
-                n += 1
-                rects = rects_at(boxes, n, W, H, lay.sx, lay.sy)
-                if rects:
-                    frame = np.frombuffer(buf, lay.dtype).copy()
-                    lay.fill(frame, rects)
-                    buf = frame.tobytes()
-                    filled += 1
-                encp.stdin.write(buf)
-                if progress and n % 200 == 0:
-                    progress(n, n_all)
-        finally:
-            dec.stdout.close()
-            dec.wait()
-            encp.stdin.close()
-            err = encp.stderr.read().decode("utf-8", "replace")
-            encp.wait()
-        if dec.returncode or encp.returncode:
-            raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+            start = Fraction(pts[0]) * tb if pts else Fraction(0)
+            rot = []
+            for sd in v.get("side_data_list", []) or []:
+                if sd.get("side_data_type") == "Display Matrix" and sd.get("rotation") not in (None, 0):
+                    rot = ["-display_rotation:v:0", str(sd["rotation"])]
+            dec_cmd = head[:-1] + ["-noautorotate", "-i", str(video), "-map", f"0:{v['index']}", "-fps_mode", "passthrough",
+                                   "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"]
+            enc_cmd = (head + ["-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{W}x{H}",
+                               "-framerate", f"{rate.numerator}/{rate.denominator}", *rot]
+                       + (["-itsoffset", f"{float(start):.9f}"] if start else [])
+                       + ["-i", "-", "-i", str(video), "-map", "0:v:0"]
+                       + (["-vf", "setsar=" + sar_of(v).replace(":", "/")] if sar_of(v) else [])   # raw frames carry none
+                       + out_opts(1))
+            dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE)
+            encp = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+            n, filled = 0, 0
+            try:
+                while True:
+                    buf = dec.stdout.read(lay.size)
+                    if not buf:
+                        break
+                    if len(buf) < lay.size:
+                        raise Stop(f"the decoder stopped inside frame {n + 1}")
+                    n += 1
+                    rects = rects_at(boxes, n, W, H, lay.sx, lay.sy)
+                    if rects:
+                        frame = np.frombuffer(buf, lay.dtype).copy()
+                        lay.fill(frame, rects)
+                        buf = frame.tobytes()
+                        filled += 1
+                    encp.stdin.write(buf)
+                    if progress and n % 200 == 0:
+                        progress(n, n_all)
+                    if stop is not None and stop.is_set():
+                        stopped = True
+                        dec.kill()
+                        encp.kill()
+                        break
+            finally:
+                dec.stdout.close()
+                dec.wait()
+                try:
+                    encp.stdin.close()
+                except OSError:                           # a killed encoder's pipe
+                    pass
+                err = encp.stderr.read().decode("utf-8", "replace")
+                encp.wait()
+            if stopped:
+                raise Cancelled()
+            if dec.returncode or encp.returncode:
+                raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+    except BaseException:                             # failed or stopped: no part left behind
+        part.unlink(missing_ok=True)
+        raise
 
-    muted = []
-    for t0, t1 in mutes:
-        muted += mute(out_path, t0, t1)
+    try:
+        _cancel(stop)
+        muted = []
+        for t0, t1 in mutes:
+            muted += mute(part, t0, t1)
+        _cancel(stop)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    part.replace(out_path)
     return dict(tool="mcdonald redact", source=str(video), source_sha256=sha256(video), output=str(out_path),
                 output_sha256=sha256(out_path), boxes=[b.spec() for b in boxes], frames=n, frames_with_boxes=filled,
                 codec=CODECS[key][0] if key else "copy", drawn_by=how, pix_fmt=pix_fmt, streams_kept=kept,
@@ -721,9 +775,10 @@ def _samples(path, index, chunk=1 << 20):
         p.wait()
 
 
-def compare_pictures(a, b, va, vb, boxes):
+def compare_pictures(a, b, va, vb, boxes, progress=None, stop=None):
     """Frame by frame, both decoded in the original's format: how many frames differ at all, and outside the boxes
-    the number of pixels that differ and the largest difference; inside, the share of pixels at black."""
+    the number of pixels that differ and the largest difference; inside, the share of pixels at black. `progress(n)`
+    is told the frames compared now and then; `stop`, when set, ends it with `Cancelled`."""
     pix_fmt, W, H = va["pix_fmt"], int(va["width"]), int(va["height"])
     full = pix_fmt.startswith("yuvj") or va.get("color_range") == "pc"
     lay = Layout(pix_fmt, W, H, full)
@@ -737,6 +792,10 @@ def compare_pictures(a, b, va, vb, boxes):
             if not ba or not bb or len(ba) < lay.size or len(bb) < lay.size:
                 break
             n += 1
+            if n % 50 == 0:
+                _cancel(stop, CHECK_STOPPED)
+                if progress:
+                    progress(n)
             if ba == bb:
                 continue
             frames_differ += 1
@@ -762,6 +821,10 @@ def compare_pictures(a, b, va, vb, boxes):
             if outside_here:
                 out_px += outside_here
                 changed_frames_outside.append(n)
+    except Cancelled:
+        for p in (pa, pb):                            # ended at once, not left to fail on a closed pipe
+            p.kill()
+        raise
     finally:
         for p in (pa, pb):
             p.stdout.close()
@@ -773,7 +836,7 @@ def compare_pictures(a, b, va, vb, boxes):
                 share_black_inside_boxes=round(in_black / in_px, 6) if in_px else None)
 
 
-def compare_sound(a, b, sa, sb, mutes=()):
+def compare_sound(a, b, sa, sb, mutes=(), stop=None):
     """The two sound streams: coded frames alike (none decoded), else their samples, where they differ. `mutes` are
     the record's [start, end) spans of samples it changed (seconds): differences outside them are counted apart, with
     their largest size, because a decoder can differ there although the coded frames are the original's (AAC's
@@ -807,6 +870,7 @@ def compare_sound(a, b, sa, sb, mutes=()):
     outside, outside_peak = 0, 0.0
     from itertools import zip_longest
     for xa, xb in zip_longest(_samples(a, sa["index"]), _samples(b, sb["index"])):
+        _cancel(stop, CHECK_STOPPED)
         xa = np.zeros(0, "<f4") if xa is None else xa
         xb = np.zeros(0, "<f4") if xb is None else xb
         k = min(len(xa), len(xb)) // ch * ch      # the chunks are the same length until one stream ends
@@ -838,9 +902,11 @@ def compare_sound(a, b, sa, sb, mutes=()):
     return res
 
 
-def check(original, copy, record=None):
+def check(original, copy, record=None, progress=None, stop=None):
     """What `copy` changed from `original`, as a Found. `record` (a redaction's, or None) gives the boxes, so that the
-    pixels inside them are not counted as changes, and the mutes."""
+    pixels inside them are not counted as changes, and the mutes. `progress(frames compared, frames)` is called as the
+    pictures are compared, if given; `stop` (a threading.Event), when set, ends it with `Cancelled`."""
+    _cancel(stop, CHECK_STOPPED)
     ia, ib = probe(original), probe(copy)
     va, vb = main_video(ia), main_video(ib)
     boxes = []
@@ -868,14 +934,15 @@ def check(original, copy, record=None):
     f["frame_for_frame"] = f["same_size"] and len(pa) == len(pb)
     f["every_frame_at_its_time"] = f["frame_for_frame"] and f["frames_at_their_times"] == len(pa)
     if f["frame_for_frame"] and va.get("pix_fmt") == vb.get("pix_fmt") and va.get("pix_fmt") in PLANAR:
-        f["picture"] = compare_pictures(original, copy, va, vb, boxes)
+        f["picture"] = compare_pictures(original, copy, va, vb, boxes, stop=stop,
+                                        progress=(lambda k: progress(k, len(pa))) if progress else None)
     # sound: the n-th sound stream of each
     sa = [s for s in ia["streams"] if s.get("codec_type") == "audio"]
     sb = [s for s in ib["streams"] if s.get("codec_type") == "audio"]
     muted = {}
     for m in (record or {}).get("mutes", []):
         muted.setdefault(m["stream"], []).append(tuple(m["changed_s"]))
-    f["sound"] = [compare_sound(original, copy, x, y, muted.get(x["index"], ())) for x, y in zip(sa, sb)]
+    f["sound"] = [compare_sound(original, copy, x, y, muted.get(x["index"], ()), stop=stop) for x, y in zip(sa, sb)]
     f["sound_streams"] = [len(sa), len(sb)]
     # every other stream: kept as it was, changed, or left out
     others = []

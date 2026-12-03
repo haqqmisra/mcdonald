@@ -19,6 +19,8 @@ sound and frames bear the marks of a presentation's video export (the `mcdonald 
   thumbnail picture is always left out;
 - `--check` says when a copy is not frame for frame (another rate), when pixels changed outside the boxes (a lossy
   copy), when the pixels' shape changed (the aspect ratio), and when the sound was resampled;
+- stopped on the way (the window's Cancel), it leaves nothing: no part file, and a copy made before is kept as it was;
+  its check stops too, and counts the frames it has compared;
 - it refuses what it cannot do faithfully: uneven frame times in a grey picture, which drawbox cannot fill and the
   pipe stamps again at the frame rate (here a missing frame); a second picture stream.
 
@@ -343,6 +345,54 @@ def main():
                   f"{env['results']['codec'][1]}, {rec.get('drawn_by')}")
         else:
             check(False, "a grey video is redacted", f"exit {rc}: {err[-200:]}")
+
+        print("\nstopped on the way (the window's Cancel)")
+        import threading
+        from mcdonald.clip import Stop
+
+        class StopAfter:
+            """A stop that is set once it has been asked `k` times: the job is stopped part of the way through."""
+            def __init__(self, k):
+                self.k, self.asked = k, 0
+
+            def is_set(self):
+                self.asked += 1
+                return self.asked > self.k
+
+        here = td / "stopped"
+        here.mkdir()
+        first = here / "clip_redacted.mp4"
+        rec0 = R.redact(src, [R.Box(10, 10, 40, 20)], first, stop=threading.Event())
+        before = first.read_bytes()
+        check(rec0["frames"] == N and not list(here.glob("*.part*")),
+              "an unset stop changes nothing: the copy is written whole, under its own name", str(rec0["frames"]))
+        try:
+            R.redact(src, [R.Box(100, 100, 40, 20)], first, stop=StopAfter(2), progress=lambda k, n: None)
+            got = None
+        except R.Cancelled as e:
+            got = e
+        check(isinstance(got, R.Cancelled) and isinstance(got, Stop),
+              "drawbox: a stop on the way ends it with Cancelled, a Stop with a sentence", repr(got))
+        check(first.read_bytes() == before and not list(here.glob("*.part*")) and not list(here.glob("*.txt")),
+              "... the copy made before is kept as it was, and no part file is left",
+              ", ".join(p.name for p in here.iterdir()))
+        try:
+            R.redact(grey, [R.Box(5, 5, 20, 20)], here / "grey_redacted.mkv", stop=StopAfter(8))
+            got = None
+        except R.Cancelled as e:
+            got = e
+        check(isinstance(got, R.Cancelled) and not list(here.glob("grey*")),
+              "the pipe: stopped after a few frames, nothing of the copy is left", repr(got))
+        try:
+            R.check(src, first, rec0, stop=StopAfter(1))
+            got = None
+        except R.Cancelled as e:
+            got = e
+        check(isinstance(got, R.Cancelled), "the check stops too", repr(got))
+        steps = []
+        R.check(src, first, rec0, progress=lambda k, n: steps.append((k, n)))
+        check(bool(steps) and steps[-1][1] == N and all(a < b for (a, _), (b, _) in zip(steps, steps[1:])),
+              "the check counts the frames it has compared, of all of them", f"{steps[:2]} … {steps[-1:]}")
     print(f"\n{'ALL PASS' if not FAIL else 'FAILED: ' + '; '.join(FAIL)}")
     return 1 if FAIL else 0
 
