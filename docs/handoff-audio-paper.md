@@ -12,16 +12,20 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## STATE 2026-12-03: QUIET SPEECH (branch `audio-quiet-speech`, NOT merged; start here)
+## STATE 2026-12-03: QUIET SPEECH MERGED; THE CODE OF RECORD MOVES TO THIS HEAD (start here)
 
 Jacob, 2026-12-03, on the Argyle speech screen's finding that Silero's gate hears no voice under about -50 dBFS:
 "sure give it a try". Built on branch `audio-quiet-speech` from 7947509 (worktree
 `/hugespace/models/mcdonald-quiet-speech`): a quiet record is also read raised, and what its gate hears that the
 as-recorded gate did not is added, marked raised (`SPEECH_RAISE`, `--speech-raise off`; method §11 "Speech"). The
-as-recorded reading is unchanged, so every other field of every reading is too; the paper's code of record stays
-7947509 until Jacob says otherwise. Study: uap `analysis/corpus/audio_quiet_speech/`. ALL SUITES PASS on arthur
-(run 20261203-122509; test_audio 419). If it is adopted for the paper, the SI's speech paragraph (no words on noise
-"with it") gains the cost: 3 of 120 AeroSonicDB backgrounds and 1 of 946 Argyle files carry raised words.
+as-recorded reading is unchanged, so every other field of every reading is too. Study: uap
+`analysis/corpus/audio_quiet_speech/`. Jacob, 2026-12-03: "yes, merge and make edits": merged into `audio-paper`
+(fast-forward to a2916b7), and the code of record for the paper moves to this head (7947509 plus the raised
+reading). The sealed tests (T1-T4) stay 606a883's; T3's word errors were not read again. Record run on arthur
+20261203-124717: the 29 suites of record pass (4,865 PASS, 1 SKIP; test_audio 419, test_golden 313; test_breaks 23
+and test_phone 44, not in the counts of record, pass too). The paper (Overleaf) says so: the SI's opening paragraph
+and "Impulses and speech" (the raised reading, measured on development material only, and its cost: words on 3 of
+120 AeroSonicDB backgrounds and 1 of 946 Argyle files), the main text's "Other readings".
 
 ## STATE 2026-11-30: THE TWO-CHANNEL READING ADDED
 
