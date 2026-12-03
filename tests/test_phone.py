@@ -293,6 +293,12 @@ def test_provenance_and_k(tmp):
     flags = " | ".join(p["flags"])
     check("written 9.9 h after" in flags, "a file written hours after the phone's own creation time is said to be a copy "
                                           "written later", flags[:160])
+    # ffprobe 8 and later join a tag held twice with ";" (this clip's creation_time, in the header and as a key, under
+    # ffmpeg 9: Windows run 135); the time is read from the first value, whatever ffmpeg made or reads the file
+    joined = phone._when("2026-01-02T17:00:00.000000Z;2026-01-02T17:00:00Z")
+    check(joined is not None and joined == phone._when("2026-01-02T17:00:00Z") and phone._when("x;y") is None,
+          "a creation time read twice and joined (ffprobe 8 and later) is read from its first value; nothing readable, none",
+          str(joined))
     check("35-mm tag (26 mm) is one number" in flags and "39 mm" in flags,
           "the 35-mm tag against the zoom record: the tag at the lowest zoom (4.0), so 39 mm at the usual 6.0")
     k, how, share = phone.k_at(rec, p, W, H, 1)
@@ -419,6 +425,235 @@ def test_run_case(tmp):
           and "phone_check" not in st["scale"]["fields"] and "record" not in st["camera"]["fields"]
           and not any("-phone" in c for c in case3.commands) and not any(n == stages.PHONE_NOTE for n in case3.notes),
           "a clip with no phone's tags: no phone row anywhere, its case as it was")
+
+
+def test_a_copy_with_no_record_says_how_it_was_written(tmp):
+    """IDEAS AM7 (method section 107): seven phone clips sent to the maintainer had no record, and `phone` said only "no
+    timed-metadata track". Yet each container said how it was written. Here: the history read from what ffprobe gives
+    (an Apple export, an ffmpeg-based editing app with a blank credits list and no sound, another encoder, a camera's own
+    tags), the one request that would change the most where the file is a phone's or an app's copy, exit 5 kept for no
+    record, and `run` keeping the history at ingest for a drawn clip with no overlay and no record."""
+    print("\na copy with no record: what its container says of how it was written")
+    from mcdonald.clip import probe
+    from mcdonald import stages
+    tags = lambda **kw: dict(kw)
+    apple = dict(format=dict(tags=tags(major_brand="mp42", compatible_brands="isommp41mp42", creation_time="2026-06-01T16:54:58.000000Z")),
+                 stream=dict(codec_name="h264", profile="High", tags=tags(handler_name="Core Media Video", vendor_id="[0][0][0][0]")),
+                 streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    plist = ('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" '
+             '"http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>studio</key><string>studio</string>'
+             '<key>cast</key><array><dict><key>name</key><string></string></dict></array><key>codirectors</key><array><dict>'
+             '<key>name</key><string>codirector</string></dict></array></dict></plist>')
+    app = dict(format=dict(tags=tags(major_brand="qt  ", creation_time="2026-11-11T05:17:55.000000Z", iTunMOVI=plist)),
+               stream=dict(codec_name="h264", profile="Baseline", tags=tags(handler_name="VideoHandler", vendor_id="FFMP", encoder="h264")),
+               streams=[dict(codec_type="video")])
+    other = dict(format=dict(tags=tags(major_brand="M4V ", creation_time="2026-05-07T21:53:08.000000Z")),
+                 stream=dict(codec_name="h264", profile="High", tags=tags(handler_name="ETI ISO Video Media Handler", encoder="Elemental H.264")),
+                 streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    cam = dict(format=dict(tags={"major_brand": "qt  ", "com.apple.quicktime.make": "Apple", "creation_time": "2026-01-02T17:00:00Z"}),
+               stream=dict(codec_name="hevc", tags=tags(handler_name="Core Media Video")), streams=[dict(codec_type="video"), dict(codec_type="audio")])
+    none_ = tmp / "absent.mov"                       # no file: the container's own boxes read as none, only ffprobe's tags count
+    h = {k: phone.history(none_, i) for k, i in (("apple", apple), ("app", app), ("other", other), ("camera", cam))}
+    check(h["apple"]["writer"] == "apple" and h["apple"]["copy"] and h["apple"]["sound"]
+          and "Core Media" in h["apple"]["said"][0] and "export, a share or an edit" in h["apple"]["said"][1]
+          and "2026-06-01 16:54 UTC, is when this copy was written" in " ".join(h["apple"]["said"]) and h["apple"]["ask"] == phone.ASK,
+          "an Apple export: Core Media wrote it without an iPhone camera's tags, its time is the copy's, and what to ask for",
+          " ".join(h["apple"]["said"])[:120])
+    check(h["app"]["writer"] == "ffmpeg" and h["app"]["placeholders"] == ["codirectors", "studio"] and not h["app"]["sound"]
+          and "FFMP" in h["app"]["said"][0] and any("Baseline" in x for x in h["app"]["said"])
+          and any("blank template" in x for x in h["app"]["said"]) and any("no sound track" in x for x in h["app"]["said"])
+          and h["app"]["ask"] == phone.ASK and h["app"]["line"].startswith("This file is a copy, not the camera's original: a program built on ffmpeg"),
+          "an ffmpeg-based editing app: its maker mark, its profile, its blank credits list and its dropped sound, and the ask",
+          "; ".join(h["app"]["said"])[:140])
+    check(h["other"]["writer"] == "encoder" and h["other"]["copy"] and h["other"]["ask"] is None
+          and h["other"]["said"][0] == "An encoder that names itself Elemental H.264 wrote this file.",
+          "another encoder (a transcoder's, as DVIDS' files carry): named, its time the copy's, and no phone's photo library asked for")
+    check(h["camera"]["writer"] == "camera" and not h["camera"]["copy"] and h["camera"]["line"] is None
+          and h["camera"]["said"] == ["Its creation time is 2026-01-02 17:00 UTC."],
+          "a camera's own tags: not called a copy, its time said as it is", str(h["camera"]["said"]))
+    check([h[k]["consumer"] for k in ("apple", "app", "other", "camera")] == [True, True, False, True]
+          and not phone.history(none_, dict(app, format=dict(tags=dict(major_brand="qt  "))))["consumer"],
+          "written by a phone or consumer software: a camera's tags, Apple's Core Media, an editing app's blank credits list; "
+          "not a transcoder's, nor ffmpeg alone (a pipeline's)")
+    plain = tmp / "plain8.mov"
+    make_clip(plain, tags=False)
+    f = phone.measure(plain, probe(plain))
+    printed = "\n".join(phone.said(f.fields))
+    check(not f.fields["found"] and f.fields["history"]["writer"] == "ffmpeg" and "history" in f.result
+          and "the file's history: A program built on the ffmpeg libraries wrote this file" in printed
+          and f"to ask for: {phone.ASK}" in printed,
+          "`mcdonald phone` with no record: no power for the record, as before, and the file's history and the ask printed",
+          printed.splitlines()[-1][:100])
+    v = tmp / "IMG_0008.MOV"
+    phone_clip(v)
+    g = phone.measure(v, probe(v))
+    check(g.fields["found"] and "history" not in g.fields and "history" not in g.result,
+          "a clip with its record: nothing added, its phone row as it was")
+    true = {n: draw(n)[1] for n in range(1, N + 1)}
+    trk = tmp / "track8.csv"
+    trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.3f},{y:.3f}\n" for n, (x, y) in true.items()))
+    only = ["ingest", "survey", "symbology", "track"]
+    case, _, _ = stages.run_case(str(plain), track=str(trk), workdir=str(tmp / "frames8"), out=str(tmp / "case8"),
+                                 only=only, size=SIZE0, say=lambda *a: None)
+    ing, sy = case.stages["ingest"]["fields"], case.stages["symbology"]["fields"]
+    check(sy.get("method") == "none" and "history" not in ing and "history" not in case.stages["ingest"]["result"]
+          and "phone" not in ing and case.copy_said() is None and not case.consumer(),
+          "run on a drawn clip with nothing drawn on it, written by ffmpeg alone: no history kept, its case as it was")
+    apple = tmp / "apple8.mov"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0", "handler_name=Core Media Video",
+                    str(apple)], check=True)
+    case, _, _ = stages.run_case(str(apple), track=str(trk), workdir=str(tmp / "frames8a"), out=str(tmp / "case8a"),
+                                 only=only, size=SIZE0, say=lambda *a: None)
+    ing = case.stages["ingest"]["fields"]
+    check(case.stages["symbology"]["fields"].get("method") == "none" and ing.get("history", {}).get("writer") == "apple"
+          and case.consumer() and case.copy_said() and case.copy_said() in case.markdown(),
+          "the same written by Apple's Core Media: the history kept at ingest, the video a consumer camera's, and the copy's line in "
+          "the report", str(case.copy_said())[:100])
+
+
+# ---- a display must hold across a phone's clip (the amateur handoff's decision 10; method section 119) ---------------
+DW, DH, DN = 320, 240, 60           # the drawn display's picture and frames, 30 a second
+
+
+def display_frames(kind, seed=5):
+    """{frame: H x W x 3 float32} of a grey textured scene drifting by, with, for `kind`:
+    "display" -- a burned-in sensor display: four green reticle ticks about the middle and a green north pointer 67 px
+    out, turning one degree a second, on every frame (a real-looking display that holds);
+    "blob" -- a phone's daytime scene: four colored lights near the middle that wander (traffic), and a red patch in the
+    pointer's ring on a third of the frames read, at a place and distance that change (clip D's "pointer": colored
+    things of the scene, found by color on 59 of its 175 frames)."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:DH, 0:DW].astype(np.float32)
+    base = rng.normal(0, 1, (DH + 40, DW + 80)).astype(np.float32)
+    from scipy import ndimage
+    base = 90 + 25 * ndimage.gaussian_filter(base, 3) / ndimage.gaussian_filter(base, 3).std()
+    read = list(range(1, DN + 1, 3))
+    shown = set(rng.choice(read, len(read) // 3, replace=False).tolist()) | {1}
+    out = {}
+    for n in range(1, DN + 1):
+        g = base[20:20 + DH, int(n) % 80:int(n) % 80 + DW] + rng.normal(0, 1.5, (DH, DW))
+        f = np.repeat(np.clip(g, 0, 255)[:, :, None], 3, 2).astype(np.float32)
+
+        def paint(x0, y0, x1, y1, rgb):
+            f[int(y0):int(y1), int(x0):int(x1)] = rgb
+        if kind == "plain":
+            pass
+        elif kind == "display":
+            for box in ((135, 119, 147, 122), (173, 119, 185, 122), (159, 95, 162, 107), (159, 133, 162, 145)):
+                paint(*box, (40, 230, 40))
+            a = math.radians(40.0 + 1.0 * (n - 1) / FPS)
+            px, py = 160 + 67 * math.sin(a), 120 - 67 * math.cos(a)
+            paint(px - 3, py - 4, px + 3, py + 5, (40, 230, 40))
+        else:
+            for k in range(4):
+                cx, cy = 160 + 18 * math.cos(k * math.pi / 2) + rng.uniform(-12, 12), 120 + 18 * math.sin(k * math.pi / 2) + rng.uniform(-12, 12)
+                paint(cx - 3, cy - 2, cx + 3, cy + 3, ((230, 60, 40), (240, 200, 30), (40, 90, 230), (230, 60, 40))[k])
+            if n in shown:
+                a, r = rng.uniform(0, 2 * math.pi), rng.uniform(52, 82)
+                px, py = 160 + r * math.sin(a), 120 - r * math.cos(a)
+                paint(px - 4, py - 4, px + 4, py + 5, (220, 40, 40))
+        out[n] = f
+    return out
+
+
+class Shown:
+    """A drawn clip as the symbology step reads one."""
+    def __init__(self, frames):
+        self._f, self.n0, self.n1, self.W, self.H, self.fps = frames, 1, DN, DW, DH, float(FPS)
+
+    def rgb(self, n):
+        return self._f[n]
+
+    def grey(self, n):
+        return self._f[n].mean(2)
+
+    def t(self, n):
+        return (n - 1) / self.fps
+
+
+def test_a_pointer_on_a_phones_video_must_be_a_displays():
+    """On a phone's or a consumer program's video (`phone=True`), a pointer the automatic methods read must move round a
+    fixed centre at a steady radius, on most frames, turning steadily (`symbology.pointer_test`), or it is not taken
+    for a display's: no rotation is read, the stage says why, and its `display` says no display holds across the clip.
+    A real-looking display passes and holds. Without `phone` both are read exactly as before."""
+    from mcdonald import symbology
+    none = np.zeros((DH, DW), bool)
+    masks = dict(blocks=none, graphics=none, colour=False)
+    say = lambda *_: None
+    disp, blob = Shown(display_frames("display")), Shown(display_frames("blob"))
+    d0 = symbology.measure(disp, step=3, masks=masks, say=say, procs=0)
+    d1 = symbology.measure(disp, step=3, masks=masks, say=say, procs=0, phone=True)
+    rate = d1.fields["rotation"][0]["dtheta_dt"] if d1.fields["rotation"] else None
+    check(d0.fields["method"] == "chroma" and d0.fields["frames_solved"] == 20 and "display" not in d0.fields
+          and {k: v for k, v in d1.fields.items() if k != "display"} == d0.fields and d1.result == d0.result
+          and d1.fields["display"]["holds"] and d1.fields["display"]["pointer"]["passed"] and rate is not None and abs(rate - 1.0) < 0.3,
+          "a burned-in display on a phone's video: the pointer on all 20 frames read, 67 px out, turning 1 degree a second, passes; "
+          "the display holds, and every reading is as without the test", f"{d1.fields['display']}; rate {rate}")
+    b0 = symbology.measure(blob, step=3, masks=masks, say=say, procs=0)
+    b1 = symbology.measure(blob, step=3, masks=masks, say=say, procs=0, phone=True)
+    t = (b1.fields.get("display") or {}).get("pointer") or {}
+    check(b0.fields["method"] == "chroma" and 4 <= b0.fields["frames_solved"] <= 9 and b0.fields["rotation"] and "display" not in b0.fields,
+          "a colored patch on a third of the frames: read as a pointer, as before, where the video is not a phone's",
+          f"{b0.fields['frames_solved']}/{b0.fields['frames_tried']}, {b0.result.get('north pointer')}")
+    check(b1.fields["rotation"] == [] and not b1.fields["display"]["holds"] and t.get("passed") is False and t["share"] < 0.5
+          and "not most of them" in t["why"] and "pointer rotation" not in b1.result
+          and b1.result["north pointer"].startswith("none: what the chroma method found on")
+          and b1.no_power and b1.no_power[0][1].startswith("no display's pointer: on a phone's or a consumer camera's video")
+          and "It was found on" in b1.no_power[0][1]
+          and not symbology.display_holds(b1.fields) and symbology.display_holds(b0.fields) and symbology.display_holds(d1.fields),
+          "on a phone's video it is no display's pointer: no rotation, the stage says why, and no display holds across the clip",
+          f"{t.get('why')}")
+    plain = Shown(display_frames("plain"))
+    p0 = symbology.measure(plain, step=3, say=say, procs=0)                 # no masks: the hue method is tried, and finds none
+    p1 = symbology.measure(plain, step=3, say=say, procs=0, phone=True)
+    check(p0.fields["method"] == "hue" and p0.fields["frames_solved"] == 0 and "display" not in p0.fields
+          and {k: v for k, v in p1.fields.items() if k != "display"} == p0.fields and p1.fields["display"]["holds"] is False
+          and p1.fields["display"]["pointer"] is None,
+          "nothing colored and no masks: the hue method finds no pointer either way, and on a phone's video no display holds",
+          str(p1.fields.get("display")))
+    ok = symbology.pointer_test(np.zeros((12, 7)), 20, dict(r_frac_sd=0.001, resid_rms=0.4, dtheta_dt=1.0))
+    jumpy = symbology.pointer_test(np.zeros((18, 7)), 20, dict(r_frac_sd=0.001, resid_rms=40.0, dtheta_dt=13.0))
+    wide = symbology.pointer_test(np.zeros((18, 7)), 20, dict(r_frac_sd=0.14, resid_rms=1.0, dtheta_dt=1.0))
+    check(ok["passed"] and not jumpy["passed"] and "jumps by 40 degrees" in jumpy["why"] and not wide["passed"]
+          and "not steady" in wide["why"] and not symbology.pointer_test(np.zeros((2, 7)), 20, None)["passed"],
+          "the test's parts: most frames, a steady distance from its center, a steady turn")
+
+
+def _shown_video(frames, path, apple):
+    raw = np.stack([np.clip(np.round(frames[n]), 0, 255).astype(np.uint8) for n in sorted(frames)])
+    plain = path.with_suffix(".plain.mov")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{DW}x{DH}", "-r", str(FPS), "-i", "-",
+                    "-c:v", "png", "-f", "mov", str(plain if apple else path)], input=raw.tobytes(), check=True)
+    if apple:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0", "handler_name=Core Media Video",
+                        str(path)], check=True)
+
+
+def test_run_keeps_a_phones_clip_with_no_display_in_the_population(tmp):
+    """`run` (`stages.run_case`): a file Apple's software wrote, with a colored patch the symbology step reads on a third
+    of its frames, is a phone's clip -- the history kept, the copy's line -- where before the patch took it out of the
+    population; the same picture written by ffmpeg alone is read as before (no test, no history); and Apple's file of a
+    real-looking burned-in display is not a phone's clip."""
+    from mcdonald import stages
+    only = ["ingest", "survey", "symbology", "track"]
+    got = {}
+    for name, kind, apple in (("blob_apple", "blob", True), ("blob_plain", "blob", False), ("display_apple", "display", True)):
+        v = tmp / f"{name}.mov"
+        _shown_video(display_frames(kind), v, apple)
+        case, _, _ = stages.run_case(str(v), workdir=str(tmp / f"frames_{name}"), out=str(tmp / f"case_{name}"), only=only,
+                                     say=lambda *a: None, procs=0)
+        got[name] = case
+    a, p, d = got["blob_apple"], got["blob_plain"], got["display_apple"]
+    sa, sp, sd = (c.stages["symbology"]["fields"] for c in (a, p, d))
+    check(sa["method"] == "chroma" and not sa["display"]["holds"] and sa["rotation"] == []
+          and (a.stages["ingest"]["fields"].get("history") or {}).get("writer") == "apple" and a.consumer() and a.copy_said(),
+          "Apple's file with a colored patch on a third of its frames: no display holds, the history is kept, and it is a phone's "
+          "clip with the copy's line", str(sa.get("display"))[:120])
+    check("display" not in sp and sp["rotation"] and "history" not in p.stages["ingest"]["fields"] and not p.consumer(),
+          "the same written by ffmpeg alone (not a phone's or a consumer program's): read as before, no test, no history",
+          f"{sp['method']}, {sp['frames_solved']}/{sp['frames_tried']}")
+    check(sd["display"]["holds"] and "history" not in d.stages["ingest"]["fields"] and not d.consumer(),
+          "Apple's file of a burned-in display that holds: not a phone's clip", str(sd["display"])[:120])
 
 
 def main():

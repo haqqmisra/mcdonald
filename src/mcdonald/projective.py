@@ -52,6 +52,8 @@ import math
 import numpy as np
 from scipy import linalg, optimize
 
+from .clip import seconds
+
 FAR = 20.0           # t_z beyond this many track lengths from the track: no closing seen, the fit is constant speed's
 HAIR = 0.01          # Π_L under this (a turn radius over 100 body widths) is a hair off straight: the camera's or the lens's as easily as the object's
 # the turn radius in body widths that known things fly (the kinematic notes, from v^2 / (a D)): the scale the number is read on
@@ -89,7 +91,7 @@ def _points(track, fps, t0=None, t1=None, n0=None, n1=None):
     else:
         a = np.asarray(track, float)
     a = a[np.isfinite(a[:, 1]) & np.isfinite(a[:, 2])]
-    t = (a[:, 0] - 1) / float(fps)
+    t = seconds(fps, a[:, 0])                      # each frame's own time where the clock is uneven (clip.Rate)
     s = np.ones(len(a), bool)
     if t0 is not None:
         s &= t >= t0

@@ -17,6 +17,7 @@ of the clip, and are the measurement core of this package.
 | Does the object move WITH the texture around it or THROUGH it? | `mcdonald comotion` | the clip, a track, the object's diameter |
 | How many pixels is a degree, from the camera's own slew? | `mcdonald slew` | the pointer (`symbology`) and the scene (`layers`) |
 | Where does the camera's field change, and by how much? | `mcdonald zoom` | the clip |
+| Which frames are the original footage, and which a title card, a replay, a slowed stretch? What did the editor draw on it? | `mcdonald edits` (section 102) | the clip |
 | shared routines | `mcdonald.forensics`, `.kinematics`, `.scale`, `.figures` | — |
 
 ```bash
@@ -984,7 +985,8 @@ The window's players also play the sound (`speaker.py`, `mark_qt.SoundControl`):
   SDL gives it (`speaker.outputs`), passed in `SDL_AUDIO_DEVICE_NAME`. SDL plays nothing for a name it does not know,
   so one ffplay refuses is played around, on the system default, for the rest of the session (`speaker.refused`).
 
-**Tested.** `tests/test_audio.py` (95 checks, portable, on 2026-11-23; the 54 of 2026-10-16 are listed here, and each later section says what it added):
+**Tested.** `tests/test_audio.py` (95 checks, portable, on 2026-11-23; 389 with round 5's, on 2026-11-28; the 54 of
+2026-10-16 are listed here, and each later section says what it added):
 - a four-bladed propeller with its second tone, and a six-bladed one heard alone, with and without it;
 - a lone line 1.2 % off;
 - the codec's frames, at the file's rate and at another;
@@ -1284,6 +1286,107 @@ Biscainho 2010; Esquef, Apolinario & Biscainho 2014). A jump of one source's lin
   controls give the scan's false-step rate. PR111, PR166 and FLIR: no timing step over floors of
   0.10-0.18 ms. Most tracks have no two clocks to read (no carriers).
 
+*A step's instant on the lines, and the period with its error* (`_place_step`, `_period_fit`; IDEAS Ac12, round 5,
+2026-11-27, agent `history`). The scan reads the phase every 0.05 s through a 1-Hz low-pass with fits 0.4 s away, so it
+knows a step's instant to about +-0.2 s, and PR113's eight joins gave it a period of 19.986 s. Each step is now placed
+on its agreeing carriers' own phase: blocks of PLACE_BLK (10 ms) over +-2 s (PLACE_HALF 0.8 s plus PLACE_SPAN 1.2 s; 20-
+and 40-ms blocks, PLACE_BLKS, where no carrier is steady enough in 10), a cubic for the wander (PLACE_DEG) plus a jump
+at every block edge within PLACE_HALF of the scan's instant, the carriers' residuals summed as a chi-square, the least
+sum refined between edges by a parabola, its error where the sum rises by 1 (at least a block over the root of 12). A
+placement more than PLACE_REACH (0.4 s) from the scan's instant is not taken (planted cuts on D026 and FLIR were placed
+0.3-0.5 s off on a wandering carrier); a step that cannot be placed keeps the scan's instant, known to STEP_SCAN_ERR
+(0.2 s). The period is refitted on the placed instants by weighted least squares (errors scaled by the scatter where it
+is wider), its mark nearest the record's start given with its error, and its chance: given the two steps that set it,
+each other mark holding one of the record's steps within the window a step had to fall in, at the record's own rate of
+steps, over every period tried (under `PERIOD_P`, 0.001, it is said as "pieces joined"). Where the period plus the step
+(plus up to PIECE_N = 2 periods of the lowest agreeing line) lands within PIECE_SIGMAS (two) errors of a whole number of
+PIECE_UNIT (1 s), the period known to PIECE_MAX_ERR (2 ms), the pieces' length is said with the chance of so close a
+fit. PR113: 20.0000 +- 0.0010 s (was 19.986), marks at -0.001 +- 0.005 s, chance 2e-14. D009: 19.98786 +- 0.00022 s (was
+19.981), marks at -0.700 s, so its pieces were cut on a longer recording's timeline; period and step fit pieces of
+19.99993 +- 0.00024 s that each lost 12.07 ms (the step read -4.60 ms plus one 60-Hz period; a fit that close to 20 s by
+accident 0.005), as the PURSUE analysis found by hand (11.75 +- 0.29 ms). Placed, a step's instant is known to a median
+5.3 ms on planted joins through the release encode (7.2 through the phone, 3.9 on ENF-WHU's), against 45-84 ms for the
+scan. The steps called are those of 9c3653c; only their instants, their dt, and the period's reading move. A placed
+step's dt is its carriers' jump in the placement's own fit (`STEP_DT_PLACED`), each on the branch nearest the scan's:
+planted cuts in ENF-WHU's phone recordings read +0.020 ms (16-84 % -0.071 to +0.091) where the scan read +0.197 (+0.098
+to +0.353), the +0.16-ms bias of 2026-11-22; PR113's eight then read 0.65-0.74 ms (median 0.688 +- 0.013). Tried and
+dropped: a wider dt search on two-source steps (25 ms; the 237 planted events were hit alike, unwrapped dt within 0.2 ms
+39 % against 38 %).
+
+*Chunk marks, found blind and placed to the sample* (`chunk_marks`; IDEAS Ac11, round 5, agent `history`). A sound
+processed in pieces and joined can mark each join in its level: on PR36, PR44, PR113, and AARO's PR-002 the level falls
+12-36 dB within a quarter of a millisecond and comes back over 2-20 ms (a fade-in from nought, as a decoder makes at the
+first frame of a piece encoded on its own; on PR44's left channel a steady offset falls to nought and ramps back). Each
+channel is read on its own at the file's own rate (two carrying the same sound, once): block levels of MARK_BLK (0.25
+ms); a drop where the next MARK_AFTER_S (1 ms) stands MARK_DB (12 dB) under the median of the MARK_REF_S (20 ms) before
+and the block before is still within MARK_ABRUPT_DB (6 dB) of it, back within MARK_BACK_DB (3 dB) in MARK_BACK_S (40
+ms); its sample where the energy over MARK_PLACE_S (0.5 ms) before most exceeds that after. A channel with more than
+MARK_RATE_MAX (two) drops a second (speech, music, loud sound: 3-60 a second on the NASA tapes, PR072, PR117-PR119,
+AARO's Satellite, Gimbal, and Go Fast) is not read. A block holds MARK_MIN_B (six) samples at least and a fall must hold
+over MARK_AFTER_N (24) samples (at 8 kHz, ENF-WHU's phone recordings, two-sample blocks fell 12 dB by chance 11-18 times
+a second; with these, 0.01-0.6 a second, and a 13-ms fade-in is still seen, a 2.5-ms one not); at 44.1 and 48 kHz
+nothing changes. Every drop-to-drop gap over 1, 2, and 3 (MARK_M) votes for a period of a second or more (MARK_P_MIN);
+the MARK_TOP (200) most voted are grown out from their drops (a drop within MARK_TOL, 0.3 ms, of each mark, the period
+refitted each round); the chance, given the two drops that set it, of so many of the other marks holding a drop at the
+channel's own rate, times the number of periods there were to try, must be under MARK_P (0.001), and no more than
+MARK_SIMS_P (1 %) of MARK_SIMS (199) records of as many drops at random instants may do as well (the bound alone called
+1 of 200 random records of one drop a second over 60 s). Where the deep marks fall on twice the period of the clock
+lines' steps (PR113's every other join is shallow), or the marks between them stand at their instants (each fall against
+the same fall at MARK_SUB_NULL, 2,000, of the record's own instants, over MARK_SUB_DB and the null's MARK_SUB_Q
+quantile, the chances combined by Fisher's method), the period is the shorter one; where the lines' steps fall on the
+same joins, their step (the sound lost) added to the marks' period gives the pieces' length.
+- *PURSUE and AARO* (rerun of the corpus, round 5): PR36 left 19.9992958 +- 0.0000087 s (6 of 6, chance 2e-17); PR44
+  left 19.9992915 +- 0.0000032 s (15 of 15, 2e-56; right 11 of 15); PR113 both 19.999298 +- 0.000011 s (4 of 4 deep, on
+  every other of the lines' eight joins; chance 5e-8); PR-002 left 19.999292 +- 0.000072 s (3 of 3, 5e-4). Their marks
+  start at the files' first samples (offsets +0.02 to +0.10 ms). Together 19.9992924 +- 0.0000029 s (chi-square 0.5 on
+  3): pieces of 20.000 s (960,000 samples at 48 kHz) each losing 33.96 +- 0.14 samples, 34; PR113's lines measure the
+  loss apart, +0.688 +- 0.013 ms (33.0 samples; the scan's own reading +0.723 +- 0.023), so its pieces were
+  19.999986 +- 0.000017 s. No other read channel of the 36 tracks gives a period (best chance on the others: 1).
+- *Where there are none*: 2,091 development files (ENF-WHU, DVIDS spans, AeroSonicDB's training clips), 576 channels
+  read, no period (least chance 0.004); 1,000 records of random drops at one and at two a second over 60 s, none; the
+  outdoor microphone's 593 pieces (Argyle, integration round r9a), none.
+- *Planted* chunk processing through a later AAC encode: a period on 5 of 25 read channels with fade-ins alternating
+  2.5 and 13 ms, on 19 of 25 with 13-ms fade-ins (corpus 2 of 2, DVIDS training spans 7 of 9, dev_2026-11-25 10 of
+  14); controls none; each mark within 2-20 samples of its join.
+- *Tested* (`test_audio`): a quiet channel cut into 20-s pieces, each losing 34 samples and fading in, beside a busy
+  one: 6 of 6 marks, the period to 7 us, each mark within one sample of its join, the busy channel not read; the quiet
+  channel unprocessed, or with twelve such notches at random instants, gives none; an 8-kHz record.
+
+*Two supplies in one short piece* (`part_supplies`; IDEAS Ac13, round 5, agent `history`). In PR106's one 5-s piece
+(bins 0.2 Hz) the full-resolution step blended its two supplies, 0.22 Hz apart, into 399.75 Hz, read the second's x5
+(1997.9 Hz) as a sideband of the bus and its 199.80-Hz family as unlocked. Each harmonic's peaks within PART_SPAN
+(0.4 Hz) of k times the bus, divided by k, are split into the two groups the most harmonics hold, each read from the
+harmonics where the two stand PART_LOBES (two bins) apart (PART_MIN_K, three, or more each; PART_BOTH, two, holding
+both): PR106 399.806 Hz (x3, 5, 6, 9) and 399.597 Hz (x5-x10), the ledger's 399.82 and 399.58-399.61; its 199.80-Hz
+family is half the second (locked to the power supply). It runs after the namings, so the targeted search reads the
+record as before; only PR106's readings move on the corpus (its bus, sideband, clock kind, and the frame-rate folds of
+the bus). Tested on 4.5 s of two drawn supplies (both within 0.03 Hz; one supply alone is not parted).
+
+*A propeller's members are no supply* (`_bus_comb`, `BUS_COMB_P`, `BUS_COMB_HELD`; round 5, found by agent `props`,
+built by agent `history`). A T-6 cockpit (DVIDS 568694) had its propeller's 400.26 Hz (3 x 133.42, the 12th of its
+shaft orders on 33.36 Hz) read as an aircraft's 400-Hz power, and a drawn T-6 its x3 and x6: the bus had no guard like
+the mains' denser comb (`_denser_comb`, which also asks half the comb's places under f0 to be filled, where a
+propeller's shaft orders fill few). Lines that would make a supply are that comb's where they sit, with DENSE_MORE (4)
+more of the record's free lines, two of them under the supply's fundamental, on a comb f0 / m (m = 2-16), so many that
+the record's own lines fall on it by accident under BUS_COMB_P (0.001: each other line within its tolerance of a
+multiple, Poisson, times the spacings tried), and the comb's members over 500 Hz are not held as a crystal (under
+BUS_COMB_HELD, half, of them; a supply's own family, FLIR's quarter or PR111's half of its bus, is held). The refused
+supply is kept as `not_bus`. 568694: refused, the comb on 33.355 Hz holding 6 lines, 4 under it, chance 4e-5. On 2,124
+development recordings (the 36 tracks, ENF-WHU's 180, 429 DVIDS recordings, AeroSonicDB's 1,479 training clips) the
+guard fires on that one alone and keeps 55 buses; no reading of the corpus moves; a drawn propeller wandering at
+66-99 Hz, which had made false buses at 395.6-405.3 Hz, makes none.
+
+*One filter at two loudnesses* (`_two_loudnesses`; IDEAS Ac15, round 5, agent `history`). Where the background (the
+median over 1-s segments: the completion round's `_background_apart`, below) ends EDGE_TWO_HZ (200 Hz) or more under the
+loud passages at a steep edge or a wall, the two spectra's difference within EDGE_ABOVE (600 Hz) above the lower edge
+is set against what it was 0.5-2 kHz below it (EDGE_BELOW), counted where the loud passages still stand EDGE_FLOOR_DB
+(10 dB) over their floor. Through one filter the difference holds (the quieter sound only crosses the -30-dB mark
+sooner); through a stage of its own the background falls away by its wall's depth. A rise of EDGE_PART_DB (10 dB) or
+more is two stages (PR111: 56.5 dB at its 11.22-kHz wall), under EDGE_ONE_DB (5 dB) one filter (Gimbal 2.9 dB, 14.07
+over 13.80 kHz; NASA D010 4.7 dB; AARO PR-017 4.1 dB), between the two undecided (`edges_compared`); the background is
+said apart only where it is not one filter. Tested on a drawn steep filter heard quiet and loud (one filter, the edges
+340 Hz apart) and on PR111's drawn case (two stages).
+
 **A targeted search** (`airframe_search`; added 2026-11-22, the acoustics survey's Ac7, harmonic-sum detection). A line
 must stand 12 dB over its surroundings in half the 4-s windows; a weak propeller does not, though its power, averaged
 over every window and summed over its harmonics, stands clear of the noise. For each airframe of the table not already
@@ -1323,6 +1426,89 @@ named:
 - *Read*: the AC-130J's live fire (DVIDS 826283, 62-220 s): regular bursts at 133-207 a minute, most within the
   GAU-23/A's; PR117-PR119: no shot. Tested on drawn clicks 0.3 s apart (200 a minute), a record starting loud
   mid-word (cut), a half-second fade in and out (not cut), and noise (nothing).
+- *One sound event, one count* (round 5, 2026-11-27, agent `events`; `_impulse_onsets`, `_impulse_events`). On Kabealo
+  et al.'s gunshots (the benchmark, read once on 4a5422c) the reader gave 2.5 onsets a labeled shot. Set on the clips no
+  protocol scored (the 521 one-device clips under 4 s and the 1,301 single array channels: development data, though they
+  share the scored clips' sessions and range), the extra onsets were a shot's echoes off the range's berms and
+  buildings, 0.05-0.7 s later at each device's own delays, a median 12.5 dB weaker and short (15 ms over the median,
+  against a shot's 55 ms), and small sounds (wind, handling) 20-45 dB under the shot beside them. Shape does not mark an
+  echo: the next shot is a closer copy of a shot than its echo is (band profiles correlate 0.89 against 0.50). So an
+  onset is timed at the largest excursion of its first two blocks (`IMP_PEAK_S`, its blast's peak: a block's start led
+  the labels by a median 5 ms); an onset within `ECHO_S` (1 s: a reflector within 170 m) after an impulse, `ECHO_DB` (6
+  dB) or more under it and held over the median for at most `ECHO_HELD_S` (0.1 s; a weaker shot that follows, quieter
+  because a phone's gain dropped, holds a median 135 ms), is its echo; and an event more than `MASK_DB` (20 dB) under an
+  impulse within `MASK_S` (2 s) is not counted. An *impulse* rises `IMP_SHARP_DB` (20 dB) within two blocks: Kabealo's
+  shots a median 30.5 dB (84.5 % at 20 dB or more), the PURSUE and AARO tracks' speech a median 4.8-9.8 dB (0-5 %).
+  Grouping after every onset had turned speech's syllables into regular bursts (NASA D029 12 -> 28). Inside a cabin
+  (`CABINS`: an aircraft, a car) an echo is looked for only within `ECHO_CABIN_S` (0.15 s, a C-17's hold and back): with
+  1 s, six sounds 0.35-0.96 s after a shot of the AC-130J's live fire were taken for its echoes where the gun fires
+  every 0.3 s. Bursts are read on the events' blocks, as before (the peak's place moved a spacing by up to 10 ms and
+  flipped D029's vote on the GAU-23/A's rate). Records of `IMP_MIN_S` (2 s) or more are read (4 s before: PR119's 2.78 s
+  and 522 of Kabealo's 847 clips were not). On the 1,822 development clips, within 10 ms: precision 0.42 -> 0.72 (95 %
+  over the 391 recordings: +0.26 to +0.34), recall 0.81 -> 0.85 (+0.02 to +0.06); events 1.92 -> 1.18 a labeled shot;
+  burst counts agree in 83 % -> 95 % of clips; within 50 ms recall 0.912 -> 0.897 (a shot lost in 70). Unchanged where
+  nothing should move: every other field of the 152 PURSUE and 34 AARO records; the same 8 records said to be within a
+  gun's rate (no new one); the AC-130J's live fire read exactly as before; 425 development cabin spans, the same 12 with
+  a gun's rate; AeroSonicDB's 1,479 training clips, 130 -> 132 with a regular burst (two flyovers whose dense onsets
+  thinned into short regular runs). PR117-PR119: no shot, cut at both ends (PR119 read for the first time).
+- *A run of syllables is not a burst of shots* (round 5, IDEAS Ac23, agent `events`; `_voiced`, `VOICE_F0`, `VOICE_S`,
+  `SYLLABLE_VOICED`). Eight PURSUE records -- NASA debriefings and air-ground tapes (D008, D010, D011, D013, D025, D026,
+  D027) and Ruppelt's lecture (PR160) -- carried "most within the rate of the GAU-23/A": their syllables come in regular
+  runs at 80-200 a minute. On every regular burst of the development material (the PURSUE and AARO tracks, 425 DVIDS
+  spans and the AC-130J's live fire, Kabealo's development clips, the 825 ATCOSIM and UWB-ATCC development utterances
+  read), what told them apart was voicing: the 60 ms after a syllable's onset repeat at the speaker's pitch period. The
+  median over a burst's events of the best normalized correlation at a lag of 3.3-12.5 ms (80-300 Hz) was 0.69 for 312
+  runs of speech (5 % under 0.28) and 0.19 for 447 bursts of gunfire (99 % under 0.39; the AC-130J's 0.27-0.35, the
+  AC-130W's 401135 0.17-0.27). Silero's gate separated them as well (every speech run inside its speech, no gun burst)
+  but is optional; rise time, hold, level, spectral tilt and flatness, and the sameness of a burst's events overlapped.
+  A regular run with a median of 0.4 or more is said as syllables and set against no gun. Two more rules, each a
+  correction of a mismatch: "most within" now means more than half of the regular bursts (at exactly half, D013's two
+  runs of 7.5-ms clicks had carried it), and a gun's rate is set only on an aircraft, where alone it has been said (the
+  field had been set on 60 of ENF-WHU's 338 recordings and 56 of AeroSonicDB's 1,479 clips). After: none of the eight,
+  and no record of the corpus, within a gun's rate (every other field unchanged); the AC-130J's live fire and the
+  AC-130W's 401135 unchanged; of the 425 DVIDS spans, gun's rates 17 -> 8 (firing 1 -> 1; spans labeled only with a
+  gunner in the cabin 4 -> 2: UH-60 87263, a voiced run, and AC-130W 763614, a vote of one in two; spans with no gun 12
+  -> 5); no new one on any set; Kabealo's development scores unchanged. Two bursts in firing spans (245 and 214 a
+  minute, faster than the GAU-23/A's, voicing 0.45) are now said as syllables.
+
+**Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad off]
+[--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as noise, and the toolkit
+had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py`
+(Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error.
+`speech` runs Whisper through faster-whisper (the optional `mcdonald[speech]`; the weights are fetched the first time),
+in int8 on a processor. It runs only when asked: `measure` does not call it, so no other reading waits for it or depends
+on it. Its settings were measured on development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's
+training shard 0 and 565 of UWB-ATCC's test split (real VHF traffic over Czechia: the nearest free corpus to ATCO2,
+whose free hour was scored whole). The development sets behave as the scored ones: large-v2 read zero-shot as van Doorn
+et al. read it gives 19.2 % on ATCOSIM's development shard against their 18.0 % on its validation split. Normalized word
+error, ATCOSIM / UWB-ATCC, with the gate and beam 5:
+- small.en 25.2 / 70.1 %; medium.en 20.2 / 60.7 %; large-v3-turbo 19.4 / 60.8 %; large-v2 17.4 / 53.0 %; large-v3
+  16.3 / 56.6 %; distil-large-v3 27.0 / 67.1 % and distil-large-v3.5 23.2 / 67.3 % (no better than small.en, and a
+  prompt does not help them).
+- *The radio prompt* (`SPEECH_PROMPTS["radio"]`: a short transcript in air-traffic phraseology, the NATO alphabet, and
+  numbers spoken digit by digit, passed as the text before the recording) helps every model but the distilled ones,
+  most on real radio: small.en 22.1 / 54.3 %, large-v3-turbo 17.6 / 52.0 %, large-v3 16.1 / 49.9 %.
+- *The gate stays on* (`SPEECH_VAD`). Without it every model wrote words on noise: on 15-21 of the 22 PURSUE and AARO
+  channels that hold no speech (by the crew-speech study's reading) and on 22-120 of 120 AeroSonicDB background
+  clips, against none of either with it (with the radio prompt too). Without it Whisper also reads keyed radio the gate
+  drops (it heard none of D009's 115 s of air-ground speech; on UWB-ATCC large-v3 left 68 of 565 utterances empty with
+  it, 15 without; 53.8 % and, with the prompt, 46.8 %): `--speech-vad off` is for such a recording, and the reading
+  then says that words on noise are possible. Ungated, a segment is kept only where the speech band (300-3,400 Hz)
+  stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
+  no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
+  no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
+- *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
+  of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
+- *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
+- int8 on a processor reads as float16 on a graphics card (small.en: 27.1 against 27.6 % on the same 48 utterances).
+  Not bit for bit across processors: held to AVX2, large-v3 read 9 words of Go Fast where it read 47 with arthur's AMX
+  units (its decoding fell back to higher temperatures), so a hard record's reading can differ from computer to
+  computer.
+- *Cost* (int8, 4 threads; NASA D012, 211 s of crew and air-ground speech; arthur's Xeon with its AMX units, and held to
+  AVX2 as on most desktop and laptop processors): small.en 2.4 and 4.3 s a minute of sound, large-v3-turbo 4.1 and
+  11.4, large-v3 12.4 and 20.8. Hence the defaults (`SPEECH_MODEL` large-v3-turbo; `SPEECH_FAST` small.en,
+  `SPEECH_BEST` large-v3), the gate on, beam 5, and no prompt unless asked: no reference text says what the radio
+  prompt does to speech that is not air traffic.
 
 **A source passing the microphone: speed and closest range** (`mcdonald audio VIDEO --flyover LO-HI [--rest HZ]`;
 the survey's Ac8). Ferguson's (1992, JASA 92:1403) single-microphone method:
@@ -1410,6 +1596,7 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   straight-path test (residual structure in time, or approach and recession fitted apart) did not separate turning passes.
   Test set: RECORD 139 (DLR's A320 flyover with its trajectory), read once on 4a5422c: 138 of 231 channels held no
   line to follow; the 93 fits made were all wrong (median an eighth of the true range and speed) and all refused.
+  Why, and the reading that measures those passes, is round 5's (`passes`, below).
 - *The mains frame by frame* (`mains_track`): each harmonic's own track (16-s frames stepped 1 s, rectangular window),
   and the mean of the two that wander together best (correlation >= 0.5) -- a grid moves every harmonic alike, a device's
   line near k x the nominal holds still, noise jumps; else the 2nd harmonic (a transformer's acoustic hum). On ENF-WHU
@@ -1425,11 +1612,530 @@ others none, but the C-27J's two, named as the C-130J whose engines and propelle
   Kabealo precision 0.30, recall 0.76 within 10 ms (2.5 onsets a shot); small.en 48.8 % (ATCO2) and 23.9 % (ATCOSIM)
   normalized word error, against large-v2's 29.1 % and 18.0 % zero-shot.
 
+**Round 2 (2026-11-25/26): naming airframes more often.** Real cabin recordings planted in the 35 tracks at 24 dB were
+named in 41 % of runs (281 of the 692 the tool names alone), and a sealed held-out set of on-board recordings read alone
+gave 40 of 72 right, none wrong (2026-11-24). The diagnosis (the PURSUE analysis, `analysis/corpus/audio_diag_named41`),
+a span-by-span reading of both spent held-out sets, and a stack of every development recording on the order axis found
+what stood in the way; each rule below was set on development recordings only (the training cabins, the held-out sets of
+2026-11-22 and 2026-11-23, the planted studies), a new sealed set having been sourced first, and checked on a second
+open set that no rule was tuned on (`dev_2026-11-25`, 64 spans of table airframes and 41 look-alikes), on Argyle's 593
+outdoor pieces, and on AeroSonicDB's 1,479 training clips. The rounds are in `docs/handoff-audio-paper.md` ("Round 2:
+log").
+- *The search's fundamental* (`_search_places`, `_search_humps`, `_search_f0`). Where every harmonic stands over
+  SEARCH_CAP the capped sum is exactly flat, over the whole stretch in which the same bins fall in the harmonics' windows
+  (a CH-47's: 44 grid points, 2.2 % wide), and the grid's "best" place was the flat stretch's low end: CH-47 DVIDS 909460
+  read 11.188 Hz on every track because 2 x 11.1875 + 0.125 = 22.5 (the number came from the bin grid), and the tone,
+  61.44 times further out, was looked for 4 Hz away. The search's F was more than 0.15 % off on 40 held-out spans, 32 of
+  them low; on the CH-47 0.4-1.2 % low on 15 of 23. Now a flat stretch is one place, at its middle; a harmonic's place is
+  its hump's center of power, with an uncertainty from its width and height; and a ladder lets a harmonic join the fit
+  only within 3 sigma of where the fit so far puts it, with weights of order squared over variance (the weighted estimator
+  for a harmonic comb: Li, Stoica, and Li 2000). A fitted F outside the entry's own range names nothing (`in_range`: a
+  P-3's shaft orders had been refined 1.7 % past an Osprey's blade-pass). Misreads over 0.15 % among the planted runs:
+  117 -> 23, of which 22 have no tone to find.
+- *A rotor's second tone followed in step* (`follow_comb`, `tone_in_step`): order tracking without a tachometer. The
+  comb's own phase is followed through the record from its members (each brought to rest, the phase steps divided by the
+  order and averaged with weights of order squared times signal-to-noise), the sound is put on an axis of blade-pass
+  cycles, and the tone is read at its order in 16-s blocks against the same reading at orders 2-8 % off. On 19 CH-47
+  spans the heard ratio is 61.4414 within 3 parts in 10^4 while the rotor wanders 0.1-0.5 %, and the tone stands 3.3 dB
+  higher followed than plain (H-60 +1.1 dB, MV-22 at 333 rpm +1.7 dB). It is a lock of frequency, not of phase at the
+  microphone: against the ratio times the comb's phase the tone keeps 35 % of its power over 4 s and 7 % over 30 s, so
+  one long spectrum gains little, and what the following buys is the wander undone, a ratio known three times closer, the
+  comb's F found again by itself, and a test of whether a line at the place belongs to the comb at all. It names only
+  where a steady line at the place would have lost FOLLOW_LOSS_DB = 6 dB in the same resampling and the tone stands
+  FOLLOW_GAIN_DB = 1 dB higher followed than plain: **a comb that holds still claims nothing** (every steady line keeps
+  step with it). The four-engine C-130s keep the windows' tests: their heard blade-pass is the sum of four propellers and
+  not the phase of the engine whose tone is heard (followed, T56 -0.1 dB on 13 spans, C-130J -0.1 dB on 12).
+- *An airframe's geared tones read together* (`tones_together`; table key `geared`). Stacked on the order axis, the 34
+  development CH-47 spans (27 units) carry a set of orders that recur from unit to unit: the 6,912-rpm synchronizing
+  shafts' own turning at 10.24 x the blade-pass with its 2nd, 3rd, and 6th multiples (10.2398 from the transmission's
+  tooth counts; the table's 61.44 x is the 6th), the 12,263-rpm shafts at 18.167 x, the engines' output shafts at
+  22.32 x, and four tones whose source was not found (124.11, 131.40, 133.83, and 158.72 x); the H-60's are its tail rotor
+  (4.611 x, and twice it), 57.51 x (992 Hz, on 11 of 11 units), 20.26 x, 11.44 x, and 113.67 x. The table tone is the one
+  that depends on where the camera is (a CH-47's 61.44 x passes on 0 of 5 spans with a cockpit in them; 10.24 x stands in
+  4 of 4). One tone accepted alone in place of the table's is clean for no airframe (on the bare tracks a single order
+  passes at 0.6-2.6 % of comb places under 350 Hz, about 3 % at 550-700 Hz, 4-10 % over 800 Hz); the sources counted
+  together at one common fundamental are: a CH-47 with 5 of its 7 sources standing where its comb stands, or all 7
+  whatever the comb; an H-60 with 4 of 5, or all 5. A shaft's line and its multiples count once (a hum with harmonics
+  matches a 1 : 2 : 3 pattern as one thing). Chance: 0 of 6,560 and 0 of 7,008 placements off the airframe's range.
+- *The table* (`PROPELLERS`, `_match`). A third Osprey entry: its proprotors run at three settings in steps (333, 397, and
+  about 410 rpm: 218 windows on 24 clips at 20.41-20.60 Hz, with the same 55.49 x tone; 2 of 821 windows lie between the
+  upper two), so the earlier note that near 409 rpm there was too little of the tone to say was wrong. Its window is its
+  own, +-0.75 % (a CH-53E's main rotor beats 1.2 % above it), read wherever MATCH was. The CH-47's entry accepts the 1st
+  and 3rd members of its tone's family together (115.2 and 345.6 Hz) where the 6th is not heard; the 3rd alone named an
+  H-60 a CH-47, so never alone. A comb whose standing members all lie on multiples of one m >= 2 is the comb of m x F (a
+  C-130J's 102.06-Hz blade-pass is x5 and x10 of 20.41 Hz, where the new entry looks; m = 2 is spared where the
+  blade-pass lies under the band). What turns at the tones (the PURSUE analysis,
+  `analysis/methods/audio_order_tracking_refs.md`): the T56 C-130's 8.129 x and the C-130J's 5.390 x fit a nine-piston
+  engine-driven hydraulic pump on a geared pad (2.403 an engine turn against 2.4006-2.4015 measured; the C-130J's on the
+  condition of nine pistons), which the P-3 does not have; the H-60's ratio from tooth counts is 4.6136. The P-3's own
+  1,590-Hz tone is its supply's 4th harmonic and holds its frequency while the blade-pass moves.
+- *A rotor's comb read member by member* (`_long_comb`): each harmonic to x24 ranked among the record's own places
+  beside it, the ranks combined by Fisher's method over all members and over those off every 2nd, 3rd, 5th, and 7th.
+  Where it stands it does for the sum's z and for the fundamental's two tests, so a camera that never recorded a rotor's
+  17-20 Hz, or a phone's 150-Hz cut, no longer hides it (through the phone chain the planted cabins are named 297 times
+  of 770 at 24 dB against 124). The denser-comb and other-comb guards spare the rotor's OWN shaft orders only (blade-pass
+  over blades and its multiples, 10 dB under the comb): spared wholesale they name an MV-22 a CH-47.
+- *The tone's chance.* On a record under SEARCH_SHORT = 20 windows the search's tone must stand unrivalled among the
+  places beside it (`_tone_rivals`: ratios 2-8 % off, the comb's own shaft orders left out): a 10-s background clip with a
+  three-bladed rotor's comb on an Osprey's blade-pass and a peak of z 9.6 at the tone's place had been named, where the
+  same test passed at 5 of 42 places beside it. On the lines' path a tone in fewer windows than COMPANION_SHARE is heard
+  where so many windows are less likely than 1e-7 at the record's own rate (15 % of them and five at least), or where it
+  is held through one passage of the record with the comb (`_tone_stretch`); a second tone that is a member of another
+  comb of the record is that comb's (`_tone_on_other_comb`: a lone 147.5-Hz line with the 21st harmonic of the clip's own
+  26.3-Hz series had been named a C-2A, by the code of record too); and a fixed-wing comb and tone heard at different
+  times are not one aircraft's (`_apart`), which refuses the planted MQ-9-like comb completing a pair through PR111's
+  own 554-Hz line (IDEAS Ac14): the first test with power there, and only where the track's line comes and goes.
+- *Tried and not shipped.* A fixed-wing comb of two members in place of SEARCH_MOST (it named an Argyle piece a T56
+  C-130: 68.75 and 137.5 Hz with a steady 559.6-Hz line through ten minutes at night); the tone looked for over the
+  comb's own 3 sigma with F then taken from the tone (three wrong candidates stopped only by later tests); a governed
+  propeller's tone held in long blocks (nothing measured tells it from a track's own steady line: co-modulation,
+  steadiness, and the tone's harmonics do not separate); any single alternative tone. What no rule reaches: a cabin whose
+  tone is not there to hear. Of the 2026-11-23 set's 18 spans still unnamed, most are flight decks and cockpits (a T56
+  flight deck holds the 8.129 x tone 3.8-4.8 dB over its floor, where noise alone gives 4-5; cargo compartments
+  12.9-23.9 dB), music, or speech.
+- *Tested.* The sealed set of round 2 (`heldout_2026-11-25`: 121 spans of the table's airframes and 90 of 31 other
+  kinds, from 148 DVIDS clips of 92 units, sourced from page text and keyframes with no frequency analysis), read once by
+  the round's frozen code (72e7113) and once by the code of record (50d5c53): **44 -> 64 of 121 right (36 % -> 53 %),
+  none wrong by either**; span for span, 20 gained and none lost (exact McNemar p = 2e-6); T56 C-130 12 -> 12 of 24,
+  C-130J 12 -> 13 of 23, H-60 10 -> 12 of 21, CH-47 8 -> 11 of 20, V-22 2 -> 16 of 33. Of the 90 other spans the code of
+  record names one (an A-29, as a C-130J) and the frozen code none. On development data: planted cabins named at 24 dB
+  281 -> 358 of the 692 runs the code of record names alone (41 % -> 52 %), 124 -> 297 through a phone; where the second
+  tone itself stands 6 dB or more over the track's noise 66 % -> 88 % of runs (the 41 % was set by tones under the
+  noise); synthetic plants 1,074 -> 1,146 of 2,080; spans read alone: the 2026-11-23 set 40 -> 54 of 72, the open
+  validation set 25 -> 39 of 64, none wrong. False namings: synthetic decoys 3 -> 1 of 1,050; real decoys 12 -> 11 of
+  1,680; a cabin named as another airframe 0 encoded and 1 through a phone, the same run as before; look-alike spans
+  named 0 of 30 and 0 of 41 (a C-27J is named a C-130J, its engines and propellers); Argyle none in 593 pieces;
+  AeroSonicDB's training clips none of 1,479 (the code of record names one).
+
+**Rounds 3 and 4 (2026-11-26/27): the ceiling, the mixing test, and wrong names in noise.** An ideal detector handed
+each planted cabin recording alone heard what a name needs in 63-70 % of the old planted runs at 24 dB, where the
+method named 52 % (the PURSUE analysis, `analysis/corpus/audio_ideal_detector_72e7113`). That planted study set its
+level on one line of the recording, and on a broadband scale its "24 dB" ran from -36 to +24 dB; it was replaced by a
+mixing test (`analysis/tools/audio_mixtest.py`): held-out spans mixed into stretches of the tracks at eleven levels of
+broadband power, through the release's encode and a phone, read beside the ideal detector, with intervals from whole
+clips and tracks. Round 3 (`analysis/corpus/audio_round3_prototype/`): `_few_members` (a C-130's or C-130J's comb of two
+members: blade-pass in the range measured in flight, the tone's own peak within 0.06 % of the ratio, one line, not a
+hump; `SEARCH_FEW_RANGE`, `SEARCH_FEW_BESIDE`), `tones_summed` (each geared source ranked among 202 places 2-8 % off,
+Fisher's method, `SUMMED_P` = 1e-5, at a comb already found; the CH-47's `geared["more"]`), and `SEARCH_OWN_K` (a
+propeller entry's searched tone on a member of another searched comb is that comb's: an MQ-9 heard from the ground had
+passed every test of a T56 C-130 but the sum's z). Round 4 (scratch `audio-paper/round4/`): on open recordings the
+mixing test found 12 wrong readings in 8 pairs, each with its comb outside the range its aircraft fly; `_in_flight`
+(`measured_flight_hz` re-measured on every development span; `FLIGHT_MARGIN` 0.2 %, `FLIGHT_MARGIN_ROTOR` 0.3 %, from
+the scatter of a fitted fundamental, on every naming path), `_slower_comb` and `SEARCH_MOST_UNDER` (a blade-pass that is
+a member of a slower comb that stands names nothing; a comb with no fundamental in the band needs four of five), and the
+UH-1Y entry (named by 34.50 x and its partner 139.5 x; `_contenders`: a comb that holds two overlapping entries' tones
+names neither). Development: 12 -> 0; the open validation set 4 -> 1. The sealed set: read alone 71 of 133, none wrong,
+none of 78 others; in mixes (1,477 pairs) half of those named alone still named at -3.3 dB (-8.5 to +2.8), the ideal
+detector 17.5 dB more sensitive, no table aircraft named as another, 2 false names in 13,104 readings of others.
+Numbers: the PURSUE analysis, `analysis/corpus/audio_paper/round4_numbers.txt`.
+
+**Round 5 (2026-11-27/28): the reference version.** Jacob, 2026-11-27: this paper is to be the reference paper for
+`mcdonald audio`, so each reading is made as good as it can be made without one more wrong answer, then tested once.
+Nine agents worked in parallel (one of them building the sealed set) on development data only (scratch
+`audio-paper/round5/`: `RULES.md`, `LEAD.md`, and each agent's report): the training recordings, the held-out sets of
+2026-11-22, 2026-11-23, and 2026-11-25, the two open sets, the PURSUE and AARO tracks, ENF-WHU, AeroSonicDB's training
+clips, and the benchmarks' development splits (or, where a benchmark has none, material its protocol did not score). A
+new sealed set (`heldout_2026-11-28`, 522 spans of 363 clips from 347 shoots) was sealed before any change and is read
+once by the final code; the lead's validation sets (`val_2026-11-28`, and the reserve of 2026-11-25) were never tuned
+on. The work was merged in three integration rounds (r9a, r9b, r9c: branches `integ5`, `integ5b`, `integ5c`), each
+frozen and run on every study; r9b made 5 wrong readings in about 82,000 development mixes and 1 among the synthetic
+decoys, which the rules below now refuse, and r9c is the code these notes describe. The readings of a file's history are
+described where those readings are (placed steps and chunk marks under the clock's phase; two supplies and the bus guard
+beside them; one filter at two loudnesses), as are shots' echoes and syllables (impulses) and speech. This paragraph
+holds the naming paths and the record's low cut; passes and small multirotors follow it.
+- *Three entries* (`PROPELLERS`), each with a sourced speed, each second tone measured on development spans in flight:
+  - *CH-53E Super Stallion* (agent `rotors`), named by its four-bladed TAIL rotor's comb at 699 rpm (46.6 Hz): in its
+    own cabin the seven-bladed main rotor's comb (20.9 Hz) is faint (its long comb stands on none of 12 spans), and the
+    main rotor's blade-pass at the drive's fixed ratio, 0.4479 x the tail's, is the second tone (the main-to-tail ratio
+    as a helicopter's name, as the H-60's entry reads it the other way round). Roscoe (M.S. thesis, University of
+    Tennessee, 1993; the Naval Air Test Center's tests of 1985) gives every shaft of the drive: power turbines 14,280
+    rpm, nose gearboxes 6,323, main rotor 179, intermediate gearbox 4,271, tail rotor 699. On 18 in-flight spans of 15
+    DVIDS clips of 13 unit-months, each read on the tail rotor's own axis (`follow_comb`), the main rotor's blade-pass
+    sits at 0.4474-0.4485 x (14 spans) and every one of Roscoe's shafts within 0.07 % of what the recordings hold. Its
+    seven geared sources (`geared`: the main rotor's blade-pass and its 2nd and 3rd harmonics, the intermediate
+    gearbox's input, the nose gearboxes' output, the power turbines, and three gear-mesh tones at 14.14, 39.64, and
+    61.06 x) name it at 4 of 7 with the comb standing, or all 7 (chance: 0 of 16,928 placements where nothing is geared
+    to it; 11 of the 18 CH-53E spans). `measured_flight_hz` (45.91, 47.29) is the part of the measured 45.66-47.36 Hz
+    that MATCH's window holds. Read alone, 13 of 18 development spans (none before) and nothing else moved; on its own
+    mixing set named alone on 90 of 133 (68 %), half still named at -1.4 dB, none wrong in 1,596 readings an arm, and no
+    CH-53K (tail 48.0-48.1 Hz, without the CH-53E's gear-mesh tones) in 336. The window calls its comb "the tail rotor's
+    hum" (`hum`). The MH-53E has the same rotors; no recording of one was measured, and the name does not claim it.
+  - *UH-1N Twin Huey* (agent `rotors`): two-bladed main rotor at 324 rpm (FAA TCDS H4SW, Rev. 37: 314-324 rpm power on;
+    MIL-STD-810H, Table 514.8C-XIVa: 1P 5.40 Hz, tail 1T 27.7 Hz, both two-bladed), blade-pass 10.8 Hz under the band,
+    heard from x2 as a CH-47's is. Its second tone is the tail rotor's blade-pass at 5.1296 x (5.1292 and 5.1298 on two
+    cabin spans; 5.128 and 5.132 heard from the ground at the hover), and the name needs a `partner` too, a tone at
+    71.35 x (771 Hz; what turns there was not found) on all three cabin and cockpit spans in flight (three shoots) and
+    not heard from the ground: a tone near 55 Hz alone is where tracks carry hum's sidebands. `measured_flight_hz`
+    (10.64, 10.80). On its mixing set named alone on 17 of 21, none of 252 others. Measured on the spans it names (not
+    independent); its two tones alone stand together at 4.4 % of null placements, so it rests on the comb's tests too; a
+    UH-1H and the two-bladed AH-1 share its rotor speed and tail ratio, and no recording of either was measured (a
+    TH-1H, DVIDS 966241, passes the comb and the tail tone and is refused only by the missing 771-Hz partner).
+  - *T-6 Texan II* (agent `props`): a PT6A-68 turning a four-bladed Hartzell propeller at 2,000 rpm (FAA TCDS A00009WI,
+    Rev. 20; four blades by P15EA, Note 1). The engine is a free turbine: its power turbine turns 14.990 times a
+    propeller turn (FAA TCDS E26NE, Rev. 17: Np 100 % = 29,906 rpm at a propeller speed of 1,995), so the second tone is
+    predicted at 14.990 / 4 = 3.7476 x the blade-pass (500 Hz at 133.4 Hz) and was found there before it was fitted: in
+    step 3.7467-3.7481 x on 14 of 15 cockpit spans of 7 of 8 shoots (median 3.7475), 7-27 dB over its floor;
+    `measured_flight_hz` (133.41, 133.52) from 15 spans of 8 shoots. It lies 0.064 % under the propeller's 15th shaft
+    order (15 / 4 = 3.75), inside the tone's window, and an AeroSonicDB background clip with no aircraft, its lone lines
+    at 133.42 and 500.34 Hz (3.750 x), was named a T-6: so the entry has a `ceiling`, halfway to that order (3.7488),
+    asked on every naming path of its tone read between the bins (`_tone_over`, `_tone_place`; costs 9 of the lines' 61
+    namings in development mixes). On its own mixing set named alone on 67 of 105 (64 %), half still named at -10.1 dB,
+    none wrong in 1,428 readings an arm and no other aircraft in 3,528; read alone 12 of 15 T-6 spans in flight, and
+    none of 207 development recordings of other fixed-wing propeller aircraft. Other PT6As turning four-bladed
+    propellers (a King Air 200's, a TBM's) put their turbine at 3.771 or 3.768 x, 0.6 % off, outside the window. On the
+    ground the cockpit holds no tone.
+  - Not built, for want of a sourced speed or of recordings: CH-53K, AH-64, MH-65, UH-72; MQ-9, the P-3's own family
+    (3.385 x on 3 of 8 shoots, contending with the C-130), A400M, HC-144 and CN-235, C-146, C-145, C-23, C-27A, MQ-1,
+    AeroSonicDB's civil turboprops (no recurring non-integer order outdoors), and piston aircraft (no geared tone).
+- *The C-2A's ceiling* (agent `props`; `companion["ceiling"]` = (3.749 + 30 / 8) / 2 = 3.7495, by `_tone_over` on the
+  lines, the windows' tone, the tone in step, and the integrated reading). The pump's 2.4015 strokes an engine turn
+  times the gearbox's 13,820 / 1,106 engine turns a propeller turn is 30.006 a propeller turn: the C-2A's tone sits on
+  its eight-bladed propeller's 30th shaft order within what is measured (3.7481-3.7502; predicted 3.7508). Lines at 8
+  and 30 times one spacing near 147.4 Hz (two lone lines, or a comb of members 8, 16, 24, and 30 alone, drawn) had named
+  a C-2A. On development mixes the ceiling costs 6 of 348 right readings, all at -36 to -6 dB with the tone read at
+  3.7502-3.7526, none of the spans read alone, and makes no wrong reading. By ratio the tone cannot be told from that
+  shaft order, so a C-2A heard only through those two lines is refused by design (a limit).
+- *A comb on a codec's frame rate names nothing* (`_on_codec_frames`, `CODEC_COMB_HZ`, `CODEC_COMB_SIGMAS`; agent
+  `rotors`). An AAC encoder at 48 kHz frames at 46.875 Hz, inside the CH-53E's tail-rotor window: a CH-47 cabin planted
+  at 12 dB in PURSUE's PR39 (DOD_111689057, 5.8 s, three windows, its lines holding the AAC frame family; the `real`
+  study) was named a CH-53E on a searched comb fitted at 46.875 Hz with a chance peak of z 6.6 at 21.0 Hz. A comb within
+  CODEC_COMB_HZ (0.003 Hz) of an AAC or MP3 frame rate at any of CODEC_RATES is the encoder's frame lines, which hold
+  their frequency exactly, and names nothing: in the search's `comb_ok`, the geared tones' comb, the lone line, and the
+  integrated reading (at the candidate's place and at the followed one). Where the record's own lines read that codec's
+  frame family, the tolerance is CODEC_COMB_SIGMAS (two) of the comb's own fitted uncertainty (`_search_f0`'s sd) if
+  that is wider: on a record of a few windows the fit places a comb only so closely (r9b: a V-22 and a C-130J cabin
+  named CH-53E on PR39 at 46.878 and 46.879 Hz, sd 0.0061 and 0.0066, and an MQ-9 decoy from a candidate at 46.875
+  followed to 46.853). Of the 857 CH-53E namings of the development mixes, 2 lie within 0.003 Hz of 46.875 (its tail
+  rotor really turns there: 614 within 0.3 Hz).
+- *The record's own low cut* (`low_cut`, `LOW_CUT_EDGES`, `LOW_CUT_REF`, `LOW_CUT_PCT`, `LOW_CUT_DB`; agent `phone`).
+  The harness's phone arm (a 150 Hz-7 kHz band-pass run forward and back, a +-15 dB gain rider, AAC at 128 kb/s) is a
+  voice band's worst case; the phones measured (PURSUE's PR117/PR118, an iPhone 13, AARO's "Flyby", an editing app's
+  copy of a phone clip) cut at 35-100 Hz, -9 to -12 dB at 40-55 Hz and -21 to -26 at 28-32, ride no measurable gain, and
+  remove no steady tone; two chains like them were added to the studies (an iPhone-like one, a 4th-order high-pass at 45
+  Hz with a causal gain control and AAC at 160 kb/s, and one like PR117's). A phone's cost is the rotorcraft: the lines
+  never named a rotor through the harness's phone (0 of 2,443). The cut is read from the record itself: the floor of the
+  mean spectrum of its 4-s windows (each band's LOW_CUT_PCT-th, 20th, percentile) in the bands of LOW_CUT_EDGES (8-150
+  Hz), from the bottom up while each lies LOW_CUT_DB (20 dB) or more under the floor at LOW_CUT_REF (200-500 Hz); the
+  cut is the top of that run, or BAND[0] where the lowest band does not lie so. It is a reading of the chain, not of any
+  comb. The 38 released tracks read 12 Hz but the phones' PR117-PR119 (42) and Flyby (30), two NASA tape transfers (72,
+  16), and PR106 and PR107 (30, 72); cabins alone mostly 12, some 16-50 (their cameras' own cuts); through the harness's
+  phone 42-150, the iPhone-like chain 12-60, the PR117-like 12-72. The finding says it where it lies over BAND[0]
+  (`low_cut_said`, `low_cut_plainly`; field `low_cut_hz`), with the table's rotors whose blade-pass lies under it
+  (`_rotors_under`: their fundamental not heard is no evidence either way) and, at LOW_CUT_CALL (120 Hz) or more, that
+  the cut is more than the phones measured make (LOW_CUT_PHONES, 35-100 Hz): a call's, a voice memo's, or a messaging
+  app's copy. The sentence changes no reading.
+- *A rotor heard from above its low cut* (`read_high`, `READ_HIGH_M`). A low cut takes a rotor's lowest members, and the
+  lines then read what is left as a series on 2F or 3F: a CH-47 cabin (held-out 2026-11-22, DVIDS 955248) through a
+  phone with a 45-Hz cut gave series on 22.48 Hz (its x4, x6 ... x18) and 33.75 Hz (x3, x9, x15) while its own comb
+  stood on 11.242 Hz at 22 of 23 members, and `on_other` gave three quarters of its members to "another comb". A series
+  or lone line on m F (m = 2 to READ_HIGH_M = 4) is now F's own comb heard from above where F's long comb stands
+  (`_long_comb` asks its members off every 2nd, 3rd, 5th, and 7th to stand without the rest: a comb on m F fills only
+  every m-th). Not further: a CH-47's x6 is a T56's blade-pass (67.5 Hz). Read alone (487 pairs; release, harness phone,
+  iPhone-like, PR117-like): 185 / 115 / 153 / 150 -> 191 / 124 / 165 / 162 named, none lost, none wrong. The integrated
+  reading asks the same of a lines' series on m F (`read_high_ig`, `INTEGRATED_READ_HIGH`: all its lines F's harmonics,
+  and two of F's own members off every m-th standing).
+- *A rotor whose blade-pass lies under the cut* (`airframe_search`'s `freed`, `comb_up`). For a rotor or proprotor entry
+  whose blade-pass window lies under the record's cut, and only where the chain took the comb's bottom (its lowest
+  in-band member, the fundamental or a CH-47's x2, fails the fundamental's own test, SEARCH_TONE_Z), the comb is read as
+  one under the band is: from its first SEARCH_K members over the cut, its summed comb against its own null at 2,500
+  fundamentals (`comb_up`), SEARCH_MOST, SEARCH_MOST_UNDER, and the multiples' rule asked of those members, its
+  fundamental and its loudness not asked. Where the bottom passes it is read as before (an H-60 cabin whose camera's
+  floor lies 20 dB down under 50 Hz, held-out 2026-11-25 DVIDS 556528 from 4 s, holds its 17.2-Hz fundamental at z 12).
+  The row says `under_cut`. Read alone 195 / 157 / 186 / 191 of the 487 pairs (one reading through the iPhone-like chain
+  named two settings, which the next rule ends); mixing at one level of each pair (K = 1, five sets): right readings
+  through the harness's phone 793 -> 1,093, through the release encode 1,186 -> 1,224, no new wrong; the cost, 10 right
+  readings, each a cut read from the floor above members that still stand.
+  - *A codec frame line on the lines' paths* (agent rotors, after r9d; `_line_sd`, `_series_sd`, `LINE_REFINE_SD`
+    0.0029 Hz): a lone line within CODEC_COMB_SIGMAS (2) of its own uncertainty of a codec frame rate is the
+    encoder's frame line, whether or not the record's lines read that codec's family (a lone line has no other member
+    for a family to be read from); a series is refused within CODEC_COMB_SIGMAS of its own uncertainty where the family
+    is read, as the search's comb already is. The line's uncertainty is its spread over its windows over their root
+    (one window: 1 / WIN_S), in quadrature with the between-bin refinement's own bias (steady tones placed every
+    0.0125 Hz from 46.75 to 47.00 Hz read up to 0.005 Hz off, rms 0.0029). It ends a CH-53E named by a lone line at
+    46.878 Hz on the lead's validation set (a small UAS under AARO's DOD_110692805 at -24 dB) and changes no name in
+    613 development pairs (every pair on the five short or framed tracks, every CH-53E and UH-1N span), the CH-53 and
+    UH-1N sets, real, or airframes.
+  - *A propeller in the window* (`shaft_in_window`, `SEARCH_SHAFT_FREED`). The fundamental was the one test that told a
+    rotor's comb from a propeller's shaft orders there, and `shaft_of` asks only at the comb's own F: a C-130J cabin
+    (held-out 2026-11-25, DVIDS 826391 from 78 s) mixed 18 dB over NASA D024 read a 25-Hz cut, and its shaft orders on
+    17.007 Hz, the blade-pass 17.7 dB over every other order, gave an H-60 comb on 17.30 Hz (1.7 % off, out of
+    `shaft_of`'s reach) its x2 and x6 from their flanks, with a line at 80.0 Hz for its tone. A freed comb is now asked
+    whether a fixed-wing propeller of the table turns in the rotor's window: the record's highest local maximum at its
+    blade count times the window, where that propeller's MATCH reaches into it, standing SEARCH_BLADE_DB (6 dB) over
+    every other order of that shaft, another of which stands (a lone line there is no propeller's). In 11,688 mixed
+    readings (K = 1) no name changed, and in the 682 pairs on the tracks that carry a cut (16,320 readings) one: that
+    pair, H-60 -> nothing. It costs the `real` study through the phone 2 right readings (DVIDS 846222, an Osprey at 333
+    rpm on PR36's track, DOD_111689030, at 18 and 24 dB: the track's lone 101.25-Hz line stood for a C-130J's
+    blade-pass, its other orders standing by chance). A version that asks the propeller's own second tone instead (agent
+    phone, 9e4222b) recovers those 2 but let a C-130 cabin be named an Osprey at 333 rpm at +24 dB on the lead's
+    validation set (no Osprey in the span's label text): one wrong reading against two right ones, so this code keeps
+    the form above.
+  - Tried and withdrawn: the long comb read over the cut only (a cut read at 72 Hz dropped x1-x4 though x2-x4 stood); a
+    comb under the cut read from above whether or not its bottom was taken (it named a 333-rpm Osprey beside the 397); a
+    comb freed only where no member under the cut stands (it gave up a third to a half of the gains); a comb freed only
+    where its bottom neither stands out nor stands at all (it would lose 116 of 271 freed right namings through the
+    release encode: true cabins hold a weak bottom too); its members over the cut read by `_peak_in` (it refused the
+    C-130J but lost 30 and 47 of about 500 right namings).
+- *One aircraft, one setting at a time* (`yields_to`, `_settings_apart`, `_over_cut_standing`, `APART_MIN`, `APART_N`,
+  `APART_P`; agent `phone`). A setting named with its fundamental not asked (`under_cut`) yields to another setting of
+  the same aircraft named in the record by the lines, by the search off the cut, or under the cut with more of its first
+  SEARCH_K members over the cut standing, unless the two combs are heard at different times: each heard beside the other
+  in under APART_MIN (half) of its own windows, APART_N (three) windows of each without the other, and so few windows
+  with both less likely than APART_P (0.05) by chance. Both ways: a 397-rpm Osprey's cabin through a phone (held-out
+  2026-11-22, DVIDS 673626) held a 16.61-Hz comb in 18 windows, 9 of them beside its own 19.80-Hz comb, and both
+  settings were named; an Osprey changes its speed between airplane and helicopter flight, and DVIDS 967062 is a montage
+  of both. Read alone (486 pairs read by both): 195 / 157 / 187 / 191 against the code of record's 185 / 115 / 153 /
+  150, none lost, none wrong, no other aircraft.
+- *A naming tone under the record's own cut* (`TONE_UNDER_CUT`; agent `rotors`). Under the cut the chain kept nothing
+  that does not stand out by itself, and a sum of windows each under its threshold reads the chain's leavings. A naming
+  tone there names only where the windows' own test hears it (`stands`): the tone in step and the integrated reading are
+  not asked. In r9b, through the harness's phone (cuts read at 72 and 85 Hz), an H-60 and a C-295 cabin were named
+  CH-53E by its 21-Hz main-rotor tone integrated, the windows' tone at z 0.1 and 0.7. With the codec guard's sd, on the
+  455 pairs that carried r9b's wrong readings at full scale: wrong or false 4 -> 0; right readings lost 9 (6 through the
+  phone by the integrated reading under the cut, 1 on a NASA tape under its own cut, 1 true CH-53E 0.020 Hz from 46.875
+  with sd 0.0139, 1 more through the phone under the cut); the CH-53's own set unchanged read alone (90 and 31 of 133),
+  its half level through the phone -0.6 -> +6.5 dB (the integrated reading through a phone had carried part of it).
+- *The tones integrated over every window* (`integrated`, `integrated_places`, `_Windows`, `_ring_z`, `INTEGRATED_*`;
+  agent `match`). Every reading above sums the record first and thresholds after, so a tone heard in a tenth of the
+  windows counts a tenth, and a rotor's tone that wanders 0.2-0.5 % is smeared over 3 to 14 bins. The round's ceiling
+  study (the 2026-11-25 mixes, release encode, of the pairs the code of record names alone): the ideal detector hears
+  half at -20.8 dB; told the tones only and reading the comb itself, -12.4; with the search's comb test at the true F,
+  -2.4; the method's tone test at the tone's true place with the ideal comb, -6.6; the method, -3.3. Given the comb, the
+  comb statistic is the largest loss (about 10-14 dB), the tone test about 5 dB, knowing F 0-2 dB; a blind integrated
+  detector unguarded names 79 table readings as another aircraft on that set (structural look-alikes); at the method's
+  false-alarm rate about 1-2 dB is to be had. So, for an entry no other path names, its tones are read window by window
+  and summed before any threshold, at the search's own candidates and the lines' series (at most FOLLOW_TRY + 1, four):
+  a tone's cell is the higher of two bins at its place, the highest within INTEGRATED_HALF (one) bin, capped at
+  INTEGRATED_CAP_TONE (13 dB), summed as it stands (`plain`) and as the likelihood ratio of a tone of unknown strength,
+  u - 1 - ln u for u > 1, capped at INTEGRATED_CAP_LR (`lr`: a tone heard in a few windows counts where it stands); a
+  fixed-wing tone at every place within the windows' own tone window of the comb's F (no farther than that test
+  reaches); a rotor's tone in step with each window's own fundamental, found within INTEGRATED_WANDER (0.4 %) of F from
+  its members to the 24th and to 420 Hz (INTEGRATED_COMB_K, INTEGRATED_COMB_TOP), capped at INTEGRATED_CAP_COMB (10 dB),
+  its place the mean of the windows' fundamentals. Each sum stands against the same reading at ratios INTEGRATED_RING
+  (2-8 %) off, the comb's shaft orders and the ring's places that hold a steady line of their own (INTEGRATED_LINES
+  robust spreads) left out, as a robust z; on a record under SEARCH_SHORT windows the tone must also beat every place of
+  its ring; tones are read to INTEGRATED_TOP (3 kHz: the UH-1Y's partner reaches 2,777 Hz), the UH-1Y's and UH-1N's by
+  the weaker of their two. A place names where the comb passes every test of `comb_ok` (the capped sum's z at
+  INTEGRATED_COMB_Z, 6, or the long comb) and the naming tone reaches INTEGRATED_TONE_Z (8), or the geared tones summed
+  INTEGRATED_GEARED_Z (12), each source at most INTEGRATED_SOURCE_CAP (6: a CH-47's seven reach 15.9 at most, an H-60's
+  five 13.4), and then passes every guard of the other paths (in flight, the codec's frame rate, the ceiling, the tone
+  under the cut, a tone on another comb or on another searched comb, apart, a sideband, a tone the lines gave to another
+  airframe, contended by another entry's tone in the windows or integrated) and two of its own: a stronger line just
+  beside a fixed-wing tone's window, and a fixed line within a followed rotor tone's reach holding more than the tone
+  (`INTEGRATED_STEADY_BESIDE`; a C-130J cabin's line near 78.5 Hz caught 0.9 Hz under an H-60 tail rotor's place). The
+  thresholds were set on the blind detector's null tails: at a comb z of 4 it named 35 other-aircraft readings of 13,104
+  (an NP2000 C-130H as a C-2A, MQ-9s, a C-27J, a P-8) and at 6, 4; AeroSonicDB's 1,479 training clips reach a tone z of
+  7.9 with the comb at 4. A rotor's comb is asked nothing of its fundamental here (`INTEGRATED_ROTOR_FIRST` False: with
+  the tests kept the path named 177 new readings of the 2026-11-25 mixes, without them 623, none wrong), except a rotor
+  beating within MATCH of a propeller's shaft speed (the H-60: a C-130J cabin, DVIDS 826391, had been named an H-60 in 5
+  of 1,410 readings with its fundamental at z -2.1 to 1.6); and a comb whose fundamental fails those tests is named by
+  its own naming tone only, never by its geared tones alone (an H-60's geared tones read at 17.2 Hz are a C-130J cabin's
+  own lines read at its propellers' 17.0 Hz). `INTEGRATED_ONE`: the integrated reading is the search's weakest evidence
+  and names one aircraft, none beside another named by any reading (826391 at -18 dB had been named an H-60 beside its
+  own lone line's C-130J), and an Osprey's setting only where its comb stands higher than the comb at either other
+  setting (DVIDS 673626, 396 rpm, had been named at 333 by this path alone at -6 dB); this cost 9 of the path's 570 new
+  right readings of that set, all on tracks that hold a T56 gunship of their own (PR117-PR119). Not adopted: scanning
+  the whole range in flight for places (`INTEGRATED_SCAN`: it changed one of 782 replayed readings, the search's own
+  candidates already sitting where the tones pass). The agent's own measure, on Cannon at full scale before the
+  integration's guards: +1,085 right readings over the five development sets, no new wrong.
+- *The light reading* (`measure(..., light=True)`). `heard`, which gives `flicker` the sound's look-alikes, reads only
+  the lines' families, so it skips the round's slow readings (the drones, the passes, the chunk marks, and the low cut's
+  field): with them the footage suite ran past its 1.5-hour limit on r9b (job 65699; the passes alone made `measure`
+  about 2.3 times slower on ground recordings, 1.8 -> 4.1 s a clip).
+- *Measured on the final integration (r9c), against the code of record 9c3653c, on development data only.* The mixing
+  test at K = 7 on the five development sets (81,816 readings, both arms): right readings 8,298 -> 9,761 through the
+  release encode and 5,151 -> 7,811 through the harness's phone, no new wrong or false reading (the 3 left are the code
+  of record's own: a UH-1Y over a track named an Osprey at 397 rpm, a CH-53K named a C-130 and a C-130J, a KC-46 named a
+  C-130 through the phone); on the 2026-11-25 set named alone 401 -> 487 of 971 pairs (phone 263 -> 407), half of those
+  still named at -4.1 dB (-3.3 before; phone -4.8, -3.9 before). Read alone, none wrong on any set (the table's spans,
+  now counting the new entries': 28 of 36 on 2026-11-22, 60 of 81 on 2026-11-23, 83 of 140 on 2026-11-25, 53 of 81 on
+  dev_2026-11-25); the diagnosis study's runs named 394 -> 396; synthetic decoys 4 of 1,050 and real decoys 1 of 1,680,
+  as before; AeroSonicDB's training clips none of 1,479; on the corpus no naming changed and no pass or multirotor
+  called; ALL SUITES PASS (job 68996; test_audio 389 checks). The lead's validation sets, read alone: `val_2026-11-28`
+  44 -> 52 of 87, the reserve 24 -> 24 of 45, none wrong. On the outdoor microphone (Argyle's 593 pieces, r9b): no
+  naming, the same mains (467) and timing steps, no chunk-mark period, no gun's rate set (the aircraft-only rule), and
+  four multirotor calls, each since refused but one (below). Numbers: scratch `audio-paper/round5/LEAD.md`.
+
+**Passes found without a band** (`passes`, `PASS_*`; round 5, 2026-11-27, agent `flyover`). RECORD 139's flyovers
+measured nothing (the completion round's flyover checks, above). Why, on 47 of its microphones set aside as development
+data before any was read (every fifth): below 1.5 kHz the channel holds no tone at all, only the jet's, the gear's, and
+the airframe's broadband sound, and `flyover` followed noise there. The A320's tones are its fan tones, heard at 1.9-4.0
+kHz on the approach and 2.0-2.6 kHz after it (rest 1,478, 2,180, 2,372, and 3,050 Hz forward; about 2,300 Hz aft): above
+FLY_FS / 2, sweeping up to 250 Hz/s (eight times what the follower's step allows; a 0.5-s window smears them over 60-120
+Hz), and fading for 1-2 s about the closest point (the fan's directivity), so that no tone spans it. Not units,
+harmonics, or bounds: the protocol's band held no tone, and the tool could neither reach nor follow the tones there
+were. Every microphone of RECORD 139 hears the same single pass, so the split holds out microphones, not passes, and its
+test reading is not independent of this development.
+- *The reading.* Sweeping tones are looked for anywhere in PASS_BAND (16-6,000 Hz), each followed at the window its
+  sweep needs (PASS_WINS: 0.5, 0.25 or 0.125 s, hop a tenth, at most PASS_STEP / W Hz a hop, 0.75 Hz s), in a
+  spectrogram first set against each bin's own median in time (what holds still is no pass's). Pieces and pairs of
+  pieces (one tone either side of a fade) suggest passes; the pass that explains the most tone-seconds is fitted to all
+  of them, each tone with its own rest frequency and one speed, range, and time (`_fly_fit_multi`, residuals in each
+  tone's own resolution). Where the tones lie on one side of the closest point, the trade is walked (PASS_TRADE, Mach
+  0.04-0.7) and the rest of the record read in the source's own frame at each step (`_pass_rest`); the step whose
+  rest-frame spectrum holds a tone highest over its own spread (PASS_REST_Z = 7; drawn one-sided passes with nothing on
+  the far side gave 4.2-5.2) places the far side. Its chance: the same search on the record played backwards (a straight
+  pass only falls in pitch; PASS_OVER, twice as much tone explained, and PASS_MIN_S, 4 s).
+- *Called, and measured.* An aircraft is called passing where its checks hold (`pass_checks`, as `fly_checks` with the
+  residual in each tone's own resolution and a speed at the fit's bound; all but the rest tones' trade), at PASS_V
+  (30-300 m/s; under PASS_V_SAY, 40 m/s, "or a road vehicle" is said), turning over (r0 / v) in PASS_THETA (a second) or
+  more, with PASS_SPAN (1.5) turnovers of tone, and the record PASS_LEVEL_DB (4 dB) louder about the closest point than
+  the quietest quarter of the rest (cabin spans the search had called stood -3.7 to 1.8 dB); not where its tones are
+  heard in under PASS_COVER (40 %) of the time they span AND the level's correlation with spherical spreading is under
+  PASS_RHO (0.3) (voiced fragments of the Apollo 14 debriefing tape, NASA D026, made a "pass" at 0.26 and 0.09); its
+  speed and range are measurements only where no check fails, the trade included. The kind comes from a comb among its
+  rest tones (PASS_KIND_MEMBERS, three; PASS_KIND_COMB: 8-30 Hz a rotor, 30-300 Hz a propeller), else from its
+  rest-frame spectrum; no comb and every tone over PASS_KIND_FAN (400 Hz), a jet. `measure` reads passes on any record
+  not made on an aircraft (`PASS_IN_MEASURE`; a microphone that rides with an aircraft hears its machinery without
+  Doppler), and `flyover` is unchanged.
+- *Development.* RECORD 139's 47 development microphones: measured on 42 (none before; closest range 0.926 of the truth,
+  16-84 % 0.913-0.939; speed 1.013, 1.009-1.022; closest time 0.08 s early; none wrong; all 42 "a jet's"); the drawn
+  self-test of the harness 88.0 m/s and 185 m (`flyover` there: 83.3 m/s, 164 m). AeroSonicDB's training folds: 198 of
+  526 aircraft called (37.6 %; turbofans 102 of 397, turboprops 85 of 96, pistons 9 of 29, turboshafts 2 of 4), 79
+  measured, 2 of 953 background clips called; the kind right for 61 of 65 "propeller" calls and 26 of 26 "jet", 0 of 3
+  "rotor". None called on 487 cabin spans (two MQ-9 spans heard from the ground are called, rightly), the training
+  cabins and decoys, or the PURSUE and AARO tracks. Every other reading of every study unchanged.
+- *Outdoors* (Argyle, the lead's runs). On the 593 test pieces 53 passes are called; against ADS-B about 10 of the 52
+  that can be scored are aircraft within 10 km beyond chance, 6 of 21 passes within 3 km and 5 of 35 at 3-5 km are
+  found, and beyond 5 km no more than chance; of the 2 measured passes that can be checked, 1 is right and 1 wrong. On a
+  truth set of 272 ADS-B passes from the flyover study's hours that hold none of the test pieces: 134 found, 80 called
+  (propellers 46 of 61, helicopters 14 of 16, jets 19 of 193), 41 measured, range within 25 % on 36 and speed within 25
+  % on 38 (within 10 %: 24 and 33). Rules that would have said "measured" more strictly were tried there and not
+  adopted: one tone half a turnover either side of the closest point left 2 of RECORD 139's 42, and a +-30 % trade, the
+  tones' coverage, or the kind alone removed one or two passes each, which is fitting. So outdoors the reading is a
+  detector of aircraft within about 5 km, and its speed and range hold as the truth set says. Not built: passes with no
+  tone at all (broadband), a jet's tones integrated along candidate curves, a rotor's kind from its blade slap.
+
+**A small multirotor** (`drones`, `drones_said`, `drones_plainly`, `DRONE_*`; round 5, agent `drones`). A small electric
+multirotor is heard as harmonic combs on its rotors' blade-pass (or shaft rate), one a rotor, a few percent apart,
+whose speeds its flight controller changes all the time, so no member holds still for a 4-s window: DREGON's second room
+(IDEAS Ac16) has four rotors within 7 % of each other, each wandering 2-8 % in 4 s, and gave no line and no series. From
+the ground there is no motor tone at p/B times the blade-pass under 4 kHz (DroneNoise: the half and fractional orders
+lie within 1.5 dB of the orders beside them), so the combs themselves are the signature.
+- *The reading* (every record, any platform). Frames of DRONE_WIN_S (0.5 s, Hann, zero-padded DRONE_PAD times) every
+  DRONE_HOP_S (0.25 s), each bin's excess over its running median (MEDIAN_HZ), on a log grid of DRONE_LOG_STEP (0.1 %)
+  from DRONE_LO to DRONE_TOP (30 Hz to 4 kHz), capped at DRONE_CAP (10 dB), a cell's maximum over DRONE_TOL_CELLS either
+  side; the members k = 1 to DRONE_K (16) summed for every fundamental in DRONE_F (40-1,000 Hz), each fundamental
+  standardized against DRONE_NULL_N (24) combs whose members k >= 2 are moved DRONE_NULL_OFF (2-8 %) off k F (their
+  level and spread from DRONE_STATS_FRAMES frames). In pieces of DRONE_SEG_S (6 s) every DRONE_SEG_HOP_S (3 s) the comb
+  is followed by the path of largest mean that moves at most DRONE_SLEW (3 %) a frame (Viterbi), and scored as z against
+  the null combs followed the same way.
+- *Named* where, in a piece, the first comb stands z >= DRONE_Z (8) and is held (frame z DRONE_FRAME_Z, 2.5) in
+  DRONE_PRESENT (75 %) of the frames; it wanders as a controlled rotor does (median step DRONE_STEP, 0.3 %, a frame;
+  spread DRONE_WANDER, 0.7 %, over the piece; drones 0.4-1.5 % and 0.7-5.4 %, governed propellers, rotors, clocks and
+  supplies 0.0-0.6 % a frame); the sound holds its level (DRONE_LEVEL_DB: the half-second levels' 90th less 10th
+  percentile at most 25 dB; drones' pieces 6.9 at the median, 22.1 at most; a UH-60 cabin clip gated on and off by its
+  recorder 43.8, speech 24-28); the comb is no family the lines explain (DRONE_KNOWN_TOL, 0.4 %: mains, bus, hum, frame
+  rate, codec, clock, steady series); and a second comb, the first's members masked (DRONE_MASK: 6 Hz or 0.5 %), lies
+  DRONE_PAIR (3-30 %) from it, z >= DRONE_Z2 (6) against half as many null paths, held in DRONE_PRESENT2 (70 %) of the
+  frames. Up to DRONE_TRIES (3) combs are tried a piece, each under the earlier ones' members masked (a DVIDS quadcopter
+  clip's steady 59.34-Hz camera hum, z 17-28, stood over the drone's comb in every piece). Pieces whose combs lie a
+  whole number of octaves apart (within DRONE_OCTAVE) are one comb read on its shaft rate and its blade-pass.
+- *Refused as one machine.* A pair whose ratio holds while both move is one geared machine, not two rotors: within a
+  piece (DRONE_LOCK_SMOOTH, DRONE_LOCK_MOVE, DRONE_LOCK_SHARE: an MQ-1 on a taxiway, its engine and propeller through a
+  2.43:1 gearbox at 0.8233, 0.8228, and 0.8234 in three pieces, ratio spread 0.07 of the comb's own, drones' 0.18 at the
+  1st percentile) or across DRONE_LOCK_PIECES (3) pieces holding one ratio within DRONE_LOCK_ACROSS while their combs
+  lie DRONE_LOCK_SPAN apart. *A slower shaft*: where the comb's primitive sub-orders k / m (m = 4 to DRONE_SUB_M, 16),
+  read over DRONE_SUB_S (60 s) within DRONE_SUB_BAND of its fundamental, stand DRONE_SUB_DB (1.2 dB) over the places
+  beside them, the comb is an engine's or a gearbox's orders (8 or more lines a fundamental), not a small rotor's
+  blade-pass, whose shaft makes halves or thirds at most: development drones at most 0.72 dB (131 named recordings); on
+  the outdoor microphone a machine near the site 1.62 dB (combs at 8 and 9 times a 12.7-Hz shaft) and a road vehicle
+  1.99. *A passing aircraft* (`drones_vs_passes`, `DRONE_PASS_*`, in `measure` after both readings): a piece within a
+  called pass's heard stretch, widened by DRONE_PASS_TURNS (one) turnover either side, of a pass at DRONE_PASS_V (30
+  m/s, the pass reading's own floor) or faster, with DRONE_PASS_TONES (two) and half of its rest tones, Doppler-shifted
+  to the piece's middle, within DRONE_PASS_TOL (1.5 % of F) of the combs' members, is that aircraft's
+  (`aircraft_pieces`); by chance a tone falls so about 6 % of the time.
+- *Said.* The finding gives the combs, their wander, and the rotors' speed, also where no line holds; the half orders
+  (DRONE_HALF_J, DRONE_HALF_DB: halves 2 dB over the quarters beside them) say a two-bladed blade-pass, and the rotors'
+  speed is then given once (Yuneec H520E 3.6-5.1 dB; DREGON on board at most 1.3), else both ways. It names nothing
+  itself.
+- *Measured* (development; the final gates DRONE_Z, DRONE_Z2, and DRONE_PRESENT2 were set on the negatives that failed
+  the earlier ones, two C-130Hs passing a camera together, DVIDS 752745, and 5 of 858 mixtures, so the sealed reading is
+  their first test). No multirotor in 2,174 recordings without one (PURSUE 30, AARO 34, controls 32, 489 spans of the
+  spent sets, AeroSonicDB 1,479, Svanström 40, ARIS 17, D3Set on the ground 23, DREGON 21, a calibrator 9) or in 858
+  mixtures of cabin spans with tracks. Named: DroneNoise hovers 27 of 28 and flyovers 30 of 81 microphones;
+  Mięsikowska's hovers 150 of 180 (with speech 65 of 180); Svanström 2 of 20; ARIS 6 of 25; D3Set 2 of 153 pieces; DVIDS
+  4 of 27 clips; DREGON's on-board tails 0 of 9 (its on-board microphones hear the downwash, and the second comb is weak
+  there). The rotors' speed: D3Set's best comb within 2 % of k times a motor's blade-pass in 66 % of 67 pieces (90 %
+  within 5 %, median 0.998), DREGON's tails 8 of 9 within 2 %. On the outdoor microphone r9b called four pieces: two
+  refused since by the slower shaft (a machine, a road vehicle), one by the passing aircraft (a propeller aircraft about
+  3 km off, 8 of its 9 tones on the comb), and one, a propeller aircraft passing about 2.6 km off, still named on one of
+  its pieces. About 0.08 s of processor time a second of sound. Not built: a fixed-wing small drone (one propeller is
+  one wandering comb, as any engine's); music and two aircraft passing together are the risks left.
+
+**The two channels: two microphones, one line copied, or two lines** (`channels`, `channels_said`,
+`channels_plainly`, `CH_*`; added 2026-11-30, IDEAS Ac30). The stage reads a downmix, so it could not tell a phone
+filming a screen from a recorder's own sound line. Jacob asked for exactly that on the audio paper's earlier public
+copies of PR123, PR124, and AARO's Al Taqaddum clip. Two microphones a short distance apart in a room hear the same
+sound at low frequencies and different sound at high ones. In a diffuse field their magnitude-squared coherence falls as
+sinc^2(2 pi f d / c), reaching its first zero near c / 2d (Cook, Waterhouse, Berendt, Edelman and Thompson 1955). One
+signal copied to both channels keeps a coherence near 1 at every frequency, and a signal per channel one near 0.
+
+- *The curve.* Both channels at 16 kHz; 2048-sample Hann windows every 1000 samples, their cross and power spectra
+  summed per 1-s block; the coherence of each 1/6-octave band from 63 Hz to 4 kHz (CH_TOP: over it AAC's intensity
+  stereo makes the high bands one signal; the Omaha radar copy's top band read 0.9 at 5.7 kHz) is the median over its
+  bins.
+- *The layout.* `one channel`; `silent`; `one silent` (digital silence, or 60 dB under the other); `copied`
+  (side-to-mid power -40 dB or less, or nine bands in ten at 0.98 or more, from about 1 s: the released copies read
+  0.989 or more, PR111 0.973 in one band at its wall); `too short` (under 4 s otherwise); `separate` (every band 0.15
+  or less: the released ones 0.084 or less); `two microphones` (the bands up to 160 Hz at 0.8 or more, and a dip of
+  0.4 or more to the deepest 3-band running median under 2.5 kHz); `related` (the rest: a mix, a tape's two tracks,
+  microphones in wind); `parametric` (HE-AAC v2 rebuilt the two channels from one: not read).
+- *The spacing.* For two microphones, A sinc^2(2 pi f d / c) + B (0 <= B, A + B <= 1) is fitted from 63 Hz to two
+  bands past the dip, d from 2 to 60 cm; a 95 % interval from 200 draws of 5-s groups of blocks where there are four
+  or more. A size is said (a camera's pair under 6 cm, a phone's or a tablet's under 25 cm, wider) only where the fit's
+  rms is 0.12 or less and the channels do not agree again above the dip (a running median of 0.9 or more): PR-017, a
+  phone, recovers from 1.6 kHz and an iPhone 13 recording from 2 kHz, the phones' own processing, and PR-017's fall
+  alone fitted 39 cm where a phone's microphones are about 15 cm apart.
+- *Each steady line* of the record, over at most 300 s in 4-s windows: the coherence, the phase difference with its
+  standard error (Bendat and Piersol), and the level difference between the channels at the line. A steady phase of
+  more than 3 degrees and three standard errors is `air`: a sound from one place reaches the two microphones at
+  different moments. The same phase is `same`: made inside the recorder or mixed in, or a sound from straight ahead,
+  which it cannot exclude. A line whose largest possible phase at the spacing (360 f d / c; 10 cm where none is said)
+  is under 6 degrees is `too low`; one under 0.8 coherence is `unsteady`.
+- *Stretches of one signal* inside a two-microphone record: runs of three or more 1-s pieces at 0.99 coherence or more
+  and side-to-mid power of -25 dB or less over 300-2000 Hz, none 20 dB under the median piece: a sound mixed in on a
+  wire (narration, music), found to about a second (a window across an end mixes the two).
+- *Voices*: the impulses' voiced bursts (and the speech option's segments) at 1-3.4 kHz: under 0.8 coherence heard
+  through the air, 0.97 or more with -25 dB side-to-mid power mixed in on a wire.
+
+Development data: the 36 released tracks with sound and the field set's copies, read first outside the toolkit (uap
+`analysis/tools/audio_copy_chain.py`, `analysis/corpus/audio_copy_chain/`). A fixed-band first test missed PR-017, which
+set the dip and the recovery rules. On them: PR117-PR119, PR111, the FLIR, Gimbal and Go Fast videos, and 13 others
+`copied`; PR36 `one silent`; PR44 and NASA D026, D027 `separate`; PR072 (a phone, 10 cm, 9-10) and AARO's Flyby (filmed
+by the pilot, 14.5 cm) `two microphones`; PR-017 two microphones recovering; Puerto Rico, the Animation, PR-002 and NASA
+D010, D011, D014, D024, D025 `related`. The copies: Omaha 12.7 cm (10.2-15.5), the Omaha radar video 19.5 cm with a
+483.21-Hz family in the air, Al Taqaddum two microphones with a poor fit. Tested: five portable tests in
+`tests/test_audio.py` (diffuse fields of 150 sources at 4, 8 and 15 cm through AAC: 3.7, 7.2 and 13.7 cm; copies, two
+lines, a silent channel, a mix, 3 s; phones' high band made one signal; 8 s of one signal at 10-18 s found at 10-17 s;
+a tone 40 degrees off axis read at 77 degrees where 73 are expected, one added to both channels the same, 20 Hz too
+low) and `test_channels_cases` in `tests/test_golden.py` (six released tracks). About 0.3 s of processor time for a
+minute of sound.
+
+*The test* (uap `analysis/corpus/audio_channels_test/`: PROTOCOL.md fixed before the reading, score.txt, and a post-hoc
+diagnosis). The set `channels_2026-11-30` (152 items, sha256 of SHA256SUMS 9c6f3db...; three private phone clips kept
+apart) was built by an agent blind to this code and labeled from how each file was made. It was read once, by 432fc5d,
+through `measure`, as the .m4a (ffmpeg's AAC at 96 kb/s) and the WAV. No item not made by two microphones was called two
+microphones: copied 24 of 24, separate 24 of 24, one silent 20 of 20, related 10 of 10. No two-microphone item was
+called copied or separate. Of the 72 pairs under 50 cm apart, 15 were called two microphones (16 from the WAV) and the
+rest `related`. By how they were made: DREGON with its motors off 9 of 9, RECORD 139's flyover pairs 4 of 5, phone clips 2
+of 3, and DREGON in flight 0 of 52, where the rotors' wash on its own microphones takes the low bands' agreement to
+0.001-0.07 (the trap of microphones in wind). Where a size was said, the spacing ran low: fitted over true 0.75 in the
+median (0.32-1.32), 6 of 13 within a quarter, and 4 of 13 intervals holding the truth. So the spacing is a rough size,
+not a measurement. Inserts were found to 1.5 s in all four pairs read as two microphones; the other ten lay in pairs in
+flight. One stretch was found where none was planted, in an app-edited phone clip whose sound may hold one. Planted
+tones in pairs read as two microphones: 3 of 3 in the air and 1 of 1 from the recorder.
+
 **The corpus.** All 149 PURSUE video and audio records (`analysis/tools/audio_corpus.py` in the PURSUE analysis):
 122 sound tracks are digital silence and 27 carry sound. Of the 27, three name an airframe (PR117-PR119, the T56
 gunship), three carry an aircraft's 400-Hz power (PR106, PR107, PR111), two are double encodes (PR36, PR39), PR113 is a
 tape dub with mains, the bus and its NTSC clock, and the NASA, Ruppelt and IIR records are ground recordings: mains
-hum (four as clocks, five through a transport), sidebands, and one possibly retimed transfer (D008).
+hum (four as clocks, five through a transport), sidebands, and one possibly retimed transfer (D008). Round 5 (r9c, the
+152 PURSUE and 34 AARO records read whole): no naming changed, and no pass or multirotor is called. What moved: the
+joins' period on PR113 and NASA D009, and their steps placed (on D027 and AARO's DOD_110692805 too); chunk marks on
+PR36, PR44, PR113, and AARO's PR-002; PR106's two supplies; the band edges compared on Gimbal, D010, and PR-017 (one
+filter) and PR111 (two stages); and the impulses: no record is said to be within a gun's rate any more (the eight NASA
+tapes and Ruppelt's lecture were), 171 of the PURSUE records' 191 regular bursts are now syllables, and PR119 is read.
 
 ## 12. Frequencies with their errors, and the codec's slice, in `mcdonald flicker` (added 2026-10-17)
 
@@ -7094,7 +7800,10 @@ routine stands beside it and is held to it. This section says what "held" means,
 precision. Over the 97 taps of the 12-px Gaussian that is 1.4e-4 of a grey level from SciPy's (PR113's frame 380),
 because SciPy sums each line in double and keeps the result in the frame's precision. `forensics._gaussian_on` does
 SciPy's own arithmetic on the card: along each axis in turn, the sums in double, the result in single. On that frame 0
-of 2,073,600 pixels differ. Everything read from a filtered frame therefore starts equal.
+of 2,073,600 pixels differ. Everything read from a filtered frame therefore starts equal. (Not quite everywhere: a few
+pixels of a million were a last bit apart on other frames, CuPy's sums in double being added in another order than
+SciPy's. Since 0.6.0 a real card filters by Find's code for it, `propose._gaussian_on`, SciPy's sums step for step,
+and every pixel is the CPU's; section 133.)
 
 **The shift field is the same search, arranged for a card** (`forensics._shift_field_on`). The CPU takes one template at
 a time: its region of the second frame, cut where the frame ends, a correlation by FFT, then the peak. The card takes
@@ -7166,6 +7875,18 @@ card alone or in a pool of eight; the CPU on 4 or 8 workers). So the card's arit
 a part in a million; a report built on it agrees in every word and in most numbers, and in a third of the objects a
 number read from threshold decisions moves by about its own last digit, once by a third of itself. Files and
 comparison: `/scratch/mcdonald/s24-gpu-2026-11-14/coord/cases/` (`cardcpu.txt`).
+
+**Since 0.6.0 (section 133)** the card's matching gives the CPU's rows to the bit: the peak's numbers are exact on both, the band-pass and the summed-area tables are the CPU's to the bit on the card, and section 74's AGREE is retired. What follows is the record before.
+
+**Corrected 2026-11-18 (section 74).** That reading was half of it. What moved PR49's rate was mostly boxes with no
+picture in them, where the CPU and the card both matched templates to the transforms' rounding, at different places;
+the rest were numbers within their rounding of a decision. Since then such boxes are left out of the search on both
+(`forensics.FLAT`, which moves the CPU's numbers where a clip has them), and where a number the card read lies within
+its rounding of a decision, the CPU's arithmetic decides (`forensics.AGREE`). On the fifteen reference cases and PR49's stretch,
+33 objects, no verdict, word or count differs between the card and the CPU since, and every bottom line is the same;
+three objects differed in the last printed digit of one number, the shake test's inverse slope (section 74). Printed to
+three significant figures since 2026-11-19 (the maintainer's decision), it is the same on both, and no line of the 33
+objects' reports differs (section 74, held on the final code).
 
 **A case says what computed it** (`report.Case.computed_on`, `gpu.computed_on`). `mcdonald share rerun` holds a case
 file to one part in a billion, which the card's agreement is not. So a case keeps the card that took part in it (None
@@ -7356,7 +8077,8 @@ together (a scrolling tape). Two proposals are one object where they share 5 fra
 lie under 15 px apart on the frames they share (the median); the one seen longest leads. The objects are then put in
 order of Find's own score, the best an object had in any window, highest first (ties: seen on more frames, then
 earlier), and the first twelve (`--most`) are measured; the rest are listed in the video's `<tag>_batch.json` with why
-not. How deep a unit goes is an option, and part of its make: every stage by default; `--quick` without `layers` and
+not. (So until the rule's version 2, 2026-11-28: since then every object is measured by default, after Find's join,
+and the members of groups are objects too; sections 124 and 125.) How deep a unit goes is an option, and part of its make: every stage by default; `--quick` without `layers` and
 `integrity`; `--only track,report` to the link and no further (each object followed, nothing measured); `--most 0` to
 Find alone (the objects listed, none followed). `--keep` keeps more of Find's rows a window than the 30 a person is
 shown, for a planted object low on the list. **These numbers are the sweep's, and are judgement with a record, not thresholds from a null**: they found the bird
@@ -7418,12 +8140,14 @@ marks and measured, with nobody looking. Read it so:
   in the sky.
 - Two rows can be one object, and seven can. Followed twice from two of Find's rows, the second says so (`same_as`,
   section 9's rule). Lost and found again, it is a row each time: two proposals are joined only where they share 5
-  frames. In the pilot PR088's seven rows named a bird are one bird of the bird paper's Table 1 in seven pieces, each
+  frames (until the rule's version 2, which first joins the pieces Find saw at different times where the link follows
+  the spot from one into the next, section 124). In the pilot PR088's seven rows named a bird are one bird of the bird paper's Table 1 in seven pieces, each
   on its recorded track to under a pixel.
 - A row can be several objects. Where Find lists a group of points as one spot, the row is the group, measured member
   by member (section 9), and its label is the group's; `several` and `members` say so. PR135's flock is two such rows
   over the frames of the paper's six, each "Beats like a bird". The members become objects of their own only where a
-  count is given (`run --each --objects N`), which a batch has none of.
+  count is given (`run --each --objects N`), which a batch has none of -- until the rule's version 2, whose second
+  pass makes each member followed on 60 frames or more an object (section 125).
 - "Nothing found" means Find proposed nothing that lasted, by the rule above. It does not mean the video is empty.
 - A label is the report's, by the stage's own rules and the toolkit's defaults: the stage's beat rule, no aperture
   chosen, no other object kept clear of. The reference case files of the two papers were measured the papers' way
@@ -8889,7 +9613,7 @@ and a drawn null of 2,000 curves cannot say a p under 1/2,001. `mcdonald noise` 
 background aperture of a whole pass instead -- the curves `mcdonald batch` (§54) leaves in each object's
 `<tag>_flicker.csv` -- and gives three readings: a beat's strength as a centile of the backgrounds' at its frequency in
 its stratum; a line's p past the corpus's largest, by a fitted tail; and a false discovery rate over the pass's objects.
-**They are readings and tools: no call of the stage and no sentence of the report reads them.**
+**They are readings and tools: no call of the stage reads them.** Since 0.6.0 one sentence of the report does: a beat's centile, for a PURSUE video, in the flicker stage's notes (section 132).
 
 **The data, and its trap.** The model of record (`noise/` in the reference-data folder) is made from session 23's
 catalog run of all 144 PURSUE videos (2026-11-13/14), whose flicker fields were made by abdc399 (main 3459561 + the
@@ -9074,9 +9798,9 @@ here is a line, not a bird.
   CHANCE_P) is the reading for them, and is not built here.
 - *Frame rates other than about 30 a second* have no stratum of ten videos (seven videos of the pass): no centile.
 
-**What it does not do.** It changes no call, no floor and no sentence. Whether a report quotes a beat's centile or its
-p, and whether ABOVE or BIRD_FLOOR is held to the corpus's levels, is the maintainer's: the sentence proposed is in the
-strand's notes. It reads no frame: a model of a pass needs that pass's CSVs, and the planting in real frames (§62) is
+**What it does not do.** It changes no call and no floor. Whether a report quotes a beat's centile or its p, and
+whether ABOVE or BIRD_FLOOR is held to the corpus's levels, was the maintainer's: on 2026-11-28 (open question C4) he
+chose the centile, in the flicker stage's notes for the PURSUE videos, and the floors as they are (section 132). It reads no frame: a model of a pass needs that pass's CSVs, and the planting in real frames (§62) is
 the completeness side of the same question.
 
 ## 64. The pass's objects held against known classes: defects first, then a tail probability per class (ROADMAP 0.6, objective 5; IDEAS T12, P9, Av14, D9; added 2026-11-15)
@@ -9284,6 +10008,21 @@ can speak; where they cannot, it says nothing.
 1080p, seconds to a minute a video. The labelled set through `mcdonald batch`: 365 clips at 30-60 s each on 4 CPUs (peak
 0.76 GB), about 25 minutes as 16 at a time. AARO's 17 segments: about ten minutes an object at 1080p (PR-004's ten objects 71 minutes), peak about 4 GB.
 The ranking itself: seconds.
+
+**The table made again with 0.6.0 (2026-12-02; open questions E28, E37, R5, R6).** By the same recipe and lists, with
+the batch's 0.6.0 defaults (rule 2: Find's join and body step, every object, each group member an object; the rate
+against whole blocks of frames, sections 110, 124-125, 129); `rank.py`'s matching and axes are as they were, so every
+change is the batch's (the remake's record: the coordinator's scratch, `rankctl/NOTES.md`; about 34 CPU-hours on
+arthur). 344 of the labelled set's 432 objects found and followed (309 above): airplanes 60 (46), birds 93 (83),
+drones 150 (150), helicopters 41 (30); usable in the scored classes 57, 76, 144 and 40; the faint airplanes now 21,
+enough for a p-value. Calibration holds, held-out shares at or under 0.05: airplane 7.7 % of 52, bird 5.4 % of 74,
+drone 5.6 % of 144, helicopter 0 % of 22 (KS p 0.99 or more). Across classes birds now come out unlike airplanes 14 of
+73 times (0 of 18 above), the faint airplanes giving p-values. `rate_scene` barely moves (on 31 shared objects, 23
+before; still set aside for every class). **Two of the 12 known objects with a p-value now come out unlike every
+class** (none of 10 above): AARO PR-006 object 2 (p 0.30 -> 0.026; 9 px wide, outside the birds' range, so the drones
+alone judge it, its beat amplitude high for a drone, z +3.2) and the Middle East Red Balloon (no p-value -> 0.039;
+9 px, now inside the drones' range, steadier than drones, z -2.9). Both are ordinary balloons judged by one class at the
+edge of its width range; whether "unlike every class" should need two classes with a p-value is IDEAS RK1.
 
 ## 65. The background as a dense field: where each layer is, and how its motion changes across one (ROADMAP 0.6, objective 3; IDEAS A14; added 2026-11-16)
 
@@ -9607,7 +10346,8 @@ same selection of rays, the same winds and flicker envelopes):
   one size of pointing error reaches 95, the sizes' tail again.
 - *One camera.* The site with most rays alone, on the first 121 of the 239 objects (a run takes up to 460 s, the
   bootstrap fitting a flat cost): T1 and T2 cannot say on 121 of 121, each reading "all N lines of sight start from
-  one place. One camera standing still cannot range what it sees".
+  one place. One camera standing still cannot range what it sees". Since 2026-11-20 the resamples of such a run are
+  drawn and counted, not fitted, with the same words (section 99).
 - *T2's gate, measured and not changed.* T2 cannot say wherever two errors of the velocity exceed 5 m/s
   (`VELOCITY_FIX`), before it asks whether the body is a flier's 10 m/s beyond the whole tolerance, which already
   holds those two errors. Asked in the other order, as the far-wind rule already is, T2 fails 80 of the 80 aircraft
@@ -10379,6 +11119,1776 @@ reading costs nothing to make.
   N21: it would change how many windows every bird's finding quotes); and a weaker beat of the object's own under one
   given to the track (IDEAS.md N22: the first trap above).
 
+## 70. The order of Find's list: what outranks the object (`propose.score`, `things`, `distinct`; ROADMAP 0.6; IDEAS.md FK1-FK4; added 2026-11-18)
+
+**What it answers.** On the Find benchmark's development part (section 78) the first row of Find's list is on the
+object for 190 of 294 infrared objects and 163 of 286 visible ones in 0.5.8, and a row of the shortlist is for 238 and
+248. Most of that difference is not an error of the order. Each clip has one first row, and 31 infrared and 45 visible
+clips hold several objects (flocks, mostly), so a second member of a flock is "below the first row" by construction.
+The order's own errors are the clips whose first row is on no labelled object while a lower row is on one. There are
+38 such clips. In 9 of them the first row is on a labelled object too short to be scored (under 60 frames: a bird that
+crosses in a second), so it is not on nothing. That leaves **29: 20 infrared, 9 visible**. Each was looked at, the rows
+drawn on four frames of the clip (`crops/` of the find-rank strand's scratch folder).
+
+**What outranks the object, in 0.5.8:**
+
+| kind | infrared | visible | clips |
+|---|---|---|---|
+| (a) a broad bright region taken at the top rung of `thing_at`'s ladder (a "thing" 104 px wide) | 3 | 1 | IR_HELICOPTER_050, IR_BIRD_003, IR_BIRD_023; V_AIRPLANE_011 |
+| (b) one row made of separate pieces of standing scenery: branch tips, a pole and an antenna, fence posts, a roofline, a horizon edge | 5 | 1 | IR_BIRD_005, IR_HELICOPTER_007, IR_HELICOPTER_009, IR_AIRPLANE_068, IR_AIRPLANE_070; V_HELICOPTER_008 |
+| (c) a 3- or 4-frame chain at 13-207 px a frame, above an object the camera holds still (every row weak) | 3 | 1 | IR_AIRPLANE_032, IR_DRONE_031, IR_HELICOPTER_013; V_HELICOPTER_005 |
+| (d) a real mover that has no label: a second aircraft, drone or bird | 4 | 1 | IR_AIRPLANE_024, IR_DRONE_009, IR_DRONE_101, IR_DRONE_104; V_DRONE_092 |
+| (e) scenery moving with a pan that the registration did not see (house lights, a mast's tip) | 1 | 1 | IR_AIRPLANE_063; V_HELICOPTER_003 |
+| (f) others: another flock member's neighbour, a row with company, near ties | 4 | 4 | IR_AIRPLANE_064, IR_BIRD_006, IR_BIRD_035, IR_BIRD_044; V_AIRPLANE_010, V_AIRPLANE_050, V_BIRD_027, V_HELICOPTER_055 |
+
+- **(a) is fixed by section 72** (`thing_at`'s rung rule, find-reach's FR1): all four go first. With it, the order's
+  own errors are 23 (16 infrared, 7 visible); it also fixes IR_AIRPLANE_068, IR_HELICOPTER_013, V_AIRPLANE_010 and
+  V_HELICOPTER_055, and IR_BIRD_015 and V_BIRD_047 become such clips. From here on the baseline is 0.5.8 with FR1.
+- **(d) is a gap in the labels, not in Find** (IDEAS.md FK4). Five first rows "on nothing" follow a real moving
+  object (IR_DRONE_009's moves on a smooth arc across the sky; IR_AIRPLANE_024's is a second aircraft climbing through
+  the frame). The benchmark counts them as output on nothing. A first row on a car on the road, or on a slow walker in a field, would
+  be counted the same way (below).
+- **Why the object loses.** The score is a product (`propose.score`): evidence, how far it stands out, motion against
+  the background (`moved`, saturating at 1), the path on the screen (`path_px / 60`, saturating at 1), smoothness,
+  company, and how much of the way round the background is seen. Taken factor by factor (the rows' own terms, the 29
+  clips): the object's row loses on motion in 12 and on the path in 15, and wins on `all_round` in 17. Svanström's
+  camera follows its target, so the target is held near still on the image; where the sky is featureless the
+  registration sees no motion either, and the target moves a tenth of a pixel a frame against what Find can measure.
+  Its row is long (evidence 12, the most), compact (all round 0.5-0.95) and nearly still, and its motion and path
+  terms are a tenth or less each. The rows that beat it saturate both. In a scene held still the two terms measure one
+  thing (the screen is the background), so a slow object is marked down for it twice.
+- **How a row of scenery pieces is made (b).** Two joins accept a still piece as "much the same velocity" as a moving
+  one, by an absolute floor: `things` (within max(2.5, 0.3 v) px a frame) and the fold one after another (`_fold`,
+  max(4, 0.4 v)). On IR_HELICOPTER_009 `things` joined a 3-point chain heading 2.2 px a frame (a chance direction off
+  an antenna) to a still piece on a pole 27 frames later, 59 px away, where it would have been at that speed; on
+  IR_BIRD_005 the fold lent a row heading 1.8 px a frame along a swaying branch a still piece 100 px away, 47 frames
+  later. The row's extent, and so its path term, is then the hops between the pieces.
+
+**The replay.** Every candidate here changes only the order of a list Find has already made, so it was measured
+without running Find again. Find was run once on each development clip (and the flyers) as `look --propose --more
+--json` runs it, keeping what the order starts from: the chains, every frame's peaks and the background's motion
+(`search`'s state when it makes its last list). The list is then made again from them by any version of `things`,
+`describe`, `score` and `distinct`, in two minutes for all 441 clips, and scored by `tools/find_bench.py`. Made again
+by the code that captured it, it is the captured list on all 441 clips (every row's track, score and the score's
+terms, the same to the bit), and with FR1 it scores as find-reach's own benchmark run of FR1 does, on every object and
+every count of output on nothing. (The scripts are the find-rank strand's, in
+`/scratch/mcdonald/dev-2026-11-18/find-rank/scripts`: `capture.py`, `replay.py`, `rows.py`, `draw.py`,
+`trace_things.py`, `trace_fold.py`.) The order costs 114 CPU seconds over the development part; Find as a
+whole, every process counted, 13,400.
+
+## 71. Changes to the order that were measured and set aside (IDEAS.md FK1-FK3; added 2026-11-18)
+
+A change was to be kept if, on the development part, the first row is on more objects, the first row's output on
+nothing does not rise, the five flyers keep the bird first, and `tools/find_rank.py --link` is no worse on any case.
+None of those below meets all of it, so Find's order is as it was (with FR1). On FR1's baseline (infrared first row
+196 of 294, clips 194 of 246, output on nothing 0.0207 positions a frame; visible 167 of 286, 165 of 190, 0.0245):
+
+| change | infrared first row (gained / lost) | its clips | its output on nothing | visible first row (gained / lost) | its clips | its output on nothing |
+|---|---|---|---|---|---|---|
+| FK1: in a still scene, motion and path counted once | 201 (6 / 1) | 199 | 0.0189 (-135 positions) | 164 (1 / 4) | 162 | 0.0257 (+68) |
+| FK2: the path counted by the steps one thing makes, in both scorings | 198 (3 / 1) | 196 | 0.0203 (-29) | 166 (1 / 2) | 164 | 0.0265 (+118) |
+| FK2 after the fold only | 196 (1 / 1) | 194 | 0.0209 (+14) | 167 (1 / 1) | 165 | 0.0257 (+68) |
+| FK1 and FK2 | 200 (6 / 2) | 198 | 0.0188 (-142) | 163 (1 / 5) | 161 | 0.0287 (+249) |
+
+The flyers keep the bird first under every one. In the clips with one labelled object (215 infrared, 145 visible) the
+first row is on it in 167 and 126 with FR1; with FK1 in 172 and 126, with FK2 in 169 and 126.
+
+- **FK1, a still scene's motion counted once** (`candidate_stillmax.patch` in the strand's scratch folder). Where the
+  background's median speed over a row's frames is no more than a registration's fit to noise (`STILL_SHIFT / K`,
+  0.125 px a frame: no new threshold), the screen is the background, so after the fold the row's motion and path terms
+  are taken as one, the larger of the two, as `moved` already takes the larger of speed and distance. It puts first
+  the target held still in a featureless infrared sky behind a fluke or a row of scenery (IR_AIRPLANE_032,
+  IR_AIRPLANE_070, IR_DRONE_104, IR_HELICOPTER_007, IR_HELICOPTER_009; IR_BIRD_012's o0 for its o2). In visible clips
+  it lifts slow things that are not the labelled target as well. Four visible objects lose the first row: on
+  V_AIRPLANE_017 to a car on the road, on V_AIRPLANE_039 to the airliner itself in frames its label does not cover
+  (the benchmark counts that as nothing), on V_BIRD_006 to the tip of a swaying mast, and on V_BIRD_028 to the corner
+  of a road sign. V_HELICOPTER_005 gains. (On 0.5.8, V_BIRD_047's first row went to a slow mover on the ground.) On
+  0.5.8 without FR1 the same change was infrared +8 (clips 188 to 196) and visible -2. Taken in every scene (the
+  larger of the two terms everywhere) it was infrared +10, visible -1; their geometric mean, +8 and -3. It is a change
+  to what Find is for: Find proposes what moves against the background, and this lets a long, compact thing that
+  barely moves stand above things that move more. On `tools/find_rank.py`'s 11 recorded cases the object keeps the
+  first row, on the same row (so the same marks and link as FR1); the next row comes nearer on PR113 380-440 (0.82
+  against the transit's 1.10, from 0.60) and PR055 90-350 (4.39 against 5.00, from 3.35). **It is the maintainer's
+  decision** (below).
+- **FK2, the path by the steps one thing makes** (`steady_path` in `experiments_switches.diff`). A row's extent is
+  walked step by step, each step the chains' own gate would not take (`off_path` at `chains`' 6 px, about the motion
+  of the short steps either side) counted as that motion instead, so the hops between pieces of scenery (kind b) do
+  not count as path. It gains IR_AIRPLANE_070, IR_HELICOPTER_007 and IR_HELICOPTER_009, and loses objects whose rows
+  owe their extent to a stray point (IR_AIRPLANE_069's row, which had three points 40 px off the airplane) or a hop of
+  their own (V_BIRD_028, V_HELICOPTER_059). The visible output on nothing rises.
+- **FK3, the fold held to the chains' gate** (on 0.5.8 only). One after the other, a later piece folded only within
+  6 px plus 8 px times the gap over the row's span, not 30 px. Infrared -1, visible -2: real objects' rows split.
+- **The ladder's top rung counted as no spot** (on 0.5.8 only). Infrared +2 (IR_BIRD_023, IR_HELICOPTER_050), visible
+  unchanged, output on nothing down; superseded by FR1, which fixes those and more where the rows are made.
+- A row's crowding (other residual peaks within 20 or 40 px of it on its own frames) separates objects from scenery in
+  the infrared clips (median 0.04 other peaks within 40 px against 3.1) but not in the visible ones, whose larger
+  objects have peaks of their own parts round them (0.93 against 1.9); as a mark-down it cost the visible set 2 to 7
+  clips. A chance-alignment null for short chains (the evidence a chain of n points carries beyond what the frame's
+  peak density lines up by chance at its speed) was worked through and not tried: counted over the whole frame it takes
+  the evidence of PR113's four-frame transit, at 142 px a frame, to nothing.
+
+**For the maintainer.** FK1 is the one change that moves the infrared numbers (+5 objects and clips on FR1's baseline,
+output on nothing down 9 %). It costs the visible set 3 objects, with its output on nothing up 5 %, and of the four
+objects it loses there, two lose to a real thing the labels leave out (a car; the airliner in frames its label does
+not cover) and two to scenery (a mast's tip, a sign's corner). Whether Find should rank a long, compact, nearly still
+spot above a moving one is a question about what Find is for, not about a threshold. The recommendation: not as Find's
+default, since the visible losses are real, and Find's premise is motion; offered instead, if at all, as an option a
+person can ask for when the camera follows the target (the Svanström case, and PR144's), measured again then.
+
+## 72. Find's objects on no row: why, and the thing a peak belongs to (`propose.thing_at`; ROADMAP 0.6; IDEAS.md FR1; added 2026-11-18)
+
+**What it answers.** In 0.5.8 an object of the Find benchmark's development part is on no row of Find's list in one
+case in six on the infrared clips (51 of 294) and one in fifteen on the visible ones (19 of 286) (section 78). Where is
+each lost? Find's per-frame search was run again in one process on each of the 61 development clips that hold such an
+object, block by block as `propose.search` runs it, with `peaks` and `onto` wrapped so that every call says, for each
+labelled box: the smoothed residual's level in the box (grown by 4 px), the call's threshold, the share of the box under
+the mask, and whether a peak it returned is on the box. Then: which chains, which of the still pass's chains before
+`lasting`, which things, which described rows and which listed rows are on the object, by the benchmark's rule. The
+list it makes is the saved run's, row for row, on all 61 clips. (The scripts are the find-reach strand's, in
+`/scratch/mcdonald/dev-2026-11-18/find-reach/scripts`: `diag.py`, `causes.py`, `diag_desc.py`, `longpass.py`.)
+
+**The first stage that loses each object:**
+
+| | infrared (51) | visible (19) |
+|---|---|---|
+| no signal: the residual in the box at most a quarter of the threshold on most frames, at k and at half a second | 18 | 2 |
+| weak: between a quarter of the threshold and the threshold | 4 | 3 |
+| crowded: above the threshold, but ten stronger peaks in the frame | 0 | 1 |
+| peaks on it, no chain | 2 | 0 |
+| the still pass's chains on it, all shorter than `lasting`'s half second | 7 | 5 |
+| chains on it, but no described row on it (`describe`) | 14 | 7 |
+| a row on it, below the 30 kept | 6 | 1 |
+
+- *No signal* covers 15 of the 17 infrared clips that have no row at all. The object does not change between the frames
+  compared: a distant airplane on approach, a helicopter that hovers, held still on the image by a still camera or
+  moving with a slow pan. Against the background (`still_again`'s drift) they move 0.004 to 0.1 px a frame, 1.3 to 30
+  px in the whole 10-s clip. IR_AIRPLANE_010's airplane is 121 grey levels above the sky at its brightest pixel, and
+  leaves 0 to 0.4 grey levels at k = 2 and 0.1 to 1.5 at half a second, against a threshold of 4. Find looks for what
+  moves against the background, and over the times it compares these do not.
+- *Describe* is a defect, and the fix is below. In the chains of 21 objects the residual's peaks were on the object,
+  0.5 to 2 px from the box's centre, but the row that `describe` made of them was 15 to 45 px away.
+- *Lasting:* the still pass sees these objects in runs of frames with gaps between them (IR_AIRPLANE_030: runs of 15
+  frames, gaps of 3 to 6). Its chains end after 2 frames without a point, so they are shorter than the half second
+  `lasting` asks for.
+- The k pass's 30-px border hides one of them (IR_BIRD_011_o1). Only 21 development objects spend more than 30 % of
+  their frames within 30 px of the edge, and 14 of those are already first. Not pursued.
+
+**The thing a peak belongs to.** `thing_at` answers a residual peak with the compact thing in the frame that the peak
+belongs to: a difference of Gaussians at each rung of LADDER (sigma 2 to 28 px), and the strongest response within
+reach of the peak (1.5 sigma + 3 px: a rim is about 1.4 sigma from the centre). Within reach was the whole test. At
+sigma 28 the reach is 45 px. An unnormalised difference of Gaussians is the scale-normalised Laplacian, so a large
+bright region's response is large, and a small faint thing 25 to 45 px from one was answered with the region. An
+example is IR_AIRPLANE_044: an airplane 5 px across above an airfield, its still-pass peaks 0.8 px from the box's centre
+on all 303 frames. `thing_at` answered with a thing 104 px across, 45 px below, on the airfield. `_own_centres` took
+those centres, since they were one size along the chain and moved smoothly with it (the coarse grid of the largest
+rungs moves with the peak), and the row went onto the ground.
+
+The rule added: a rung counts only if the peak lies on its thing, that is, if the difference of Gaussians at the peak
+itself has the peak's polarity. The airplane is outside the airfield's positive lobe (at sigma 28 the larger Gaussian
+holds more of the bright field than the smaller one does), so that rung is passed over and the airplane's own is taken.
+A peak on a disc's rim, where PR055's were, is inside the disc's lobe at the disc's own rung, and is still answered with
+the disc's centre: drawn discs 8 to 72 px across, asked at the rim, at 0.8 and 0.5 of the radius and at the centre, give
+the same answers with and without the rule. A faint spot (10 or 20 grey levels) 25 or 35 px above a field 100 grey
+levels brighter was answered with the field, 44 px off and 104 px across, and is now answered with itself
+(tests/test_measurement.py). A peak on no rung's thing is on no thing: size 0, as a thing at the frame's edge already
+was, and `_own_centres` leaves it out. The rule has no number to set, only the sign of the response at the peak.
+
+**What it did.** On the development part and the flyers (the strand's `runs/m1` against find-bench's `runs/dev06-cg`;
+the same checkout but for the rule; Find's first row / a shortlist row / any row on the object):
+
+| | first row | shortlist | any row | on no row | first row's positions on nothing, a frame | clips whose first row is on nothing |
+|---|---|---|---|---|---|---|
+| infrared, 0.5.8 | 190 | 238 | 243 | 51 | 0.0277 | 41 of 246 |
+| infrared, with the rule | 196 | 244 | 249 | 45 | 0.0207 | 35 |
+| visible, 0.5.8 | 163 | 248 | 267 | 19 | 0.0228 | 27 of 190 |
+| visible, with the rule | 167 | 246 | 267 | 19 | 0.0245 | 23 |
+| the flyers | 5 of 5 | 5 | 5 | 0 | | |
+
+- *Gained at the top, infrared (7):* IR_AIRPLANE_044 and _052 (from no row), _068; IR_BIRD_003, _013_o2 (from no row)
+  and _023_o2; IR_HELICOPTER_050. *Lost (1):* IR_BIRD_013_o1, whose flock-mate o2 took the first row. By class and
+  distance the first row gained among distant and medium airplanes (13 to 14, 10 to 12), distant birds (20 to 22) and
+  medium helicopters (6 to 7); any row lost one distant helicopter (4 to 3).
+- *Visible:* gained V_AIRPLANE_010 and _011, V_BIRD_024_o1, V_HELICOPTER_033_o0 and _055_o1, all from second place;
+  lost V_HELICOPTER_033_o1 to its clip-mate o0. The shortlist lost 2 (close birds 35 to 33, close helicopters 20 to 19).
+- *Output on nothing.* On the infrared clips it fell by a quarter. On the visible clips it rose by 103 positions (7 %),
+  although four fewer clips have a first row on nothing. The rise is in clips whose first row was on nothing before as
+  well, where that row (or the one that now leads) is longer: V_BIRD_047 +107, V_HELICOPTER_057 +72, V_HELICOPTER_008
+  +28, V_DRONE_112 +14. By section 78's rule a rise in the first row's output on nothing is a cost; it is listed here
+  for that decision.
+- *The recorded cases* (`tools/find_rank.py --link`, both runs on merlin, 2026-11-18): every case at the same rank (all
+  first) and every score of the recorded object the same except PR055 90-350 (fair 7.98 to 5.00; on 31 to 39 of the 91
+  recorded frames, 12.0 to 13.4 px from the centre of the 74-px disc). Its link, which linked nothing (the table of
+  2026-09-23: no spot size within 6 px of the marks), now links 153 frames, 183-335, 15.1 px from the recorded centre,
+  50 of the 69 shared frames more than 12 px off: on the disc, off its centre. PR148's link is 175 frames where it was
+  176 (145 shared where 146, 1 off as before). The flyers: flyer 1 as before; flyer 5's row on 109 of the 123 recorded
+  frames where 110. PR149's list is 154 rows where 155, PR055 1007-1418's 357 where 364.
+
+**Measured, not kept: three more changes, each against the rule above** (IDEAS.md FR3, FR4). Numbers against the rule
+of this section alone (`runs/m1`):
+
+- *A drift over a second must be a peak of its own* (M4, `background_shift`'s left-out branch, used only by
+  `still_again`). On seven of the 17 infrared videos with no row, `still_again` read a drift of exactly 0.133 px a
+  frame on most frames: 2 coarse pixels over 30 frames, the highest of what is left just outside the 3 x 3 it leaves
+  out, which on IR_HELICOPTER_010 is the slope of the peak at zero (1.0 at zero, 0.88 one row down, 0.25 two rows
+  down, `clear` 4.8). So the scene was called drifting, the still pass never ran, and every row's motion was measured
+  against that drift. The test added: the shift found must be a local maximum of the correlation surface (no number
+  to set). Alone: infrared first row 196 to 202, any row 249 to 255, clips whose first row is on nothing 35 to 28, but
+  the first row's positions on nothing 0.0207 to 0.0253 a frame; visible first row 167 to 168, positions on nothing
+  0.0245 to 0.0268; the flyers 5 of 5.
+- *A long still pass* (M3, with M4): where the scene holds still, a third residual against frames LONG = 4 times the
+  still pass's half second away (2 s), its peaks chained apart and held to `lasting` at that reach and at STILL_SPEED /
+  LONG (0.25 px a frame: what moves faster has moved its width in half a second, where the still pass has it). At 2 s
+  the residual in the box of IR_HELICOPTER_010 is five times the threshold on every frame tried, and the clutter off
+  the boxes stays near the floor (the strand's `longpass.py`, on 17 of the no-row videos: LONG was read off that
+  probe, one value, not tuned on the score). With M4 and the rule of this section: infrared first row 196 to 217 (16
+  objects from no row to first: IR_HELICOPTER_008, 010-013, 035-038; IR_AIRPLANE_017, 021, 030, 041; IR_DRONE_151,
+  152; IR_BIRD_010), shortlist 244 to 262, any row 249 to 270; clips whose first row is on nothing 35 to 21 (15 left
+  it, IR_BIRD_007 joined). But the first row's positions on nothing rose 0.0207 to 0.0292 a frame, most of it in
+  videos already wrong at the top whose wrong row is now longer (IR_HELICOPTER_047 and 048, 3 to 212 and 215;
+  IR_BIRD_015, 43 to 255), 97 in IR_BIRD_007. Visible: first row 167 to 167, positions on nothing 0.0245 to 0.0323, two clips newly
+  wrong at the top (V_BIRD_028, V_HELICOPTER_018) and two right. The flyers 5 of 5; `find_rank.py --link` the same on
+  every case but PR142's list length (121 to 127 rows). Run on merlin; the patch run on arthur gives the same JSON on
+  the seven videos checked.
+- *Still-pass chains bridged before `lasting`* (L1: the still pass's pieces joined as `things` joins them, then held
+  to the half second). Infrared first row 196 to 199, any row 249 to 257, visible 167 to 169, output on nothing down in
+  visible (0.0245 to 0.0160) and up in infrared (0.0207 to 0.0234); but flyer 5's first row became a bridged
+  still-pass row (frames 365-595), the bird second. Refused.
+
+## 73. Where Find's time goes, and the frame asked only about what is listed (`propose.search`; ROADMAP 0.6; IDEAS.md FR2; added 2026-11-18)
+
+**Where it goes.** Find on one process under cProfile, on a 320 x 256 clip and a 1080p one, and the same clip on a pool
+of 1 and of 4, every process counted by the job step's cgroup (the strand's `prof.py`, 4 CPUs of arthur, 0.5.8's code):
+
+| | IR_BIRD_005, 320 x 256, 303 frames | PR113 348-471, 1920 x 1080, 120 frames |
+|---|---|---|
+| Find in one process | 30.6 CPU-s (0.10 a frame) | 65.4 CPU-s (0.54 a frame) |
+| of which `thing_at` and `all_round`, every peak of every frame | 24.5 s (79 %) | 25.4 s (34 %) |
+| `peaks` (a full-frame Gaussian and two medians a call) | 1.9 s | 18.2 s (24 %) |
+| reading the frames (PNG decode, grey) | 1.7 s | 11.5 s (5.3 decodes a frame) |
+| `onto`, `still_again`, `still_peaks` | 3.8 s | 29.6 s |
+| the list (things, describe, score, fold, points) | 0.65 s | 2.5 s |
+| the first pool's start-up (the fork server's imports, a worker, `_init`) | 0.64 CPU-s | 0.31 CPU-s |
+| a later pool of 4 | 0.05 CPU-s | 0.08 CPU-s |
+| on a pool of 1 / of 4 | 29.7 / 49.5 CPU-s (13.1 s wall) | 69.3 / 126.8 CPU-s (34.8 s wall) |
+
+So the workers' start-up is not where the time goes: the first pool costs well under a CPU-second, a later one a
+twentieth. Section 78's finding, that `/usr/bin/time` on `look` counts a quarter to an eighth of Find's CPU, is the
+per-frame search itself, done in the workers. On four of arthur's CPUs Find takes 1.7 to 1.8 times the CPU-seconds it
+takes on one for the same list: four workers on four hardware threads share two cores, and each decodes the
+neighbours of its own frames.
+
+**The frame asked only about the peaks a thing is made of.** For every peak of every frame, `_frame` asked the frame what
+the peak is: how much of the way round it the background is seen (`all_round`, of the residual's peak and again of
+the thing), and the thing it belongs to (`thing_at`, eight rungs, sixteen Gaussian filters). Those answers are read in
+one place, `describe`, and only for the peaks of the things it describes; the chains are made from the residual's own
+(x, y, amplitude, width, polarity). Most peaks join no chain. Where the list is made once, at the end (`find`, so
+`mcdonald look`, `batch` and the benchmark; `search(show=False)`), `_frame` now leaves those six places of a peak
+unasked (`UNASKED`) and says whether the still pass looked at the frame; after the last block, `search` asks them
+(`_in_frame`, on the same pool, a frame a job) of each peak of the things it is about to describe, once. The answers
+are the same functions of the same frame and peak, with the same edge (`EDGE_STILL` where the still pass looked, 30 px
+where it did not), so the list is the same to the bit. A list made as it goes (the window's Find, `show` a number of
+seconds) asks as before, since its pool has the frames still to search ahead of anything asked of it.
+
+**Held to.** The same to the bit: the development part and the flyers run through the benchmark with the rule of
+section 72 and this (the strand's `runs/m1lazy`) give the JSON of the run without this (`runs/m1`) on 441 of 441
+videos (`find_bench.py --same`); tests/test_measurement.py holds the list made once against the list made as it goes on
+the drawn still-scene crawler, and a frame's peaks asked afterwards against what `_frame` said of them as it searched,
+the still pass's band included (a mutant that asks with the k pass's 30-px edge fails both). Sooner, A then B inside one
+job, `mcdonald look --propose --more --json` as a person runs it, every process counted by the cgroup (the strand's
+`ab.py`; arthur under the other strands' load, so single pairs scatter by up to a third):
+
+| | one CPU (`--procs 1`) | four CPUs (four workers) |
+|---|---|---|
+| IR_BIRD_005 (22 % of its peaks in a thing) | 47.7 -> 18.5 CPU-s | 47.7 -> 17.8 (wall 13.8 -> 6.4 s) |
+| IR_BIRD_004, IR_HELICOPTER_002, IR_HELICOPTER_038 | 0.64, 0.60, 0.74 of before | 0.43, 0.49, 0.69 |
+| IR_AIRPLANE_052, IR_DRONE_016, IR_DRONE_143, IR_AIRPLANE_010 (few peaks, most in a thing) | 0.99 to 1.02 | |
+| V_BIRD_028, V_DRONE_045 (three runs), V_DRONE_069, V_DRONE_026 (two) | 0.74; 0.97, 0.78, 0.98; 0.93; 1.05, 0.93 | 0.82, 0.91 |
+| PR144 300-500 (1080p, 201 frames) | 96.9 -> 68.8 (0.71) | |
+| PR113 348-471 (1080p), flyer 5 | | 0.89, 0.92 |
+
+Over the whole development part (two runs not made side by side, so the totals carry the machine's load too): infrared
+4,398 -> 3,523 CPU-s, visible 10,600 -> 8,315, the flyers 712 -> 669; a clip's median ratio 0.94 (infrared) and 0.82
+(visible). The gain is the share of peaks in no thing: 78 % on IR_BIRD_005, 26 % on IR_DRONE_016, 9 % on
+IR_AIRPLANE_052. The window's Find (a list as it goes) is as it was.
+
+**Not done, and why.** CT1's coarse first pass on every m-th frame (IDEAS.md) changes the list, and PR113's transit is
+four frames long; it was not tried. A larger frame cache would decode fewer frames (5.3 a frame on PR113's 1080p,
+where reading is 15 % of the time) but holds 25 MB a 1080p frame in every worker. `peaks`' full-frame Gaussian and
+medians (24 % on 1080p) and `onto`'s full-frame shift where the shift is then not used (12 %) could be cut, but not
+obviously to the bit.
+
+: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
+
+## 74. The card decides as the CPU does: a box with no picture in it, and numbers within their rounding of a decision (IDEAS.md G9; added 2026-11-18)
+
+**Superseded in part in 0.6.0 (section 133, IDEAS.md G9.2).** FLAT stays as it is below. AGREE -- the templates the card's numbers left within their rounding of a decision matched again by the CPU's arithmetic -- is retired: the peak's numbers are now exact on the card and on the CPU alike, and which placement is the peak is chosen by exact values, so every row is the same to the bit on both with nothing matched again. ROUNDING, the bound measured here, now says which placements are worth an exact value. What follows is the record of 2026-11-18 and 11-19.
+
+**What it answers.** Why a case measured on a graphics card can say another number than the same case measured on
+the CPU -- PR49 frames 2680-2930, object 1: "the object moves about 15 pixels a second" against the background's
+largest moving part on the card, 22 on the CPU; `layers`' scene held still in 70 % of the pairs against 69 % -- and
+how the card's decisions are made the CPU's. Section 52 said the card's arithmetic agrees with the CPU's to about a
+part in a million, and that a decision taken on a number within that of its threshold can fall either way. That was
+half of it.
+
+**What parted them, measured.** Every `shift_field` call of a run was recorded on the card and on the CPU, the same
+command each way (PR49's stretch and the fourteen reference cases; scripts and records in
+`/scratch/mcdonald/dev-2026-11-18/gpu-agree/`), and the two paired template by template.
+
+- *Boxes with no picture in them.* On PR49, 5.7 % of `layers`' first-pass templates (12,240 of 215,288) found
+  their best match at another place on the card than on the CPU, their peaks up to 0.26 apart, some over 1.0. Half
+  of the placements of a pair there are flat: a constant patch, its band-passed spread 7.8e-6 grey levels, which is
+  the floor `placed` keeps under the variance. The ZNCC divides the correlation, made by single-precision
+  transforms, by the box's spread; the transforms' rounding is the size of the whole region they were made over, so
+  on a flat box what is left is that rounding over next to nothing, and the "match" there is anything from 0.1 to
+  1.0. Measured against double precision on PR49, PR097, PR41 and PR113, a placement's correlation is off by at most
+  1.52e-7 x the region's norm over the box's: by up to 0.4 on boxes under 1e-5 grey levels, 0.17 under 1e-4, 0.02
+  under 1e-3, 2.4e-3 under 3e-3, and by 2.6e-6 or less on any textured box. The CPU's best match on such a template
+  is rounding as much as the card's is, and the exact map's best is elsewhere, on texture. Of the reference clips
+  only PR097 (3.3 % of the placements flat, 11.6 % of the templates with a flat box in their search) and PR41 (0.1 %,
+  2.1 %) have them; PR49 has 14 % and 43 %. They are the cases with the most differences on 2026-11-14.
+- *Numbers within their rounding of a decision.* Elsewhere the two agree as section 52 says: a template's peak to
+  1.2e-6 at most, its shift to 1e-6 px, more along a streak where the peak is flat (2e-3 px; 0.2 px on PR085's
+  streaks, where the template's information along them is none). A few templates a clip read their peak at a
+  neighbouring pixel (on PR077 one shift 0.48 px apart, the two pixels' values equal to seven digits), or another
+  runner-up. And now and then a peak sits within its rounding of PK_MIN, its lead within theirs of PK_GAP, or its
+  anisotropy within theirs of the texture classes' 0.25 and 0.4.
+
+**A box with no picture is no place to look** (`forensics.FLAT`, 1e-3 grey levels; on the CPU and the card alike).
+A placement whose band-passed spread is under FLAT is left out of the search as a masked one is (its value -1, and a
+peak beside it dropped), and a template whose spread is under it is not placed. The band-pass of a picture that does
+not change is nothing (`placed` floors a box's spread at 7.8e-6); one grey level more in one pixel of a 128-px box
+gives it a spread of 1.7e-3 at its corner to 2.2e-3 in its middle, the same pixel just outside the box 1.0e-3, 10 px
+outside 6.5e-5. So a box under FLAT has no change of grey level in it, only the band-pass's reach from outside it,
+and every box with one is kept. This changes the CPU's numbers where a clip has flat boxes -- of the reference cases PR097's
+eight objects and PR41's one -- and is a report-changer (the measured changes are in IDEAS.md G9.1).
+
+**The rounding of a value.** Each map's value is off from the exact one by at most 1.52e-7 x R / n, where R is the
+norm of the region the transform was made over and n the box's norm (measured above, on 4 clips and some hundred
+million placements); the card's and the CPU's by twice that, at most. `forensics.ROUNDING` is 1e-6: three times that,
+rounded up. A value's rounding is ROUNDING x R / n, with R the card's region's norm (which holds the CPU's region) and
+n the box's.
+
+**What the card leaves to the CPU** (`forensics.AGREE`, `_near_decisions`). After the card has found each template's
+peak, its 3 x 3, its runner-up and its own norm, a template is matched again by the CPU's arithmetic where any of
+these lies within its rounding of a decision:
+
+- a peak that can be a sure or a ridged template's (PK_MIN less its rounding, or more): a neighbour on the map or the
+  runner-up within the two values' rounding of it -- which place is the peak, and so the shift;
+- the peak within its rounding of PK_MIN, its lead over the runner-up within theirs of PK_GAP (`good`, `ridged`, and
+  whether `peak_information` keeps the information across a ridge only);
+- its anisotropy within what the curvatures' rounding can move it (Weyl's bound, six roundings) of ANI_STRIATED or
+  ANI_ISOTROPIC (`layers_of`'s texture classes);
+- any other peak: only whether it has a row -- a neighbour as high, within the rounding, that would be dropped where
+  the peak is not or kept where it is not (on the map's rim, beside a masked, flat, zoned-out or out-of-reach
+  placement), or a runner-up as high anywhere. Such a template's shift decides nothing (it is not sure); that it has
+  a row is counted (`moved`'s placed, `layers_of`'s n_tpl);
+- a template whose own norm is within a part in 100,000 of FLAT's: placed or not.
+
+**The CPU's numbers for those templates** (`_settled`). The template is matched as `shift_field` matches every
+template on the CPU -- `_template_rows`, the CPU loop's own body -- on the frames as the card band-passed them (the
+CPU's band-pass to the last bit in all but a few pixels of a million, `_gaussian_on`), with the normalisation of its
+region from summed-area tables made to the corner the regions reach (a cumulative sum's first entries are the same
+sums whatever follows them), on this process's CPUs, a template a thread. Its rows replace the card's, in
+`shift_field`'s order. A template's search is its own on the CPU, so its rows are the ones the CPU makes for it in the
+whole field, to the bit (tests/test_gpu.py, `test_templates_matched_again_are_the_cpus_to_the_bit`).
+
+**What it does on the cases.** Measured 2026-11-18 on arthur, the same code (snap4: FLAT and AGREE)
+on its CPUs and on its card, the fifteen reference case files and PR49's stretch (33 objects; jobs 11169-11183,
+11218-11232, 11837-11838; the comparison `cardcpu.py`, `released.py` in the strand's scratch).
+
+- *The CPU against the released files.* Thirteen of the fifteen files rerun to their numbers, every one of them, to
+  a part in a billion (PR089, the fifteenth, made with 0.5.8, among them). FLAT moves two: PR079's one field (the share of `layers`' templates sure only across a streak,
+  0.873729 to 0.873518), no line of its report; and PR41's 27 fields of `layers` and three lines, each the same number,
+  "96%" to "97%" (the pattern on the sensor held the match at no motion in 97 % of the pairs, where it said 96 %). No
+  word, count or verdict. PR097 has flat boxes and is unchanged: none of them was a template's peak, its runner-up or beside a peak. PR49's
+  stretch, all flat sky and black: the object against the background's largest moving part 22 px/s before, 16 after;
+  the scene held still in 69 % of the pairs before, 73 % after; the conclusion's rate 7 px/s before, 8 after.
+- *The card against the CPU.* Of the 33 objects none differs in a verdict, a word or a count, and every bottom line
+  and conclusion is the same (before: PR49's 15 against 22 px/s, and on 2026-11-14 eleven objects of 31 with a number
+  in a sentence or a table). Three objects differ in one line, all the same one: `integrity`'s shake test prints the
+  slope of the inverse fit, which for a correlation near zero is a large number given to five or six figures, and it
+  differs in its last (PR135 object 1: -646.25 against -646.23; object 5: -780.73 against -780.71; PR49: 804.93
+  against 804.94 and 448.65 against 448.63). No decision is taken there: it is a fit over the per-frame background
+  shifts, each the card's to a millionth of a pixel, divided by a correlation of 0.02. 24 objects have a field more
+  than a part in 10,000 apart (106 fields): `flicker`'s position-beat fits (44), `layers`' speed of one layer against
+  the other (23: a difference of two speeds near zero, 0.0146284 against 0.0146257 px/s), the object's rate over that
+  difference (13), the shake test's numbers (19), the shift errors' 84th percentile (3), one window's least speed (1).
+- *Template by template* (the recorder, PR49, PR097, PR099, PR113, PR085, PR135): the per-pair decisions -- held still
+  or not, each class's consensus found or not -- are the same in every pair; a consensus has a member more or less in
+  two pairs of PR49's 246 and one of PR097's 1,154. A shift more than 0.05 px apart remains in 30 of PR49's 202,630
+  first-pass templates, 6 of PR097's 78,718 and 3 of PR099's 93,424, and none of the others'.
+
+**What it costs.** A template matched again costs what the CPU spends on one (its region's transforms, 5 to 10 ms at 1080p),
+on the job's CPUs, a template a thread. How often (the share of templates whose rows came back the CPU's to the bit,
+2026-11-18): PR135 0.2-2 %, PR113 2-6 %, PR49 6-13 %, PR085 12 %, PR099 13-15 %, PR097 26-29 % -- the last two have many
+templates on streaks, whose peak is nearly flat along them and ties with a neighbour there (PR099's along its left
+edge: a peak of 0.99997 with a runner-up of 0.99996). The card's time inside `shift_field` over fifteen runs (PR089 had no run before) went from 238 s to 619 s, 2.6 times:
+the same on PR135, PR149 and PR43, 5.7 times on PR097 and 4.2 on PR099. The matching is a small part of a case on the
+card, so the cases' own times summed are the same (2,708 s before, 2,686 after; each case between 45 % sooner and 27 %
+later, which is the machine's other load more than this).
+
+**What is left.** The card's numbers that no decision above covers still differ from the CPU's by their rounding,
+and a decision taken further on, on many of them at once, can still fall the other way where it sits that near its
+threshold: a template's membership of a consensus (its shift against the group's within 6 or 2.5 px; along a streak,
+where a peak is flat, the card's and the CPU's shifts can lie 0.2 px apart, PR085), `layers`' shifts against 5 px and
+AT_ZERO, `integrity`'s steps. After the change these were three pairs of the six clips recorded (above). And a
+number computed from many of the card's numbers at once can carry their rounding further than they do: `integrity`'s
+shake test above, `layers`' speed of one layer against the other where the two nearly agree. `flicker`'s camera-shake pass registers a frame to 1e-8 to 2e-7 px of the CPU's, and the
+position beat's wander, a fit by restricted maximum likelihood, turns that into a part in 10,000 (the optimiser's
+own tolerance; PR077, PR088, PR097 on 2026-11-14): no decision there was seen to fall the other way. The band-pass
+is the CPU's to the last bit in all but a few pixels of a million; where one of those lies in a template matched again,
+its rows are the CPU's to about 1e-9, not to the bit.
+
+**How it is held.** tests/test_gpu.py, with NumPy standing in for the card and on the card where the job has one:
+`test_a_box_with_no_picture_is_no_place_to_look` (a pair half of whose second frame is a constant, whose templates
+have no true match: without the floor the CPU finds most best matches on the constant; with it none, the template on
+the constant is not placed, and the card keeps the CPU's templates); `test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold`
+(a pair whose verdict -- held still or moved, `moved` -- turns on one template's peak, the peak placed by bisection
+so that the CPU's lies on one side of PK_MIN and the card's on the other: without AGREE the verdicts differ, with it
+they are the CPU's and so is the template's row, to the bit); `test_which_numbers_are_near_a_decision` (drawn peaks
+at each decision and away from them); `test_templates_matched_again_are_the_cpus_to_the_bit` (every template matched
+again: the card's field is the CPU's to the bit). `AGREE = False` is the way back; `layers`' templates measured on a
+card are kept apart by it in their cache's name, and FLAT is in every cache's name.
+
+**Decided** (the maintainer, 2026-11-19; decisions 5 to 8 of the branch's handoff). FLAT and AGREE both, AGREE on by
+default on the card; PR41's and PR079's case files made again (with the other thirteen: section 84). The shake test's
+inverse slope is printed to three significant figures (`integrity.three_figures`: "-646.25" -> "-646", "804.93" ->
+"805"; from 1 to 10 the same as the two decimals before; its fields `slope_inverse_x`/`_y` keep it whole). And the
+report's line about the card (`report.Case.computed_on_said`) keeps its form with the census in the maintainer's words:
+"In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. Numbers kept in
+the case file can differ slightly." (First "; numbers kept in the case file can differ in their later digits"; split
+in two and "slightly" by his word of 2026-11-19, since a jitter term near zero differs by 14 % and one frame's
+template count by one; the `--json` note `report.COMPUTED_ON` says the same since.) Its sentences on a decision near its threshold falling either way
+became what AGREE does: "Where that difference could tip a decision about how two frames match, the CPU makes that
+decision itself."
+
+**The line held on the final code** (the apply strand, commit 2fadf50, 2026-11-19; arthur's CPUs, CPU array 12943, and
+its card, card array 12944, the same snapshot; the fifteen reference case files by `tools/rerun_cases.py` and PR49's
+stretch by `mcdonald run`; compared by gpu-agree's `cardcpu.py` and by the apply strand's `cardcpu_all.py`, which
+reads every Markdown file and every CSV table of an object as well as its case's fields; srun job 14450). Of the 33
+objects none differs in a line of its report or of its integrity report: every word, verdict and printed number is
+the same (2026-11-18, before the slope's three figures: three objects, one line each). What differs is kept, not
+printed: 99 fields more than a part in 10,000 apart on 24 objects, all but three by under 0.25 % (the three: PR135
+object 4's position-beat jitter in x, 0.0026 against 0.0023 px, a fit's term near zero; PR099 object 3's least speed
+of one layer against the other, 1.27e-4 against 1.23e-4 px/s; PR097 object 8's least speed of the scene, 1.259 against
+1.263 px/s); `layers`' per-frame table (`<tag>_layers.csv`, read by `slew`, never printed in a report) on nine objects,
+eight in the last digit it keeps of a shift or its error (1.299 against 1.298 px) and one, PR097 object 8's pair at
+frame 210, by a template in its consensus (10 against 11, its shift 7.10 against 7.07 px) -- the "what is left" above;
+and `layers`' figure, by 3 to 7,721 pixels on 25 objects; the other 496 figures are the same to the pixel.
+
+## 76. Where a case's time goes on a graphics card, and the decoding nobody used (gpu-speed; added 2026-11-18)
+
+**What it answers.** Where a whole case spends its time now that a graphics card does `layers`' and `integrity`'s
+frame pairs (section 52), and what can be taken out of that time without moving a number. The rule here is stricter
+than section 52's: the CPU's numbers do not move at all, and the card's do not move either. Every change in this
+section gives the same bytes, or the same arrays, as what it replaced.
+
+**Measured first** (the development workstation; three reference objects by the commands their reports record, each
+from fresh frames; 8 CPUs, with the card and without it; py-spy sampling every thread 20 times a second; jobs
+10537 and 10538):
+
+| stage, s | PR113 card | PR113 CPUs | PR135 object 2 card | PR135 object 2 CPUs | PR144 card | PR144 CPUs |
+|---|---:|---:|---:|---:|---:|---:|
+| the frames extracted, before the first stage | 5.0 | 4.9 | 3.1 | 3.6 | 6.1 | 6.1 |
+| `layers` | 2.8 | 11.9 | 10.5 | 47.5 | 11.0 | 72.1 |
+| `flicker` | 2.0 | 1.9 | 19.1 | 29.1 | 7.5 | 6.5 |
+| `tether` | 0.0 | 0.0 | 5.8 | 6.5 | 10.9 | 10.5 |
+| `integrity` | 21.3 | 28.0 | 21.2 | 29.5 | 53.6 | 61.0 |
+| the other stages | 10.4 | 10.5 | 9.9 | 11.6 | 18.0 | 16.6 |
+| the whole case | 41.5 | 57.2 | 69.6 | 127.8 | 107.1 | 172.8 |
+
+On the card the three cases' 218 s went: 50 s (23 %) waiting on ffmpeg and ffprobe, 54 s (25 %) the stages' own
+Python and NumPy in the main thread, 34 s (15 %) waiting on pools of CPUs, **28 s (13 %) waiting on the card**,
+26 s (12 %) decoding pictures one at a time in the main thread (`integrity`'s tests of the object), 15 s on side
+threads and 11 s drawing figures. A pair on the card (frames in memory, the card synchronised before and after each
+routine) is 10-28 ms, of which the fused matching of section 52 (G3) is 2-6 ms and the peaks read on the CPU under
+1 ms: what G3 left could save about a second a case, and was not built.
+
+**The decoding nobody used.** Of the 50 s of waiting on ffmpeg:
+- *A window's frames, and its luma planes* (section 50), were extracted by selecting frames n0..n1 of the decoded
+  video; with nothing to tell it otherwise ffmpeg went on decoding to the video's end and dropped every frame after
+  the window (PR113's 380-440 are 61 of 5,291 frames: 3.7 s of the extraction, and as much again for the luma).
+  ffmpeg is now told how many frames to write (`-frames:v`), and stops. The files are the same, byte for byte.
+- *The container report's list of frames* (`integrity.container_report`: each frame's key flag, picture type and
+  packet size) is the whole video decoded, on one thread: 12.8 s of PR113's case, 23 s of the three. It is now begun
+  as the case starts and taken at the end of `integrity` (`integrity.frame_list`), decoded on the CPUs the process
+  may use and without the decoder's inverse transform and loop filter, which the list does not depend on (`clip.gop`
+  reads its types that way already), and kept for the process, so that a batch's objects of one video share one
+  reading. The list is the same byte for byte on the data folder's 193 videos, 1,082,436 frames (the 144 of the PURSUE
+  folder and 49 others: 186 H.264, 5 HEVC, one FFV1, one MPEG-1), and took 979 s on four threads against 2,786 s on
+  one (job 10641).
+- *The codec's GOP* (`clip.gop`, 600 frames' types, which `flicker` asks for each object) is read on the same CPUs
+  and once a process: the same types, its 600 frames and the report's 150, on the same 193 videos.
+
+A card's own decoder (NVDEC, `ffmpeg -hwaccel cuda`) was tried on PR144's window and is not the CPU's to the bit
+(the 250 frames as RGB: md5 601256ed... against adbc82cd...; job 10639), and it would save 0.7 s (3.3 s against
+4.0): not used.
+
+**The object's pictures read beside the tests.** `integrity`'s tests of the object (layer order, smear, halo,
+static pattern; each run twice, on the object and on the made-up disc) took each frame from its picture file one at a
+time in the main thread. Each test now has its frames' crops read ahead by threads in the order it takes them
+(`progress.Ahead`, as the card's loops read their frames): the same function on the same file, so the same arrays.
+`t_pattern` high-passed each whole frame (a Gaussian of 2 px taken off) to read seven windows about the object; it now
+filters the box about them and the filter's own reach (8 px) beyond it (`integrity._high_passed`). SciPy sums each
+pixel's taps in their order whatever the array is, and a box cut by the picture's edge is filtered against the same
+edge, so every pixel read is the whole frame's to the last bit.
+
+**How it is held.** Each change gives the same bytes or arrays, so the check is equality, not a tolerance:
+- tests/test_measurement: the window's frames and luma planes the same files as the full decode wrote, ffmpeg told
+  to stop; the frame list the plain one-thread list byte for byte, kept for the process and read again for a changed
+  file; the GOP read once and its types one thread's; the high pass in a box the whole frame's on every pixel, at
+  edges and corners;
+- the three cases above measured by the code before and after in one job, on the card and on the CPUs: every field
+  of every case and integrity report, every line of every report and table, the same to the bit (jobs 10654, 10816);
+- the fourteen reference case files measured again by the code before and after: on the CPUs every one of the 28
+  runs reruns to its file's numbers (`rerun --strict`), and the 31 objects are the same to the bit before and after
+  (jobs 10817, 11366); on the card the 31 objects are the same to the bit before and after, so no verdict, sentence
+  or number moves there either, and the card still differs from the CPU where it did (25 objects with a field past
+  one part in 10,000, 11 with a line of the report; section 52's count of 2026-11-14), object for object (jobs 10818,
+  11812, 11814);
+- every suite on the CPUs, 0 FAIL (test_measurement 722, test_gui 797 and the skip it always has, test_golden 266, ...;
+  jobs 10819-10825, 11188-11190, 11462), and with the card: test_measurement 722, test_gpu 168 on the real card,
+  test_golden's checks 1-14 and 29-42 (164 of its 266; jobs 10827-10829, 10832, 11191, 11193).
+
+**What it gained** (one job each for the CPUs and for the card, the code before and after in it, object by object in
+alternating order, fresh frames each time; the workstation was shared with other jobs throughout, so a stage that
+was not changed moves by up to 10 % between runs):
+
+| s | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR113 card | PR135 object 2 card | PR144 card |
+|---|---:|---:|---:|---:|---:|---:|
+| the frames extracted, before the first stage | 4.9 to 2.2 | 3.3 to 3.3 | 5.2 to 5.2 | 5.5 to 2.5 | 3.3 to 3.6 | 5.5 to 5.6 |
+| `flicker` | 2.0 to 0.6 | 23.3 to 21.6 | 5.7 to 3.9 | 2.4 to 0.6 | 16.1 to 15.5 | 6.5 to 4.4 |
+| `integrity` | 28.6 to 12.0 | 22.4 to 15.6 | 60.9 to 50.7 | 24.7 to 4.7 | 16.9 to 10.1 | 48.6 to 32.3 |
+| the other stages (not changed) | 22.5 to 24.8 | 42.4 to 45.7 | 77.0 to 75.2 | 15.2 to 17.0 | 25.3 to 26.0 | 35.4 to 33.8 |
+| the whole case | 58.0 to 39.6 | 91.4 to 86.2 | 148.8 to 135.0 | 47.8 to 24.8 | 61.6 to 55.2 | 96.0 to 76.1 |
+
+The three cases together: 298 to 261 s on 8 CPUs (13 % less), 205 to 156 s with the card (24 % less).
+Every file of each case before and after is the same to the bit (jobs 10654 and 10816). The gain is largest on a short
+window of a long video (PR113: 61 of 5,291 frames) and in a batch, where every object of a video read the whole video
+for its container report and its GOP, and now one reading serves them all.
+
+**What is left, measured** (for whoever goes on): `flicker`'s encoding control (section 10) writes its planted dots
+through libx264 on one thread, for reproducible bytes: 7 of PR135's 8 s there are the encoder; started beside the
+stage's other work it would cost nothing. `integrity`'s static pattern (`forensics.static_pattern`, 9 s of PR144 on a
+pool) is no faster on threads (8.9-11.9 s against 9.3-13.5, the same bits; job 10723); on the card it would
+need SciPy's filter to the last bit and its float32 sums kept in order, for about 5 s of PR144. Writing each window's frames as PNG is most of an extraction (PR144:
+decoding 4.0 s, writing 8.4 s on four CPUs).
+
+## 78. The Find benchmark: Find's list scored on labelled clips (`tools/find_bench.py`; ROADMAP 0.6; IDEAS.md FB1; added 2026-11-18)
+
+**What it answers.** How often is Find's first row on the object, how often is the object in the rows a person is
+shown, and how much does the first row put on nothing? `tools/find_rank.py` holds the list on the 11 recorded cases,
+which is what each change to `propose` must not make worse. This holds it on several hundred labelled objects, so that a
+change can be judged object by object and class by class. It is the benchmark of the RASTI methods paper's
+intercomparison of Find with C-TAP and OpenCV's MOG2 (2026-11-17/18; the study is in the private uap repository), moved
+into the package so that a Find change is scored by the same rule, from the checkout, through Slurm, in minutes.
+
+**The sets.**
+- *infrared*: Svanström et al. (2021), 365 clips of 320 x 256 at 30 frames a second from a Boson 320 on a pan-tilt
+  mount that follows its target, so the object stays near the middle and the scene moves behind it. The labels
+  (`tools/controls/svanstrom_labels.py`) give a box per frame; a track is kept for each object of 60 frames or more,
+  432 of them (82 airplanes, 125 birds, 168 drones, 57 helicopters) in the set's three distance bins.
+- *visible*: the same set's 285 visible clips, 640 x 512, the same way: 405 objects.
+- *galileo*: the five Galileo flyers of the PR135 paper, 640 x 512 at 60 frames a second from a camera
+  that does not move; the bird's track is a point per frame (`tests/golden/flyerN_paper_track.csv`, clip frame = the
+  paper's frame - `src_frame0`).
+
+**The rule** (the paper's, unchanged). A row of the list is *on* an object when it shares 3 frames or more with the
+object's track and more than 70 % of the frames they share put the row's position inside the labelled box grown by 4 px
+on every side (the flyers: within 10 px of the point). Three frames because Find's chains need three points; 70 % as
+`find_rank.py`'s rule, with the box for its 12 px. The paper loosened the margin to 8 px and no total moved by more than
+a point. Per object:
+- *first row*: the row of rank 1 is on it;
+- *shortlist*: a row of `propose.shortlist` is on it (the first three, and any other within a quarter of the best score,
+  at most 8: what the window and `look --propose` show without "more"); the package's function is called, not copied;
+- *any row*: a row of `look --more` (at most 30) is on it;
+- *cover*: the object's frames with a position on it from any row that is on it; *error*: the median distance of those
+  positions from the box's centre;
+- *place*: `top`, `shortlist` (on a shortlist row, not the first), `below`, `none`; for the last, how near the nearest
+  row came (`near_*`), and for the middle two, what the first row was on instead (another labelled object, or nothing).
+
+Per clip of a set whose labels are complete (infrared, visible): the *output on nothing*, the first row's positions (one
+for each frame it was seen on) that fall on no labelled object, per frame of the clip, and the same for the shortlist's
+rows together; the rows on no labelled object, as the study counted them. Frames of an object labelled for fewer than 60
+frames, which has no track, are left out of all of it, as nothing can be said of a row there.
+
+**A gain is a gain when** the first row is on more objects on the dev part *and* the first row's output on nothing does
+not rise *and* the flyers keep the bird first *and* `find_rank.py --link` is no worse on any of its 11 cases. Find's CPU
+time is reported beside every result.
+
+**The ceiling.** A clip has one first row, so of the objects of a clip with several, at most one (two where they
+overlap) can be first. On the dev part 31 infrared clips hold 79 of the 294 objects, and 45 visible clips hold 141 of the
+286 (26 of the 36 visible bird clips are flocks, 96 birds). The clip count -- the first row on a labelled object, of the
+clips -- is printed beside the object count, and is the better single number for a change to the order.
+
+**The split.** `tools/find_bench_split.tsv` (`tools/find_bench_split.py`, seed 20261118) holds out a third of each
+Svanström set, by class, in blocks of four neighbouring clips so that one flight is not split between the parts:
+infrared 246 clips (305 objects, 294 of them tracked) to develop on and 119 held out; visible 190 and 95. The tool
+scores `--part dev` unless told otherwise; `--part holdout` and `--part all` refuse without `--holdout-once-at-release`.
+The held-out part is scored once, at a release, and its per-clip results are not read before. The infrared and visible
+clips were filmed side by side, so the two sets' parts are not independent of each other. The flyers have no split;
+like the 11 recorded cases, they were always development data. The 22 out-of-sample UAP clips of the paper are not in
+the tool at all.
+
+**Running Find.** As a person does: `python3 -m mcdonald look VIDEO --propose --more --json`, from the checkout
+(`src/` on PYTHONPATH), frames and case folder on the node's own disk and removed after. A Slurm array (`find_bench.sbatch`)
+deals the clips to its tasks longest first so that they end together; one CPU a task, as Find's own pools then have one
+worker and a CPU does the most work. `look` exits 5 where nothing moves: a list of none, scored as such.
+
+**CPU time is counted by the job step's cgroup.** Python 3.14 starts a pool's workers from a fork server, and `look`
+never waits for the fork server, so `/usr/bin/time` on `look` counts the main process and ffmpeg only. The workers do
+most of Find's work: on the dev part (2026-11-18, one CPU a task) the cgroup's count was a median 4 times `look`'s own on
+the infrared clips and 8 times on the visible ones. On a quieter machine IR_BIRD_005 (10 s of 320 x 256) took 29 CPU-s
+by the cgroup and 2.9 by `/usr/bin/time` (4.1 in the study's table), V_AIRPLANE_031 (10 s of 640 x 512) 20 against
+2.4 (3.6). The study's table, and with it the paper's cost of Find (about 21 CPU-s a minute of 320 x 256 video, 37 of
+640 x 512), counts the main process only. Under load the whole dev part took 4,900 CPU-s on the infrared clips (115 a
+minute of video), 15,100 on the visible ones (456 a minute) and 750 on the flyers: about 5.8 CPU-hours. The same clip's
+CPU time moved by up to 2.5 times with the machine's load (IR_BIRD_005 29 to 78 CPU-s; two tasks share a core, and
+under all-core load each does less a second), so CPU times compare only between runs made side by side on one machine.
+The tool records both counts, `cpu_s` (the cgroup's, `cpu_how` = cgroup) and `cpu_look_s` (`/usr/bin/time`'s). Beside
+them it records the clip's peak memory: `peak_mb` is its processes' anonymous memory together, read five times a
+second (under 450 MB on every dev clip), and `rss_mb` is the largest single process's.
+
+**Checked against the paper.** 0.5.8's saved Find output (the PyPI release, run by the study) rescored on the whole sets
+agrees with the study's per-object tables on every Find column -- first row, shortlist, any row, rank, shortlist size,
+rows, cover, error -- for 432 of 432 infrared objects, 405 of 405 visible ones and 5 of 5 flyers, and with its per-clip
+rows on nothing and in the shortlist for 365 of 365 and 285 of 285 clips: infrared 284 of 432 first (66 %), 351 in the
+shortlist (81 %); visible 251 of 405 (62 %), 360 (89 %); the flyers 5 of 5.
+
+**The same Find, run again.** dev-0.6's code (identical to 0.5.8's) run through the tool on the dev part and the flyers
+gives the saved JSON on 436 of 441 clips, with the run's own folders put aside. The other five (IR_DRONE_030,
+IR_HELICOPTER_005, V_BIRD_046, V_DRONE_012, V_DRONE_113) differ only in the last digit of one row's velocity (and the
+rounded speed in its words); their tracks, scores and order are the same, so every score is. The difference is the
+libraries: the release ran with NumPy 2.5.5 and SciPy 1.18.1, the package's environment has 2.4.1 and 1.17.1, and the
+same code run with 0.5.8's libraries gives the saved JSON on all five. Two runs of the tool, with two CPUs a task and with one, gave the same JSON on all 441 clips.
+
+**The baseline: 0.5.8 on the dev part.**
+
+| set | objects | first row | shortlist | any row | top / shortlist / below / none | clips: first row on a labelled object | first row's output on nothing (positions a frame) |
+|---|---|---|---|---|---|---|---|
+| infrared | 294 | 190 (65 %) | 238 (81 %) | 243 (83 %) | 190 / 48 / 5 / 51 | 188 of 246 (on nothing 41, no rows 17) | 0.0277 (shortlist 0.1134) |
+| visible | 286 | 163 (57 %) | 248 (87 %) | 267 (93 %) | 163 / 85 / 19 / 19 | 161 of 190 (on nothing 27, no rows 2) | 0.0228 (shortlist 0.1538) |
+| galileo | 5 | 5 | 5 | 5 | 5 / 0 / 0 / 0 | 5 of 5 | -- |
+
+By class (first row; dev): infrared airplanes 28 of 56, birds 44 of 88, drones 101 of 114, helicopters 17 of 36;
+visible 30 of 52, 28 of 106, 69 of 80, 36 of 48. Where the misses are, object by object, was written up for the two Find
+strands of 2026-11-18 (`DIAGNOSIS.md` in that session's scratch): in single-object clips the first row is on the object
+for 162 of 215 infrared and 124 of 145 visible objects; the infrared objects on no row are mostly distant airplanes and
+helicopters, faint (median contrast against a 4-px ring about its own spread) and held still on the image by the
+following camera (a median step of 0.03 px a frame for the 17 in clips where Find lists no row at all).
+
+**What it does not do, and its traps.**
+- The labels' boxes on birds and airplanes follow straight lines between key frames (the set's labelling, noted in
+  `svanstrom_labels.py`), so on a turning bird a row on the bird can fall outside the box: the 4-px margin and the 70 %
+  allow for it, and a tighter rule would count it as a miss.
+- Output on nothing counts what the labels leave out as Find's error. The set's labels are complete for its four classes,
+  but a cloud edge, a distant second bird or a fence post that moves against the background is "nothing" here. Since
+  section 83 the output on nothing is also reported less what is on a real mover the labels leave out, judged by
+  looking (`tools/find_bench_movers.tsv`).
+- The first-row rate is a per-object rate with a ceiling of about one object a clip (above); a change that moves the
+  first row from one bird of a flock to another changes nothing real and two objects' rows.
+- Find's CPU time depends on the machine's load (a task sharing a core with another runs slower per CPU-second); compare
+  CPU times only within one run of `--compare` on the same machine, and the JSON only across the same NumPy and SciPy.
+- It scores the list, not the link: what `mcdonald mark --link` makes of a row's marks is `find_rank.py --link`'s.
+
+**The held-out third, read once at 0.6.0 (2026-12-02).** The split's held part (119 infrared clips, 138 objects; 95
+visible clips, 119 objects), never developed on, was scored once with `--part holdout --holdout-once-at-release`, by
+0.6.0 (4b2d7fc) and, in the same reading, by 0.5.11 (its package code with 0.6.0's benchmark tool, which came after it),
+the last release before the development round of sections 72-73 and 95-96 (arthur, one CPU a clip, arrays 81359 and
+81414; summaries in the coordinator's scratch, `holdout/find_{060,0511}/bench_holdout_summary.txt`).
+
+| held-out part | first row | shortlist | any row | first row on nothing, a frame | clips wrong at the top | CPU a minute |
+|---|---|---|---|---|---|---|
+| infrared, 0.5.11 | 94 of 138 (68 %) | 113 (82 %) | 116 (84 %) | 0.0173 | 13 of 119 | 122 s |
+| infrared, 0.6.0 | **109 (79 %)** | **126 (91 %)** | 127 (92 %) | **0.0073** | **6** | 133 s |
+| visible, 0.5.11 | 88 of 119 (74 %) | 112 (94 %) | 115 (97 %) | 0.0085 | 8 of 95 | 370 s |
+| visible, 0.6.0 | 88 (74 %) | 114 (96 %) | 116 (97 %) | **0.0106** | 7 | 452 s |
+
+The development part's infrared gain holds on clips it never saw, and more so: first row +15 objects (airplanes 14 ->
+23 of 26, helicopters 10 -> 14 of 21, distant 40 -> 49 of 58), output on nothing less than half. On visible clips the
+first row is unchanged and the shortlist gains two, but the first row's output on nothing rises by a quarter (0.0085 ->
+0.0106 a frame), as the development part's own reading had warned for the following-camera forms (section 96); the
+gate held on the development part, so this is the held-out part's own answer, to be read with it.
+
+## 79. A case sooner, the same to the bit: the encoding control's dots begun ahead, and two loops taken off the main thread (gpu-speed2; added 2026-11-18)
+
+**What it answers.** What can be taken out of a case's time, after section 76, without moving a number on the CPU or on
+the graphics card. The rule is section 76's: every change gives the same bytes, or the same arrays, as what it replaced,
+and is held by equality, not by a tolerance.
+
+**Measured first** (dev-0.6 121e304; four reference objects by the commands their reports record, fresh frames each;
+8 CPUs with the card and without it; py-spy 20 times a second on every thread; jobs 11851 and 11852):
+
+| s | PR113 card | PR135 object 2 card | PR144 card | PR44 card | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR44 CPUs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the whole case | 21.0 | 50.1 | 65.1 | 80.3 | 37.8 | 85.6 | 127.5 | 169.6 |
+
+On the card the largest shares left were `flicker` under the paper's rule (14.4 s of PR135 object 2, 22.7 of PR44),
+`integrity` (25.8 of PR144), `tether` (17.6 of PR44, 7.3 of PR144), `layers` (9-16), the frames' extraction (5-9) and
+the overlay's glyphs (3.6 of PR113). Inside `flicker`, the encoding control's dots (`planted.dots`, section 10) were 8.2
+of PR135's 14.4 s and about 10 of PR44's: libx264 on one thread, which the control needs for bytes that repeat (section
+10), and the main thread feeding it and waiting on it.
+
+**The encoding control's dots, begun ahead** (`planted.begin`, `planted.taken`, `planted.drop`, `flicker.ahead`). The
+flicker stage asks for the control near its end, of a beat it keeps under the paper's rule (or at the codec's own
+rhythm, or with `nulls`). Its arguments are known long before: the clip, the object's track over its longest stretch in
+view (`flicker.in_view`), its polarity and, where it is given, the fixed aperture. So:
+- a case that will ask -- one track, the paper's rule, a fixed aperture, the groups stage not asked -- begins the dots
+  in a thread of their own as it starts (`run_case` calls `flicker.ahead` once the track is read), where they run beside
+  the stages before `flicker`;
+- `flicker.measure`, under the paper's rule or with `nulls`, begins them as soon as the aperture is known, beside its
+  own curves, unless the same were begun already;
+- the stage takes them (`planted.taken`) only where it asks with exactly the arguments they were begun with: the same
+  Clip object, every position of the track and its type, the polarity, the aperture and ring, the plant's counts and
+  seed. Anything else -- another aperture, a position moved by a hair, another opening of the clip -- and it makes its
+  own in line, as before. The same function on the same arguments gives the same numbers; what it said is said when it
+  is taken, where the stage said it;
+- dots nobody takes are cancelled (`planted.drop`, at the stage's end and after the place of the stage in `run_case`):
+  the encoder is ended between frames and the result never read.
+
+The stage's rule and its controls are untouched: the case under the stage's own rule, and a batch, which uses it, begin
+nothing. Under the paper's rule an object whose beat the stage does not keep wastes one thread's dots (about 8 CPU-s),
+ended at the stage's end.
+
+**Two loops off the main thread.** `tether.examine` looked at every candidate at its own offset on every frame, a DoG
+of a 49-px window against the frame's noise, in the main thread (1.9 s of PR44's pass). It is one frame's work alone,
+so it is done now in the thread that read the frame (`tether._seen_at`, beside the frame's noise), and the pass sums
+the counts, hits and places in the frames' order as it did. `symbology.glyphs_to_try` made the whole first frame's
+gradients again for each glyph it tried (up to 24; about a second of PR113's 3.4-s overlay stage), though it had made
+them already for every frame: each template is now cut from them (`make_glyph_template(..., grad=)`). The kinematics
+speed band (1.5-1.8 s) already fits its two coordinates side by side (2026-11-13); its fits are many small NumPy steps
+that hold Python's lock, and it was left.
+
+**How it is held.**
+- tests/test_measurement: the dots begun and taken are the dots made in line to the last digit and say the same line;
+  asked with another ring, a position moved by 1e-9 px, another opening of the clip or the other polarity, nothing begun
+  is given; dropped, they end before they are done; `flicker.measure` under the paper's rule on a drawn beating point
+  finds and says the same, field for field and line for line, with its dots made in line, begun beside its curves and
+  begun before it. `_seen_at` against the loop it replaced, copied into the test as it was, on 60 drawn frames with
+  spots of both signs, windows cut by edges and masks and a frame with no noise: the same counts, hits and places, and
+  the shared frame untouched. `glyphs_to_try` against the old template code on a drawn overlay whose glyphs turn: the
+  same glyphs, radii, angles and frames solved. `flicker.ahead` begins nothing, and raises nothing, for an aperture
+  that cannot be read, which stays the stage's to report. A mutant of each change fails its test (jobs 12042 and 12191:
+  the key without the aperture, the said line not said, a window not copied, the templates cut from the last frame's
+  gradients, an unreadable aperture let through).
+- the four objects measured by the code before and after in one job, on the card and on the CPUs, every case file, every
+  figure's pixels and every line said compared (`same.py`, `pngsame.py`, `logsame.py`): the same (jobs 11939, 11940;
+  with all of this section and section 80, jobs 12146, 12150).
+- the fifteen reference case files measured again by the code before and after, on the CPUs and on the card. On the
+  CPUs all 30 runs rerun to their files' numbers (`rerun --strict`), and the 32 objects are the same
+  to the bit before and after (jobs 12149 and the comparison in `cases_same.sh`). On the card (`share rerun` with
+  the card's arithmetic) the 32 objects are the same to the bit before and after, and each file's own verdict against
+  its CPU-made numbers is the same before and after (PR113, PR144, PR149, PR43 and PR44 rerun to them; the other ten
+  not, as since section 52) (jobs 12148 and `cases_same.sh card`).
+- every suite on the CPUs, 0 FAIL (test_measurement 736, test_gui 797 and its one skip, test_golden 266, test_reduction
+  734, ...; jobs 12155-12165, and test_reduction again on this section's commit, job 12417), and with the card:
+  test_measurement 736, test_gpu 168 on the real card, unknowns, plant, noise and rank, test_golden 266 (jobs
+  12170-12177). A short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the
+  audit's own time of making, every figure the same, on the CPUs and on the card (jobs 12178, 12179; it uses the stage's
+  own rule, so it begins no dots, and takes 116 s on the card either way).
+
+**What it gained** (one job for the card and one for the CPUs, the four objects each measured by the code before
+(121e304), with the dots begun ahead and the frame list stopped (snap1), and with everything here (the branch), in
+rotating order, fresh frames each time; the workstation was shared with other jobs, so a stage that was not changed
+moves by up to 10 % between runs; jobs 12146 and 12150). Each cell is before / the dots begun ahead and the frame list
+stopped / everything here:
+
+| s, card | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `flicker` | 0.7 / 0.7 / 0.6 | 15.9 / 6.6 / 6.8 | 4.4 / 4.5 / 4.4 | 25.8 / 16.3 / 14.7 |
+| `symbology` | 4.4 / 4.9 / 3.2 | 2.1 / 2.3 / 1.6 | 0.9 / 1.2 / 0.9 | 1.1 / 1.3 / 1.5 |
+| `tether` | -- | 4.1 / 4.8 / 4.7 | 8.7 / 9.1 / 8.9 | 22.7 / 23.2 / 20.7 |
+| the whole case | 25.1 / 26.7 / 24.9 | 55.6 / 49.8 / 47.1 | 76.3 / 78.0 / 72.3 | 93.0 / 86.9 / 84.1 |
+
+| s, 8 CPUs | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `flicker` | 0.6 / 0.6 / 0.6 | 27.4 / 14.6 / 15.6 | 3.8 / 3.7 / 3.8 | 51.6 / 37.9 / 39.6 |
+| `symbology` | 4.0 / 4.1 / 3.1 | 2.1 / 2.2 / 1.4 | 0.7 / 0.7 / 0.7 | 1.2 / 1.2 / 1.1 |
+| `tether` | -- | 6.2 / 5.3 / 5.6 | 8.6 / 8.6 / 8.6 | 31.6 / 29.7 / 32.0 |
+| the whole case | 42.4 / 42.0 / 41.4 | 109.7 / 91.0 / 90.8 | 131.0 / 128.0 / 128.7 | 199.2 / 182.0 / 190.0 |
+
+The four together: 250.0 to 228.4 s on the card (9 % less), 482.3 to 450.5 s on the CPUs (7 % less; the CPU job ran
+while other jobs filled the workstation, so its stages move by more than 10 % between runs: PR44's `layers`, which
+nothing here touches, 88-92 s). The bird objects under the paper's rule gain most: `flicker` 9-12 s on the card and
+12-14 s on the CPUs, the dots' thread costing the stages it runs beside about a second. The glyphs' templates save
+about a second where the overlay is searched (PR113, PR135). The tether candidates' reading moved off the main thread
+gains nothing that stands out of the noise (PR44's `tether` 22.7 to 20.7 s on the card, 31.6 to 32.0 on the CPUs): its
+pass waits mostly on its frame readers and its followers.
+Every file of every case, every figure's pixels and every line said are the same before and after.
+
+**What is left, measured** (the branch on the card, py-spy, job 12147; PR135 object 2 45.0 s, PR44 77.4, PR144 63.9,
+PR113 20.0): `tether` on a long 1080p window is now the largest share (PR44 20.5 s, its main thread waiting 17.7 s on its
+threads: each frame read and masked three times, since PR44's 421 frames at 1080p do not fit the 600-MB cache between
+passes, and its followers' looks, which hold Python's lock); `integrity` on PR144 (25.4 s: the static pattern on a pool
+6.0, the background's motion 4.4, the made-up disc's tests 3.4); `layers` on the card (9-16 s, two thirds of it waiting
+on the card); and the window's extraction where it lies far into its video (PR44's window starts at frame 7,980, and
+ffmpeg decodes every frame before it: 7.5 s of its 9). A larger cache would change `tether`'s numbers for a colour
+video (the cache keeps grey rounded to 8 bits); a seek to the window's key frame would need its frames held to the
+bytes on every video before it could be used.
+
+## 80. The frame list stopped with the run, and the frames' PNG level measured and left (gpu-speed2; added 2026-11-18)
+
+**The frame list stopped with the run** (`integrity.frame_list(video, stop=)`). Section 76 begins the container
+report's list of every frame (ffprobe decoding the whole video, 6-23 s) as a case starts, in a thread of its own, so
+that the integrity stage takes it at its end. A run stopped before then (the window's Stop) left ffprobe decoding to
+the video's end, on every CPU the process may use, for a list nobody would read. The thread now asks the run's own
+`stop` (the one its stages ask; `run_case` and `integrity.examine` pass it) every 0.25 s while ffprobe reads. Once
+it says yes, ffprobe is killed, the reading holds `progress.Stopped`, and it is forgotten, so that the next run to ask
+reads the list again from the start. An ffprobe still reading as the process exits is killed then (`atexit`), and what
+it had read is never taken for the list. A list read to its end is what it was: ffprobe's output read by
+`Popen.communicate`, as `subprocess.run` read it, so the same text. Held by tests/test_measurement: stopped, the
+reading ends within a poll and leaves no ffprobe; asked again, it is the whole plain list; ended at the process's exit,
+it gives nothing rather than the part it had read. A mutant that never asks `stop` fails (job 12042).
+
+**The frames' PNG level, measured and not changed.** Writing a window's frames as PNG is most of an extraction:
+ffmpeg's default zlib level is 6, with no PNG filter. A lower level keeps every pixel and changes only the files.
+Measured on four windows on 8 CPUs (`pnglevel.py`, job 11853; every frame read back by the package's reader and held
+to the default level's arrays, all the same):
+
+| window | default (6) | level 3 | level 1 | level 0 |
+|---|---|---|---|---|
+| PR144 585-834, 1080p, 250 frames | 4.10 s, 323 MB, read 13.3 ms a frame | 2.65 s, 355 MB, 14.9 ms | 2.26 s, 389 MB, 16.9 ms | 1.36 s, 1,488 MB, 8.2 ms |
+| PR135 1180-1449, 720p, 270 frames | 2.18 s, 125 MB, 4.6 ms | 1.48 s, 144 MB, 5.4 ms | 1.24 s, 158 MB, 6.2 ms | 0.91 s, 714 MB, 2.8 ms |
+| PR113 380-440, 1080p, 61 frames | 0.84 s, 30 MB, 8.8 ms | 0.69 s, 38 MB, 10.1 ms | 0.67 s, 43 MB, 10.4 ms | 0.60 s, 363 MB, 6.5 ms |
+| PR44 7980-8400, 1080p, 421 frames | 7.75 s, 325 MB, 9.8 ms | 6.32 s, 380 MB, 9.6 ms | 6.51 s, 418 MB, 12.2 ms | 5.72 s, 2,506 MB, 8.2 ms |
+
+(PR44's window starts 7,980 frames into its video, and the extraction decodes from the first: most of its time is not
+the PNG at any level.) A faster level saves 0.2-1.8 s of an extraction, but a less compressed file is slower to read
+back (zlib's inflate has more to do per byte), and a case reads each frame about ten times over its stages. Measured
+whole (job 12040, 8 CPUs, each object by the three levels in rotating order, every file and figure the same to the bit
+at every level; the workstation was shared, so a stage moves by 10 % between runs):
+
+| s (the frame folder, MB) | default (6) | level 1 | level 3 |
+|---|---:|---:|---:|
+| PR135 object 2 | 99.9 (230) | 103.6 (263) | 101.5 (248) |
+| PR144 | 126.7 (553) | 132.8 (618) | 146.3 (585) |
+| PR44 | 198.8 (327) | 205.1 (420) | 193.4 (381) |
+| the three | 425.4 | 441.5 | 441.2 |
+
+The extraction itself is about a second sooner at level 1 or 3; the stages that read the frames lose it again, and the
+frame folder grows by 6-28 % (a PURSUE batch keeps every window's frames). No level gains a case, so the default is
+kept. A cache made at any level reads the same arrays, since PNG is lossless.
+
+## 81. Find's search on a graphics card: each frame's arithmetic the CPU's own, to the bit (`propose._OnCard`; ROADMAP 0.6, objective 3; IDEAS.md G2; added 2026-11-18)
+
+**What it answers.** Find is the step a person waits on before anything is measured. Can a graphics card make its list
+sooner, and the same list? "The same" is the whole question (section 74): the card's arithmetic differs from the CPU's
+in the last bits, a peak or a chain near a threshold can then fall the other way, and a one-press run follows the first
+row. Here every number the card computes is the number the CPU computes, bit for bit, so that no decision can fall
+otherwise; where the CPU's arithmetic cannot be had on the card, the CPU does it beside the card.
+
+**Where a frame's time went** (dev-0.6 with section 73's change; one process, each part of `_frame` timed by an
+instrumented copy that gave `_frame`'s tuple on every frame checked; ms a frame; the strand's `prof.py`, job 11854):
+
+| part | IR_BIRD_005 320 x 256 | V_AIRPLANE_031 640 x 512 | flyer 5 640 x 512 | PR113 1920 x 1080 | PR144 1920 x 1080 | PR149 1920 x 1028 |
+|---|---:|---:|---:|---:|---:|---:|
+| reading (PNG decode and grey) | 3.9 | 10.0 | 15.8 | 70.7 | 30.8 | 88.8 |
+| `background_shift`, twice (phase correlation, a quarter of the size) | 1.2 | 3.2 | 3.3 | 19.6 | 18.2 | 20.5 |
+| `onto`'s warp, twice (`ndimage.shift`, linear) | 2.4 | 9.4 | 9.6 | 61.8 | 59.2 | 55.7 |
+| `onto`'s test, twice (medians) | 0.2 | 0.6 | 0.9 | 4.8 | 4.7 | 4.2 |
+| the double differences | 0.1 | 0.6 | 0.6 | 4.3 | 3.6 | 3.6 |
+| `peaks`: the Gaussians | 1.6 | 6.7 | 6.9 | 45.1 | 42.7 | 40.6 |
+| `peaks`: the median and spread | 0.5 | 2.5 | 4.0 | 21.6 | 35.1 | 31.3 |
+| `peaks`: the maxima | 0.1 | 0.2 | 0.1 | 7.9 | 7.0 | 6.5 |
+| `still_again` (phase correlation, half the size) | 1.8 | 6.5 | 6.7 | 41.1 | 4.5 | 45.9 |
+| the still pass: difference, Gaussians, medians, maxima | 3.2 | 10.9 | 14.0 | 61.3 | 7.8 | 81.2 |
+| **the frame** | 15.1 | 50.7 | 62.1 | 338.8 | 213.9 | 378.9 |
+| after the frames: what each listed peak is (`_in_frame`) | 14.2 | 2.0 | 0.6 | 54.9 | 70.4 | 87.4 |
+| after the frames: each row's points (`points_in`) | 1.2 | 0.1 | 0.1 | 11.2 | 8.7 | 36.4 |
+| once: the static masks, a frame | 0.4 | 1.2 | 1.2 | 22.1 | 12.5 | 23.1 |
+| frames (held still or nearly / the still pass looked) | 303 (303/269) | 297 (297/297) | 396 (396/388) | 120 (109/95) | 197 (21/21) | 116 (112/108) |
+
+Reading is 1.4 to 4.9 decodes a frame in one process (the frames n - k, n, n + k and, where the scene holds still,
+n - h and n + h, through a cache of six). Everything else in the frame but the two phase correlations is array
+arithmetic over the whole frame -- the warps, the medians, the double differences, `peaks`' Gaussians and the order of
+its maxima: 207 of PR113's 339 ms. The data folder has no 4K clip; the largest are 1080p.
+
+**What the card does, and why it is the CPU's.** Each step is SciPy's or NumPy's own arithmetic, step for step (SciPy
+1.17.1's `scipy/ndimage/src`):
+
+- *the grey* of a frame's bytes (`Clip.rgb8`, a quarter of the floats to send): (r + g) + b in single precision, then
+  divided by 3, correctly rounded (`__fdiv_rn`). Written as a division by a constant, the compiler multiplied by a
+  reciprocal, and a third of a 1080p frame's pixels came out a bit apart;
+- *`onto`'s warp*, SciPy's linear shift with the nearest edge (`NI_ZoomShift`): each output pixel's place in double,
+  the lower neighbour's weight 1 - t and the upper's 1 less that, the four products taken row weight first and summed
+  from 0 in SciPy's order, rounded once to single precision;
+- *the Gaussians of `peaks`*, SciPy's `NI_Correlate1D` on its symmetric branch (a Gaussian's weights are symmetric to
+  the bit): the centre's product, then from the outermost pair inwards each pair's sum times its weight, in double,
+  rounded once to single; one axis, then the other; "reflect" repeats a line's end. The weights are SciPy's own, read
+  off a unit impulse it filters (each output one weight times one);
+- *the medians* (`onto`'s test; `peaks`' level and spread): the values sorted on the card, and NumPy's median of the
+  middle one or two (the mean of two in single precision), which is NumPy's median of all of them;
+- *the order of `peaks`' maxima*. `peaks` takes the highest place, sets the 41 x 41 square about it to zero, and again,
+  ten times or until what is left is under its threshold. So its maxima are the places at or over the threshold,
+  highest first and of two the same the one first in the frame's order (`np.argmax`), each kept unless a square kept
+  before covers it. The card sorts those places so, both residuals in one sort (by residual, then the value's bits,
+  which order as the values do since nothing is below zero, then the place), and the CPU goes down each residual's part
+  of the list; each kept maximum's 25 x 25 window is read back, what the squares kept before it set to zero is set to
+  zero there, and it is measured by `peaks`' own code. `peaks` asks of a value in double whether it is under the
+  threshold; the card asks in single precision whether it is under the least single at or over the threshold
+  (`_at_least`), which is the same question;
+- the double differences and the still pass's residual are single IEEE operations.
+
+The card's own code is compiled with nothing fused (`--fmad=false`), so that each product and each sum is rounded
+where SciPy's are. It replicates SciPy as built for x86-64; where SciPy is built otherwise (another compiler that fuses
+them), the card would still agree with the arithmetic above, and `tests/test_gpu.py` would say that it no longer
+agrees with that machine's SciPy.
+
+**What stays on the CPU.** `background_shift`'s phase correlations: NumPy makes its transforms by pocketfft and the card
+would by cuFFT, which differ in the last bits; the shift found feeds the warp, and a shift 1e-14 px apart rounds a few
+pixels of a frame to another single. So the CPU makes them, on threads beside the card: each frame's transform once
+(`_spectrum`, the same whichever frame it is matched with: four uses a frame at a quarter of the size, and two at half
+for `still_again`) and each pair's correlation (`_shift_between`). `background_shift` is now these two halves, the same
+arithmetic in the same order, and `still_again` and `still_peaks` name the frames they compare in helpers of their own
+(`_still_frames`, `_still_speed`, `_still_peak_frames`); the CPU's list is unchanged (section 82). The frames are read
+once each, on threads. A frame whose scene holds still or nearly over k frames waits for its `still_again` on a thread
+while the card goes on with the frames after it (CARD_WAITING), and is given back in its order. The kept maxima are
+measured on CPU threads while the card goes on. What each listed peak is (`thing_at`, `all_round`) is asked afterwards
+on the pool, as for any list made once (section 73); on the card's way the list is always made that way, also the
+window's list as it goes, which section 73 holds to be the same. The chains and the list are made in this process, as
+ever. Each row's points (`points_in`), which had been a second or more of every 1080p list in this process, are
+counted on the pool once it has nothing else to do, a row a job, on both ways: the same function of the same row.
+
+**The rules of section 52 kept.** A card is never required: Find searches on the CPUs' pool where there is none, where
+CuPy is not installed, where the card would not take Find's code (said once), for frames not in single precision (a
+drawn clip's may be double), and with `propose.ON_CARD = False`. The stage enters `gpu.on(card)` itself, around the
+frames it takes from the card (never across a yield to its caller), and every routine of the card's is handed to the
+card's own thread (`Card.run`), where every array on the card is made, kept and let go. Should the card stop part-way
+(`gpu.gave_up`), the frames not yet searched go to the CPUs' pool: the same peaks, by the reference arithmetic.
+
+## 82. Find on the card, held to the CPU's list, and what it gains (IDEAS.md G2; added 2026-11-19)
+
+**How it is held.** The same list is the standard, so every check is an equality, not a tolerance.
+
+- *Every pixel.* tests/test_gpu.py on the card: the Gaussian (sigma 0.8, 2 and 6; frames 37 x 53 to 1920 x 1080, a
+  residual mostly zero, a frame shorter than the radius) and the shift (six shifts, from none to 100 px off the frame)
+  are SciPy's byte for byte in single precision and in double, where SciPy's sums are compared before any rounding;
+  the grey of a 1080p frame's bytes is `grey_of`'s on all 2.07 million pixels. On the strand's six clips (prototype,
+  job 11996) the Gaussians and shifts of the frames' own residuals and shifts: 0 pixels apart of 10 to 75 million a clip.
+- *Every frame.* `_frame`'s tuple, to the bit: on three drawn clips (a scene sliding under the camera; a still scene with
+  two crawlers, one 20 px from the top where only the still pass looks; a scene drifting behind a fixed pattern, whose
+  speed `still_again` finds) and on one read from disk, with NumPy standing in and on the card; and on every frame of
+  the six clips of the prototype (303, 297, 396, 120, 197, 116).
+- *`peaks` itself*, on drawn residuals: an exact tie between the two brightest maxima, more than ten, maxima 21 to 32 px
+  apart, one in a corner, a plateau thousands of pixels over the threshold, an odd and an even count, none; the medians
+  against NumPy's for odd and even counts; `_at_least` on 15,000 values beside 5,000 thresholds.
+- *A mutant of each step fails at least one check.* With NumPy standing in (job 12407): ties to the last place, windows
+  not zeroed by the squares kept before, the upper middle as the median, the still pass with the k pass's edge, a
+  pair's transforms swapped, the threshold not rounded up to a single, `still_again`'s speed dropped (1 to 5 checks
+  each). On the card (job 12413): FMA allowed (the shift 393 pixels apart), the shift's upper weight taken as t
+  (117), the grey's division as a reciprocal (692,231 pixels). The Gaussian's taps summed apart passed there: a
+  double's last bit seldom moves a single's, and 12.7 million pixels never met one; so the kernels are now made in
+  double too, and the test compares those with SciPy's double before any rounding (job 12632 runs the four card
+  mutants against it).
+- *The window's Find* (its lists as it goes, the frame's peaks asked as each list is made) ends with the CPU's list;
+  Stop ends it between frames, its threads with it; a card that stops part-way hands the rest to the pool, said once;
+  a case made after Find on the card does not say a card took part (`gpu.exactly`).
+- *The CPU's own list is unchanged* by the refactoring and by counting the points on the pool: the development part
+  and the flyers, 441 clips, on the CPUs before (find-tools' run of dev-0.6 and find-reach's of section 73) and after
+  give the same JSON on 441 of 441 (`find_bench.py --same`; jobs 12068, 12236).
+- *The benchmark on the card.* The development part and the five flyers through `look --propose --more --json` on the
+  card, eight clips at a time (job 12425, 441 clips in 405 s): Find's JSON is the CPU's on 441 of 441, every field but
+  the harness's `--procs` (the strand's `samejson.py`), so every score of section 78 is the same: infrared first row 196
+  of 294, visible 167 of 286, the flyers 5 of 5. (Before `gpu.exactly`, job 12310, the same but for a note in all 441
+  saying a card had computed.)
+- *`find_rank.py`'s 11 cases.* Find on the card (keep 400, job 12425) gives the CPU's list on every case, 2,424 rows
+  row for row, and the same marks; every recorded object first, as in section 72. The link from the card's marks
+  (`find_rank.py --link --seeds`, job 12727) is the link from the CPU's (`find_rank.py --link`, job 12235), line for
+  line, on all 11.
+- *The suites* (jobs 12424 on the CPUs and 12318 with the card, at the merge of dev-0.6 that precedes the last two
+  changes): all pass, test_measurement 737, test_gpu 157 and a skip on the CPUs and 206 on the card, test_gui 797 and
+  its skip, test_golden 266 -- with the card, every Find of the suites ran on it. test_gpu on the card at the last
+  change: 214 (job 12425).
+
+**What it gains** (job 12425: `propose.find(keep=30)` as `look` calls it, on the CPUs' pool and on the card, CPU, card,
+card, CPU in one job of 32 CPUs and then in a step of 4; "search" is until the last frame is searched, "whole" adds the
+list; the lists the same on every run; the faster run of each pair):
+
+| clip | frames | search, 32 CPUs | on the card | whole, 32 CPUs | on the card | search, 4 CPUs | on the card | whole, 4 CPUs | on the card | CPU-seconds, 32 CPUs / card |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| IR_BIRD_005, 320 x 256 | 303 | 0.8 s | 2.5 | 1.4 | 3.0 | 2.2 | 2.6 | 4.5 | 4.9 | 18 / 13 |
+| V_AIRPLANE_031, 640 x 512 | 297 | 1.5 | 2.5 | 1.7 | 2.7 | 6.6 | 2.5 | 7.0 | 2.9 | 37 / 8 |
+| flyer 5, 640 x 512, 60 fps | 396 | 2.1 | 3.2 | 2.2 | 3.3 | 10.2 | 3.1 | 10.3 | 3.3 | 53 / 8 |
+| flyer 1, 640 x 512, 60 fps | 1,701 | 7.0 | 13.1 | 8.2 | 13.9 | 44.3 | 15.1 | 48.2 | 18.8 | 229 / 47 |
+| PR113 348-471, 1080p | 120 | 4.1 | 2.7 | 5.5 | 4.2 | 17.7 | 3.7 | 21.9 | 8.1 | 119 / 32 |
+| PR113 108-708, 1080p | 597 | 14.7 | 10.6 | 20.1 | 16.2 | 79.8 | 16.4 | 99.2 | 36.0 | 513 / 131 |
+| PR144 300-500, 1080p | 197 | 4.4 | 3.4 | 6.9 | 6.2 | 20.9 | 4.0 | 28.9 | 12.0 | 144 / 47 |
+| PR149 1-120, 1920 x 1028 | 116 | 4.6 | 3.2 | 6.5 | 5.3 | 19.5 | 4.1 | 25.8 | 10.5 | 133 / 42 |
+
+On 1080p the card searches the frames 1.3 to 1.5 times as fast as 32 CPUs, and makes the whole list 1.1 to 1.3 times as
+fast; 4.8 to 5.2 times and 2.4 to 2.8 times as fast as 4 CPUs; on 640 x 512, 2.6 to 3.3 times as fast as 4 CPUs and
+slower than 32; on 320 x 256 slower than either. It takes a third to a sixth of the CPU-seconds wherever the frame is
+640 x 512 or more. What bounds it (the run's clocks, ms a frame): the card's one thread, about 10 ms a 1080p frame for
+the k pass and 4.5 to 7 for the still pass, 4 and 2.5 at 640 x 512 -- for a small frame most of it is the hundred or so
+launches and the half-dozen trips back to the CPU a pass makes, whatever the frame's size; and the CPU's threads beside
+it, which read each frame and make the background's transforms (38 to 70 ms a 1080p frame a thread, under the
+interpreter's lock), which at 4 CPUs set the pace. The list after the frames (what each listed peak is, on the pool;
+each row's points, now on the pool both ways) is the same either way, and on 1080p it is a quarter to a third of the
+whole at 32 CPUs.
+
+**What it is not.** Not the 2x over 32 CPUs on a 1080p clip that the strand set as worth merging. The maintainer
+decided (2026-11-19, decision 12): merge it, and use the card where it is faster (section 82.1). What would take it
+further, measured above: fewer launches and trips back a pass (the medians, the threshold,
+the order of the maxima in one kernel of the card's own; several frames a launch), and the transforms of
+`background_shift` off the interpreter's lock. The transforms themselves cannot move to the card and stay the CPU's to
+the bit. Not Follow (`autolink`), whose spot detector's card version agrees to 2e-5 of a grey level and not to the bit
+(section 52). Not `thing_at` and `all_round` of the listed peaks, which stay on the pool. The data folder has no 4K clip;
+1080p is the largest measured.
+
+### 82.1 Where the card is faster, and the rule that chooses (`propose.search_on`, `propose.card_faster`; the maintainer's decision 12; added 2026-11-19)
+
+**What it answers.** The maintainer's answer to decision 12 (2026-11-19) was to merge Find on the card and use it
+automatically where it is faster. The list is the same either way (sections 81 and 82), so the choice changes the time
+and nothing else. A rule has to make it before the search starts, from what a run knows then: the frame's size, how
+many worker processes its pool would have (`progress.workers`: the CPUs the run may use, at most MOST_WORKERS = 32
+unless a person allowed more, and as memory allows), and whether a card is in use (`gpu.card`).
+
+**How it was measured** (the strand's `grid.py`; jobs 12893, 12894, 12895 and 12949). `propose.find(keep=30)`, as
+`look` calls it, on the CPUs' pool and on the card, in the order CPU, card, card, CPU, inside one job step of N CPUs
+(`srun -c N --exact`, so the affinity mask is the run's CPUs), the static masks made once beforehand, the frames
+extracted beforehand, a short clip run first both ways to start the fork server and load the card's code. Nine clips
+at four frame sizes: IR_BIRD_005 and IR_DRONE_001 (320 x 256, about 300 frames), V_AIRPLANE_031 and flyer 5 1-400
+(640 x 512), PR051 1-300 and PR135 200-500 (1280 x 720), PR113 348-471, PR144 300-500 and PR149 1-120 (1920 x 1080;
+PR149 1920 x 1028). N = 2, 4, 8, 12, 16, 24, 32, and 64 with the pool given all 64 (a person's `--cpus 64`; by default
+64 CPUs give a pool of 32). Each cell is the pool's whole time over the card's, each the mean of its two runs. Two runs
+of one kind were a median 1.1 % apart (90th percentile 5.6 %, at most 11.8 %). Other jobs loaded the machine throughout
+(load 7 to 90); timing both ways inside one step evens that out within a cell, but cells measured at different hours
+saw different loads, and the pool, with many processes, feels a load more than the card does. **The list was the
+same, by its digest, in every run of all 72 cells.**
+
+The card's speed-up over the pool, the least and most over each size's clips (above 1: the card is faster):
+
+| frame \ pool's workers | 2 | 4 | 8 | 12 | 16 | 24 | 32 | 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 320 x 256 (81,920 px) | 1.22-1.65 | 0.94-0.96 | 0.60-0.65 | 0.48-0.54 | 0.41-0.49 | 0.38-0.46 | 0.33-0.41 | 0.38-0.42 |
+| 640 x 512 (327,680) | 3.48-4.33 | 2.46-3.08 | 1.43-1.72 | 1.12-1.34 | 0.87-0.97 | 0.68-0.77 | 0.57-0.60 | 0.49-0.51 |
+| 1280 x 720 (921,600) | 2.51-2.84 | 2.23-2.54 | 1.74-1.82 | 1.50 | 1.26-1.27 | 1.08-1.11 | 0.87-0.95 | 0.76-0.85 |
+| 1920 x 1080 (2.07 M) | 2.55-3.10 | 2.37-2.88 | 1.98-2.29 | 1.69-1.97 | 1.46-1.66 | 1.29-1.48 | 1.08-1.22 | 1.00-1.08 |
+
+Some whole times, the pool's / the card's, in seconds: IR_BIRD_005 at 2 workers 10.2 / 8.3, at 32 1.2 / 2.9; flyer 5 at
+4 10.9 / 3.5, at 32 1.7 / 2.8; PR135 at 8 13.1 / 7.2, at 32 4.8 / 5.5; PR113 at 4 23.7 / 8.2, at 32 4.3 / 3.5, at 64
+4.0 / 3.7. The card's time hardly falls with more CPUs once it has about eight (its one thread sets the pace, section
+82), and the pool's stops falling past 32 (64 workers were no faster on the small frames, and 5 to 10 % faster on
+1080p). The card used a third to a sixth of the CPU-seconds throughout.
+
+**Where the two cross**, each clip's speed-up drawn in log-log between the counts measured: 320 x 256 at 3.7 workers
+(22,400 pixels a worker there), 640 x 512 at 14.6 (22,400), 1280 x 720 at 27.7 (33,300), 1080p beyond 64 (at 64, 32,400
+pixels a worker and the two even or the card 8 % faster). The 720p clips cross earlier than the frames either side of
+them: there the card took about 14 ms a frame, as on PR144 at 1080p, because their still pass runs on almost every
+frame, while the pool's time falls with the pixels. With two clips a size, the size cannot be told apart from what the
+clips show.
+
+**The rule.** The card where a frame has at least CARD_PIXELS_PER_CORE = 25,000 pixels for each of the pool's workers
+(`card_faster`: pixels >= 25,000 x workers; a run in one process counts as one worker). With the default pool of 32 that
+is frames of 800,000 pixels or more, 1280 x 720 and larger; with 16 workers, 400,000; 640 x 512 on 13 or fewer; 320 x
+256 on 3 or fewer. No line of this form is right on all 72 cells. A line over 28,800 pixels a worker sends 1280 x 720 at
+32 workers to the pool, which is right there, but it also sends 640 x 512 at 12 workers to the pool, where the card was
+12 % (V_AIRPLANE_031) and 34 % (flyer 5) faster. Any line from 20,500 to 27,000 has the least worst loss on the grid,
+14 %. Its one wrong cell is 1280 x 720 at 32 workers: the card is chosen, and the pool was 13 % faster on PR135 and 5 %
+on PR051. Within that range 25,000 also has the least worst and mean loss with each clip's speed-up drawn between the
+counts measured: 14 % and 0.26 % over 2 to 32 workers, 17 % (PR135 at 36 workers, only with `--cpus` above 32) and
+0.29 % over 2 to 64. Its total time over the 72 cells is 391.7 s, against 390.8 s had the faster been taken in each,
+760.2 s always on the pool and 417.0 s always on the card. A rule that rose with the frame's size could be fitted to the
+two 720p clips; it was not, for that reason. Counting the workers only to 32 changes the choice for 1280 x 720 at 64
+workers, wrongly.
+
+**Several Finds sharing the card** (`mcdonald batch --pool N` in a job given the card: each unit a process of its own,
+told it may use its share of the CPUs and that N share the card; `look --propose --more --json` N at a time, as the
+units run it; the strand's `sharerun.py`, job 12949; the set's wall time, all on the CPUs against all on the card, each
+the mean of two):
+
+| clips | at once | CPUs each | the set on the CPUs | on the card | the card's speed-up | CPU-seconds, CPUs / card |
+|---|---:|---:|---:|---:|---:|---:|
+| eight 1080p windows (PR055, PR071, PR113, PR142, PR144, PR148, PR149, PR43) | 8 | 4 | 35.8 s | 17.8 | 2.01 | 860 / 297 |
+| eight 640 x 512 dev clips (V_AIRPLANE_031, V_BIRD_001 to 007) | 8 | 4 | 17.5 | 15.2 | 1.15 | 310 / 145 |
+| the eight 1080p windows | 4 | 8 | 38.2 | 22.4 | 1.70 | 847 / 276 |
+
+Sharing the card shrinks its lead (640 x 512 at 4 workers alone: 2.5 to 3.1 times as fast; eight at once: 1.15) but did
+not reverse it, so the rule is made for each process alone, as it runs. Comparing the card against all the units' CPUs
+together (the workers times the processes sharing it) would have sent the 640 x 512 set to the pool, the slower. The
+lists were the same in every run.
+
+**The window's Find** makes its list as it goes (at most every 3 s, `show`). On the CPUs it then asks what each peak is
+as each frame is searched, of every peak; on the card the list is always made the way of a list made once (section
+81), asking only of the peaks on a path (section 73). So on a clip with many peaks the card does much less work there.
+Job 12949 (`grid.py` with `search(show=3)`, PR113, PR144, PR135, V_AIRPLANE_031 and IR_BIRD_005): at 4 workers the card
+was 2.3 to 3.1 times as fast on every size, IR_BIRD_005 too (12.7 s on the pool, 5.0 on the card; `find` there was
+0.95); at 32, 0.69 (IR_BIRD_005), 0.63 (V_AIRPLANE_031), 1.10 (PR135), 1.45 (PR144) and 1.86 (PR113). The last list was
+the same both ways in every run. The rule chooses the faster on 9 of these 10 cells; on IR_BIRD_005 at 4 workers it
+chooses the pool, 2.5 times as slow. A line of its own for the window would need more counts measured; the rule is
+used for both.
+
+**A person's choice comes first, both ways.** `mcdonald --find-card yes` (or MCDONALD_FIND_CARD=yes, or Preferences'
+"Always on the card") puts Find on the card for frames of any size; `--find-card no` ("Always on the CPU") and
+`--gpu none` keep it on the CPUs; `auto`, the default, is the rule. Where the rule says the pool the card is not even
+asked for, so a run with no other step on the card does not wait to start one. With no card in use, a card that will
+not take Find's code, frames not in single precision, or `propose.ON_CARD = False`, the CPUs search, as in section 81.
+The window's Preferences has the choice under the graphics card's, and says from what frame size the card is used with
+the CPU cores the measuring uses on that computer.
+
+**What a run says.** `look --propose` says where Find searched, and why, on its standard error ("Find searched the
+frames on the graphics card, NVIDIA GeForce RTX 5070 Ti, which on frames this size is faster than 8 CPU cores."), and a
+batch unit's log says it once; Find's JSON is unchanged, so a list made either way is the same file. A case does not say
+that a card took part where only Find used one: Find's numbers are the CPU's to the bit (`gpu.exactly`, section 82), so
+`computed_on` stays null and the report has no line about a card. Shown on PR113 348-471 (jobs 15132 and 15135):
+`look --propose` at 8 CPUs, by default, searched on the card and said so; its JSON's notes have no line about a card;
+its first row (the transit, 141 pixels a frame) taken with the row's own command and `run` on the marks gave a case
+with `computed_on` null and a report with no word of a card. On IR_BIRD_005 at 8 CPUs it said "Find searched the frames
+on 8 CPU cores, which on frames this size are faster than a graphics card." A case measured with the card in its own
+steps (`layers`, `integrity`) says so as before, for those steps.
+
+**How it is held.**
+
+- *The rule against the grid* (`tests/test_gpu.py`, which keeps the 72 cells): it chooses the faster on every cell
+  clear of even by more than 5 %, but the one cell named as known (1280 x 720 at 32 workers), and no line of its form
+  has a smaller worst loss (14.9 %); it only ever takes the card for a larger frame and leaves it for more workers. Each
+  mutant of the rule fails a check (the strand's `mutants_rule.py`): the line twice as high, half, a third higher, a
+  quarter lower; workers counted only to 8, 16 or 32; the workers left out; the frame's size left out; always the
+  CPUs; the comparison turned round.
+- *A search goes where the rule says*: a drawn 320 x 240 clip searches on the card with one worker and on the pool
+  with four (on a computer with fewer CPUs, where the rule says), and on the card with four when it is asked for, with
+  the same list each way. A person's choice both ways, `--gpu none`, no card, `ON_CARD` off and `--find-card` on the
+  command line are held there too, with the stand-in and on the card. test_gui holds Preferences' row.
+- *Find's JSON on the card is the CPU's*: the development part and the flyers through `look --propose --more --json`
+  with Find asked onto the card, eight at a time, 4 CPUs each (job 15132, 441 clips in 391 s): the same JSON as on the
+  CPUs (job 13799) on 441 of 441 (`find_bench.py --same`); every one searched on the card, none says a card computed
+  it. That CPU run is itself dev-0.6's (follow-cam's run of c244387) on 441 of 441, and scores as section 78 has it:
+  infrared first row 196 of 294, visible 167 of 286, the flyers 5 of 5.
+- *`find_rank.py`'s 11 cases*: Find asked onto the card (job 15133) gives the CPU's list (job 13801) on every case,
+  2,424 rows row for row, and the same marks; the link from the card's marks (`--link --seeds`, job 15134) is the
+  link from the CPU's (`--link`, job 13802), line for line, on all 11.
+- *The suites* on the CPUs (job 15136) and with the card (job 15137), at the commit that set the line: all pass,
+  with test_golden: test_measurement 762, test_gpu 191 and a skip with NumPy standing in and 255 on the card, test_gui
+  803 and its skip, test_golden 266; with the card, every Find of the suites that the rule sent there ran on it.
+
+## 83. Find's list made again from what it was made of, and the real movers the labels leave out (`tools/find_replay.py`, `tools/find_movers.py`; ROADMAP 0.6; IDEAS.md FT1, FT2; added 2026-11-18)
+
+**What it answers.** Two questions the Find benchmark (section 78) left to scratch scripts. Can a change to the order of
+Find's list be tried on every development clip in seconds, the same to the bit as Find would give? And how much of what
+the benchmark counts as output on nothing is on a real moving object that has no label?
+
+### 83.1 The replay (FT1)
+
+Find does two things. It searches every frame for what moves against the background and chains what it finds, which is
+nearly all of its time; then it makes its list from the chains: the things described, scored, folded and scored again
+(`propose.order`, now one function, which `search` calls and the replay calls). A change to the order -- `things`,
+`describe`, `score`, `distinct`, `is_tape`, the shortlist -- leaves the chains as they were. So Find is run once on each
+clip, keeping what the list is made of (a *capture*), and the list is made again from the capture by whatever
+`propose.py` is on the path. The find-rank strand built this as scratch scripts (section 70); it is now
+`tools/find_replay.py`, beside `tools/find_bench.py`, whose clips, split guard, dealing and score it shares.
+
+- **What a capture holds.** Find run in the capturing process as `look --propose --more --json` runs it (the clip's
+  frames, the static masks, `propose.find(clip, masks, keep=30)` with the pools it would have), and, as it makes its
+  list: the raw chains of both passes, every peak with what its frame says of it; every frame's peaks; the background's
+  velocity on every frame; the clip's size and frames; and the 30 rows Find listed, every field. 53 MB for the
+  development part.
+- **What section 73 changed.** Since FR2 a peak is asked what its frame says of it (the thing it belongs to, the
+  background all round it: `_in_frame`) only when a thing is made of it, so a raw chain's peaks carry six empty places
+  until the list is made. find-rank's capture kept the raw chains as `things` received them: on FR2's code all 5,792
+  peaks of a drawn clip's chains were unasked, and the list made again from them failed (`describe` compared `None`s).
+  The capture now asks it of the peaks of *every* raw chain, not only of the chains `things` kept, since a changed
+  `things` may keep others: it hands Find's own `asked` the raw chains as extra things after the real ones, so they are
+  asked on Find's pool by the same function of the same frame and peak, and takes them off before the list is made.
+  Find's list is its own (checked below).
+- **What it cannot replay.** A change to the chains (`chains`, `lasting`), to the search of a frame (`_frame`, `peaks`,
+  `onto`, `still_peaks`, `still_again`) or to what a peak is asked (`thing_at`, `all_round`) needs Find run again
+  (`find_bench.py`). A row's `points` (`points_in`) reads the frames: the replay borrows it from a captured row of the
+  same track, size and polarity, and says how many rows had none.
+- **Checked on dev-0.6 (FR1 + FR2).** `find_bench.py` run on the development part and the flyers (array 11857 on arthur)
+  gives find-reach's run of FR1 + FR2 to the bit, 441 of 441 clips (`--same`). Captured on the same code (array 11859)
+  and made again (job 12043): the list is the captured list on 441 of 441 clips, every field of every row compared bit
+  for bit (`--check`), and `results.proposals` is look's own JSON from the benchmark's run on 441 of 441 clips, every
+  row's every field, `to_accept` included (`--against`); no row lacked its `points`. Scored, it gives the benchmark's
+  numbers exactly.
+- **Cost.** The capture costs less than the benchmark's run of `look`, which also draws its sheet of strips and starts a
+  fork server for each clip: 10,600 CPU-s against 14,800 for the development part (88 tasks of one CPU, about 15
+  minutes on arthur). The replay of all 441 clips took 13.7 s with 8 processes, 94 CPU-s of ordering in all.
+- **Its test** (`tests/test_controls.py`, `test_find_replay`): Find on a drawn clip of two crossing spots and a still one,
+  captured, in this process and with a pool of two; the list made again is Find's to the bit; written as look's JSON
+  and read back by the benchmark with the capture's time beside it; and a changed `describe` gives another list, which
+  the check catches.
+
+### 83.2 What moves that is not labelled (FT2)
+
+The benchmark counts every position of a row on no labelled object as output on nothing (section 78). Svanström's labels
+mark the object each clip was filmed for, so a row on a second aircraft, a car on a road or a bird crossing the frame
+counts there as Find's error, and section 70 found five first rows of that kind among the 29 it looked at (FK4).
+`tools/find_movers.py` draws the rows a person would be shown -- the first row and the rest of the shortlist -- that are
+on no labelled object, the verdict on each is kept in `tools/find_bench_movers.tsv`, and `find_bench.py` reports the
+output on nothing both ways.
+
+- **The drawing.** For each row: the whole frame at its middle frame with its track and the labelled boxes; the row
+  followed, six crops centred on where it puts the thing (corner marks, the middle left clear); and one place on the
+  screen in eight frames from before the row begins to after it ends. Each crop's grey levels are stretched over its
+  own range, at least 40 levels. A crop is 2.5 of the row's sizes across, between 32 and 64 px (infrared) or 48 and 96
+  px (visible): a row's size is that of the thing its peaks belong to, up to 104 px, and at five sizes a crop was the
+  whole frame, where nothing at the row's place could be seen (99 of the 472 rows, drawn again). Find's score and words
+  are not drawn.
+- **The rule** (the tool's header; the same words were the judges' brief). `mover`: a real object that moves through
+  the scene -- an aircraft, drone, bird, vehicle, person, boat -- with the row at its middle on one and the same thing
+  in every frame drawn, its shape holding, changing place against the scenery round it (or a compact thing held in
+  clear sky). `scenery`: what does not move of itself (trees, poles, masts, roofs, lights on the ground, a ridge,
+  clouds, water, glare, text), the frame's noise, a row that hops from one such thing to another, or one that moves
+  only as the camera does. `cant_tell`: anything else. A row partly on a mover and partly on scenery is not a mover. A
+  row whose middle stays on the sky beside the clip's labelled object, the object at the edge of its marks, is not a
+  mover either but `cant_tell`, "beside the labelled object": how near a row must come to its object is the
+  benchmark's rule, not this list's (the first judges called 16 such rows movers, the labelled drone, airplane or
+  helicopter; the rule was then written to say so). `labelled` marks a mover that is the clip's labelled object where its label is not (one row:
+  V_BIRD_014's bird before its label begins).
+- **How it was judged** (2026-11-18, dev-0.6's run, development part only; no held-out clip was drawn). A first pass of
+  six Claude agents over all 472 rows (275 infrared, 197 visible), each from the drawing alone. A second pass of three
+  agents, blind to the first, over the 99 rows drawn again, the 77 other rows the first pass called mover or
+  can't-tell, and 24 of its scenery rows drawn at random. The two passes agreed on 58 of the 59 movers the first pass
+  called, on all 24 scenery rows of the sample, and on 9 of the 18 can't-tells; the 10 rows they disagreed on, and the
+  one mover the second pass found among the redrawn rows, were looked at by the strand's agent (2 movers, 9
+  can't-tell). The file says for each row which of these it went through (`by`).
+- **What the list holds.** 60 movers, 359 scenery, 53 can't-tell. By the clip's class (mover / scenery / can't tell):
+  infrared airplane 3 / 74 / 7, bird 1 / 57 / 3, drone 12 / 20 / 4, helicopter 0 / 87 / 7; visible airplane 8 / 33 / 5,
+  bird 8 / 21 / 2, drone 26 / 22 / 21, helicopter 2 / 45 / 4. Of the first rows on no labelled object, infrared 6 of 34
+  are movers (24 scenery), visible 7 of 17 (8 scenery). The infrared movers are second fliers in the sky (14 rows: drones,
+  birds, a second aircraft) and two vehicles on the ground; the visible ones are cars, vans and a tractor on the roads
+  and fields beside the drone and airplane sites (13), a vehicle, animal or person too far to say which (4), birds and
+  other fliers (17), small pale things moving along a treeline (8), two walkers on a shore, and the one labelled bird. All five of FK4's first rows are movers.
+- **How a row is held to it.** A mover is held as a labelled object is: its judged row's track, gaps of up to 15
+  frames filled along a line, a box max(3, size / 2) px either side, grown by 4 px; a row is on it by the benchmark's
+  rule. A row of a later run that is on a judged row of any verdict by that rule, with at least half its frames shared,
+  is the same row and is not drawn again (`--draw` draws only what is new: on dev-0.6's own run, nothing; on 0.5.8's,
+  121 rows, 11 of them first rows).
+
+**Output on nothing both ways, dev-0.6 (development part):**
+
+| set | first row: all | less listed movers | shortlist: all | less listed movers | first row on no labelled object: on a listed mover / on nothing else |
+|---|---|---|---|---|---|
+| infrared | 0.0207 | 0.0147 | 0.0938 | 0.0835 | 6 / 29 of 35 clips |
+| visible | 0.0245 | 0.0131 | 0.1640 | 0.1224 | 7 / 16 of 23 clips |
+
+(positions a frame). 0.5.8 on the same clips, whose rows were judged only where they are dev-0.6's: infrared 0.0277 and
+0.0221, visible 0.0228 and 0.0113; first row on a listed mover in 6 and 8 clips. A change to Find is still held to the
+first number (`top_off_per_frame`, all of it): the second says how much of it is not an error, and is as complete as
+the list. A row on a listed mover is as much Find's output as any: whether Find *should* put a car on a road first, in
+a clip filmed for a drone, is the question of what Find is for, not of the benchmark.
+
+**Traps.** The verdicts are an agent's look at still crops, not a label: a bird and a drone, or a far walker and a far
+car, are told apart only where the crops show it, and the words say "bird or drone" where they do not. A mover's box is
+the row's own track, so another run's row on the same mover is on it only within 4 px of the box; one that follows its
+other end, or a bigger thing round it, is new and goes to be judged. Rows below the shortlist are not judged, so the
+"rows on nothing" count (all 30 rows) is not reported less the list.
+
+## 84. Every pass over `tether`'s frames, and what it would take for them all to see the same pixels (tether-cache; added 2026-11-19)
+
+**What it answers.** `tether` reads each frame of the object's window two or three times: the stacks (`stack_both`), the
+frames' pass (`examine`) and, where a candidate is followed, that pass again in reverse. `tether.Frames` is the one
+place they all read from, and promised that every pass sees the same pixels. Did they, on which reference objects did it
+matter, and what would those objects say if it held?
+
+**What 0.5.8 does.** The first pass reads a frame as every stage does: the clip's 8-bit channels as float32 and its grey
+`clip.grey_of`, (r + g + b) / 3 in float32, widened to float64 for the stage. Where the whole window fits `CACHE_BYTES`,
+600 MB at 1.125 bytes a pixel (n x W x H x 1.125: the grey as uint8 and the mask as packed bits), each frame is kept for
+the later passes, its grey as `np.clip(np.rint(g), 0, 255)` in uint8, and the later passes read that. Where it does not
+fit, nothing is kept and each pass reads the frame again: the grey as read. On a video whose three channels are equal (a
+luma plane, most infrared), the grey is a whole level and the two are the same. Where the channels differ by a level or
+two -- a colour video, or a grey one whose colour is not quite neutral after the encoder -- the grey is a third of a
+level off a whole number on those pixels, and a later pass sees it rounded only when the window is short enough. Which
+pixels a pass sees therefore hangs on the window's length against an arbitrary size of memory.
+
+**The reach, measured** (dev-0.6 e05b870 on 8 CPUs; the 15 reference case files by `tools/rerun_cases.py --strict`, job
+12427, and the short batch, PR135 1180-1449, job 12428; every one reran to its numbers). An instrument loaded into every
+process of the runs (`sitecustomize`, in the strand's scratch folder) wrapped `tether.measure`: the run's own call (A)
+with every pass watched -- how much of the grey it was given is not whole, and a digest of each frame's grey, so that
+the frames a later pass saw differently from the first are counted -- and then the stage twice more on the same inputs,
+quietly: U, every pass on the grey as read (no frames kept), and R, every pass on the grey rounded as the cache rounds
+it (the mask, as in the cache, from the grey as read). Each Found was compared with A's to the bit (its result, fields,
+what it cannot say, notes, and the followed track it hands on). The run went on with A's: its files are the stage's own.
+
+| object | frames | size | 600-MB cache | grey not whole, % of pixels | U: numbers that move | R: numbers that move |
+|---|---:|---|---|---:|---|---|
+| PR135 1180-1449 (batch) o1 | 168 | 1280x720 | 166 MB, kept | 0.0 | 0 | 0 |
+| PR135 1180-1449 (batch) o2 | 222 | 1280x720 | 220 MB, kept | 0.0 | 0 | 0 |
+| PR077 o1 | 305 | 1280x720 | 302 MB, kept | 9.2 | 54 | 13 |
+| PR077 o2 | 171 | 1280x720 | 169 MB, kept | 40.1 | 23 | 13 |
+| PR079 o1 | 366 | 1920x1080 | 814 MB, not kept | 12.3 | 0 | 35 + 1 track |
+| PR085 o1 | 933 | 1280x720 | 923 MB, not kept | 17.9 | 0 | 49 |
+| PR088 o1 | 289 | 1280x720 | 286 MB, kept | 10.7 | 19 | 13 |
+| PR088 o2 | 3558 | 1280x720 | 3,518 MB, not kept | 9.7 | 0 | 54 |
+| PR089 o1 | 1341 | 1280x720 | 1,326 MB, not kept | 2.2 | 0 | 52 |
+| PR097 o1 | 126 | 1280x720 | 125 MB, kept | 0.8 | 49 + 250 track | 21 (finding) |
+| PR097 o2 | 126 | 1280x720 | 125 MB, kept | 0.8 | 17 (finding) | 12 |
+| PR097 o3 | 121 | 1280x720 | 120 MB, kept | 0.8 | 15 (finding) | 11 |
+| PR097 o4 | 126 | 1280x720 | 125 MB, kept | 0.8 | 55 + 203 track (finding) | 9 |
+| PR097 o5 | 104 | 1280x720 | 103 MB, kept | 0.7 | 17 (finding) | 12 |
+| PR097 o6 | 156 | 1280x720 | 154 MB, kept | 0.8 | 47 + 187 track | 21 (finding) |
+| PR097 o7 | 269 | 1280x720 | 266 MB, kept | 1.0 | 17 | 6 |
+| PR097 o8 | 182 | 1280x720 | 180 MB, kept | 1.8 | 37 + 60 track (finding) | 21 |
+| PR099 o1 | 293 | 1280x720 | 290 MB, kept | 1.4 | 25 (finding) | 8 |
+| PR099 o2 | 133 | 1280x720 | 132 MB, kept | 1.3 | 11 | 7 |
+| PR099 o3 | 705 | 1280x720 | 697 MB, not kept | 1.4 | 0 | 27 |
+| PR113 o1 | 4 | 1920x1080 | 9 MB, kept | -- (fewer than 5 frames: no pass) | 0 | 0 |
+| PR135 o1 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o2 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o3 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o4 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o5 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR135 o6 | 150 | 1280x720 | 148 MB, kept | 0.0 | 0 | 0 |
+| PR141 o1 | 93 | 1472x828 | 122 MB, kept | 59.0 | 21 | 13 |
+| PR141 o2 | 95 | 1472x828 | 124 MB, kept | 58.9 | 23 | 13 |
+| PR144 o1 | 130 | 1920x1080 | 289 MB, kept | 4.2 | 7 | 13 |
+| PR149 o1 | 43 | 1920x1028 | 91 MB, kept | 1.7 | 17 | 9 |
+| PR41 o1 | 737 | 1920x1080 | 1,640 MB, not kept | 4.5 | 0 | 47 |
+| PR43 o1 | 24 | 1920x1080 | 53 MB, kept | 0.6 | 9 | 0 |
+| PR44 o1 | 301 | 1920x1080 | 670 MB, not kept | 40.1 | 0 | 19 |
+
+("frames": the track's frames in the clip, which the passes read; "numbers that move": the stage's record field by
+field, and where a companion is followed the positions of its followed track, which the stage hands on; "(finding)": its
+sentence moves too. The PR135 window's two objects of the short batch are Find's, not the case file's.)
+
+Of the 32 reference objects, the grey is whole on every frame of PR135's six (its three channels equal) and of the short
+batch's two; PR113's window holds 4 of its track's frames, too few for the stage to read. On the other 25 it is not: 0.6
+to 59 % of their pixels lie a third of a level off a whole one, at most 1/3 of a level (0.3333 in float32). Of those, 18
+windows fit the cache (PR077's two, PR088 object 1, PR097's eight, PR099 objects 1 and 2, PR141's two, PR144, PR149,
+PR43), and on them the frames' passes saw the rounded grey on every frame (the digests: every frame of every later pass
+differed from the first pass's); 7 do not fit (PR079, PR085, PR088 object 2, PR089, PR099 object 3, PR41, PR44), and on
+them every pass saw the grey as read. So every reference object with a colour window under 600 MB is affected today, and
+none that is longer. The same holds of `test_golden`'s tether clips (the instrument in its run, job 12482): PR071 (18 %
+of pixels not whole), PR055 (63 %), WA9ONY-5 (71 %), PR-004's two rows (2.4 %), PR29 (6.4 %), PR149 (1.7 %) and PR077 (9
+%) are kept and affected; PR105 (1,081 frames at 1080p) and PR28 (1,025) are not kept; PR135's grey is whole.
+
+**If every pass saw the grey as read (U).** The 18 kept colour windows move, and nothing else: on the 7 long ones U is
+what 0.5.8 does already. No reference object's answer to "does something hang under it?" changes, the companion is the
+same feature on every object that has one, and no candidate is taken for or refused as moving with the object that was
+not. The finding sentence moves on six: PR097 object 2 "(16.7 x the other directions' scatter" -> "(16.5", "+-3.0 deg"
+-> "+-2.9"; object 3 "(11.4" -> "(11.2"; object 4 "(+-3.8 deg" -> "(+-3.7"; object 5 "+-3.6" -> "+-3.7"; object 8
+"changed scale by 0.5%" -> "0.6%"; PR099 object 1 "(the scene moves 116 px" -> "131 px". The other numbers that move are
+the record's own -- the line from the object (`at_object`: its strength, mirror, angle, spread, chance), the scene's own
+roll and scale, the companion's jitter and shares of the scene's motion -- by a median of 0.01 to 1.5 % an object, the
+scene's roll (hundredths of a degree) by up to 20 %; and the frame-by-frame readings of refused candidates, which move
+most (PR077 object 1's second candidate is re-found on the opposite side, direction 23 -> -157 deg; PR099 object 1's
+second is held on 18 % of frames -> none). Where a companion is followed (PR097 objects 1, 4, 6 and 8), its followed
+track moves on 7-80 of its 125-156 frames (the same frames followed): positions by at most 0.22 px, contrast by up to 2
+levels. Each case file reran under U (`tether.ROUNDED` False, job 12475, `--strict`) says it does not rerun to its
+numbers on exactly those 18 objects (7 to 56 numbers of the case file each) and reruns to them on the other 14; of what
+a person reads, the report's finding line moves on the six above and nowhere else, a row of the candidates' table on 12
+objects (the refused candidates' readings), and the companion's table on PR097's four (7-80 rows; the scripts are
+`u_words.py` and `reachtable.py` in the strand's scratch folder). In `test_golden` (jobs 12521, 12483, 12522: 85, 50 and
+131 PASS, none fails) the values its checks print move on PR071 (the string held on 64 -> 65 % of frames, steady to
++-3.6 -> +-3.5 deg, 207 -> 206 frames, and the picture's own turn read as 0.0 -> 0.3 deg), WA9ONY-5 (the companion
+followed is a neighbouring peak of the same load, 238 -> 247 px out at -3 -> -11 deg, z 7.4 -> 6.7, its control 0.3 ->
+0.1; the period 2.5836 -> 2.5833 s and the pendulum 1.6581 -> 1.6577 m), PR-004 row 4 (13.6 -> 13.5 deg) and PR29 (9.7
+-> 9.6 x); every outcome is the same.
+
+**If every pass saw the grey rounded (R).** Every colour object moves but PR43 (24 of 25: the stacks change, kept or
+not), PR113's and PR135's not at all; the numbers are the stack's -- a candidate's z, contrast and DoG, the stack's
+noise -- and on the long windows those of the frames' passes as well (PR105 in the goldens: 559). The finding sentence
+moves on PR097 object 1 ("7.3 x the noise" -> "7.4") and object 6 ("6.9" -> "6.8"), and in the goldens on WA9ONY-5,
+PR105 and PR28; no outcome changes. R also throws away what the grey holds below a level, on every pass.
+
+**A third way, not taken.** Keeping 0.5.8's split for every window -- the stacks on the grey as read, the frames' passes
+on the grey rounded, whatever the window's length -- would leave every window that is kept today as it is and move only
+the long colour windows; it is also the cheapest to keep (a byte a pixel). But the stacks and the frames' passes would
+still see different pixels: it fixes the dependence on the window's length, not the promise.
+
+**What is built** (`tether.kept`, `unkept`, `cache_budget`, `Frames`; tests/test_tether.py). A frame is kept to the bit:
+`kept` holds its grey in the fewest bytes that give it back exactly -- uint8 where every value is a whole level 0-255,
+uint16 where it is (r + g + b) / 3 of 8-bit channels as `grey_of` makes it in float32 (the sum, 0-765, looked up in
+`THIRDS`, 766 float32 quotients), float32 where that holds it, else float64 -- each form checked against the grey itself
+(and no -0.0 taken for 0), so nothing is ever rounded. The frames are kept in a budget of bytes counted as they are
+(`cache_budget`, section 85), in the order the first pass goes through them, in the thread that hands the pass its
+frames (whichever thread read them), so which frames are kept repeats; the first frame that does not fit ends the
+keeping, and the frames after it are read again by each pass. What is kept is what was read, so how many are kept never
+changes what a pass sees. And one rule of 0.5.8 was kept as it was, by name, until the maintainer decided
+(`tether.ROUNDED`, True until 2026-11-19): a window whose frames fit 600 MB at 1.125 bytes a pixel is kept rounded, all of
+it, as 0.5.8 kept it, so every number of every reference case is what it was. Setting it to False is U, and since
+2026-11-19 it is False (below).
+
+Held by tests/test_tether.py (`test_every_pass_sees_the_same_pixels_kept_or_not`, 14 checks): five greys kept and given
+back to the bit (whole, thirds, float32, any other, whole with a -0.0); three passes over a drawn colour clip (its
+channels a level or two apart, so 64 % of its pixels are not whole) with every frame kept, a third kept and none kept,
+on no threads and on three, every frame of every pass the grey as read, the frames kept being the first in the pass's
+order though every third frame is slower to read; 0.5.8's rule where the window fits (since 2026-11-19 the opposite: a
+window that fits 600 MB is seen as read by its later passes too); and the stage itself on a colour
+clip with a followed companion, its record the same to the last bit with its frames kept whole, in part or not, with the
+window past the old rule's size and with the rule dropped. Four mutants each fail it (jobs 12467, 12469): a larger cache
+that keeps 0.5.8's rounding (6 checks), the rule dropped (1), a colour video's thirds kept rounded (7), frames kept in
+the order the threads finish (1). 0.5.8 itself, on the same drawn colour clip with a companion followed, gives a record
+that differs in 6 of its 20 top-level fields between its window kept and not kept (job 12467).
+
+**Recommendation** (the maintainer's decision): drop the rule (U). The grey as read is the measurement, and the stacks
+of every window and every pass of a long window already see it; U makes the short colour windows' frames' passes agree
+with their own stacks and with the long windows, it moves fewer numbers than R (18 objects against 24, no outcome either
+way), and after it the cache is exact everywhere, so its size is only time. It doubles what a short colour window's
+frames cost in memory (2.125 bytes a pixel against 1.125), which the budget of section 85 holds. The change itself is
+one line, `ROUNDED = False`, and the reference case files would then be made again (their numbers above).
+
+**Decided** (the maintainer, 2026-11-19, decision 13 of the branch's handoff): U, every pass on the grey as read
+(`ROUNDED = False`, the apply strand, commit 2fadf50). The flag stays, by name, as the way back. tests/test_tether.py's
+check that a later pass of a window under 600 MB saw the grey rounded "as in 0.5.8" became its opposite: such a window's
+later passes see the grey as read too. The fifteen reference case files were made again on that commit, on the CPUs (CPU
+array 12943; remade into a staging folder outside the data folder, job 15228, until the release swaps them in), and
+compared with the 0.5.8 files field by field, line by line and figure by figure, each difference matched value for value
+to a run that made one change alone (`changes.py` and `attribute.py` in the apply strand's scratch, job 15229). The 18
+objects above move as U moved them here, and nothing else moves by it: 462 fields of their cases, 186 rows of the
+stage's tables (the candidates' and the companion's), 5 figures (`tether`'s own) and 6 report lines (the six findings
+above), every one U's of job 12475 to a part in a billion; and every difference U showed is in the new files. With them
+moved FLAT's (section 74: PR41's three lines and 27 fields, PR079's one field) and the shake test's three figures
+(section 74: five of PR135's objects); no other number, line or figure of the 32 objects moved. Each new file reruns to
+its own numbers with `--strict` on 4 CPUs, all 32 objects (array 15230).
+
+## 85. A long window's frames kept between `tether`'s passes, the same to the bit (tether-cache; added 2026-11-19)
+
+**What it answers.** On a window too long for the 600-MB cache, `tether` read and masked every frame three times (PR44:
+the 301 frames of its track in a window of 421, at 1080p, 670 MB by the old rule; most of the stage's 20 s on the card,
+section 79). With the frames kept to the bit (section 84), how many are kept changes only the time. How much memory
+should it take, and what does that gain?
+
+**What a frame costs.** Kept, a frame is its grey and its mask: at 1080p (2,073,600 pixels) 2.33 MB where the grey is
+whole (a byte a pixel, and a bit), 4.41 MB where it is a colour video's thirds (two bytes a pixel), 8.55 MB in float32;
+at 720p 1.04, 1.96 and 3.80 MB. A window of N frames at 1080p is so 2.33 x N MB of whole levels or 4.41 x N MB of thirds
+(PR44's 301, a colour video's: 1.33 GB; PR41's 737: 3.2 GB, of which the budget keeps 487). In flight besides, each
+reading thread holds a frame in float64 (16.6 MB at 1080p) and the stacks four arrays of (2R + 1)^2 doubles (up to 66 MB
+each at 1080p).
+
+**The budget** (`cache_budget`): `CACHE_BYTES` (600 MB, what every window already could take) or more where the process
+has the memory free, a quarter (`CACHE_SHARE`) of what `progress.free_memory` says -- under a scheduler, what is left of
+the job's own limit -- up to `CACHE_MOST`, 2 GiB: a 1080p window of 920 frames whose grey is whole, or 487 of a colour
+video's; 2,071 and 1,096 at 720p (600 MiB: 269 and 142 at 1080p, 606 and 321 at 720p). A quarter of what is left, so a
+job sized for 0.5.8 never runs out for it; 2 GB at most, since `mcdonald batch` runs several units side by side on one
+workstation, each reading the same free memory (arthur's jobs have about 1 GB a CPU: an 8-CPU job keeps up to 2 GB).
+Past the budget the first frames are kept and the rest read again by each pass.
+
+**Timed** (A/B inside one job, the order alternating object by object, fresh frames each time; dev-0.6 e05b870 against
+the branch, efebe04; 8 CPUs; the largest process's resident set by `/usr/bin/time`; jobs 12695, 12733, 12732 and 12720
+on the CPUs, 12696 on the card):
+
+| object (frames read; kept by 0.5.8?) | where | `tether`, s | the case, s | largest process, MB |
+|---|---|---|---|---|
+| PR113 (4: too few, no stage) | CPUs | 0.0 -> 0.0 | 39.9 -> 39.6 | 1,795 -> 1,806 |
+| PR135 object 2 (150, kept; whole) | CPUs | 5.3 -> 4.8 | 84.2 -> 83.9 | 1,163 -> 1,173 |
+| PR144 (130, kept; colour) | CPUs | 10.4 -> 9.7 | 146.8 -> 145.1 | 3,042 -> 3,067 |
+| PR44 (301 at 1080p, not kept; colour) | CPUs | 26.7 -> 17.0 | 173.1 -> 168.0 | 2,160 -> 3,254 |
+| PR089 (1,341 at 720p, not kept; colour) | CPUs | 65.9 -> 44.9 | 268.3 -> 243.2 | 1,916 -> 3,795 |
+| PR41 (737 at 1080p, not kept; colour) | CPUs | 67.0 -> 44.8 | 393.8 -> 350.4 | 2,400 -> 4,252 |
+| PR088 object 2 (3,558 at 720p, not kept; colour) | CPUs | 155.5 -> 140.0 | 682.3 -> 663.6 | 2,889 -> 4,901 |
+| PR113 | card | 0.0 -> 0.0 | 18.3 -> 18.3 | 1,809 -> 1,814 |
+| PR135 object 2 | card | 3.5 -> 3.5 | 37.9 -> 38.0 | 1,793 -> 1,915 |
+| PR144 | card | 6.7 -> 6.5 | 59.5 -> 59.5 | 3,614 -> 3,535 |
+| PR44 | card | 16.6 -> 11.5 | 66.6 -> 61.4 | 2,446 -> 4,172 |
+
+A long window's `tether` takes a third less time (PR44 36 %, PR089 32 %, PR41 33 % on the CPUs): its frames are read and
+masked once, not three times, and given back from memory on the reading threads. By the stage's own steps, the stack
+pass, which reads every frame, takes what it took (PR44 9-13 s in every run, keeping included), and the frames' two
+passes after it fall from 17.6-21.8 s to 5.3-7.2 (PR44), 45.7 to 25.0 (PR41, 250 of its 737 frames read again) and 47.6
+to 24.2 (PR089, 245 of 1,341 read again); what is left of them is the followers' looks. The longest window, PR088 object
+2's 3,558 frames, keeps 1,096 of them in the 2 GiB and gains least (its frames' passes 113.0 -> 95.2 s, the stage 10 %).
+The whole case is 3-11 % sooner. A window the old rule kept gains only the threads (half a second). The cost is memory:
+PR44's 301 colour frames, kept as thirds, are 1.33 GB, and its process peaks 1.1 GB higher; PR089 and PR41 keep 2 GiB
+(1,096 of 1,341 and 487 of 737 frames) and peak 1.9 GB higher -- within the quarter of an 8-CPU job's 16 GB the budget
+allows. The reference files measured whole on the CPUs (job 12694, both versions in each task) take 3,988 s with dev-0.6
+and 3,799 with the branch, 5 % less: the files with a window the old rule did not keep gain 10-47 s each (PR088 885 ->
+838 s, PR089 284 -> 252, PR085 201 -> 173, PR41 369 -> 347, PR099 324 -> 309, PR44 168 -> 157, PR079 210 -> 200), the
+others are within 3 s.
+
+**The frames kept are given back on threads too.** Unpacking a kept frame (its grey back to float64, its mask from bits)
+is 5-10 ms at 1080p. A pass whose frames are all kept and that computes nothing beside them -- the reverse pass, which
+only the followers look at -- did that in its own thread, between its followers' looks, where a pass that reads had
+threads reading ahead. Now kept frames are given back on the reading threads too, ahead of the pass (job 12642, 8 CPUs,
+against the cache alone: PR44's `tether` 17.8 -> 15.3 s, PR144 8.9 -> 8.7, PR135 object 2 4.5 -> 4.3; the same to the
+bit).
+
+**Traps.** The budget reads the memory free when the stage starts, so two runs on one machine may keep different numbers
+of frames, and a run's time depends on it -- never its numbers (section 84's test holds kept whole, in part and not at
+all to the last bit). `mcdonald batch`'s memory classes (`batch.resources`) were fitted to units measured before this: a
+unit whose object has a long window now holds up to a quarter of what its job has left more, which a scheduler's limit
+bounds (the budget is read under it) but which a later fit of the classes would see. The old rule (`ROUNDED`) kept a
+short colour window rounded, so the cache was exact only in the windows 0.5.8 did not keep; it was dropped on
+2026-11-19 (section 84), and since then the cache is exact everywhere: its size is only time.
+
+**Held.** On the CPUs, every reference case file measured again by dev-0.6 and by the branch in one job, each with
+`tools/rerun_cases.py --strict` (job 12694, 15 tasks): every file reruns to its numbers under both, and the 32 objects
+are the same to the bit, field by field, line by line and figure by figure (gpu-speed2's `same.py` and `pngsame.py`). On
+the card, the same with the card's arithmetic (job 12697): the 32 objects the same to the bit before and after, every
+figure the same, and each file's own verdict against its numbers the same (PR113, PR144, PR149, PR43 and PR44 rerun
+within the card's tolerance, the other ten not, as in section 79). The four timed objects and the long windows above,
+the same to the bit with every figure and every line said (jobs 12695, 12732, 12733, 12720; and 12696 on the card). The
+short batch (PR135 1180-1449, two objects; job 12717 on the CPUs, 12718 on the card): both objects' 17 files the same
+but the audit's own time, every figure the same, Find's list the same. The suites on the branch: on the CPUs every suite
+passes (test_measurement 737, test_tether 92, test_gui 797 and one skip, test_golden 266; jobs 12698-12708), and on the
+card every suite it runs passes too (test_gpu 168 on the card, test_measurement 737, test_golden 266; jobs 12709-12716).
+
+## 86. A window far into its video, decoded from a numbered key frame before it (`Clip._seek`, `clip.numbering`; seek; IDEAS.md SK1; added 2026-11-19)
+
+**What it answers.** A window of frames n0..n1 was extracted by selecting the frames by their count
+(`select='between(n, n0-1, n1-1)'`, `Clip.extract` and `Clip.extract_luma`): ffmpeg decoded every frame from the
+video's first, and dropped those before n0. Can a window be decoded from a key frame shortly before it instead, and
+give the same files, byte for byte, under the same frame numbers, on every video of the data folder?
+
+**Frame n, and why a time will not do.** Frame n is the n-th frame the decoder gives from the video's first: select's
+own count. It is not the frame at the time (n - 1) / fps. The two part where the time between frames is uneven, where
+an edit list discards frames at the start, where a frame is dropped or a timestamp guessed. A seek is made by a time,
+so it must find the window's frames by something that names them. Here that is each frame's own timestamp (its pts,
+a whole number in the stream's time base), and only on a video whose frames' timestamps rise from each frame to the
+next, so that one names one frame.
+
+**The numbering, from select's own decoding.** Every extraction by select, on a kind of video the seek was held on,
+now also has ffmpeg print each frame it decodes: its count and its pts, from the filter graph itself (the metadata
+filter's print mode, before select, to standard output), with `-copyts` so that the pts are the stream's own. That is
+select's own count, from the same decode, at no cost (PR135 1180-1260: 2.0 s with it, 2.1 without; the PNGs the same
+bytes). The list -- the video's *numbering*, frames 1 to the last one decoded -- is kept for the process and in the
+frames folder (`numbering/<video>.numbering`: the first pts and the steps between, each with how often it repeats; the
+video's path, bytes and time of change in its head, so that another file at the same path is numbered again).
+
+**The seek.** A later window is decoded from a key frame k at or before n0 whose number the numbering gives: the last
+of the container's key packets (read with ffprobe without decoding, 0.1 s for a PURSUE video, once a process) among
+the numbered frames, at or before n0, not the first frame. ffmpeg is started at k's own timestamp
+(`-noaccurate_seek -ss`, a microsecond up at most so that k is not passed over for the key frame before it, `-copyts`),
+prints every frame it decodes, and writes the frames whose pts are frames n0..n1's (select between their pts, plus or
+minus half a tick). The files are moved in only where all of this holds:
+- ffmpeg exited without error and said nothing (at its `-v error` level);
+- every frame it decoded from k on is the numbering's next, in order and none missing: the numbered ones by their pts,
+  and past the numbering's end each the container's next packet -- one frame for each packet, none dropped or added --
+  where the numbering's frames are the container's first packets, every one (then k need only be numbered, and the
+  window may run past the numbering, as the next object of a case file does); the numbering then grows to the last
+  frame so borne out;
+- the files written are exactly frames n0..n1, under their numbers.
+
+Anything else and the window is extracted by select, as before, and the video is not tried again in the process. A
+video whose kind the seek was not held on keeps the old command exactly. The kinds held: H.264 and HEVC in MP4/MOV,
+H.264 and FFV1 in Matroska, with one video stream. MPEG-1 in an MPEG program stream (the 2007 FLIR1) is not among them:
+three of its packets carry no timestamp and one timestamp is used twice.
+
+**What it does not do.** The first window of a video in a process (or in a frames folder) is extracted by select: no
+numbering is known yet. The container's packets alone would give one at once (frame n the n-th packet by pts), and on
+842 of the data folder's 843 videos that is the decoder's own numbering (below); but whether the decoder gives one frame
+for every packet before the window -- none dropped for a damaged packet, a reorder it had not expected, a frame it could
+not recover -- only a decode from the first frame shows, and that costs what select's own decoding does (section 87).
+An open GOP's key frame (an I frame that is not IDR, whose GOP begins with B frames that refer to the GOP before) is not
+used: decoded from it, ffmpeg's H.264 decoder says "mmco: unref short failure", and a seek that ffmpeg said anything on
+is not taken.
+
+**Measured first** (the development workstation, 8 CPUs; the 24 windows of the 15 reference case files, each extracted
+by today's command and by a seek from the key frame before it, one after the other in one job; job 12481). Today's
+extraction of the 24 windows took 115.0 s, and decoding the frames before them alone 46.2 s of it (40 %); from the
+key frame before each, 73.5 s. Their luma planes (section 50) took 86.7 s, and 46.0 from the key frame. Every window's
+files were the same both ways. The share is largest for a short window far into a long video:
+
+| window | frames before it | today | from the key frame before it |
+|---|---:|---:|---:|
+| PR44 7980-8400 (1080p) | 7,979 | 8.66 s (5.77 decoding before it) | 3.34 s |
+| PR097 6770-7046 | 6,769 | 3.75 s (3.27) | 0.83 s |
+| PR077 6203-6627 | 6,202 | 4.30 s (2.88) | 1.76 s |
+| PR135 1180-1449 (720p) | 1,179 | 2.32 s (0.68) | 1.85 s |
+| PR088 5240-8917 (3,678 frames) | 5,239 | 18.96 s (1.91) | 16.78 s |
+
+In a batch (section 54) a unit is a whole video, extracted from its first frame, so nothing precedes it; what decodes
+before a window there is each measured object's luma planes, read by the integrity stage for its window. In the
+catalog batch of 2026-11-13 (0.5.3; 698 objects measured in 98 videos) those windows had 2,393,067 frames before them
+(3,428 an object) and 258,827 in them: at 0.5 to 1 ms a frame, 20 to 40 minutes of the batch's 80 hours of measuring
+objects, under 1 %. What an index costs (job 12466): the container's packets, read without decoding, 0.10-0.13 s a
+PURSUE video; ffprobe's list of decoded frames (as `integrity.frame_list` reads it, on 8 threads, without the loop
+filter) to the window's end, about what select's own decoding to it costs (PR44: 5.2 s against 6.2; PR088: 2.9
+against 3.7). A list decoded only to seek by gains nothing on a window extracted once.
+
+**How it is held.** The standard is the files and the numbers: a window extracted by a seek must be the files select
+writes, byte for byte, under the same names.
+- *The decoder's numbering, on every video in the data folder* (843 videos: the 144 PURSUE videos, AARO's 34, the 652
+  Svanström clips, the Galileo flyers and the other footage; 835 H.264 and 5 HEVC in MP4, H.264 and FFV1 in Matroska,
+  MPEG-1 in a program stream). Each decoded whole by ffmpeg from its first frame, as select decodes it (`-copyts`, the
+  print filter, `framemd5` beside it): 1,285,764 frames. The print gave framemd5's timestamp on every frame; the
+  timestamps rose from each frame to the next on every video; ffmpeg said nothing on any; and on 842 videos frame n
+  was the container's n-th packet by timestamp -- not on the MPEG-1, three of whose 2,290 packets carry no timestamp
+  and which gives 2,289 frames (merlin, job 12513).
+- *Every GOP from its own key frame.* On each video, up to 60 of its key frames spread over it (6,443 of the 9,752
+  after the first; 7 videos have one key frame only), the seek's own command from that key frame to the next and two
+  frames past it, its pictures' md5s held to the whole decode's: every frame the same picture with the same
+  timestamp, every decoded frame the numbering's next, and ffmpeg said nothing on any (job 12541).
+- *Windows, with the branch's own code.* On each of the 843 videos, 13 windows extracted in one process by `Clip`, in
+  this order: the first (which numbers the video), a frame on, one before and one after a key frame inside the
+  numbering, a window from a key frame past the numbering's end, one over several GOPs, windows from just before and
+  just after a key frame late in the video, a frame on and one before such a key frame, the last five frames, the last
+  frame alone, and a frame on the last key frame; the luma planes of three of them. Each held to the files select
+  writes (the reference: one decode of the video selecting every window's frames with select of today's form, each
+  frame linked under its number; the first window also by today's command itself, verbatim): 10,843 windows and the
+  luma planes of 2,503, every one the same, byte for byte and by name (job 12557). One window wrote nothing either
+  way: the MPEG-1's frame 2290, which its packet count promises and its decoder never gives. How they were extracted:
+  8,669 windows (and 2,490 luma planes) by a seek; 1,307 by select because the numbered key frame before them is the
+  video's first (the first GOP, and the 7 videos with one key frame); 841 first windows; 13 of the MPEG-1 and 13 of a
+  file with a second video stream, a picture (PR051's Sitrec re-export), kinds the seek is not used on. No seek was refused by its
+  own checks on any video of the data folder.
+- *tests/test_measurement*: on drawn H.264 clips with B frames -- closed GOPs, an uneven time between frames (three
+  gaps of 0.4 to 1.4 s), and an edit list that discards the frames before 1.1 s -- eleven windows each (on, before and
+  after a key frame; one frame; over several GOPs; past the numbering; the last frames) are sought and are the files
+  dev-0.6 e05b870's select command writes, and so are a window's luma planes; on open GOPs the seek does not hold
+  (ffmpeg's "mmco: unref short failure") and select writes the same files, the video's later windows not tried again;
+  MPEG-4 part 2 in AVI, an ffmpeg that cannot print, a numbering the decoded frames do not bear out and another file at
+  the same path are all selected, the same files; a seek asked to stop leaves nothing behind; the numbering is read
+  back from the frames folder timestamp for timestamp, uneven steps too, and a later process seeks by it. Five mutants
+  each fail (job 12573): the numbering one frame off, the window's frames chosen by a time from the frame rate (the
+  uneven clip), the numbering file's steps read back wrong, the decoded frames not held to the numbering (the tampered
+  numbering is taken), and an edit list's discarded packets counted (the cut clip is not sought past its numbering).
+
+- *The fifteen reference case files* measured again by the code before (dev-0.6 e05b870) and after, in one job each:
+  on the CPUs all 30 runs rerun to their files' numbers (`rerun --strict`), and every object is the same to the bit
+  before and after (jobs 12569, 12570).
+- *A short batch* (PR135 1180-1449, two objects) before and after in one job: both objects' 17 files the same but the
+  audit's own time of making (job 12596).
+- every suite on the CPUs, 0 FAIL (test_measurement 762, test_gui 797 and its one skip, test_reduction 734, test_golden
+  266, and the rest; jobs 12671-12689).
+
+**What it gained** (8 CPUs, one job, the code before and after in alternating order by file, fresh storage folders,
+each object opened in a process of its own as a rerun runs it; job 12691). The fifteen reference files' extractions
+took 116.3 s before and 101.3 s after. A file's first window takes as long as it did (PR44's single object 8.0 s and
+8.1); a later window of the same video is sought: PR097's objects 5 to 8, which lie past its first, took 3.0, 3.7,
+4.0 and 4.0 s and now 1.5, 1.9, 1.5 and 1.3 (the file 17.8 s to 9.2); PR077 8.0 to 5.8 s, PR141 7.2 to 5.7, PR099
+8.5 to 7.4, PR088 21.6 to 20.5 (its second window has 3,678 frames: the PNGs are its time). The luma planes of the
+cases that run the integrity stage are sought too (PR113, PR135, PR144: 0.2 to 0.4 s each). Every frame and luma
+plane of both was the same file under the same name. Whole reruns gain the same few seconds, inside the noise of a
+shared workstation (PR097 557 to 547 s). The short batch took 236.6 s before and 227.7 after; its objects' luma planes
+are sought, a second or less of each object's integrity stage at this window's place, 1,180 frames in. A whole
+catalog batch decodes about 2.4 million frames before its objects' windows for their luma planes (above), which the
+seek now skips: by the rates measured here, some tens of minutes of the 80 hours.
+## 87. What was measured and left: a seek for a video's first window, and the other decodes from the first frame (seek; IDEAS.md SK2, SK3; added 2026-11-19)
+
+**A video's first window, numbered by its packets** (SK2, not built). The first window of a video in a process, or
+in a frames folder that keeps no numbering, is still extracted by select: nothing has been decoded from the first
+frame yet. The container's packets would number it at once -- frame n the n-th packet by timestamp, the discarded
+ones left out -- in 0.1 s, and on 842 of the data folder's 843 videos that is exactly the decoder's numbering (section
+86). A seek by it would take PR44's single run's extraction from 8.7 s to about 3.3. It is not built because on a
+video seen the first time nothing shows that the decoder gives one frame for every packet before the window: a
+damaged packet it cannot decode, a reorder deeper than the stream declared (the H.264 decoder then drops a frame it
+gave out of order), or a frame it cannot recover would move every number after it, and only a decode from the first
+frame would tell. That decode costs what select's own does (section 86's index costs). Whether the packets'
+numbering may stand for a video seen the first time -- with the seek's own checks on every frame it decodes, and the
+kinds held -- is for the maintainer.
+
+**Other decodes from the first frame** (SK3, not measured). `clip.picture_types` (`flicker`'s held pictures) asks
+ffprobe for every frame's type from the first frame to the object's last, once an object; `batch._frames_of` takes
+the audit's frames by select where they are not on disk; `look.thumbnails`, and the zoom, plant and rank stages select
+frames by their count as well. Each could take the numbering (`clip.numbering`) and seek as `Clip` does now. None was
+timed here; a case's and a batch's profiles (sections 76, 79) do not show them among the large shares.
+
+**The card's decoder** (NVDEC) was ruled out in section 76: not the CPU's bytes.
+
+## 90. Find for a camera that follows its target: a long still pass, the background measured again over it, and its rows held to a spot (follow-cam; ROADMAP 0.6; IDEAS.md FR3, FK1, FC1-FC4; added 2026-11-19)
+
+**What it answers.** The commonest object Find misses on the Find benchmark (section 72) is a distant airplane or a
+hovering helicopter that the camera follows: held near still on the image against bare sky, it moves 0.03 to 0.1 px a
+frame and leaves nothing in the residual at k or over half a second. find-reach's M3 and M4 (section 72, "Measured, not
+kept") reached most of them, infrared first row 196 to 217, but the first row's output on nothing rose in both sets.
+The maintainer's decisions 3 and 4 (2026-11-19): one more round aimed at those false rows, with FK1 (section 71), as
+one round for a camera that follows its target, held to **all** output on no labelled object, with the figure less
+the listed movers (section 83.2) beside it. **The answer: no form tried meets that gate in the visible set, so Find's
+default is unchanged.** The strongest form is kept as a patch for the maintainer's decision (below).
+
+**Rebuilt on dev-0.6.** M3 and M4 as find-reach made them, on dev-0.6 (c244387), give find-reach's JSON on 438 of the
+441 development clips and the flyers; the other three differ in a last digit (the same tracks and scores; one run on
+merlin, one on arthur), and every count is the same. One change: find-reach put M4 in `background_shift`'s left-out
+branch, which `forensics.defect_map` calls too (the sensor's defects, in every case report); it is now an argument
+(`own_peak`) that only `still_again` passes, and the list is the same. FK1 made again from dev-0.6's capture (section
+83.1) gives find-rank's numbers exactly. Beside dev-0.6, in one pair of runs on arthur, M3 and M4 cost Find 22 % more
+CPU on the infrared clips (4,163 to 5,090 CPU-s), 20 % on the visible ones (11,253 to 13,555), 24 % on the flyers.
+
+**What the long pass adds on nothing.** The rows M3 and M4 put first on nothing were drawn (`tools/find_movers.py
+--draw`) and looked at: a sea's surface (IR_HELICOPTER_047, 048), ground clutter (IR_BIRD_015), a treeline's edge
+(IR_AIRPLANE_042), a house, a shore and a treeline carried by a slow pan that no registration saw (V_AIRPLANE_059,
+V_HELICOPTER_057, 058), a broad patch of sky 104 px across beside the labelled birds (IR_BIRD_007), the top of a pole
+against the sky (V_BIRD_028), and a van crossing a field, a real mover (V_BIRD_027). Taken apart by the residual each row
+came from (`Proposal.residual`: 0 at k, 1 over half a second, 2 over 2 s), only five are rows of the long pass itself.
+The rest are rows of the still pass grown longer: M4 lets the still pass run where `still_again` had read a drift, and
+the long pass's pieces fold into still-pass rows and lend them frames.
+
+**What tells a held target from them.** Every thing `describe` made of the chains of M3 and M4 on the development part
+was tabled with its residual and what it is on (46,050 things; the strand's `described.py`). The long pass's things on a
+labelled object are spots: how much of the way round them the background is seen (`all_round`, section 5's measure,
+which the list's words already use: "a spot with background all round it" from 0.3) has a median of 0.77 on the infrared
+objects. Its things on nothing are edges and textures, median 0. A thing's scatter about its own straight line
+separates them less (median 0.4 against 1.5 px) and the long residual's crowding round a peak not at all in the visible
+set.
+
+**The threshold, from a null.** The null is the long pass's things on no labelled object and on no listed mover,
+development part, both sets: 544 things. The threshold was fixed before any score at the null's 95th percentile, a
+false-alarm rate of 5 %: `LONG_SPOT` = 0.44 (it is 0.24 on the 4-s-registration forms below, whose nulls are smaller;
+the package's own spot line, 0.3, passes 9.6 % of this null: 2.7 % of the infrared things and 14 % of the visible
+ones). It is the same for every form whose chains are M3 and M4's, since the background's velocity does not enter
+`all_round`.
+
+**The background over 4 s.** The house on V_AIRPLANE_059 is carried across the picture by a pan of 0.15 px a frame
+that `onto` at k frames leaves unshifted and that `still_again` over a second cannot tell from the sensor's own peak.
+A registration of the long pass's two frames (4 s apart; `still_again`'s, without its `below`, the shift a local
+maximum standing `CLEAR`) finds a clear drift on 24,274 frames of 337 of the 441 development clips: Svanström's
+camera follows its targets, and over 4 s its pan shows. Used as the background's velocity on those frames
+(`long_again`; every pass still runs), a row the pan carries moves with the background and a target the camera holds
+moves against it. Three uses of that registration were measured; this is the one that does not lose objects (section 91).
+
+**FK1, where it belongs.** FK1 counts a row's motion and path once where the screen is the background. Held to the long
+pass's rows over a background held still (the residual 2 and the background's median speed under `STILL_SHIFT / K`), it
+lifts the target the camera holds without lifting the slow scenery of the k and still passes that cost FK1 its visible
+objects in section 71.
+
+**What it did** (development part; first row / clips whose first row is on a labelled object / clips whose first row is
+on nothing; the first row's output on nothing, positions a frame, all of it and less the listed movers; the flyers
+keep the bird first in every row of the table):
+
+| form | infrared first row | clips on an object / on nothing | output on nothing (less movers) | visible first row | clips on an object / on nothing | output on nothing (less movers) |
+|---|---|---|---|---|---|---|
+| dev-0.6 | 196 of 294 | 194 / 35 | 0.0207 (0.0147) | 167 of 286 | 165 / 23 | 0.0245 (0.0131) |
+| M3 + M4 | 217 | 216 / 21 | 0.0292 (0.0254) | 167 | 165 / 23 | 0.0323 (0.0258) |
+| + the long pass held to a spot (0.44) | 214 | 213 / 20 | 0.0214 (0.0176) | 167 | 165 / 23 | 0.0313 (0.0226) |
+| + the background over 4 s | 213 | 211 / 22 | 0.0222 (0.0190) | 168 | 165 / 23 | 0.0274 (0.0184) |
+| **+ FK1 on the long pass's rows over a still background** | **215** | **213 / 20** | **0.0201 (0.0168)** | **168** | **165 / 23** | **0.0274 (0.0184)** |
+| the same without M4 | 199 | 197 / 31 | 0.0186 (0.0140) | 166 | 163 / 25 | 0.0264 (0.0154) |
+
+The strongest form (bold) gains 21 infrared objects at the top and loses two (IR_BIRD_004_o0, to its flock-mate o1, and
+IR_BIRD_052_o0), and 15 infrared clips leave "first row on nothing" with none joining; its infrared output on nothing
+falls below dev-0.6's (1,542 positions against 1,588), though three sea and shore clips rise (IR_HELICOPTER_046, 047,
+048: +412 together, still-pass rows that M4 lets run). By class the infrared first row is airplanes 31 to 36 of 56, birds 46 to 48 of 88, drones
+101 to 105 of 114, helicopters 18 to 26 of 36; by distance close 35 to 36 of 62, medium 105 to 114 of 133, distant 56 to
+65 of 99. In the visible set it gains V_AIRPLANE_048_o1, V_AIRPLANE_050, V_HELICOPTER_003 and V_HELICOPTER_005 and loses
+V_AIRPLANE_010, V_BIRD_028_o1 and V_HELICOPTER_055_o1 (three clips leave "first row on nothing" and those three join;
+by class airplanes 32 to 33, birds 29 to 28, helicopters 37 to 38), but its output on nothing rises 12 % (1,630
+positions against 1,460): the house under the pan, whose still-pass row M4 lengthened (V_AIRPLANE_059, +154), the pole top, which is a spot
+in the clear by every measure here (V_BIRD_028, +100), the van, real but not in the list of movers since its row is new
+(V_BIRD_027, +90), and smaller rises on V_HELICOPTER_057, 055 and V_DRONE_114. Without M4 the visible rise is smaller
+(+109) but the infrared gain is gone (199). By section 78's rule and the maintainer's decision 10 the visible rise refuses
+it.
+
+*The recorded cases* (`tools/find_rank.py --link`, merlin, 2026-11-19): every case first, with the same score, next row,
+marks and link as dev-0.6; PR142's list is 125 rows where it was 121. *Find's time*, A then B in one job, `look --propose
+--more --json` on four CPUs, every process counted by the cgroup, on eleven clips chosen where the long pass runs most
+(merlin): 784 to 1,237 CPU-s in all (1.58 times); IR_HELICOPTER_047 (a sea held still, every frame through the long
+pass) 2.95, IR_AIRPLANE_017 2.03, V_AIRPLANE_031 2.22, flyer 5 1.41, IR_AIRPLANE_052 0.96, V_DRONE_045 1.06. Over the
+whole development part M3 and M4 alone cost 20 to 24 % more (above); the find_rank cases' Find took 738 s where it took
+642 (twelve CPUs, the two runs an hour apart), the flyers 59 and 28 s where 36 and 16.
+
+## 91. For a camera that follows its target: what was measured and left (follow-cam; IDEAS.md FK1, FC2, FC3; added 2026-11-19)
+
+Each against the rows of section 90's table, on the development part, by replay of a capture (section 83.1; a change to
+the search was captured anew on merlin). Positions are the first row's output on nothing (dev-0.6: infrared 1,588,
+visible 1,460).
+
+- **FK1 everywhere** (every row over a still background, as in section 71), on M3 + M4 with the spot rule at 0.3:
+  infrared 217, 1,614 positions; visible 163, 2,277. **Over the still pass's rows too**: infrared 218, 1,554; visible
+  165, 2,249. Over the long pass's rows whatever the background: as the bold row on M3 + M4 (the pole top went first
+  where the pan carried it: its path, on the screen, rescued it).
+- **The spot rule on the still pass too** (its rows held to all_round 0.3): infrared 215, 891 positions; visible 161,
+  1,292. Below dev-0.6 in both sets, but six visible objects lose the first row, the same six as the rule costs dev-0.6
+  alone (visible 167 to 161): the still pass finds objects that are not spots (larger birds and aircraft near).
+- **The slow passes only where the scene held still over 4 s** (the registration above as a condition): the long pass
+  alone (`LONG_HELD`) loses the long pass's own targets, IR_AIRPLANE_017, IR_HELICOPTER_007, 008, 010, 011 and 050 (with
+  the spot rule: infrared 211, 1,831; visible 168, 1,596): there the following camera pans and the target stays still.
+  Both slow passes (`HELD_STILL`): ten objects lost in each set (with the spot rule: infrared 205, 1,439; visible 160,
+  1,583). **The still pass off where the 4-s drift is clear** (and the drift the background's velocity): infrared 213,
+  1,391; visible 159, 2,109, ten visible objects lost as with `HELD_STILL`. The still pass finds objects in slowly
+  panning scenes; only the velocity form keeps them.
+- **M3 without M4**: infrared 201, 1,842; visible 166, 1,797. M4 is what opens the long pass's infrared targets: on
+  IR_HELICOPTER_010 and 011 the "slope of the peak at zero" that M4 refuses as a drift is a pan of under a coarse pixel
+  a second merged with the sensor's peak, which the registration over 4 s then measures.
+- **A steadiness gate** (a long-pass chain's scatter about its line): the null's scatter (median 1.5 px) and the objects'
+  (0.4, but 2.5 at their 90th percentile) overlap too much for a 5 % threshold to keep the objects; not run.
+
+**For the maintainer.** The strongest form is a camera-that-follows-its-target Find: in infrared it finds 19 more objects
+first (21 gained, 2 lost) with less output on nothing; in the visible set it finds one more and puts 12 % more of its first row on nothing,
+half of it two rows, a house under a pan and a pole top. Three choices: leave it (section 78's rule as it stands, the
+recommendation of this strand); take it as Find's default and accept the visible rise for the infrared gain (judging,
+as in decision 2, by clips wrong at the top: infrared 35 to 20, visible 23 to 23); or offer it as an option for a camera
+that follows its target. The patch, with its tests, is `follow-cam.patch` in the strand's scratch folder.
 ## 92. Lines of sight that no single straight path passes through: the misfit gate (`sightlines.asked`, `MISFIT`; IDEAS.md TB1; added 2026-11-19)
 
 **What it answers.** `drift.fit_track` fits one straight path at a steady velocity to the rays it is given, whatever
@@ -10515,6 +13025,1786 @@ percentile is 42 on the days of even rank and 17 on the odd ones.
   read too large, never too small for a path that fits.
 - It says nothing of which camera is wrong: the camera asked the most may be the one of three that is right.
 
+## 93. The window's Find asks only of the peaks a thing is made of, and where its card line falls (`propose.search` with `show`, `progress.fed`; IDEAS.md WS1; added 2026-11-19)
+
+**What it answers.** Section 73 asks what the frame says of a peak -- the background all round it and the thing it
+belongs to (`all_round`, `thing_at`) -- only of the peaks a listed thing is made of, after the search: so `find`, and
+`look`, `batch` and the benchmark. The window's Find makes its list as it goes (at most every `SHOW_EVERY` = 3 s,
+`show_now`), and on the CPUs' pool it still asked of every peak of every frame as the frame was searched, since its
+pool had every frame still to search queued ahead of anything a list would ask of it. On the card the window's Find
+already asked as `find` does (section 81). So on a clip with many peaks the window's Find on the CPUs did up to five
+times `find`'s work, and much of the card's lead there (section 82.1: IR_BIRD_005 at four workers, 12.7 s on the pool
+against 5.0 on the card) was this, not the card. Can every list the window shows stay the same to the bit and be asked
+as `find` asks; and then does `card_faster`'s line (25,000 pixels a worker) choose the faster for the window too?
+
+**What changed.** A list made as it goes now asks as `find` does. `_frame` leaves a peak's six places UNASKED
+(`ASK_LATER = True`; False is the old way, kept as the reference the tests hold the lists to), and each list asks
+`_in_frame` only of the peaks of its things that nothing before it asked (`told`, kept for the search). For that to be
+prompt, three things:
+- the pool is fed differently (`progress.fed`): at most twice its workers runs of two frames are given out at a time,
+  and as each comes back the pool's own result thread gives out the next, so the workers are kept busy whatever this
+  process does, and what a list asks waits behind a run or two a worker, not behind every frame still to search. The
+  results come back in the frames' order, as `streamed` gives them;
+- after each block that shows no list, what the frame says of the peaks of the things so far is begun on the pool and
+  not waited for (`ask_ahead`): what the next list would ask, asked while the pool searches, which the list then takes
+  in (`asked`). Without it, a 1080p list asked while the main thread waited -- each frame decoded again by a worker --
+  and PR144 at 16 workers took 9.6 -> 11.6 s (job 15850);
+- each row's points (`points_in`) are counted on the fed pool, as they already were where the pool had nothing else to
+  do.
+At Stop (`enough`) `fed` gives no more out and leaves the pool running (`progress.running`), so the Stop list asks and
+counts there; `streamed` ends its pool, as before. A card that stops part-way hands the rest of its frames to a pool fed
+the same way. The card's own window Find does not ask ahead: there the pool's CPUs are those the card's frame readers and
+background transforms need, and asking ahead beside the card slowed PR144's search at 8 CPUs from 2.8 to 6.4 s (job
+16434), so on the card each list asks as it did, on the idle pool. `find` is unchanged: every frame given at once, its
+list made once.
+
+What the window shows of a row is the row: `search` yields only the list, whose things have all been asked before
+`describe` reads them, and nothing else the window draws reads a peak's places. The answers are the same functions of
+the same frame and peak (section 73), so every list is the same to the bit. Which of the block lists the clock lets
+the window show (`show_now`) can differ, as it could between any two runs.
+
+**Held.**
+- *Every list the window could show*, before (dev-0.6 fb24e83) and after, on 13 clips at 8 CPUs (the strand's `win.py`
+  and `compare.py`; jobs 15466, 15981, 16404): the list after every block of 90 frames (`show=True`; the window shows
+  those the clock chooses), the list at Stop pressed a third and two thirds of the way through, `find`'s list, every
+  list `show=3` showed in each run, and the one list of a search showing only at its end (every block before it asking
+  ahead). The clips: IR_BIRD_005, IR_BIRD_004 and IR_DRONE_001 (320 x 256), V_AIRPLANE_031, V_BIRD_028 and flyer 5
+  1-400 (640 x 512), PR135 200-500 and PR051 1-300 (1280 x 720), PR113 348-471, PR144 300-500 and PR149 1-120 (1080p),
+  and two long ones, flyer 1 whole (1,705 frames, 19 block lists) and PR113 108-708. On all 13, all 213 lists are the
+  same to the bit, every field of every row (892 rows in the block lists alone), and the last is always `find`'s.
+- *tests/test_measurement.py* (the test that sorts last): `fed` gives every result in order, begins another job asked
+  of its pool within a run or two and not after the whole list, and at Stop gives no more out and leaves the pool
+  running; on the drawn crawler every block's list asked lazily, in this process and on a pool, is the list asked of
+  every peak as its frame was searched, the last is `find`'s, a list as it goes is fed and a list made once is not, the
+  Stop list is the same, and a search showing only its last list (or Stop's) asks ahead after each block and gives the
+  same list. Six mutants each fail it (jobs 15874, 16403): everything given out at once, results in the order they come
+  back, Stop ending the pool, ASK_LATER not read, the k pass's edge where the still pass looked, no asking ahead.
+- *`find` unchanged*: the development part and the flyers through `look --propose --more --json` (job 16300): the same
+  JSON as dev-0.6's on the CPUs (find-card-auto's run) on 441 of 441 clips (`find_bench.py --same`), and so the same
+  scores, infrared first row 196 of 294, visible 167 of 286, the flyers 5 of 5.
+- *The suites* on the CPUs (jobs 16411-16421, at the branch's code before the card's asking ahead was taken out, which no
+  CPU run takes; test_gpu again at the last change, job 16928; test_reduction on these notes, job 16939): every suite
+  passes, test_measurement 771, test_gui 803 and its one skip (the window's Find: its boxes, bars and Stop), test_gpu 193
+  and its skip with NumPy standing in, test_golden 266, test_reduction 734. With the card, at the last change (jobs
+  16919-16927): test_gpu 258 on the card, test_measurement 771, test_gui 803 and its skip, test_golden 266, all passing.
+
+**Sooner on the CPUs** (the strand's `wintime.sbatch`: `search(show=3)` as the window runs it, keep 30, the code
+before and after in turn, before-after-after-before for each clip, each a process of its own with the pool's fork
+server started by a short search first; a step of the job for each count of CPUs; job 16405, arthur shared with other
+jobs; seconds to the last list, the mean of two runs, and every process's CPU-seconds by the step's cgroup):
+
+| clip | 4 workers | 16 workers | 30-32 workers |
+|---|---:|---:|---:|
+| IR_BIRD_005, 320 x 256 | 12.4 -> 4.8 s (CPU-s 49 -> 17) | 4.0 -> 1.6 (52 -> 19) | 2.2 -> 1.3 (50 -> 18) |
+| IR_DRONE_001, 320 x 256 | 2.2 -> 2.3 (8 -> 9) | 0.8 -> 0.8 (9 -> 10) | 0.6 -> 0.7 (10 -> 10) |
+| V_AIRPLANE_031, 640 x 512 | 7.5 -> 7.3 (29 -> 29) | 2.4 -> 2.3 (33 -> 31) | 1.5 -> 1.4 (33 -> 33) |
+| flyer 5 1-400, 640 x 512 | 11.0 -> 10.7 (43 -> 42) | 3.2 -> 3.2 (45 -> 45) | 1.8 -> 1.8 (45 -> 45) |
+| PR135 200-500, 1280 x 720 | 42.0 -> 29.3 (161 -> 114) | 11.7 -> 9.5 (169 -> 131) | 7.2 -> 5.5 (153 -> 120) |
+| PR113 348-471, 1080p | 29.8 -> 23.7 (114 -> 92) | 9.9 -> 8.2 (123 -> 105) | 6.3 -> 4.2 (109 -> 88) |
+| PR144 300-500, 1080p | 33.4 -> 31.6 (129 -> 122) | 9.9 -> 10.7 (134 -> 127) | 7.9 -> 6.6 (122 -> 117) |
+
+The last list the same in every run. Where most peaks are in no thing (IR_BIRD_005, 78 %), the window's Find takes 2.5
+times less time and a third of the CPU-seconds; PR135 and PR113 a fifth to a third less; on IR_DRONE_001,
+V_AIRPLANE_031 and flyer 5 it is as it was, within the runs' scatter. The one cell slower, PR144 at 16 workers (+8 %), is
+which lists the clock chose: there the search reached 90 frames inside the 3 s, so the window made its first list at
+180 frames of 197 and its last soon after, where before it made one at 90; each list on 1080p asks of frames a worker
+must decode again. (Before the asking ahead and the points on the pool, the same cell was 9.6 -> 11.6 s, job 15850.)
+
+**On the card** the window's Find is as it was: the same jobs' code on the card at 8 CPUs, before and after in turn
+(job 16916), 1.00 to 1.01 of before on all seven clips (IR_BIRD_005 3.4 s, PR144 6.9, PR113 4.5-4.6).
+
+**Where the card's line falls for the window.** The window's Find on the CPUs' pool and on the card, CPU, card, card,
+CPU in one job step of 4, 8, 12, 16, 24 and 32 CPUs, on the nine clips of section 82.1's grid (`grid.py` with
+`search(show=3)`; jobs 16917 and 16918, the workstation nearly idle). The list was the same in all 216 runs. Each
+cell is the pool's whole time over the card's (above 1: the card is faster):
+
+| frame \ pool's workers | 4 | 8 | 12 | 16 | 24 | 32 |
+|---|---:|---:|---:|---:|---:|---:|
+| 320 x 256 (IR_BIRD_005, IR_DRONE_001) | 0.97-1.02 | 0.61-0.65 | 0.46-0.53 | 0.39-0.45 | 0.33-0.40 | 0.33-0.37 |
+| 640 x 512 (V_AIRPLANE_031, flyer 5) | 2.50-3.09 | 1.40-1.68 | 1.11-1.25 | 0.86-0.96 | 0.66-0.72 | 0.57-0.60 |
+| 1280 x 720 (PR051, PR135) | 1.98-2.29 | 1.71-1.76 | 1.44-1.48 | 1.26-1.31 | 1.05-1.23 | 0.90-0.95 |
+| 1080p (PR113, PR144, PR149) | 2.14-2.86 | 1.75-2.37 | 1.71-1.97 | 1.64-1.76 | 1.31-1.42 | 1.22-1.38 |
+
+`card_faster` (25,000 pixels a worker) chooses the faster on 51 of these 54 cells. The three it misses are near even:
+IR_DRONE_001 at 4 workers (the card 2 % faster) and 1280 x 720 at 32 (the pool 6 % faster on PR051, 11 % on PR135) --
+the cell section 82.1 names as the line's known miss for `find`. Before this section the window's Find on the pool asked
+of every peak, and the line was 2.5 times wrong for IR_BIRD_005 at 4 workers (12.7 s on the pool, 5.0 on the card; job
+12949); now the pool takes 4.3 s and the card 4.4. So the window's crossings now lie where `find`'s do (320 x 256 near
+4 workers, 640 x 512 between 12 and 16, 1280 x 720 near 30), and the same line serves both: no line of its own is
+needed for the window, and the one change that would mend the 720p miss is the one section 82.1 set aside (a line that
+rises with the frame's size, fitted to two clips).
+
+## 94. The card's close calls settled sooner: the summed-area tables made in place, beside the card (`forensics.integral`, `forensics._settled`, `forensics._tables_begun`; IDEAS.md WS2, WS3; added 2026-11-19)
+
+**What it answers.** Where a case's time goes on dev-0.6 now, on the card and on 8 CPUs, and what of it the card or
+threads can cut without moving a number: the rule of sections 76 and 79, every change giving the same bytes or arrays
+as what it replaced, held by equality.
+
+**Measured first** (dev-0.6 fb24e83; four reference objects by the commands their staged dev-0.6 case files record,
+fresh frames each; 8 CPUs, with the card and without; py-spy 20 times a second on every thread; jobs 15846 and 15847):
+
+| s (py-spy running) | PR113 card | PR135 object 2 card | PR144 card | PR44 card | PR113 CPUs | PR135 object 2 CPUs | PR144 CPUs | PR44 CPUs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `layers` | 6.4 | 13.2 | 15.3 | 38.8 | 10.8 | 38.3 | 50.9 | 73.8 |
+| `integrity` | 6.2 | 10.6 | 28.2 | -- | 10.2 | 16.0 | 43.0 | -- |
+| `flicker` | 0.6 | 6.8 | 4.1 | 15.1 | 0.6 | 13.1 | 4.1 | 33.5 |
+| `tether` | -- | 5.3 | 7.8 | 14.9 | -- | 5.1 | 9.7 | 15.8 |
+| the whole case | 27.3 | 50.3 | 75.6 | 95.2 | 34.5 | 87.5 | 126.8 | 148.5 |
+
+The largest new share on the card is section 74's: where the card's numbers for a template come within their rounding
+of a decision, the CPU matches it again (`_settled`), so that the card decides as the CPU does. On PR44 that was 20.6 s
+of `layers`' 38.8 -- three times the card's own matching (6.6 s) -- on PR144 6.3 s, on PR113 4.7 and on PR135 object 2
+0.6 (most of its pairs have no template near a decision). Two thirds of those seconds were not the templates matched
+again (5.2 s on PR44, on the matcher's threads) but the three summed-area tables the CPU reads each placement's
+normalisation and mask count from: `integral` of frame b as the card band-passed it, of its square, and of its mask,
+from the corner to as far as the templates' regions reach. On PR44 13.3 s of the 20.6, made one after the other in the
+main thread while the card and the matcher's threads waited: about 32 ms a 1080p pair.
+
+**The tables made in place** (`integral(a, square=False)`). `integral` was
+`np.cumsum(np.cumsum(np.pad(a in float64, ((1, 0), (1, 0))), 0), 1)`: a padded copy, then two more arrays the size of
+the frame (and for the square a third, `a.astype(np.float64) ** 2`). It is now one array of zeros with `a` (or its
+square, multiplied in double straight into it) set inside its border, and the two cumulative sums taken in place
+(`out=`): the same additions in the same order, so the same table to the last bit, in two thirds of the time (1080p:
+10.0, 11.4 and 9.6 ms for the frame, its square and the mask, against 14.1, 15.3 and 13.6; the strand's
+`integral_bench.py`, job 15878). The CPU's `shift_field` uses it for every pair too, where the tables are a small part
+of a pair (30 PR144 pairs in one process, under load: 80-90 ms -> 49-62 ms of 1.3-2.5 s a pair, every field the same,
+job 16298).
+
+**The three side by side, begun while the card matches** (`_settled`, `_tables_begun`). NumPy's cumulative sums let go
+of the interpreter's lock, so the three tables are made on the matcher's threads at once (11.7 ms the three at 1080p,
+against 44.3 one after the other). And they need not wait for the card: they depend only on frame b as the card
+band-passed it and on its mask, which are there before the card matches the pair. So, before `shift_field` hands the
+pair to the card, it brings the band-passed frame back (`c.down`, about a millisecond) and begins its whole-frame tables
+on the matcher's threads (`_tables_begun`); `_settled` reads them where the frame the card hands back after matching is
+that frame to the bit (`np.array_equal`), and makes its own otherwise. A whole frame's table holds the cut one's
+entries to the bit -- a cumulative sum's first entries are the same sums whatever follows -- so every box sum read from
+it is the one read before. Tables are begun only with AGREE on, where the frame was band-passed before the match
+(`layers` filters each frame once, `_filtered`) and where the last pair this process matched had a template near a
+decision (`_LAST_NEAR`): most of PR135's pairs have none, and their tables would be made for nothing.
+
+**How it is held.**
+- tests/test_gpu.py (`test_zz_the_settled_tables_are_made_sooner_and_are_the_same`): a table made in place is the plain
+  one to the last bit on a 1080p frame, large values in double, a mask, bytes, a row and a column, and each one's square;
+  with every template near a decision (ROUNDING 1e9) on a drawn pair with masks, the field with the tables begun beside
+  the card and with them made after is the CPU's to the bit, on the stand-in and on the card. Each mutant fails a check
+  (job 16043): the two cumulative sums in the other order, the square in single precision, the begun tables' mask left
+  empty (which `test_templates_matched_again_are_the_cpus_to_the_bit` catches too).
+- the four objects measured by the code before, with the tables in place and on threads (C1), and with them begun
+  beside the card too (C2), in one job, in rotating order, fresh frames each: every file of every case, every figure's
+  pixels and every line said the same before and after (`same.py`, `pngsame.py`, `logsame.py`; job 15976 on the card),
+  and on the CPUs before and after (job 15977).
+- the fifteen reference case files as staged for dev-0.6 (/hugespace/local/mcdonald-cases-dev06), measured again by the
+  code before and after in one job each (the strand's `case_ab.sbatch`; "after" is the branch's code but for the window's
+  asking ahead, which no case, batch or `find` takes): on the CPUs with `tools/rerun_cases.py
+  --strict`, all 30 runs rerun to their files' numbers, and the 32 objects are the same to the bit before and after,
+  field by field and line by line, and all 508 figures the same pixels (job 16044; 4,156 s before, 4,073 after, the
+  workstation shared); on the card (`share rerun` with the card's arithmetic, the strand's `oncard.py`; job 16045), the
+  objects the same to the bit before and after, all their figures the same pixels, and each file's verdict against its
+  CPU-made numbers the same before and after: all 32 objects, 508 figures; PR079, PR085, PR113, PR144, PR149, PR41,
+  PR43 and PR44 rerun within the card's tolerance and the other seven not, both before and after (2,377 s before,
+  2,267 after);
+- the short batch (PR135 1180-1449, two objects) before and after: both objects' 17 files the same but the audit's own
+  time of making, Find's JSON the same bytes, all 38 figures the same pixels, on the CPUs (job 16046; 252 -> 225 s)
+  and on the card (job 16047; 111.6 -> 111.8 s: PR135's pairs seldom have a template near a decision);
+- the suites: see section 93.
+
+**What it gained** (job 15976, the card, 8 CPUs; each cell before / C1 / C2; the workstation was shared, so a stage
+nothing here touches moves by up to 10 % between runs):
+
+| s, card | PR113 | PR135 object 2 | PR144 | PR44 |
+|---|---:|---:|---:|---:|
+| `layers` | 7.4 / 6.1 / 5.4 | 13.5 / 13.2 / 14.1 | 17.1 / 14.3 / 13.5 | 40.9 / 30.8 / 26.6 |
+| the whole case | 29.8 / 27.9 / 27.5 | 49.9 / 50.1 / 51.7 | 85.9 / 79.9 / 79.3 | 101.8 / 85.2 / 77.7 |
+
+The four together 267.4 -> 236.2 s on the card, 12 % less; PR44, where most pairs have a template near a decision, 24 %
+less. On the CPUs the only change is the tables made in place, about 2 % of a pair: within the noise of a whole case
+(job 15977, the workstation loaded by other jobs).
+
+**What is left, measured** (the branch on the card, py-spy, job 16113, the workstation nearly idle: PR144 65.2 s, PR44
+71.7). In PR44's `layers` (23.6 s) the card matches for 6.5 s and the CPU settles for 6.0, of which 4.2 is the templates
+matched again on the matcher's threads and 0.6 the tables (13.3 before); bringing frame b back and beginning its tables
+is 1.4. The card and the settling still take turns: pair n + 1 could be on the card while pair n is settled on the
+CPU, which would hide up to the smaller of the two, about 5 s of PR44 and 1.5 of PR144 (WS3, measured and left: two pairs
+in flight need the frame readers (`progress.Ahead`) and the band-passed frames kept between pairs (`layers._filtered`)
+shared by two threads, which they are not, and every routine still handed to the card's one thread in an order that
+does not change what it computes). Then `integrity` on PR144 (24.8 s: the static pattern on a pool 6.3, the background's
+motion 4.0, the object's tests 5.2, the luma levels 3.2), `tether` (7.3 and 11.9 s), `flicker` on PR44 (12.7), each
+window's extraction (5-6 s) and the track sheet's tiles (3-4 s, mostly PIL's Lanczos resize of each whole frame, whose
+pixels a crop first would change).
+
+**Since 0.6.0 (section 133).** The card's numbers no longer come within their rounding of a decision on one side only: the peak's numbers are exact on both, and AGREE, `_settled` and `_tables_begun` are retired with what they settled. `integral` made in place stays; the card's own tables are now made in NumPy's order (`_integral_on`), the CPU's to the bit, and `test_zz_the_summed_area_tables_are_the_same_on_the_card` holds them.
+
+## 95. Find under a slow pan: the background measured again over 4 s, tested, and the slow passes brought onto it; the long pass on top (find-next; ROADMAP 0.6; IDEAS.md FN1, FN2; added 2026-11-19)
+
+**What it answers.** The maintainer's next round for Find (2026-11-19): visible footage under a slow pan, where section
+90's form put rows on scenery, and then the distant objects a following camera holds still, judged on the Find
+benchmark's development part by the gate he kept: the first row on more objects, and the first row's output on no
+labelled object, per frame, not up in either set (the figure less the listed movers, section 83.2, and the clips whose
+first row is on nothing reported beside it).
+
+**Where the output on nothing comes from.** On dev-0.6 three quarters of the first row's positions on nothing are rows
+of the still pass (infrared 1,187 of 1,588, visible 1,130 of 1,460). Of the first rows judged in section 83.2, several
+are scenery carried by a pan: IR_DRONE_140's "two warm upright things on the ground, move only with the camera's pan",
+V_BIRD_047's structure at a treeline, V_AIRPLANE_059's houses, IR_AIRPLANE_063's house lights, V_HELICOPTER_003's mast
+top. A pan of a tenth of a pixel a frame is 0.2 px over k = 2: `onto` leaves the neighbours where they were (the
+sensor's pattern fits better unshifted), `still_again` over a second cannot tell 3 px from the peak at zero (it leaves
+a coarse pixel either side out, and asks the drift to stand below that peak), and the scene is taken as still. The still
+pass then compares the frame with the frames half a second either side *as they are*: every sharp thing the pan
+carries has moved 1.5 px, leaves a residual, chains, lasts, and moves against a background said to be still.
+
+**FN1: the pan measured over the long reach, tested, and used.** Where the still pass looks (k and a second saw the scene
+held still), `long_again` registers the frames 2 s either side (section 90's registration: no shift within a coarse
+pixel of none, the shift a local maximum standing CLEAR above the next, at most STILL_SPEED). Three things follow where
+it finds a pan:
+
+- *It is tested.* Frame a moved by the pan must fit frame b better than a left where it is (`onto`'s own test, 0.97 of
+  the median absolute difference at every fourth pixel; `_fits`). Without `below` (which refuses a textured scene's real
+  pan, whose peak stands above the pattern's), in a bare sky the sharpest thing that moves over 4 s is the target: the
+  untested registration read IR_HELICOPTER_039's helicopter (0.171 px a frame) as a background moving 0.175, _050's
+  (-0.104) as -0.092, IR_AIRPLANE_018's as 0.456 against 0.572; measured against itself and cancelled out of the still
+  pass, IR_HELICOPTER_039 went from first to eleventh and _050 to 21st. Moved by the target's motion the whole frame's
+  pattern moves with it and fits no better. The untested pan was new on 13,964 frames of 207 development clips, the
+  tested one on 3,285 frames of 87.
+- *The still pass's two frames are brought onto the frame's background by it* (`_carried`: `ndimage.shift`, linear, as
+  `onto` moves a frame), each only where that fits the frame better than leaving it (the same test): where an infrared
+  camera's pattern outweighs the scene, moving the frame makes the pattern's own residual. Moved regardless, the first
+  row fell to 188 infrared and 156 visible objects.
+- *It is the frame's background velocity*, so a row the pan carries no longer moves against the background.
+
+Neither half does it alone (the table): the pan as velocity alone raises the visible output on nothing (0.0260), and
+the carried still pass alone loses three visible objects and raises it too (0.0274). No number
+is new: CLEAR, STILL_SPEED, LONG and `onto`'s 0.97 are the package's own. Carrying the k pass's neighbours too changed
+nothing measurable (every count the same) and is not done.
+
+**FN2: the long pass on top, and the slope of the peak at zero.** Section 90's long pass (M3: a residual against the
+frames 2 s either side, its own chains, `lasting` at that reach and STILL_SPEED / LONG) and M4 (a second's drift must be
+a peak of its own), now with the pan: the long pass's two frames are carried as the still pass's are. Its rows were
+tabled by the residual they came from (the strand's `rows_pass.py`): with M3 and M4 as section 90 has them (and its
+spot rule and FK1), the visible set's rise in output on nothing was not the long pass's (its rows held to the spot rule
+put no first row on nothing there) but the still pass's, on the frames M4 opens -- where `still_again` had read the slope of the peak at zero as a
+drift and the still pass had not run (first-row positions on nothing from still-pass rows, visible: 889 to 1,360). The
+infrared gains split 13 to the long pass, 11 to those still-pass rows. So where a second's drift is refused *only* for
+being the slope (`_still_again2` says so: `sloped`), the long pass looks and the still pass does not, as before; the
+background there is the tested pan if there is one, else what k measured. The long pass's rows are listed only where
+they are a spot (`all_round` at least LONG_SPOT, section 90's rule).
+
+**The threshold, from a null.** As in section 90: the long pass's things on no labelled object and on no listed mover,
+development part, infrared and visible pooled, `all_round`'s 95th percentile (a false-alarm rate of 5 %), fixed before
+any score. On this form's capture: 467 things (infrared 223, visible 244), percentiles 50/90/95/97.5/99 % of 0.000 /
+0.184 / 0.389 / 0.549 / 0.605, so **LONG_SPOT = 0.39** (section 90's was 0.44 on its own chains; the package's spot
+line, 0.3, passes 6.6 % of this null). The objects' long-pass things: 225, median 0.655, 31 % under 0.39. With M4
+opening the still pass too the null was 464 things and the same 0.389.
+
+**What it did** (development part; the first row, all of it on no labelled object a frame and less the listed movers;
+each form a capture of Find on all 441 clips and the flyers, its list made again and scored, section 83.1; the flyers
+keep the bird first in every row):
+
+| form | infrared first row | clips on an object / on nothing | output on nothing (less movers) | visible first row | clips on an object / on nothing | output on nothing (less movers) |
+|---|---|---|---|---|---|---|
+| dev-0.6 | 196 of 294 | 194 / 35 | 0.0207 (0.0147) | 167 of 286 | 165 / 23 | 0.0245 (0.0131) |
+| the pan untested, carried, velocity | 194 | 192 / 37 | 0.0210 (0.0150) | 165 | 163 / 25 | 0.0228 (0.0116) |
+| ...as velocity only | 194 | 192 / 37 | 0.0217 (0.0158) | 167 | 164 / 24 | 0.0234 (0.0124) |
+| ...carried without the fit test | 188 | 187 / 41 | 0.0290 (0.0230) | 156 | 154 / 32 | 0.0328 (0.0214) |
+| the pan tested, as velocity only | 196 | 194 / 35 | 0.0207 (0.0147) | 167 | 165 / 23 | 0.0260 (0.0150) |
+| ...carried only | 196 | 194 / 35 | 0.0202 (0.0142) | 164 | 162 / 26 | 0.0274 (0.0159) |
+| **FN1: the pan tested, carried, velocity** | **196** | **194 / 35** | **0.0202 (0.0142)** | **167** | **165 / 23** | **0.0219 (0.0109)** |
+| FN1 + M3 and M4 as section 90 has them | 218 | 216 / 21 | 0.0270 (0.0233) | 167 | 165 / 23 | 0.0297 (0.0206) |
+| ...with the spot rule (0.39) | 218 | 216 / 19 | 0.0200 (0.0162) | 167 | 165 / 23 | 0.0287 (0.0174) |
+| FN1 + M3 and M4, the still pass not where the drift was the slope | 214 | 212 / 25 | 0.0238 (0.0209) | 167 | 165 / 23 | 0.0245 (0.0152) |
+| **FN2: ...with the spot rule (0.39)** | **212** | **210 / 25** | **0.0166 (0.0137)** | **167** | **165 / 23** | **0.0224 (0.0110)** |
+| ...and FK1 on the long pass's rows over a still background | 213 | 211 / 24 | 0.0162 (0.0133) | 167 | 165 / 23 | 0.0242 (0.0128) |
+
+**FN1 + FN2 against dev-0.6, object by object.** Infrared: 16 objects gained at the top and none lost --
+IR_AIRPLANE_017, 021, 030, 032, 041 and 070; IR_BIRD_015_o1; IR_DRONE_009 and 140; IR_HELICOPTER_007, 008, 010, 011,
+012, 035 and 038 -- the shortlist 244 to 253, any row 249 to 260; clips whose first row is on nothing 35 to 25 (on a
+listed mover 6 to 4, on nothing else 29 to 21); the first row's output on nothing 1,588 to 1,278 positions, with rises
+in IR_HELICOPTER_047 (+190: a sea), IR_AIRPLANE_018 (+55), IR_BIRD_044 (+50) and IR_HELICOPTER_046 (+42). Visible: two
+gained (V_HELICOPTER_003, whose mast top no longer leads, and V_HELICOPTER_005) and two lost (V_BIRD_028_o1 and
+V_HELICOPTER_018, each now second); the shortlist 246 to 245, any row the same; the output on nothing 1,460 to 1,334
+positions. By class, the first row: infrared airplanes 31 to 37 of 56, birds 46 to 47 of 88, drones 101 to 103 of
+114, helicopters 18 to 25 of 36; by distance close 35 to 36 of 62, medium 105 to 111 of 133, distant 56 to 65 of 99
+(any row: distant 69 to 76). Visible: airplanes 32 to 32 of 52, birds 29 to 28 of 106, drones 69 to 69 of 80,
+helicopters 37 to 38 of 48; close 46 to 46 of 97, medium 77 to 79 of 121, distant 44 to 42 of 68.
+
+*The code as kept is the form measured.* The trials ran with switches on one checkout; the switches were then taken
+out. Find as `look --propose --more --json` runs it, with the code as kept, on all 441 clips (`find_bench.py`) scores as
+the replayed form does in every count, and its rows are the replay's in every field on all 441 clips -- and in each
+row's points, words and `to_accept` on the 4,763 rows whose points the capture held (the other 153 are rows the
+capture, made without the spot rule, never listed). The same run of dev-0.6's code gives dev-0.6's JSON on 441 of 441.
+
+**What it still gets wrong.** V_BIRD_028 is a bare blue sky with a pole at the frame's edge, and the camera moves from
+about frame 253. The reach averages that move over 4 s, onto frames where the camera still holds: the pole's top, nearly
+still on the screen (-0.11, 0.00 px a frame), moves against a "pan" of (-0.19, -0.46) and leads. V_HELICOPTER_018's
+bare branches the same way. A pan constant over the reach (two halves that agree) would refuse it; not tried.
+
+**Find's time.** The two runs side by side on arthur (`look --propose --more --json`, one CPU a clip, 44 clips at a
+time each, every process counted by the job step's cgroup): infrared 3,555 to 4,543 CPU-s (+28 %), visible 8,665 to
+11,039 (+27 %), the flyers 575 to 955 (+66 %: still scenes at 60 frames a second, where every frame goes through the
+long pass and its registration over 4 s); a clip's median ratio 1.30, 1.33 and 1.77, the most 2.4 (IR_HELICOPTER_051,
+IR_DRONE_139). Per frame the still scene's search now does a third residual and its peaks, a registration of two
+frames 4 s apart and its test, and up to four frames moved by the pan and tested.
+
+**On the card.** `_OnCard` does the same, in the CPU's arithmetic: it asks the long registration ahead on its threads as
+it asks `still_again`'s, keeps the frames back to the long reach, and moves and tests frames on the card (`_carried_on`,
+`_pan_fits`: `_shift_on` and `_medians_on`, which repeat `ndimage.shift` and NumPy's median). tests/test_gpu.py gains a
+drawn slow pan (the pan measured on 69 frames) and a drawn lone target (taken for the background on none): every
+frame's peaks and speed and the list are the CPU's on the card and on the stand-in.
+
+**The recorded cases** (`tools/find_rank.py --link`, dev-0.6 and the code as kept, each on 8 of arthur's CPUs, the same
+frames): every case first, with the same score, the same next row, the same marks and the same link, word for word;
+PR142's list is 122 rows where it was 121. Find's time on them: 228 to 274 s in all, wall, 8 CPUs (the two runs about an hour apart, not
+side by side).
+
+**What is left on nothing, looked at.** The kept form's rows a person would be shown (the first row and the rest of
+the shortlist) that are on no labelled object and were not in the list of section 83.2 were drawn (`tools/find_movers.py
+--draw`): 47 rows of 31 clips, two of them first rows. Two Claude agents judged them by the tool's rule, each blind to
+the other: they agreed on 46, and the strand's agent looked at the other (IR_HELICOPTER_047's first row: wave texture
+on the sea, scenery). Movers 2 -- IR_BIRD_044's first row, a van driving away along a road, and IR_DRONE_009's third, a
+second flier crossing clear sky -- scenery 39 (masts, posts, roof edges, shore houses, branches, waves, cloud), can't
+tell 6 (among them a dash on the sea, IR_HELICOPTER_046, and rows beside a labelled bird or airplane). All 47 are in
+`tools/find_bench_movers.tsv` now (519 rows). With them, the kept form's first row on nothing less the listed movers
+is infrared 0.0117 positions a frame (dev-0.6 0.0147) and visible 0.0110 (0.0131); its first row is on a listed mover
+in 5 infrared clips (on nothing else in 20) and 7 visible (16). The table's figures less movers are with the list as it
+was before these rows.
+
+## 96. Find under a slow pan: what was measured and left (find-next; IDEAS.md FN3-FN5; added 2026-11-19)
+
+- **FK1 on the long pass's rows over a still background** (section 90's placement), on top of FN2: infrared IR_HELICOPTER_009
+  (rank 15 to 1), 213, output on nothing -31 positions; visible no object moves, output +106 positions, all on
+  V_AIRPLANE_059. Not kept: one object for a sixth of the visible margin.
+- **The k pass's neighbours carried by the pan too**: every count the same as without (it was tried with the untested
+  pan). Not kept.
+- **The pan untested, as section 90 measured it**, as velocity alone, or carried without the fit test: the table of
+  section 95. The untested pan is the target in a bare infrared sky; the frames moved without the test make the
+  pattern's own residual.
+- **M4 opening the still pass as well as the long pass** (section 90's form, with the pan, the spot rule and FK1): the
+  infrared first row 219, 24 gained and 1 lost (11 of them still-pass rows on the frames M4 opens), but the visible
+  set's output on nothing 0.0287, 17 % over dev-0.6's, from still-pass rows on those frames (V_HELICOPTER_059 +134,
+  V_AIRPLANE_049 +104, V_BIRD_028 +99, V_BIRD_027 +90, V_HELICOPTER_057 +64, V_DRONE_114 +37 positions); without FK1
+  the same 0.0287 and 218.
+
+## 97. Known answers at scale: the triangulated objects as a standing test (`tools/known_answers.py`; ROADMAP 0.6, item 1; IDEAS.md KA1; added 2026-11-19)
+
+**What it answers.** Does a change to `drift`, `kinematics`, `report.extent` or `flicker` move what mcDonald says about
+objects whose answer is known? The Galileo Project's three infrared sites near Las Vegas (section 53) triangulate what
+two or three of them see at once. Some of it carries a transponder's track (aircraft, ADS-B), much of it is cloud moving
+with the wind. Sections 53 and 66-69 used 239 such objects to set the rules of 0.5.3-0.5.8, so they are development data.
+This is a new sample, drawn once by a stated rule, split once, and run by one command after every such change. It is
+the paper's two populations made a test of the package, as `tools/find_bench.py` (section 78) is for Find.
+
+**The data stay private.** The Galileo Project's data are theirs and unpublished. Nothing of theirs is in the
+repository or the data folder: the tool reads a private folder (the kit) given by path and writes its run and
+scorecard outside the repository. This note quotes counts, medians and rates only. The kit holds a table of the objects
+and their truth, each object's lines of sight (`drift --rays`' input), each camera's clip and the detector's track on
+it, the clip's truth (the triangulated range, the speed across the line of sight, an aircraft's projected size) and the
+model winds. It was made by scripts kept with it: the study's `los.py` and `clips.py` on Cannon (unchanged), and the
+draw, the pick and the clips' truth (`draw.py`, `pick.py`, `clip_truth2.py`).
+
+**The sample** (drawn on 2026-11-19, seed 20261119, before any outcome of it was seen). Each group is a rule on the
+triangulation's own columns, never on mcDonald's output; common to all, a date whose detections can be read
+(2026-02-11 to 02-27 and 05-22 to 06-01), not a day's last, truncated file, and not one of the 239:
+
+| group | rule | set | score | the right answer |
+|---|---|---|---|---|
+| aircraft below 3 km | ADS-B: a transponder speed, the track within 1.5 km of it, name share 0.9 or more, tracked 10 s or more, two sites or three; under 3 km above the Hideout site | 30 | 30 | "not drifting"; never drifting; no beat |
+| aircraft at 3-8 km | the same, 3-8 km up: at clouds' heights (the 239 had none) | 20 | 20 | the same |
+| aircraft above 8 km | the same, over 8 km up | 20 | 20 | the same |
+| clouds from three sites | unnamed, three sites, 60 three-site rows or more (1 s), tracked 10 s or more, the drift paper's clean rule (no gap over 2 s, 2-6 km up, under 60 m/s, climb within 8 m/s) | 13 | 2 | drifting or "cannot say"; "not drifting" is a miss; no beat |
+| clouds from two sites | the same with exactly two sites, tracked 20 s or more, 15 a pair: Hideout-Sphere, Sphere-Wildhorse, and the 2-km Hideout-Wildhorse pair (whose lines seldom fix a velocity, so it is shown apart) | 45 | 45 | the same |
+| made mismatches | an object's rays with one site's replaced by another object's from the same site, shifted in time to overlap (the misfit gate's construction, section 92 on main since 0.5.9): 10 cloud+cloud, 10 aircraft+aircraft, 5 each mixed, from the part's own objects | 30 | 30 | not one body: drifting is a claim about a point that is not there; refused or "cannot say" is right |
+| low and near still | unnamed, under 1 km up, under 3 m/s, Hideout-Wildhorse only: mostly two cloud fragments matched (by eye, 2026-11-12), unknown | 15 | 15 | none: shown, never scored |
+
+Three things set the sizes. Clouds seen from three sites are nearly used up: the 59 of the 239 were all those with 5 s
+of three-site rows, and with 1 s only 15 more exist, 13 of which fell in the set part. Aircraft are plentiful (2,061
+below 3 km, 702 at 3-8, 3,310 above 8 outside the 239), and 70 a part bound a rate of "drifting" said of an aircraft
+under 4.2 % (95 %) when none is. The misfit gate's null (section 92) used every eligible aircraft outside the 239, so no
+aircraft sample can be disjoint from it; its threshold is the 99.9th percentile of 6,073 aircraft, which 70 move by
+little, but the aircraft here are not out of sample for that one rule.
+
+**The split is by night, not by object.** Objects of one observing session (the local day, UTC - 8 h) share its winds,
+its calibration and its weather, so a rule tuned on one night's clouds would be scored on its siblings. The 30 sessions
+with an eligible object are paired by date (1-2, 3-4, ...) and a seeded coin sends one of each pair to the set part and
+one to the score part: 15 each, both seasons and both calibrations in each. Within a part each group's objects are put
+in a seeded order and the first that pass an input check are taken (after the rays selection, two sites with 20
+readings or more; none failed). The sample: 335 objects, 173 in the set part, 162 in the score part; 608 clips of
+245 objects (321 and 287), 46 of them from the zenith cameras, whose fisheye lens the package does not model (their beat
+is read, not their size or speed). The score part's sessions are not the 239's sessions left out: those cover 24 of the
+30 readable nights (the score part has 4 nights the 239 never saw, the set part 2), so the score part is new objects on
+nights mostly already seen.
+
+**The measures** (each the package run as a person would, every step's output kept):
+
+- *A, drift from the lines of sight*: `mcdonald drift --rays` with the drift paper's settings (each ring camera its own,
+  pointing known to 0.7 deg in azimuth and 0.4 in elevation, the two Open-Meteo files, the ground at 600 m), T3 given
+  every camera's `flicker` envelope, the longest track first. The verdict, T1, T2, T3; how many were refused as no one
+  path (`misfit_gate`, where the code has it); the fitted height against the triangulation's median height, and the
+  fitted velocity (east, north, climb) against its straight-line velocity.
+- *B, drift from one camera*: the same with the rays of the camera that read most, alone (aircraft and clouds). One
+  camera standing still cannot range what it sees: anything but "cannot say" is wrong.
+- *C, the beat's false alarms*: `mcdonald flicker CLIP --track TRACK --json` on each camera's clip, the detector's
+  centres as the track. Neither a cloud nor an aircraft beats as a wing does, so a beat called is a false alarm.
+- *D, two cameras at once*: T3 given every camera's envelope (section 34's several-camera rule) against the longest
+  track's camera alone (what one camera would have given T3).
+- *E, the speed across the line of sight*: `mcdonald run --only ingest,track,scale,kinematics,camera,report`, the
+  track, the date's calibration as `--fov` through the lens with `--lens-k1` and `--lens-k2`, the triangulated range
+  (its median over the clip): kinematics' least speed against the triangulated speed across the line of sight; apart,
+  the clips where the range holds within 5 %.
+- *F, the size*: the same case, the size the report's conclusion prints (`Case.extent()` x R / k, none where the extent
+  is the tracker's default), against the larger of the aircraft's span and length projected across the line of sight
+  (types in the study's table of 34, frozen; 234 of the 608 clips have one).
+
+- *G, `rank`* (added 2026-11-20, IDEAS.md KA2): `mcdonald batch` on each camera's clip, one batch an object (Find on
+  every frame, the 40-frame rule, Follow from Find's marks, then the stages `rank` reads: every stage of `run` but the
+  overlay's symbology and `tether`, of which `rank` reads nothing), then `mcdonald rank` against the controls' table
+  (section 64). Each clip's known object is the batch object on the detector's boxes (`rank.match`, the rule the
+  controls were matched by: on 10 frames or more and on half the frames both have, within the box plus 2 px). What
+  `rank` says of it is counted: a defect by its rule, a group, NO POWER with each class's reason, or a p-value against
+  each class. "Unlike every class that could tell" at 0.05 is the list's false alarm on an ordinary object; an
+  aircraft unlike the airplanes is a miss of its own class (about 5 % if it were drawn as they were); no class holds
+  clouds, so a cloud is a check of the kind AARO's balloons are. Beside it, apart and labelled, the same p-values with
+  the frame rate let go from E5's range: a reading of the axes, never `rank`'s answer.
+
+**How to run it after a change.**
+
+```bash
+sbatch --array=0-21 --nice=1000 --constraint=avx2 tools/known_answers.sbatch KIT RUN --run   # the set part, 22 x 4 CPUs (A-G)
+sbatch --dependency=afterany:<array> tools/known_answers.sbatch KIT RUN --score              # RUN/scorecard_set.md
+python3 tools/known_answers.py KIT --compare RUN_BEFORE RUN_AFTER                              # object by object
+python3 tools/known_answers.py KIT RUN_REL --run --score --part score --release                # at a release, once
+```
+
+The code under test is the checkout's `src/`, a snapshot's (`--src`), or an installed release (`--src none --python`).
+A step whose output is there is not run again (there: with content, and a JSON file that parses; a node that
+dies can leave names with no data, IDEAS.md KA6), so a change to `drift` alone is run with `--steps drift,one` on a
+copy of the last run's folder: its envelopes are the ones T3 is given. A change to `rank` alone (its rules, its axes' reading
+of a case, the controls' table) is `--steps rank --again` on a copy: `rank` reads the batches again, in seconds an
+object; a change to Find or a stage needs `--steps batch,rank --again`. CPU only (`MCDONALD_GPU=none`).
+
+## 98. The first scorecard: the set part on dev-0.6, 0.5.8 and 0.5.9, and what a release could be held to (tri-test; added 2026-11-19)
+
+**The runner held to the drift paper first.** On the 239 objects of sections 53 and 66 (development data), with the
+drift paper's own rays files and `flicker` envelopes in a kit of their own, the runner's drift step at the v0.5.8 tag
+gives table F's verdict, T1, T2 and T3 on 239 of 239 objects. The fitted speeds agree within 0.008 m/s and the heights
+within 0.5 m, Cannon's NumPy 2.5.4 against the arthur run's 2.4.1 (Cannon job 62182639). Its scorecard reads as the
+paper quotes: aircraft 0 / 0 / 80 (drifting / cannot say / not drifting), clouds 44 / 74 / 1, the 40 mismatched pairs
+11 / 29 / 0.
+
+**The set part** (173 objects, 321 clips), run whole at dev-0.6 (fb24e83) and at the v0.5.8 tag, and its drift steps at
+0.5.9 (main's c28fda4, the misfit gate of section 92) on the same envelopes. Cannon's `test` partition, CPU only:
+
+| | dev-0.6 (fb24e83) | 0.5.8 (the v0.5.8 tag) | 0.5.9 (c28fda4), drift steps |
+|---|---|---|---|
+| aircraft (70): drifting / cannot say / not drifting | 0 / 0 / 70 | 0 / 0 / 70 | 0 / 0 / 70 |
+| clouds (58) | 14 / 44 / 0 | 14 / 44 / 0 | 14 / 44 / 0 |
+| made mismatches (30) | 1 / 16 / 13 | 1 / 16 / 13 | 1 / 25 / 4, 21 refused as no one path |
+| low and near still, not scored (15) | 6 / 9 / 0 | 6 / 9 / 0 | 6 / 9 / 0 |
+| real objects refused as no one path (143) | (no such gate) | (no such gate) | 0 |
+| one camera alone: anything but "cannot say" (128) | 0 | 0 | 0 |
+| a beat called: aircraft clips, cloud clips (with power) | 1 of 180, 2 of 121 | 1 of 180, 2 of 121 | (0.5.8's envelopes) |
+| T3 fails with every camera given (128 objects with two or more) | 1 | 1 | 1 |
+| speed / the truth, aircraft: median (10-90 %); within 20 % | 0.982 (0.842-1.085); 156 of 174 | the same | |
+| speed / the truth, clouds | 0.992 (0.806-1.113); 102 of 123 | the same | |
+| size / the aircraft's: median (10-90 %); within a factor of 1.5 | 1.34 (0.90-1.76); 65 of 105 | the same | |
+| Cannon job; wall time on CPUs; CPU-hours | 62178975; 59.5 min on 64; 42.7 | 62179719; 93 min on 40; 41.7 | 62192356; 22 min on 32; 4.5 |
+
+**What it shows.**
+- *Aircraft.* None of the 70 is called drifting, at any of the three versions (under 5 % at 95 %; 0 of 11 nights).
+  All 70 are called not drifting, each by T2, as in the paper's 80. T1 fails 7, which climb or sink faster than a
+  balloon (an aircraft's right answer too), and T3 fails one (below).
+- *Clouds.* 14 of 58 are called drifting (24 %; 14-37 % by the exact interval, 11-42 % over nights) and 44 "cannot say";
+  none is called not drifting (under 6 %). The paper's 119 had 37 % drifting. The difference is the tracks: of the
+  44, the lines of sight do not fix the velocity on 35 (all 13 clouds from three sites, whose rule here took tracks
+  with as little as one second of three-site rows, and 12 of the 15 on the 2-km Hideout-Wildhorse pair); 7 are beyond
+  the tolerance and short of a flier's margin; on 2 holding still fits as well. So "cannot say" here is mostly the
+  geometry's, as section 66 found on the 239.
+- *Made mismatches.* At dev-0.6 and 0.5.8 drift calls one of 30 drifting, 16 "cannot say" and 13 not drifting: the
+  false point a wrong match makes often moves fast. At 0.5.9 the misfit gate refuses 21 of the 30 (no one straight
+  path fits them), leaving 1 / 25 / 4; it refuses none of the 143 real objects (70 aircraft, 58 clouds, 15 low
+  objects), whose verdicts, tests, fitted heights and speeds are the same as at dev-0.6 (to nine digits). The one
+  made mismatch called drifting is two clouds whose rays nearly agree (reduced chi-square 3.8): its rays keep to one
+  path, and no gate on the path can see that they come from two objects.
+- *One camera.* All 128 aircraft and clouds are "cannot say" from the camera that read most, refused by the path gate.
+  That costs a median of 18 s, but 17 runs took over 300 s and the longest 697 s: the gate refuses only after the whole
+  fit and its bootstrap (IDEAS.md KA3).
+- *Geometry.* The fitted height is within 0.9 % of the triangulated one for aircraft and 0.8 % for clouds (medians;
+  3.0 % and 4.1 % at the 90th percentile). The fitted velocity is within 5.1 m/s for aircraft and 0.9 m/s for clouds
+  (medians), against the pipeline's straight-line fit.
+- *The beat.* `flicker` calls a beat on 1 of 180 aircraft clips and 2 of 121 cloud clips with power (20 of 321 clips
+  have none); it gives 3 more cloud beats to the track's jitter (section 69). The aircraft's is a 2.22-Hz beat at 29 %
+  of its brightness, in 10 windows of 205, on one camera of an aircraft 11 km up; its three other cameras had tracks too
+  short to have seen a beat a third as strong, so T3 fails it (its verdict stays not drifting, by T2; IDEAS.md KA4).
+- *Two cameras at once.* Of the 128 objects with two cameras' envelopes or more, the longest track's camera alone beats
+  on 2 and some camera on 3; with every camera given, T3 fails on 1. The several-camera rule took back one cloud's beat
+  that a second camera watching at the same time did not see.
+- *Speed.* Kinematics' least speed, given the triangulated range and the calibration's lens, is 0.982 of the aircraft's
+  speed across the line of sight (median; 0.842-1.085 from the 10th to the 90th percentile), within 20 % on 156 of 174
+  clips (90 %) and within 5 % on 57 %; it is over the truth by more than 5 % on 14 %. On clouds, 0.992 (0.806-1.113),
+  within 20 % on 83 %. Section 53 had 0.983 for aircraft with k2 given: the same, on new objects.
+- *Size.* The report prints a size on all 105 ring-camera clips of aircraft of a known type, each from the camera
+  stage's length at half the peak. It is 1.34 times the larger of the span and the length across the line of sight
+  (0.90-1.76), within a factor of 1.5 on 62 %. Section 53 had 1.29 (0.94-1.67) on the 239's aircraft.
+- *dev-0.6 against 0.5.8.* Every verdict, test outcome, fitted path, beat call, speed and size is the same at dev-0.6
+  and at 0.5.8 on all 173 objects (`--compare`; the drift files the same but for their paths on 173 of 173). Of the 321
+  `flicker` envelopes, 320 are the same but for their paths; on one zenith clip one number in the folded curve's
+  description differs in its fourth digit (`fold.object.scene_rms`, 0.09190 against 0.09189), which is noise from run to
+  run, not the version: the clip run twice more at each version on one node (Cannon job 62199598) gave 0.091566 and
+  0.091698 at dev-0.6 and 0.091566 twice at 0.5.8 (IDEAS.md KA5). So dev-0.6's changes to `flicker`, `report` and
+  `stages` since 0.5.8 move nothing the standing test reads, as they were meant not to; 0.5.9's gate moves only what it
+  was built for.
+
+**What it cannot say.**
+- One place, two seasons, one model of the winds (Open-Meteo), as in sections 53 and 68: a rate here is a rate for
+  these cameras, this sky and this model, not for a pilot's video over the sea.
+- The score part's nights are not new nights: the 239 lie on 24 of the 30 readable ones, so the score part is new
+  objects on nights mostly already seen. A rule tuned to a night's winds would still be scored on its siblings.
+- The aircraft are in the misfit gate's null (section 92). The three-site clouds are few (13 and 2), so clouds are
+  pooled for rates and the three-site group is shown, not leaned on.
+- A made mismatch is one construction of a wrong match, the misfit gate's own; the pipeline's wrong matches (the low,
+  near-still pairs) are shown and not scored, since no one knows what each is.
+- Truth has its own errors: the triangulated range and speed carry the calibration's (the lines of sight re-triangulate
+  to the pipeline's positions within 0.5 %, section 53); an aircraft's type gives its span, not what of it is warm.
+- The zenith cameras' fisheye lens is outside the package's lens model: their clips give a beat, not a size or a speed.
+
+**What it costs.** Measured on Cannon's `test` partition (Xeon Sapphire Rapids): the set part's 173 objects and 321
+clips took 59.5 minutes on 64 CPUs and 42.7 CPU-hours (dev-0.6), and 93 minutes on 40 CPUs and 41.7 CPU-hours (0.5.8);
+drift's steps alone took 22 minutes on 32 CPUs and 4.5 CPU-hours. The score part (162 objects, 287 clips) is about the
+same again, so a release's run of both parts is about 85 CPU-hours on Cannon. A step of `flicker` held 3 GB at most (the
+drift paper's runs of these cameras' clips), a step of `run` under 1 GB. arthur's cores ran the package's test suites
+about 1.6 times as fast as Cannon's (2026-11-10), so on arthur a part is some 25-30 CPU-hours, under half an hour when
+its 88 CPUs are free. A change to `drift` alone, run on a copy of the last run's folder with `--steps drift,one`, takes
+minutes.
+
+**What a release could be held to** (proposed here; the maintainer decides):
+- *gates*, which a release must keep: no aircraft called drifting (0 of 70 in the set part today);
+  one camera never anything but "cannot say"; every step runs (exit 0, or 5 for a clip with no power);
+- *tracked*, whose every move is listed with its before and after (the rule that no number changes silently): the
+  verdicts on clouds and on made mismatches, the beat's false alarms per clip and per object, the speed's median and
+  the share within 20 %, the size's median and the share within a factor of 1.5;
+- *read once at a release*: the score part, by whoever cuts it, its aggregate numbers added here.
+
+**Measure G: `rank` on the known objects** (rank-ka2; added 2026-11-20; IDEAS.md KA2). The set part's aircraft and
+clouds have 321 clips (the made mismatches and the low near-still objects have none). Each object's clips went through
+`mcdonald batch` (dev-0.6 267c9eb; every stage but the overlay's symbology and `tether`), then `mcdonald rank` against
+the reference controls' table (`controls/rank_controls.tsv`: airplanes 45, birds 68, drones 144, helicopters 30 usable;
+strata cut at 157 grey levels of contrast). Leaving out the two stages changes nothing `rank` reads: batch with every
+stage gave the same 18 batch objects of three objects' 9 clips, every axis, defect, p-value and reason to the bit
+(Cannon job 62346888). The detector's x and y are its box's centre: `batch`'s tracks lie a median of -0.5 and -0.4 px
+from them, and on the box on every shared frame of every matched clip.
+
+| | aircraft (70 objects) | clouds (58 objects) |
+|---|---|---|
+| clips | 190 | 131 |
+| the known object found and followed (`rank.match` on the boxes) | 151 (79 %; 73-85 %) | 25 (19 %) |
+| objects found on at least one camera | 69 of 70 | 17 of 58 |
+| a defect, the first rule | added 6, lost 1 | scene 5 |
+| a group | 0 | 8 |
+| a single object with no defect: NO POWER against every class | 144 of 144 | 12 of 12 |
+| a p-value against any class | 0 | 0 |
+| other batch objects in the same clips (unknown) | 311 | 349 |
+
+**What it shows.**
+- *`rank` places none of them.* Every aircraft and every cloud that Find found and Follow followed is NO POWER
+  against every class, so the questions G asks (is an aircraft unlike the airplanes? does the list put an ordinary
+  aircraft or a cloud at its top?) cannot be asked of these cameras. No false alarm is possible, and none is claimed.
+- *Why, class by class.* Every scored control was filmed at 30 frames a second, and these cameras run at 60: birds and
+  drones are refused for the frame rate on every clip (drones for the contrast too, on 76). Airplanes and
+  helicopters fail earlier: 128 of the 144 aircraft clips have a contrast under the strata's cut of 157 grey levels,
+  where the labelled set has 13 airplanes and 8 helicopters, under the 19 a p-value of 0.05 needs; the 16 brighter
+  ones are refused for the frame rate. The 12 clouds found as single objects are all faint. E5's range is right to
+  refuse: the line's frequency and the frame-to-frame spread over the background's are read per frame, and mean other
+  things at twice the rate.
+- *Find on known objects.* Find and Follow put a batch object on the aircraft in 79 % of clips, and on 69 of the 70
+  aircraft on at least one camera; on the clouds in 19 % of clips (17 of 58 clouds on some camera).
+  A cloud is an extended, slow patch, and Find lists spots that move against the background: what it lists in the
+  cloud clips is mostly other things (349 batch objects; across all 321 clips 660 others, 95 of them groups).
+- *The defect rules on ordinary objects.* `integrity` flags 6 of the 151 aircraft clips found (4.0 %) as "added" (the
+  labelled set's rate was 3.9 %, section 64); "lost" once. Five clouds do not move against the background ("scene"):
+  a cloud carried with the cloud field round it, which the rule reads rightly.
+- *The frame rate let go* (a reading of the axes, not `rank`'s answer). With E5's range on width and contrast alone,
+  the birds can tell on 133 of the 144 single aircraft clips and the airplanes on 12 (the bright ones); the
+  aircraft are least unlike the birds on 111, the drones on 19; 4 of 133 (3 %; 1-8 % by the exact interval) are unlike
+  every class that could tell at 0.05, and none of the 12 unlike the airplanes. The clouds: birds on 12 of 12, 3 unlike
+  every class. So "unlike every class that could tell" would mostly be "unlike the labelled birds", as section 64 found
+  for the corpus.
+- *The set part's own aircraft as a class* (a reading in scratch, `rank.calibrate` on G's matched clips, each held out
+  with every object of its night): 144 single aircraft clips, 72 in each contrast stratum (cut at the class's own
+  median, 97 grey levels): held out against their own class, 5 % at or under 0.05, 8 % at or under 0.10,
+  51 % at or under 0.50: uniform, as a valid class's must be. Only 12 cloud clips are usable (too few in a stratum for
+  a class); held against the aircraft, 3 of 12 are unlike them at 0.05.
+
+**What it suggests for `rank`.** Its classes cannot speak to a camera at 60 frames a second, nor to faint aircraft at
+any rate: the labelled set has 13 airplanes under 157 grey levels. The standing test's own aircraft could give it the
+class it lacks: matched by G, calibrated when held out by night, from the cameras whose objects the drift paper and the
+standing test read. Their data are the Galileo Project's, so such a class would live in a private controls table given
+with `--controls`, never in the data folder, and the score part would check it at a release. Clouds would need a Find
+that follows extended patches, or a class made from the detector's own tracks rather than Find's. Whether to build
+either is the maintainer's. Until then G's counts are *tracked* at a release (found and followed, each defect, NO
+POWER, a p-value), every move listed with its before and after; none gates.
+
+**What it costs.** Cannon's `test` partition (Xeon Platinum 8480CL), CPU only, 32 objects at a time on 2 CPUs each:
+184 CPU-hours recorded by the scheduler for the set part's
+128 objects (job 62346909's second attempt 179.1, the four objects run again 4.7, the last 0.2), and the share of a
+first attempt lost with its node (at most 55, not recorded); 95.8 object-hours of `batch` at 2 CPUs. The pilot and
+the stages' A/B took 3.5 and 3.1. A process held 1.3 GB at most (the pilot), and 32 objects at once 22 GB. That is
+about five times tri-test's estimate: Find lists up to 12 objects in a clip (`batch`'s MOST; 660 others beside the
+known objects in 321 clips), and each is measured by every stage over thousands of frames at 60 a second. `rank`
+itself takes seconds an object. The score part is about the same again; on arthur's faster cores a part would be some
+120 CPU-hours.
+
+## 99. One camera's lines of sight refused before its resamples are fitted (`drift.counted_only`; IDEAS.md KA3, N14; added 2026-11-20)
+
+**What it answers.** Lines of sight from one camera standing still fix no path: any path scaled along the rays fits
+as well (section 66). The path gate refuses them, "all 100 lines of sight start from one place. One camera standing
+still cannot range what it sees", and T1 and T2 cannot say. Until now `fit_track` fitted the bootstrap's 2,000
+resamples first, each fit wandering along a range nothing fixes, and only then did `unfixed` refuse the path. On the
+drift paper's 239 objects that took 160 s a run (mean; worst 882 s; IDEAS.md N14, 2026-11-17), and on the standing
+test's set part (section 98) a median of 18 s, with 17 of 128 runs over 300 s and the longest 697 s (Cannon; KA3),
+where the same objects from every camera take 13 s.
+
+**Where the case is known.** `unfixed` reads four things, in order: whether the bootstrap kept BOOT_MIN resamples,
+the path gate, the misfit gate (section 92), the range's bound. The path gate reads the cameras' places and times
+alone (`path_off_line`), and its words (`sightlines.one_place`) read the number of readings, of places and of
+cameras, and how far the line of sight turned: none of them comes from a fit. The one thing read from the bootstrap
+before the path gate is how many resamples it kept, and that needs no fit either. A resample is kept where it holds
+BOOT_DISTINCT distinct readings and its fit starts: unbounded, SciPy's `least_squares` refuses a start only where the
+residuals there are not finite. So the case is decided before the path's own fit. What the output holds besides the
+verdict and the words is not: the fitted path, its errors from the covariance, the pointing carried, the range's
+bound and the model test that T2 quotes, and the misfit reading.
+
+**Where the time went** (cProfile on arthur at 267c9eb, four objects of the set part; one CPU): the path's own fit, 28
+starts, 0.5-1.1 s on three objects and 8 s on the slowest; the misfit gate's fit, the model test and the pointing
+under 0.2 s together on the three and 1.3 s on the slowest; the 2,000 resample fits all the rest: 9.9 s, 20.6 s, 279 s
+and about 890 s.
+
+**What is done.** After the path's fit and its gates' readings, `fit_track` asks `counted_only`: rays from one camera
+with a name (`sightlines.rays`, either reference) whose places leave one straight path by no more than the path gate's
+20 m. There the resamples are drawn exactly as before, so the random generator is left where the bootstrap leaves
+it, and each is counted where the bootstrap would keep it (the distinct readings, and residuals finite at its start),
+and none is fitted. `boots` is that count and `boots_fitted` is False. Everything else is computed as before. Rays
+from several cameras, even two the path gate refuses, one camera that moves off a straight line, and an aircraft's
+own track are resampled and fitted as before, by design: nothing of theirs moves. The same shortcut for several
+cameras at one place is a question for the maintainer (below).
+
+**What the output says and holds, before and after**, on one camera the path gate refuses:
+
+| | before | after |
+|---|---|---|
+| the verdict and why | cannot say: no strong test passed | the same |
+| T1 and T2: outcome, words | cannot say, the path gate's words (the bootstrap's, where too few resamples are kept) | the same |
+| T2's fields (`los_turn_deg`, `path_off_line_m`, `range_bound`, `model_p`) | from the path's fit | the same |
+| T3, T4 | | the same |
+| the path: its point, velocity, climb and height; `v_err_m_s`; the scatter, pointing, range's bound, model test, misfit reading, geometry, cameras | from the path's fit and its covariance | the same |
+| `boots` | the resamples kept and fitted | the same count, kept and not fitted |
+| `boots_fitted` | not there | False |
+| `speed_sd_m_s`, `toward_sd_deg`, `speed_p05_p95` | the bootstrap's spread | None, as where too few resamples are kept |
+| `height_err_m`, `velocity_err_m_s`, `climb_err_m_s`, and their `_rays` copies | the larger of the covariance's and the bootstrap's | the covariance's |
+| the printed path line | "...; 2000 of 2,000 resamples fitted" | "...; 2000 of 2,000 resamples kept and none fitted, since lines of sight from one place fix no path"; its errors as above |
+| the printed line on each camera's pointing (or the shared reference's), "from the lines of sight's scatter alone, two errors of the velocity are ..." | the larger of the covariance's and the bootstrap's | the covariance's |
+
+**Held.**
+- *tests/test_drift.py, `test_cameras_one_camera_refused_before_its_resamples_are_fitted`* (9 checks), against the
+  full bootstrap on the same drawn rays (`counted_only` turned off): one fit where the full bootstrap makes 25, the
+  same count kept, the generator's next draw the same, every field of the path the same but those of the table's last
+  four rows, every test with its words and fields and the verdict the same through `measure`, the printed line; nine
+  readings, which keep 6 of 200 resamples, refused in the bootstrap's words both ways; three cameras, two cameras 25 m
+  apart, one camera that moves and an aircraft that flew straight still fit every resample. 5.3 s on arthur. Ten
+  deliberate breaks of the code (arthur job 17214): nine fail it, among them counting the resamples of two cameras, of
+  one camera the gate lets through, or of an aircraft; a count not drawn, or drawn without the generator, or without
+  the distinct readings; `boots_fitted` left out; the printed line unchanged; the change undone. The tenth drops the
+  finiteness rule and passes: a start whose residuals are not finite comes only from a path fit that is not finite,
+  which `least_squares` does not return.
+- *One camera with one shared reference, planted fliers asked for* (`--reference shared --plant`; drawn, against the
+  full bootstrap): the same tests, verdict and planted fliers (none: "the lines of sight fix no path to plant them
+  on"); the same fields move, and the printed line on the shared reference's errors from the scatter alone.
+- *The standing test's measure B on the set part* (section 98; the runner's own `--steps one` on the kit, the before
+  at 267c9eb and the after at 32023c3 on one machine, arthur, one CPU a step; jobs 17239 and 17240). All 128 aircraft
+  and clouds are "cannot say" both ways, T1 and T2 in the path gate's words, 2,000 resamples kept. Every test with its
+  words and fields, the verdict, its reason, what had no power, and every field of the path but those of the table's
+  last four rows are the same on 128 of 128 (`private/cmp_one_arthur.txt` in the strand's folder). The spread is gone
+  on 128; two errors of the velocity are the same on 56 and smaller on 72 (0.965 of the before at the median, 0.27 at
+  the least), the height's error smaller on 73 and the climb's on 72; the printed path line differs on 128 and the
+  pointing line on 77. A run's wall time, one CPU:
+
+| | median | 90th percentile | longest | over 300 s | all 128 |
+|---|---|---|---|---|---|
+| before (267c9eb) | 19.6 s | 444 s | 789 s | 20 | 4.41 h |
+| after | 2.1 s | 6.7 s | 11.8 s | 0 | 6.6 min |
+
+  The object slowest before is slowest after (789 s to 11.8 s): its path's own fit. On merlin, the first 36 objects
+  both ways (jobs 17181, 17182) give the same: nothing differs outside those fields and lines.
+- *The drift paper's 239 objects* (the kit of section 98 with the paper's envelopes; `--steps drift`, before and after
+  on arthur, jobs 17241 and 17242): each has two to seven cameras, none is counted, and the envelope and the drift
+  file are the same on 239 of 239, the run folder's paths apart. Both give table F's verdict, T1, T2 and T3 on 238 of
+  239: the other is the cloud of two things that the misfit gate refuses since 0.5.9 (section 92). The after's drift
+  files are those of 0.5.9's own run of the 239 (the release's check, arthur) on 239 of 239, every field. A run took
+  13.7 s at the median both ways.
+- *What was released*: the drift paper's three videos and PR051 come from the ranges, an aircraft's own track or the
+  beat alone, and section 34's four known answers likewise; the goldens run `drift` on aircraft tracks only. None of
+  them gives `--rays`, so none can reach the change; test_drift's known answers and the golden suite hold them
+  (arthur job 17268).
+
+**What is left.**
+- The path's own fit is now most of a one-camera run: 28 starts along a range nothing fixes, 8 s of the slowest
+  object's 10 s (cProfile, arthur). Refusing before that fit would take a run under a second, but the output would
+  lose the fitted path, T2's `range_bound` and `model_p`, and the misfit reading, each read from a fit that nothing
+  fixes. Not done: every field that could be computed cheaply in the same way was kept.
+- The path printed for one camera is still the fit's, numbers that mean nothing where nothing fixes the range, as
+  section 66 and N14 noted.
+- Several cameras at one place, as one site's ring alone, are refused by the same gate in its own words ("N cameras
+  standing at one place"), and their resamples are still fitted.
+
+## 100. The clock: every frame's own time, the rate every stage uses, and the pictures' own rate (`clip.read_clock`, `clip.Rate`, `clip.picture_rate`; IDEAS.md AM1, S9; added 2026-11-20)
+
+**What it answers.** A frame's time was always (n - 1) / fps, with fps the header's `r_frame_rate` (or its average where
+that is twice it, the field rate: FLIR1's 2007 copy). The container holds each frame's own presentation time as well,
+and the two agree on every camera's and sensor's file. They do not on a phone clip that went through an editing app and
+a messenger. Four of the seven phone clips sent to the maintainer on 2026-11-20 say 30 a second, time base 1/600, while
+their presentation times step 20, 20, 20, 20, 40 ticks: 25 frames a second laid on a 30-a-second clock, the long step
+exactly every fifth frame through each whole file (clip A 1,106 frames in 44.20 s; clip B, clip C, clip F
+copy the same). `mcdonald run` took 30, so every px/s and Hz in their reports was 20 % high, and clip A's segment
+1-470 read 15.7 s where the file's own times give 18.8 s.
+
+**What is read.** `read_clock` (called by `probe`, so every command gets it) takes the video stream's packets'
+timestamps, sorted into the order they are shown (a B frame's reordering undone), an edit list's discarded packets
+left out (`_timestamps`, the seek's own reading, section 86: no decode, about 0.2 s on these clips, kept for the
+process). Where they cannot name the frames -- a packet without one, two sharing one, or as many packets as frames not
+-- the clock is `unread` and the header's rate stands, as before: the 2007 FLIR1 MPEG has three packets with no
+timestamp. Otherwise, in integer arithmetic:
+- `even`: every frame within one tick of the time base of where the header's rate puts it, (n - 1) / fps after the
+  first. A time base that cannot hold the step writes it a tick either way (33 and 34 ms for 1/29.97 s in an MKV's
+  1/1000), so one tick is the rounding and no more. The header's rate and note are kept, exactly.
+- `even` at another rate: one length of step (within a tick), every frame within a tick of the straight line through
+  the first and the last; that line's rate is used where the header's misplaces the last frame by over half a frame.
+- `rounded`: two lengths of step (each within a tick, the longer at most twice the shorter), the longer in a regular
+  rhythm -- its spacings one length or two lengths a frame apart, CLOCK_SPACINGS (3) of them at least, and no longer
+  run of either length at the ends than between them. That is an even rate laid on a coarser clock. The pattern's
+  period (the least q up to 60 frames at which the word of long and short steps repeats itself exactly) gives the rate
+  exactly, q over the period's ticks: 5 frames in 6/30 s, 25 exactly. With no exact period (a step of 33 and 34 ms
+  mixed), the mean.
+- `uneven`: anything else. The mean rate, (frames - 1) over the time from the first frame to the last, where the
+  header's misplaces the last frame by over half a frame, else the header's; and the frames' own times are kept
+  (`Rate`, below).
+`probe()["fps"]` is the clock's rate (an exact fraction), `fps_note` says why where it is not the header's, and
+`probe()["clock"]` is the reading: kind, header, mean, rate, the commonest steps in ms, the period, and the pattern in
+words ("four steps of 1/30 s and one of 2/30 s: 25 frames a second on a clock that ticks 30 times a second").
+
+**Why the pictures of a rounded clock are taken as evenly spaced.** A clock's timestamps are either the camera's own
+(a phone that slows from 30 to 24 a second in the dark stamps each frame when it took it) or an editor's rounding of an
+even rate onto a coarser one. They differ in what the pictures do across a long step: a picture taken twice as long
+after the last one moves twice as far. On the four clips it does not. The brightest point's mean step across a 67-ms
+step is 1.12 times its step across a 33-ms one on clip A and 1.02 times on clip C (medians 1.34 and 1.14), and the
+picture's change (the median of its mean absolute difference from the frame before) 1.05 and 0.99 times (the uap
+case's `frames/*_frames.csv`, the prototype's `t` and `diff`). The track `mcdonald run` linked on clip A 1-470 and
+Clip C 90-300 (before the change; repeated positions left out) steps 0.95 and 1.32 times as far across a long step
+(medians 0.82 and 1.10), on 46 and 39 long steps. A camera's own stamps would give about 2. Their pictures are even in
+frame number; the clock is the editor's. Read on its times, kinematics would see the object slow to half its speed
+every fifth frame, a 5-Hz rhythm the pictures do not have. So a `rounded` clock is
+read at its rate, evenly, and only an `uneven` one on its own times. A periodic pattern made by a camera that stamped
+its own frames is the case this cannot tell from an editor's; none is known (what is left, section 101).
+
+**The census** (arthur jobs 17352, 17354 and 17433; the strand's `census/` folder). Every video in the data folder
+(144 PURSUE, 34 AARO, 650 of Svanström's set, the 5 Galileo flyers, the balloon, the three FLIR1 copies, Hellfire,
+Santa Barbara, PR051's two), PURSUE release 8's three, and every other video in the uap repository's external folder
+(22, among them clip W, a witness's phone clip sent to the maintainer): 875 videos, read before (7531ede) and after. 871 have the same fps, fps_note and frame count;
+the four phone clips go from 30 to 25. 869 are `even`, the 2007 FLIR1 MPEG (two copies) `unread`, the four `rounded`. Clip E and clip G
+(an even 25) and clip D (an even 30) are `even`: their header holds.
+
+**`Rate`: each frame's own time, for a stage that can use it.** On an `uneven` clock `Clip.fps` is a `Rate`: a float
+(the mean rate, so every `(n - 1) / fps` and `float(fps)` in the package reads as it did, right on average) that also
+holds every frame's own time, `at(n)` (seconds from frame 1; a frame outside the clip placed at the rate from the nearer
+end; pickled with its times for a pool's worker). `clip.seconds(fps, frames)` is the frames' times from either: their
+own from a `Rate`, else (n - 1) / fps, the same arithmetic as before to the bit. `Clip.t(n)` and `clip.time_of(clip,
+n)` (a label's) read the same way. On every other clock `Clip.fps` is a plain float, as before.
+
+**The pictures' own rate.** A phone filming 24 pictures a second in the dark, made into 25 by an editor, repeats one
+picture a second: frames 16, 41, 66, 90, ... of clip A, 12, 37, 62, ... of clip C, and once a second in clip E and
+Clip G (an even 25). integrity's survey finds repeated frames (`forensics.repeats`); `picture_rate` reads whether they keep
+a rhythm. For each trial period P (in steps of 0.01 frame, within 1.5 frames of the repeats' median gap) and each repeat
+taken as the phase, it counts the repeats within a frame of a multiple of P; the best is refitted by least squares, and
+it is a rhythm where RHYTHM_MIN (5) repeats or more and RHYTHM_SHARE (80 %) of all found lie on it, RHYTHM_FOUND (60 %)
+of its places in the frames were found repeated (the detector misses some: 14 of about 19 on clip A's 470 frames),
+and P is from RHYTHM_LEAST (10) to 60 frames. Holds of a tenth of the frames or more are `flicker.cadence`'s (section
+35), whose balance reads them; a window of 12 frames holds none or one repeat either way at one in 25, so that balance
+cannot tell a sparse rhythm from chance. The frames then hold rate x (1 - 1/P) different pictures a second. The survey
+records it (`fields["pictures"]`, and the line "one frame in 25 repeats the picture before it, in a regular rhythm:
+about 24 different pictures a second") only where there is one, so every other case's survey is as it was.
+
+**Its false alarms and its power** (arthur job 17544, the strand's `scripts/rhythm_null.py`, 2,000 draws a cell):
+repeats at random, each frame repeated at a share of 1/10, 1/15, 1/25, 1/40 or 1/60, over 200, 470, 1,000 or 3,000
+frames, are named a rhythm 8 times in 40,000: at most 3 in 2,000 (0.15 %) in a cell, all at 200 frames, none from 470
+frames on. A rhythm drawn at its period with its places found at random, with or without one frame in 250 misread as a
+repeat besides (500 draws a cell): one in 25 over 470 frames is named 485 times in 500 with 80 % of its repeats found,
+395 with 70 % (383 with the misreads), and 500 with all; one in 12 over 211 frames 478 with 80 %; one in 50 over 211
+frames, four or five places, at most 108 (RHYTHM_MIN). A period named is within 0.1 frame of the drawn one on all but
+a few of the short stretches (24.976 over 211 frames: 385 of 436), and 0.1 frame moves the pictures' rate by 0.004 a
+second at 25. The three thresholds were set before the draws, by judgement from the one clip in hand (clip A's 14 of
+about 19 repeats found), and not moved after: a judgement call, flagged, whose false alarms on the null are those
+above.
+
+**What the report says.** Under the file's line, and only on a clip whose clock is not the header's or whose frames hold
+fewer pictures than frames (`Case.clock_said`): "The header says 30 frames a second, but the frames come 25 times a
+second. They hold about 24 different pictures a second: one frame in 25 repeats the one before." The record's line
+gives the clock's note: "The frame rate is not the header's: the header says 30 a second, but the frames' own times come
+in four steps of 1/30 s and one of 2/30 s. That is 25 frames a second on a clock that ticks 30 times a second, and 25
+is the rate used." The clip block of every envelope and case has `clock` (the reading) on such a clip and nowhere else.
+"They hold about 24 different pictures" is what was measured. That a camera took 24 and an editor repeated one is the
+likeliest maker, not the only one (section 35's two makers of one word, IDEAS.md N18).
+
+**Held.**
+- *tests/test_measurement.py*, three clocks drawn and encoded here with ffmpeg's `setpts` on a 1/600 time base (libx264
+  with B frames where this ffmpeg has it, else mpeg4, so every computer can): an even 30, 25 on a 30-a-second clock,
+  and a clock that slows from 30 to 20 a second after 5 s. `test_the_clock_is_read_from_the_frames_own_times` (7
+  checks): the even clock's rate and note are the header's, a plain float, t = (n - 1) / fps to the bit; 25 on 30 is
+  read at 25, period 5, with its note; the slowing clock at its mean rate (24.02), each frame at its own time; the ends,
+  `seconds`, `time_of` and a pickled `Rate`; a stream whose packets name no frames keeps the header's rate and the
+  field-rate rule. `test_the_pictures_own_rate_from_their_repeats` (4): one in 25 with five of its 19 repeats missed
+  and one frame misread, 24.00 pictures a second; repeats at random at the same share, none in 300; holds of two frames
+  in three, and none, not read. `test_the_report_says_the_clock_in_one_line` (3): no clock and no line on an even clip;
+  the two lines on 25 on 30.
+- Deliberate breaks of the code (arthur job 17555, the strand's `scripts/breaks.py`, on the tests before the 9-Hz
+  check was added), each failing them: the header's rate always (10 checks fail); the slowing clock read as rounded
+  (5); no own times kept on an uneven clock (5); `flicker` reading an uneven clock's curves as they come (1); the
+  report saying nothing of the clock (2); the rhythm reader taking any repeats (1, random repeats named). A seventh:
+  `flicker`'s curves moved onto even times by straight lines (the strand's second snapshot, `logs/clock_tests_2.log`)
+  fails the 9-Hz check, 0.169 of brightness against the even drawing's 0.276.
+
+## 101. The clock in the stages: rates on each frame's own time, `flicker` on the pictures' own times, and what still assumes even steps (`clip.seconds`, `flicker.clock_reading`, `flicker.on_even_times`, `flicker.picture_times`; IDEAS.md AM1; added 2026-11-20)
+
+**What every stage takes.** The clock's rate (section 100): every `float(fps)`, `(n - 1) / fps` and second's worth of
+frames in the package reads it, so on 25 frames on a 30-a-second clock every px/s, Hz and time is right on average.
+On every other video the rate is the header's, as before.
+
+**The track's rates on an uneven clock.** `clip.seconds(fps, frames)` gives each frame's own time where `fps` is a
+`Rate`, and (n - 1) / fps to the bit otherwise. It is what these read: `kinematics.fit_v_px` (the line against
+wall-clock time), `_band_points` (the speed band's points, section 32), `fastest_rate`; `jumps` takes each increment
+over its own time, in frames at the mean rate, where the frames were one frame apart; `projective._points` (the motion
+models, the turn, the confidence set); the speed figure's pairs (`stages._speed_files`). The kriging's frame scale
+(`dt`, for the memory rule's ten frames) is the mean step.
+
+**`flicker` on a clock that is not even** (`clock_reading`, in `fields["clock"]` and a note, only where it is not
+even):
+- `rounded`: the curves are read as they are, the pictures being evenly spaced (section 100). The clock's own rhythms,
+  k x rate / period below Nyquist (5 and 10 Hz for 25 on 30), are named; a beat at one is said to be there, and kept.
+- `uneven`: every curve is read at even times at the mean rate between the frames' own (`on_even_times`), before
+  anything else of the stage. The rhythms of the frames' own times are the lines of their spectral window (`window`,
+  as `ls_peak` reads a sampling's) above WINDOW_LINE, and a beat within Z_LINE of its own frequency error of one is
+  not called the object's own ("at a rhythm of the frames' own clock ... so nothing tells the two apart"), as a beat
+  at the codec's line is not.
+- Repeats in a rhythm (`picture_times`): `flicker`'s own held frames (`pictures`' `held_k`, a frame changed by under
+  HELD of the typical change) read by `clip.picture_rate` on the stage's frames; where they keep one, on any clock but
+  an uneven one, every curve is read at the pictures' own times, the fresh pictures evenly at rate x (1 - 1/P), the
+  repeats left out, and resampled onto the frames' even times. Without it, a camera at 24 made into 25 shows each
+  picture up to one of its own frames early or late, a 1-s sawtooth: on drawn clips (the strand's
+  `scripts/sawtooth.py`) a beat read on the 25 as the frames come keeps 0.97 of its amplitude at 3 Hz, 0.94 at 6, 0.84
+  at 7.8 and 0.72 at 10 (sin(b)/b for b = pi f / 24 gives 0.98, 0.92, 0.84 and 0.74), at the right frequency.
+- How the curves are moved onto even times. A straight line between samples keeps too little of a fast beat: at 24
+  samples a second, averaged over where the times fall, 0.81 of a 6-Hz beat and 0.61 of a 9-Hz one. The fresh pictures
+  of a rhythm are evenly spaced: where none lacks a value they are resampled by a polyphase filter
+  (`scipy.signal.resample_poly`, its ends padded along a line), which keeps a beat to Nyquist whole (1.00 at 6, 7.8, 9
+  and 10 Hz). An uneven clock's samples, and a run with a value missing, go through a quintic spline, run by run: 0.999
+  at 6 Hz, 0.99 at 7.8, 0.96 at 9, 0.88 at 10 (a cubic keeps 0.88 at 9).
+
+**Labels and files.** `look`'s tile labels and its `t_s`, `mark`'s status line and its CSV's `t_s`, and the track CSV
+`autolink` writes take each frame's own time on an uneven clock (`clip.time_of`, `Rate.at`); `mcdonald audio` takes
+the clock's rate for the video's frame comb. The report's header line and the record's note are section 100's.
+
+**What still assumes even steps.** On an uneven clock these read at the mean rate, right on average and off by the
+clock's own wander frame by frame: the window's clock and player (`mark_qt`, `reel`), the track figure's time labels,
+`camera`, `layers`' rates (a pair's shift times the rate), integrity's per-pair background and its catch-up steps,
+`comotion` (it reads `clip.t`, so it is right), `drift`'s frame times, `slew`, `zoom`, `waves`, `tether`,
+`stabilize`'s output rate, `beatpos` (the position on the frame grid), `flicker`'s lights' train and tau reading, and
+the encoding control's planted dots (at the mean rate). No video in the data folder has an uneven clock; the one read
+here is drawn. On a `rounded` clock every stage reads evenly, by design (section 100). The pictures' own times on a
+rhythm of repeats are used by `flicker` alone: the band drops a repeat only where its position repeats to the bit
+(`_band_points`), and `layers`, integrity and the rest read a repeated frame as a frame.
+
+**The development check on the real clips** (scratch only, nothing of them in the repository: `mcdonald run` on
+Clip A frames 1-470 and clip C frames 90-300 with their case folders' agent marks; before 7531ede, arthur job
+17536; after 31b4167, job 17648):
+
+| | Clip A before | after | Clip C before | after |
+|---|---|---|---|---|
+| rate used | 30 | 25 | 30 | 25 |
+| segment | 0:00.00-0:15.63, 15.7 s | 0:00.00-0:18.76, 18.8 s | 0:02.97-0:09.97, 7.0 s | 0:03.56-0:11.96, 8.4 s |
+| the line's rate | 9.2 px/s | 7.6 | 21.0 | 17.5 |
+| the band: along its path, start to finish | 57.2, 12.16 px/s | 48.1, 10.13 | 81.6, 19.73 | 68.0, 16.44 |
+| the band: least to most | 0.7-203 px/s | 0.5-169 | 5.2-505 | 4.3-421 |
+| `flicker`'s strongest peak (no beat either way) | 1.88 Hz, 5.9 % | 1.60, 5.1 % | 2.26, 9.4 % | 1.87, 6.7 % |
+| the band a beat is listened for in | 1.5-12.0 Hz | 1.5-10.0 | 1.5-12.0 | 1.5-10.0 |
+| the survey's repeats, its rhythm | 14, none read | 14, all on one in 25.0 (14 of its 19 places): 24.0 pictures a second | 8, none read | 8, all on one in 24.8 (8 of 8): 23.99 |
+| `flicker`'s own held frames, their rhythm | | one in 25, 24.0 | | one in 25, 23.99 |
+| the position's rhythm at the brightness's peak | 2.12 Hz, chance 0.06 | 1.62 Hz, 1.00 px, chance 0.009 | 2.56 Hz, chance 0.25 | 2.12 Hz, chance 0.17 |
+
+Every rate is 25/30 of what it was; the conclusions, grades and checklist answers are the same but for the numbers in
+them. On clip A the position's rhythm at the brightness's strongest peak becomes a reading ("rises and falls at 1.62
+± 0.12 Hz by 1.00 pixels ... may be the camera's shake"): at 1.6 Hz on its own seconds it is no longer read in the
+same place as at 1.9 on 30's. Every repeat the survey found lies on the rhythm (clip A: 14 of its 19 places;
+Clip C: 8 of 8); the four-and-one pattern of steps is in every frame of both files. On the even-25 clips (frames 1-300,
+the survey alone, arthur job 17675) clip G's 10 repeats all lie on one in 24.9: 24.0 pictures a second. Clip E, a frame
+of mean grey 1.7, gives the survey's detector no repeat at all (`forensics.repeats` holds a difference under 0.2 of its
+neighbours' and under 0.35 grey levels; the prototype's, on a quarter-size picture, found one a second), so nothing is
+said of its pictures: a detector for repeats in the dark is left. Without the re-timing by the pictures'
+own times (after a run at the rate alone, job 17561), `flicker`'s peaks were 1.59 Hz at 5.0 % and 1.88 at 8.3 %.
+
+**What is left, and for the maintainer.**
+- A periodic step pattern stamped by a camera itself is read as an editor's (evenly); the four clips' pictures say
+  theirs is the editor's (section 100), and a check of each clip's own (its picture's motion across long steps against
+  short ones, the survey's series has it) would make that a reading rather than a rule. Not built.
+- The pictures' own times on a rhythm of repeats are `flicker`'s alone (above). Where `kinematics` should take them
+  too (the band's 1-s sawtooth of up to a camera frame: at 25 px/s, a pixel), and whether the window should show the
+  file's own times, are the next steps; the stages listed under "what still assumes even steps" are S9's.
+- The report says what was measured, "they hold about 24 different pictures a second: one frame in 25 repeats the one
+  before", not that the camera took 24, which is the likeliest maker and not the only one (IDEAS.md N18).
+
+**Held.**
+- *tests/test_measurement.py*, `test_a_rate_on_the_clock_the_frames_keep` (5 checks): a dot moving 6.32 px/s on the
+  three drawn clocks of section 100, its speed within the band's error on each (24 pictures a second made into 25 on the
+  25-on-30 clock: the repeats dropped as repeats, 6.32 px/s; read at the header's 30, 7.59); on the clock that slows
+  half way, the band's speed holds from start to end on its own times (6.3 to 6.3 px/s) and on the mean rate alone it
+  changes by half (5.0 to 7.3). `test_a_beat_on_the_clock_the_frames_keep` (6 checks): on 24 made into 25 on the
+  25-on-30 clock a dot beating at 6 Hz is found at 6.000 Hz, the object's own; the clock's 5 and 10 Hz named; the repeats'
+  rhythm read and the curves read at the pictures' own times; a 9-Hz beat keeps all of the amplitude it has drawn
+  evenly (0.276 against 0.276; straight lines kept 0.169); a dot whose brightness only rises has no beat called; on the clock that slows half way the beat is found at
+  6 Hz, as strong. Deliberate breaks: section 100's list.
+- *The reference cases* (the 15 staged dev-0.6 case files, `/hugespace/local/mcdonald-cases-dev06/files`, each
+  measured again by `tools/rerun_cases.py --strict --procs 4` on the CPU): before on 7531ede (the follow strand's runs,
+  arthur jobs 17355_0-14, the same code and recipe), after on 31b4167 (jobs 17606_0-14). Every file the 15 reruns
+  wrote, 1,768 of them, is the same: text once the run folders' paths and the start time are made one, figures to the
+  byte. Each after rerun gives back its case file's numbers, 0 differences on all 35 objects. The PURSUE videos and
+  every other video in the data folder read the same rate, note and frame count (section 100's census): on them no
+  stage takes another time.
+## 102. A video's pieces before anything is measured: cuts, held pictures and cards, slowed stretches, replays, and annotations drawn in editing (`edits.measure`, `edits.guard`; IDEAS.md AM2, AM10; added 2026-11-20)
+
+**Why it exists.** Most UAP videos that reach a person have been through an editing app: a phone's clip with a title
+card, the same footage again enlarged or slowed, an arrow or a circle drawn on it. Seven phone clips sent to the
+maintainer (2026-11-20) were all of that kind, and mcdonald 0.5.9 saw none of it. One replayed 5.9-12.2 s of itself
+enlarged 3.1 times from 12.2 s with no card and no cut: the point jumped 350 px and its blur disc grew fivefold, which
+reads as an event. `run` on a span across that join would have measured the jump; on a slowed replay every rate is
+the slowing's multiple. `mcdonald edits VIDEO` says which frames are which before anything is measured, and `run`
+says so where the frames it measures cross a join or lie in a replay.
+
+**The scan** (`scan`). One ffmpeg pass over every frame, area-scaled so the longer side is at most 640 px
+(`WORK_W`), with each frame's presentation time read from the file's packets (`frame_times`; the frame rate where
+the packets have none, as an MPEG program stream's). Per frame, on the grey picture's 4 x 4 blocks: its level and
+contrast; its change from the frame before and from two, three and four before (the blocks' mean |change|), and the
+share of its pixels that changed by 3 grey levels or more (kept for reading; no rule uses it); how plain it is and how
+much of it is strokes far from its level; on a dark frame (median under 60) its three brightest
+compact points, each with the centre of its light and the area of its disc (pixels over half its peak, in a 31 x 31
+box); and a thumbnail about 100 px wide (each block's mean, or its brightest pixel on a dark frame, where a star would
+otherwise vanish). The ink of an annotation -- a block with a pixel 60 grey levels over the frame's median, near white
+or of a strong colour -- is followed as it stays put (its block's mean within 8 grey levels from frame to frame):
+each run of it 0.3-5 s long is kept as an event (block, first and last frame, the colour of its brightest pixel), a
+longer run counted as held long there. About 70-140 frames a second on one of merlin's cores with ffmpeg beside it
+(the seven clips 2-15 s each); the stage's readings of the scan take seconds more.
+
+**The same picture, held pictures and cards** (`same_picture`, `holds`). A frame repeats the one before where its
+change is under a quarter of its change from two, three or four frames before (the picture before the repeated one)
+and under a quarter of the largest change within four frames; or where it changes by under 0.025 grey levels and under
+a quarter of the video's median change (a held card changes by codec noise alone: 0.0001-0.02 on the seven clips,
+against 0.03-0.6 for footage, the darkest night clip's quietest frames included). A run of repeats 0.5 s or longer is
+a held picture; runs a frame or two apart, with no real change between and the same thumbnail, are one, and so are two
+runs of a quarter of a second or more under 0.2 s apart whose thumbnails agree to 0.3 grey levels (AARO's slates
+flicker for a few frames: DOD_109584436 held its slate over frames 3-57 and 61-94). A held picture
+plain over 60 % of it, with strokes over 0.05-35 % of it (the video's marks and redaction boxes are no strokes: a
+sensor's blank keeps its overlay, and a field switch to a plain picture shows its redactions), is a **card** where half
+or more of its strokes are not where
+the pictures 0.5 s either side have strokes (a card fades in, and the frames next to it may carry its text); plain with
+no strokes, or only the strokes the pictures beside it have -- a sensor's blank under its own overlay -- it is a
+**blank**; with detail, a **held** picture.
+
+**Cuts** (`cuts`, `coherence`, `best_view`). The candidates are frames whose change is 4 times the median change
+about them (2 s either side) and frames whose detail -- the thumbnail less its smooth part, with the video's own marks
+filled with the picture's level before and left out after (an overlay, a logo, black bars: pixels that stay within 2
+grey levels and lie 20 or more from the video's level, and blocks drawn on in 80 % of the frames or held longer than an
+annotation is; and, where two frames are compared for a cut, either frame's redaction boxes -- areas at grey 8 or
+under, flat to a grey level, in pieces of 1 % of the picture or more: PURSUE's redactions change shape inside a stretch
+of footage, PR057a's growing over half the picture at 17.6 s and shrinking at 22.5 s; a night sky is not flat) --
+matches the frame before's
+under 0.5 at the best shift of up to 6 % of the width, where it usually matches over 0.75: a scene that pans fast
+changes every block as much as a cut does. Each candidate is tested: the later frame as the earlier one enlarged s
+times and shifted (49 zooms from 1/8 to 8, the middle 70 % of the smaller view found anywhere in the larger, at least
+12 thumbnail pixels on its shorter side; with under a tenth of the two pictures left to compare, it is not tested).
+Where the best normalised correlation is 0.5 or more a pan or zoom gives it.
+Under that it is a **cut** if the picture's layout changed too -- the smooth parts of the two thumbnails, unmoved and
+with the marks left out, correlate under 0.8 (`layout`): where they correlate better only the detail changed, as a
+sensor's flat-field correction or a screen's moire under a phone does (PURSUE's PR117 eight times, Galileo flyer 1
+twice, all at 1.00) -- and if the whole picture changed: where half or more of a 4 x 4 grid of its tiles (those with
+detail on both sides) keep their detail unmoved (correlation 0.5 or more), a part of it changed, an inset drawn or a
+letterbox gone (PURSUE's PR34 three times), not the whole -- and if the pictures either side are steady (their coherence over 0.5 s, 0.75 or more) and no other
+change that no pan or zoom gives lies within 0.5 s (a whip of the camera, a lorry passing close, and a sensor's change
+of field bracketed by two such changes, as PURSUE's PR144 at 5.8 and 6.0 s: a burst). Across a run of
+blank frames under 2 s the pictures either side are compared, and a change there is never a cut: a sensor changes its
+field across blank frames by more than a thumbnail can test (PURSUE's zooms of 5 and 6 times). A change where a held
+picture starts or ends, or where an annotation appears or goes, is that piece's join, not a cut of its own.
+
+**Slowed stretches** (`cadence`, `slowed`). A re-encoded copy blurs a repeat into a small change (clip B's slowed
+replay: 0.03 grey levels against 0.15 for a new picture, a quarter and more), so a slowed stretch is read from the
+rhythm of the change, not from exact repeats. Over windows of 1.5 s, a third of one apart: the changes split into big
+and small at the geometric middle of their 10th and 90th percentiles, which lie 3 times or more apart; the big ones
+that are no smaller than their neighbours (a change and the codec's echo of it the next frame are one) come every k
+frames, k = 2, 3 or 4, with k the commonest gap, half the gaps or more k, and a big change on half the window's k-th
+frames or more (a few bursts of motion are no rhythm); and the change over k frames at the end of each group is half
+the big change or more (each group is one picture: a camera's glitch every k frames changes the picture and back).
+Stretches of one rhythm, 2 s or more, with gaps no longer than the stretch before them where the rhythm was not read,
+are one stretch. The video's own rhythm is the k whose stretches cover half its frames or more, those starting within
+5 s of a card's end left out (an editor's slowed replay may be longer than the footage it slows: clip B's is 26 s
+of 55); else 1. PR34 shows each picture 3 frames throughout, PR44 2 over most of it, a doubled copy 2. A stretch at a
+rhythm above the video's own shows each picture k / own times as long: slowed in editing, or the camera's own pictures
+came that much slower (a phone in low light, a sensor's stream at a lower rate), and the report says which it leans to
+(`pieces`). One repeat in 25 (a 24-to-25 conversion) is no rhythm.
+
+**Replays, along a bright point's path** (`point_track`, `point_stretches`, `match_paths`, `replays_by_point`,
+`_extend`, `_joined`). The brightest compact point of each dark frame, not on the video's marks and not a fixed light
+(a place of the thumbnail grid that holds a point on 30 % of the frames), followed while it moves under 5 % of the width
+a frame, with no held picture, blank or cut between, for 2 s or more: a stretch. Every later stretch is fitted as a
+replay of every earlier one (the prototype's way, `analysis/tools/amateur_replay_match.py` of the private case):
+replay time = v0 + slowed_by x (original time - u0), and replay place = c + m e^(i turn) x original place, by least
+squares on the paths resampled every 0.04 s over their overlap, slowed_by searched over 97 values from 0.25 to 4 and
+every offset at 0.1 s, then refined. A replay is taken where the miss (rms, in the replay's pixels) is under 0.08 of
+the original path's spread times m, and under a third of the original path's own wander about a quadratic in time (a
+straight line at a steady speed, or any smooth curve, matches another as well as itself: the wander is what a replay
+must reproduce); turned under 5 degrees; enlarged 0.9-8 times; shown after its original. Each replay is then followed
+frame by frame past the stretch it was matched on, both ways: each frame's time maps to the original's, and the point
+there, enlarged, turned and shifted by the fit, must lie within 3 times the miss (and 2 % of the width) of the replay's
+point; three misses in a row, 0.5 s with no point, a held picture or a cut end it. Two replays with the same slowing
+(2 %), enlargement (3 %) and mapping of time (2 frames), and nothing a replay cannot run through between them, are one.
+
+**Annotations drawn in editing** (`annotations`, `_own_disc`, `_marked`). The held ink's events, grouped by when they
+go (within 2 frames) and by touching blocks. A group is an annotation where it is a **stroke** (12 blocks or more, its
+box 8 blocks or longer, filling at most half its box and no thicker than 2.5 blocks from its middle to its edge) or a
+**sticker** (a strong colour: its channels 40 % of its brightest apart, filled or not); white or grey only on a dark
+picture (a sky between walls or a reflection of a daylit scene holds as well as ink does), and only where it stands 30
+grey levels or more above the picture round it (its thumbnail pixels' median over the 90th percentile of a ring one
+to three pixels out: a cloud's edge in a still infrared scene, or a readout of the overlay, does not -- PURSUE's PR39,
+PR44 and two others had such); not a bright point's own
+blur disc held still (a defocused point's disc is a ring, and a replay enlarges it: rejected where, on most of its
+frames, the brightest point in its box has a disc at least half as wide as the box); the picture under it not held;
+not starting where a piece starts (a still scene starts to hold at a cut too); and its blocks holding ink nowhere else
+in the video for long (90 % of them). It reports its frames, box, colour, how long its strokes took to appear, and the
+point it marks: the brightest point inside its box on the first frames after it is gone (its strokes are bright too),
+else before it was drawn, else the nearest. An annotation drawn round or pointing at a place says which object the
+sender means.
+
+**The pieces and `run`'s guard** (`pieces`, `footage`, `first_sentence`, `guard`, `guarded`). Every frame is in one
+piece: original footage (split at each cut), a card, a blank or held picture, a replay (with what it replays, its
+slowing and enlargement), or a slowed stretch (one inside a replay is the replay's); a sliver of original footage under
+0.3 s between edited pieces is the replay's beside it. A slowed stretch beside a replay, or starting within 5 s of a
+card's end, is an editor's (`edited`); one with neither may as well be the camera's pictures coming slower, and counts
+as footage. The first sentence names the footage to measure (four stretches at most, the rest counted). `run` reads
+the whole video at its survey step (`guarded`, once a file for the process) and asks `guard` of the frames it measures
+(the track's span, else the window). Where they lie in footage with no cut among them -- a held or blank picture inside
+it is the survey's, which reads repeated frames -- the case is as it would be without `edits`. Where they cross a cut
+or the edge of a card, a replay or an editor's slowed stretch, or lie in one, the case gets an `edits` stage whose
+`needs` names the original footage to measure instead (for a slowed stretch, the rates divided by k), and a note. A cut
+counts only in a video that shows an editor's hand somewhere (a card, a replay or an editor's slowed stretch): in a
+sensor's own video, a change that no pan or zoom gives is as often the camera jumping in a fast slew or switching
+between its cameras (`edits` lists them all: PURSUE's PR113 cuts between two recordings at 18.3 s and is told nothing
+in `run`; PR051, a release edited with title cards, also jumps at 22.5, 119.5 and 286.4 s in a fast slew, and there a
+run across a jump is told of a cut).
+
+**Held to.**
+- *Drawn clips* (`tests/test_edits.py`, 40 checks, no video data): a dot on a dark sky (one piece, nothing called,
+  and `run` hears nothing); one picture in 25 shown twice (no slowed stretch); a sensor's zoom of 2 inside four blank
+  frames under its overlay (no cut, no card; the pictures either side match as a zoom of about 2); a black card with
+  strokes of text, held 1.2 s, its level flickering for three frames in its middle (one card, frames 101-130; a run
+  across it or inside it told so); a cut between two panning scenes (frame 81, two pieces; `run` told of it only once
+  a title card is in the video too); a replay of the dot's first 4 s enlarged 2.5 times at the original speed (x2.50,
+  slowed 1.00, from frame 126) and one slowed 2 times by showing each picture twice (slowed 1.99, and the stretch read
+  as 2 times from frame 251); an ellipse drawn round a star of a jittering star field over half a second (frames 41-90,
+  its box, white, drawn over 0.36 s, marking the star); `run` on frames in the replay (the case names frames 1-99), in
+  the original footage and on a clean clip (no `edits` stage, no note); and the command's `--json` envelope.
+- *The seven phone clips* (development data, scratch only; numbers, no pictures). Clip A: card 632-756 (25.2-30.2 s),
+  replay 757-1106 of frames 5-348 enlarged 2.49 times at speed 1.000 (the prototype's two replays, 30.43-36.48 s of
+  0.10-6.20 and 38.43-44.19 of 8.11-13.88, x2.48 and x2.51, here followed through the 2 s between them and joined: one
+  mapping). Clip C: replay 306-475 of 136-304, x3.12, speed 1.00 -- from 12.2 s, where the point jumps (the prototype
+  matched from 12.70 s). Clip B: an orange arrow 192-226 (7.6-9.0 s), the "same slow" card 667-727 (26.6-29.0 s),
+  and 728-1373 showing each picture 4 times. Clip E: a white-grey ellipse 29-56 (1.1-2.2 s) marking the point at
+  (664, 442) -- the point the case found crossing the stars, at (665, 443) at 2.24 s. Clip G: an arc 214-271
+  (8.5-10.8 s), the "same slow" card 2911-3018 (116.4-120.7 s), 2-times stretches 3098-3691 and 3815-3925 (after the
+  card and beside the replay: an editor's), a replay 3692-3814 of frames 2758-2819 enlarged 4.0 times and slowed 2.0
+  times, two red stickers 3911-3944 and 3954-3985, and a plain frame held 1696-1710 (67.8-68.4 s). Clip F and clip D: no edit; clip D's
+  burst of change at 18.6-19.5 s (a lorry passing close) is no cut.
+- *Nulls* (`nulls.py` in the strand's scratch, on the scans of the 19 development videos: the seven clips, PR27,
+  PR057a, PR34, PR117, PR113, PR135, PR051 and its YouTube copy, PR144, FLIR1, the Hellfire clip, Galileo flyer 1).
+  Replays: every stretch of a point's path in one video matched as the replay of every stretch of another, unrelated
+  video (the seven clips, which may share footage, not against each other; PR051's two copies not), and each stretch
+  against its own path run backwards: 0 of 101 pairs pass (84 across videos, 17 reversed; under 3 % at 95 %). The
+  closest score 0.094 (a path against itself reversed, turned 172 degrees) and miss 0.86 of their wander or more; the
+  replays taken score 0.024-0.062 and miss 0.07-0.19 of their wander. Cuts: the best correlation of a frame with the
+  frame before, in 1,382 pairs of the same videos (a camera's own change), is under 0.5 in 1.2 % of them; of 662 pairs
+  of unrelated frames from two videos, each video's marks left out (what a cut joins), 62.5 % are under 0.5 (median
+  0.44): the test misses about a third of the cuts between two scenes whose detail is alike, a horizon and a sky.
+- *The census* (section 103).
+
+## 103. Edits: what was measured and left (IDEAS.md AM2, AM10; added 2026-11-20)
+
+**The census** (every video of the data folder, 843: the scans kept in the strand's scratch, each read with the final
+code, caeb8ba; the counts are of videos with at least one):
+
+| | videos | title cards | replays | slowed, an editor's | slowed, no editor | cuts | held or blank pictures | annotations |
+|---|---|---|---|---|---|---|---|---|
+| PURSUE | 144 | 4 (7 cards) | 0 | 1 | 50 | 30 (73 cuts) | 44 | 3 |
+| AARO's videos | 34 | 3 | 0 | 1 | 16 | 10 (23) | 10 | 1 |
+| Svanström's clips (unedited, 10 s each) | 652 | 0 | 0 | 0 | 38 | 14 (19) | 161 | 0 |
+| Galileo flyers, the balloon, FLIR1's copies, Hellfire, Santa Barbara, PR051's copies | 13 | 1 (6 cards) | 0 | 1 | 3 | 3 (5) | 1 | 0 |
+
+- *Title cards* on PURSUE are all real: PR051's ("original clip excerpt at 100% speed", "white edge threshold
+  enhancement"), PR055's three ("zoomed in", "sharpened, zoomed, motion tracked, contrast enhanced, slow to 60%
+  speed", "Original Video", each followed by its slowed part, an editor's), DOD_111719800's ("UAP recording original
+  speed, stabilized, sharpened, contrast enhanced, 5 mins") and the NASA end slate of DOD_111721737. One-line cards read
+  as blanks (PR051's "50% speed" and "full original clip TRT: 2:52"): under CARD_TEXT of text. No zoom burst, blank
+  frame or field switch of a sensor is a card; DOD_111720827's camera-switch blank with a mode symbol was one until
+  CARD_TEXT, DOD_111720883's blue field switch until the marks and boxes were left out of a card's strokes.
+- *Replays:* none in 843 videos, so the point matcher's false-call rate there is 0 (under 0.4 % of videos at 95 %).
+  PR051's YouTube copy is an edited compilation too (its six cards, two-times stretches after them).
+- *Slowed with no editor* is the sensor's own rhythm (PR34's 3 throughout is its own and not called; PR44, the AARO
+  MQ-9 videos and Svanström's clips change theirs); `run` is not told.
+- *Cuts* on sensor video are its camera's: Svanström's 14 clips with one (19 cuts in 113 minutes of unedited video,
+  0.17 a minute) are the false-call rate; PURSUE's 30 include PR051's fast slews and PR113-like splices. `run` is told
+  of a cut only in a video with a card, a replay or an editor's slowed stretch: of PURSUE's, PR051 and PR055.
+- *Held and blank pictures:* a camera at rest on an empty sky, its noise coded away, holds its picture as a card does
+  (161 of Svanström's 652 clips have a held or blank picture); PURSUE's are freezes, blanks at the ends of the NASA tapes and sensors' blank bursts.
+  `run` is not told of them (the survey reads repeated frames).
+- *Annotations* left on PURSUE: a sensor's own track box drawn once round its target (DOD_111830080, which also says
+  which object), the white text fading in on the National Archives slates of DOD_111985807, and one small blue patch of
+  DOD_111719799's sea.
+- *The reference runs:* `guard` says nothing on all 24 spans the reference cases measure (16 distinct videos and
+  spans counted twice where a case file holds a rerun), so no reference report changes; the reruns below show it.
+- *Reading time:* the scan runs at 140-210 frames a second on two of arthur's cores (50-90 on merlin), and the reading
+  at about 250 a second on merlin: a whole 5-minute 1080p video adds about a minute to a `run`.
+
+**The reference cases, before and after.** The 15 staged reference case files (`/hugespace/local/mcdonald-cases-dev06/
+files`) rerun with `tools/rerun_cases.py --strict` on arthur, 4 CPUs each, by 7531ede (the follow strand's runs) and by
+fe03705 (this strand's, array 18138): all 15 rerun to their own numbers both ways, and the 64 case reports and 64 case
+files are the same line for line and field for field once the run folders' paths are set aside (the start time and the
+Python and ffmpeg versions left out). caeb8ba differs from fe03705 only in fewer cards and annotations and in recording
+no command where the guard fires, and the guard is silent on every reference span. Their times: 7,577 s against 6,935.
+
+**The suites** on caeb8ba (`tools/suites.sbatch golden`, arthur, job 18186): every suite passes with the counts of
+7531ede's code (job 17305) and test_edits' 40 more; 30 suites.
+
+**What it cannot find.**
+- A replay of daytime footage, or of a night clip whose point is lost, still, or moves in a line or a smooth curve: the
+  replay is found only along a bright point's path, and only where that path wanders. A picture method (a frame after
+  a cut or a card shrunk by m and found in the frames before) was planned and not built. (Built for daylit footage on
+  2026-11-22: section 122.)
+- A slow-down made by blending frames or making new ones, or of more than 4 times, unless its point path matches; a
+  slowed stretch with no editor beside it cannot be told from a camera whose pictures came slower, and is read as
+  footage.
+- A cut across blank frames, a dissolve or a fade, a cut between two dark pictures with no detail, one where most of the
+  picture keeps its detail (PR113's splice of two HUD recordings at 18.3 s: the HUD's symbols hold) and two cuts under
+  half a second apart; about a third of the cuts between two scenes alike in their detail. A camera jumping in a fast
+  slew is called a cut (PR051's).
+- An annotation drawn in a dark colour, in white on a daylit picture, or one that moves (a sticker that floats).
+
+**What was left, or is the maintainer's.**
+- *`run`'s guard is a report-changer only where it fires,* and it fires only for the editor's pieces: the edge of a
+  title card, a replay or an editor's slowed stretch among the frames measured, or a cut in a video that shows one of
+  those somewhere. No reference case's frames touch
+  one (above), so their reports are as they were. Kept as built: a person who measures across a join, or inside a
+  replay, measures the edit, not the object.
+- *It costs a decode of the whole video in every `run`* (about 50 s for 5 minutes of 1080p on two of arthur's cores,
+  once a video a process). Keeping the edit's fields in the storage folder beside the video's numbering (`clip.numbering`
+  does this for frame times) would make it once a video; not done. (Done on 2026-11-22: section 121.)
+- *Replays of daytime footage:* the picture method -- a frame after a cut or a card shrunk by m and found in the
+  frames before -- is the next step. The point method finds none on daytime clips, and says so as no power. (Built on
+  2026-11-22: section 122.)
+- *Slow-downs by blending, and k over 4,* are found only where a replay's path is matched.
+- *`batch`* runs `run_case` for each object and so gets the guard; Find itself does not yet skip cards and replays
+  when it searches. An annotation's marked point could seed `mark --set`: a short step, not taken.
+- *The cut test's power* is about two thirds where the scenes on either side are alike in their detail; a camera
+  switching between its cameras is called a cut too, and the printed line says so.
+
+## 104. The stars as the fixed background (`stars.field`, `stars.judge`; IDEAS.md AM3, F53; added 2026-11-20)
+
+**What it answers.** A phone held at a night sky shakes, drifts, turns and zooms, so every point of light moves in the
+picture, and `layers` has no texture to match on a black sky: on seven phone clips sent to the maintainer, `run` could
+not say whether the object or the hand had moved. Where stars are in view they are the fixed background. Everything far
+and fixed moves in the picture by one common shift, turn and zoom (a hand-held camera mostly turns; its centimetres of
+travel give no parallax at a distance), and a point that moves in the world moves against that motion. `mcdonald stars`
+fits the motion to the points themselves and measures each point against a fit made without it, every other point
+followed long enough being the null. It reads the frames as every stage does (`Clip.grey`, `Clip.t`).
+
+**The points** (`points`, `centre`). The frame less a 25-px running mean, smoothed 3 x 3 (S); the frame's own noise in
+S, 1.4826 times its median absolute deviation, never under QUANT = 1/sqrt(12) grey levels (the rounding of an 8-bit
+picture, the least noise it can carry); a point wherever a connected patch of S rises K_POINT = 5 times above that, one
+point a patch (a defocused disc 20 px across is one point, not a dozen), the 80 brightest kept. Its centre is the
+centroid of the residual, not clipped, under a Gaussian window as wide as the patch, the window moved to each new
+centre five times (SExtractor's windowed positions); its light the residual's sum within three window widths. The
+prototype's centroid (the residual clipped at zero, in a window centred on a whole pixel) pulls a faint point toward
+that pixel: on drawn fields the stars then drifted against each other by 3 to 5 times their stated errors as the hand
+moved them across pixels. Drawn, 30 stars on noise of 2 grey levels: every one found, centres to 0.077 px rms.
+
+The null for K_POINT (drawn frames of noise alone, 100 at 480 x 272; the strand's `scripts/null.py`): Gaussian noise of
+2 grey levels gives 0.23 false points a megapixel at 5 (2.8 at 4.5, 25 at 4). x264 rounds a dark sky's noise flat: its
+deviation is then nothing, and every ripple the codec leaves rose 5 times over the prototype's floor of 0.03 (412 false
+points a megapixel at CRF 23, at any K). With QUANT: 19 a megapixel at CRF 23 (0.15 at 6), none at CRF 28 and 33.
+
+**The common motion, frame to frame** (`pair`, `chance_pairs`, `_chain`). Each frame's points are paired with the frame
+before's by a vote over every pair's offset (2-px bins within 15 % of the frame's width), each pair voting with the
+square root of the product of the two lights (each held under 10 times the frame's median); the vote's peak is moved to
+its weighted centre within 2 px; then three rounds of mutual nearest neighbours within 3 px under a shift, turn and zoom
+fitted to them, weighted the same way. Counted alike and refined by an unweighted mean within 6 px, x264's ripples at
+CRF 28, which sit on its fixed grid of blocks while the sky moves, outvoted the stars on 5 of 125 drawn steps, and the
+chain lost 15 px; weighted, none. A step is taken where its pairs are more than points scattered at random give once in
+a thousand steps: n_p points each find one of n_q within 3 px with the chance n_q pi 3^2 / (W H) (a Poisson count of
+mean lam), the vote looks over about (2 reach)^2 / (pi 3^2) shifts, and the best is taken; the least n with
+shifts x P(count >= n) under 0.001 (7 to 10 pairs on the drawn fields, 3 on a sparse frame). Each frame is paired
+with the frame before and the one before that, and of the steps that pass, the one whose pairs hold the most light
+(`support`: the sum of the pairs' weights in the vote) is taken. Taking the first that passed, or the one with the most
+pairs, two drawn steps through x264 at CRF 28 paired the codec's faint ripples at almost no shift (35 pairs against 25
+pairs of stars a frame further back; the drawn shift was 5 px): every star's track broke there, the two halves of the
+map were never tied together again, and a mover seen only before the break had no stars beside it (NO POWER on 3 of
+40 drawn clips; none since). A frame that pairs with neither is tried against the six before it, and failing that
+starts a part of its own.
+
+**The star map** (`_map_round`, `_converge`). Each piece of a point's track has a place on the sky, in the first fitted
+frame's pixels with the lens's term out; each frame's shift, turn and zoom is fitted onto the map, robustly (a point
+that misses by more than 2.5 px, or four times the frame's typical miss, is left out of that frame's fit), and the map
+made again from the fits, three rounds; then, with the points kept, until no frame's shift moves by a thousandth of a
+pixel (200 rounds at most, vectorised). Three rounds alone leave the map bent by the chain it started from: on drawn
+fields the stars' rates were 3 to 5 times their stated errors (median); converged, 0.97 to 1.27 (a two-dimensional
+rate over its error is 1.18 at the median where the errors are right).
+
+**The lens's radial term** (`_fit_k1`, `_profiled`, and in `field` the test against the controls).
+u = o + (z - o)(1 + k1 r^2), r the distance from the picture's centre over its half-diagonal. k1 is fitted over every
+frame by golden section in +-0.15, the map made again for each k1 tried (holding the map fixed while k1 moves biases it
+to nothing: 0.0005 for 0.03 drawn). It is taken where the misfit falls by more than DIST_CHI2 = 10.83 times its own
+scatter (a chi-squared for one term, 1 in 1,000) and it lies inside the range (one at the end of it is something else
+bending the field), and then kept only where the stars followed two seconds or more drift less against each other with
+it than without: the test against the controls. Drawn k1 0.03: 0.0296 to 0.0304, the stars' median drift 0.004 px/s
+with it against 0.07 without; drawn none: k1 0.0002, its misfit down by 1.6, not taken.
+
+**Tracks across gaps** (`_link`). Pieces seen on 5 frames or more are joined in the sky's coordinates. Each is carried
+on from a line through its last second (the next from a line through its first second), at the mean of the two ends'
+rates where both are half a second long or more (else at the longer one's, or held still), across a gap of at most
+GAP_S = 2 s. The next must start within three times the errors of the two ends' places and of the frames' fits there
+together (2.5 px at least), plus V_TOL = 1.5 px/s and the rate's error for every second of the gap, the two rates
+agreeing within three of their errors and V_TOL; best first, one before and one after each. Three things this rests
+on, each found on a clip. With 80 points of noise a frame (clip A, a phone's dark sky) some point lies within a few
+pixels of wherever a piece is carried in two seconds, and pieces of one to four frames were chained into "tracks" seen
+on a sixth of their span: hence the 5 frames. Clip E's point speeds from 15 to 18 px/s against the stars, and a line
+through a whole 11-s piece ended 4 to 7 px from where the point was at the gap: hence the end lines. Where the camera
+pans at 50-60 px/s the stars smear and the frames' fits miss by 2-3 px against 1.4 elsewhere: hence the fits' misses in
+the tolerance.
+
+**Each track against the others** (`place_without`, `measure_track`, `rate_of`). In every frame the frame's fit is made
+again without the track's point, any point within 5 px of it, and the points of the tracks that are the object itself
+(`_own`: tracks seen on half their frames within 1.5 times the object's width of it; a defocused disc breaks into two
+points), and the point carried onto the sky by that fit. A straight line in time through those places gives its rate;
+the error is the slope's least-squares one per axis, widened by sqrt((1 + rho) / (1 - rho)) for the residuals' lag-one
+autocorrelation (0 to 0.95), along the rate's direction.
+
+**The verdict** (`judge`), for the object (`--at` a place, or `--track` mcdonald's track). The controls are every other
+track *followed*: two seconds or more (CONTROL_S), seen on at least half the frames of its span (COVER), each measured
+over the frames it shares with the object (where those span at least half the object's span, 2 s at most), so that both
+are read on the same frames and fits.
+
+- **NO POWER** where fewer than MIN_CONTROLS = 4 other followed tracks are in view at the same time (`at_once`: at any one
+  frame, how many followed tracks' spans hold it), or fewer than 4 share the object's frames: too few stars. Without an
+  object the field needs 5 at once (a point and four others). The rule on drawn noise-only clips (48: 12 seeds, raw and
+  through x264 at CRF 23, 28 and 33): no track followed in any (the longest track 1.96 s, seen on too few of its
+  frames), none at once. On the two night clips with no stars: clip A at most 2 followed at
+  once, both pieces of its one light; clip C at most 1. On the two with stars: clip E 46, clip B 31. A count of
+  tracks over the whole stretch was not enough: on clip A the one light, in pieces at different times, made 4.
+- **MOVES** where at most one in 20 of the controls is as fast (ALPHA, a rank test: p = (1 + as fast) / (1 + n), so 19
+  controls are needed to say it) and its rate is Z = 4 of its own errors from none (a two-dimensional rate's chance from
+  noise alone e^-8, 1 in 3,000).
+- **HOLDS STILL** where its rate is within the stars' own wander, WANDER = 2.08 times the controls' median rate (a
+  two-dimensional normal scatter's 95th percentile over its median), or within Z of its own errors; and that wander,
+  and its rate with two errors, are less than the motion asked about (`--asked`, else the object's own speed in the
+  picture: the motion to be explained). The wander is read from the median so that a few controls that move themselves
+  cannot widen it: on clip B two of 18 controls among the street-lit trees moved 18-20 px/s, and the controls' 95th
+  percentile, the first rule, called a point moving 17 px/s against the rest "holds still".
+- **CANNOT TELL** otherwise, saying which part failed (`reason`): faster than all its stars but too few to say it at 1 in
+  20 ("few"); faster than the stars' wander but some stars as fast ("as fast"); its own error too large ("error"); the
+  stars wander as much as it moved in the picture ("wander").
+
+On drawn fields (20 seeds, raw and through x264 at CRF 28; 40 clips; the strand's `scripts/null.py`, arthur job
+18167): of 1,243 stars judged against the others, 1 was called MOVES (0.08 %), 1,233 HOLDS STILL and 9 CANNOT TELL;
+their rates over their stated errors are 1.17 at the median (1.18 where the errors are right) and 2.74 at the 95th
+percentile (2.45). The mover, crossing at 13 px a second, MOVES on 33 of the 40 and is CANNOT TELL on the other 7, each
+for want of stars (16 to 18 controls, where the rank test needs 19: the drawn picture is 480 x 272); it is within one
+of its errors of the drawn rate on 30 of 40 (68 % if the errors are right) and within two on 39 (95 %).
+
+A picture whose median grey is over NIGHT = 50 of 255 gets a note, not a verdict: "not a night sky", its points may be
+features of the scene. All 15 reference stretches are such (66 to 121, thermal pictures whose points are scenery and
+symbology); the phone clips 1.6 to 3.6.
+
+**Held.** tests/test_stars.py, 34 checks on drawn data (arthur job 18166) (the points and their centres; a mover across a shaken, zooming,
+turning field through a lens, every star holding still, the lens's term, zoom and turn recovered; no lens term where
+none was drawn; gaps bridged; noise and a lone light NO POWER; ten stars too few to say it moves; the same through x264
+at CRF 28; the plate solve's hook; the command with `--at`, `--track`, `--fov`, `--json` and exit 5; a bright picture
+said).
+
+## 105. The stars: what was measured and left (`stars`; IDEAS.md AM3, F53; added 2026-11-20)
+
+**On the phone clips sent to the maintainer** (a development check from the strand's scratch; numbers only). Times are
+the package's (`Clip.t`): 30 a second on the header for clip B, clip A and clip C, whose frames come 25 a second,
+so their rates in pixels a second are 20 % high until the clock's strand gives `Clip.t` the frames' own times.
+
+| clip, frames | points a frame | followed at once | the stars' drift, median | the object | verdict |
+|---|---|---|---|---|---|
+| Clip E 1-951 (1920 x 1080, 25 a second) | 80 (the most kept) | 45 | 0.34 px/s (19 in 20 under 1.3) | the circled point (`--at 665,443@57`): 17.24 +- 0.15 px/s from 1.0 to 22.2 s, 460 frames, joined across five gaps; toward 101 degrees clockwise from up (to the right against the stars) | MOVES: faster than all 69 stars beside it, 116 of its errors |
+| Clip E, no object named | | 45 | | 1 of 89 tracks moves against the others: the same point, 1.0-22.2 s | |
+| Clip B 188-662 (1280 x 720) | 41 | 32 | 0.95 px/s | the arrowed point (`--at 1047,413@244`): 18.3 +- 0.8 px/s on the header's clock (about 15 on the frames' own) over 4.0 s | CANNOT TELL: faster than the stars' own wander (2.5 px/s), but 1 of its 30 stars, among the street-lit trees, is as fast (p 0.065) |
+| Clip A 1-470 | 80 | 2 (both pieces of its one light) | | the light, from its track | NO POWER: at most 1 other point followed at once |
+| Clip C 90-300 (and 1-300) | 80 | 1 | | the light, from its track | NO POWER: no other point followed at once |
+
+The lens's term: clip E k1 -0.129, kept by both tests (its misfit down by 177,000 of its scatter; the stars drift less
+with it); on the three 720p clips it ran to the end of the range and was not taken. Clip E's camera turned 21 degrees
+about its axis over the clip and panned a third of the frame; clip B's turned 13. Times: clip E 6 min for its two
+runs (one with the object, one without) on four CPUs, 0.5 GB at most; the four 720p runs 2.4 min. The direction is the
+point's against the stars, checked on drawn fields (67.0 degrees for 67.4 drawn); an earlier prototype had clip E's
+point moving left, from a sum of the misses with their sign turned.
+
+**Left, and why.**
+- *A plate solve* (IDEAS F53): `stars.plate(star_map, width, height, solver)` is the hook, empty. `<tag>_stars_map.csv`
+  holds the map a solver takes: each star followed two seconds or more, its place in the first fitted frame's pixels,
+  its light, its frames. With k from a solve the rates turn into degrees a second as they do with `--fov`.
+- *The camera's turn across its view as a projective motion.* A camera that turns about an axis across its view moves
+  the sky in the picture by a homography, not a similarity: clip E's camera turned 21 degrees about its axis and panned
+  a third of the frame, and the radial term took k1 -0.13 (kept by both tests), more than a phone's lens leaves. A
+  rotation model with the focal length fitted as k1 is (four numbers a frame, as now) would register a long pan better,
+  and its focal length would be k from the stars' own motion. Not built, not tested.
+- *Parts of the field that share no stars* (a cut, a title card, a pan too fast to pair) are measured each on its own,
+  not joined.
+- *Rates in the first fitted frame's pixels*: after a zoom the picture's own pixels are another size; the field's zoom
+  is written beside them (`_stars_field.csv`).
+- *`run` does not call `stars`.* Where `layers` had no power, a line saying what the object did against the stars would
+  belong beside the guards strand's sentence (AM4) on the picture's motion being the camera's and the object's together.
+  A guard on darkness (median grey under NIGHT) would keep it off every reference case: all 15 are 66 to 121 grey. Left
+  for the maintainer's word and for after AM4 is merged (the same lines of the report). Built 2026-11-22, held to the
+  phone population as well (section 118).
+- *Overlays drawn in editing* (clip E's ellipse, clip B's arrow) are points to `stars` while they are drawn; `--mask`
+  leaves a part of the picture out by hand, and the edits strand's masks (AM10) would do it from the clip.
+- *Blind mode's list* (no object named) tests each track against the others in turn: with many tracks some stars are
+  listed (at the stated rate, a few in a hundred). It is a list of places to name with `--at`, not of findings.
+## 106. A phone's video with nothing behind the object: the hand-held guard, and the thermal set it is not drawn from (`report.Case.consumer`, `Case.nothing_behind`; IDEAS.md AM4, AM5; added 2026-11-20)
+
+**What it answers.** Seven phone clips sent to the maintainer (2026-11-20) were run through 0.5.9. Two of them,
+Clip A and clip C, are one bright point on a black night sky, filmed hand-held at high zoom. With no stars and
+no lit ground in the picture, `layers` had nothing to follow: on clip C "the scene is held still on screen even over
+30 frames in 94% of pairs" and "no one-second window had enough frame pairs with a consensus background motion"; on
+Clip A the pairs held still in 100 % of the pairs and 3 of 7 blocks of frames read a motion of about 2.4 px a frame
+(method 41). The report then read the hand's shake as the object's flight. The checklist said "Does the object move
+against the background? **Yes** -- about 21 pixels a second across the picture, which held still" (clip C) and "Did
+the camera move? **Yes**" from 3 of 7 blocks (clip A). The bottom line said "a turn whose radius is about 23 times
+the object's width ... a pigeon turning at twice the pull of gravity turns on about 33 of its widths", "a straight
+flight toward or away from the camera predicts it best (90 % confidence)" and "its velocity changed suddenly at 4.9 s".
+Each carried its caveat ("unless the camera moved"), but the sentences a reader quotes are about a manoeuvre.
+
+**The population** (`Case.consumer`). A phone's or a consumer camera's video: the container says a phone made it (an
+iPhone's maker or model tag, or a timed-metadata track: `phone.is_phones`, and the ingest step then keeps a phone row);
+or nothing is drawn on its frames (the symbology step's own "no overlay" gate of 0.4.1: under `symbology.OVERLAY_MIN`,
+0.1 %, of the picture stays drawn across the clip, where a military sensor's burned-in display holds a few percent)
+AND a phone or consumer software wrote the file (`phone.history`'s `consumer`, section 107: a camera's own tags,
+Apple's Core Media, or an ffmpeg-based app that left its blank credits list). The second half was added after
+measuring the first alone on PURSUE: on a window of 301 frames at the middle of each of the 144 videos of the data
+folder (scratch scan, job 17637), 30 have nothing drawn on them there: video released by the FBI and by local
+police, clips cropped to the picture, and parts of videos that draw a display elsewhere (PR051's, PR113's). "No
+overlay" alone would have put a run on such a window in the population, and no PURSUE report is to change. Every PURSUE video is written by DVIDS' transcoder
+("Elemental H.264"), which is not consumer software. Every PURSUE reference object reads its display's pointer by
+chroma or by hue (32 of 32, in the data folder's case files and in their reruns before and after). A case file from
+before has no history, and is read as outside the population.
+
+**The guard** (`Case.nothing_behind`): such a video, where the layers step ran and measured no motion of the
+background to set the object's against -- the rate is not "against the background" (`Case.rate`) -- except where the
+blocks of frames read the background moving across most of the track (`moved_under`'s `most`): that is a reading of
+the camera's motion, and the case is as before. Where it holds:
+
+- the checklist's camera row answers **Can't tell**. Where the picture held still, its words are as before. Where blocks
+  of frames read a motion on part of the track only, they are: "the frame pairs found nothing behind the object to
+  follow, and only 3 of 7 blocks of frames read a motion (about 71 pixels a second): on a phone's or a consumer
+  camera's video, too little to say the camera moved". The block reading looks for a scene moving under a pattern fixed
+  on the sensor (method 41); a phone's frame pairs held at zero by a black sky are not that, and nothing has checked
+  the block reading on such video;
+- the row of the object's motion answers **Can't tell**: "about 21 pixels a second across the picture, but nothing
+  behind it could be measured against: that is the camera's motion and the object's together". The two rows agree;
+- the straight-line row keeps its answer and adds "(in the picture: the camera's motion and the object's together)";
+- the headline adds one sentence after the rate: "Nothing behind it could be measured against, so that is the
+  camera's motion and the object's together." (in place of the held-still sentence where the rate is AS_HELD);
+- the bottom line puts two sentences in place of the turn and its comparisons, the straight-line and constant-speed
+  tests, the lens, the admissible region, the class envelopes, the comparison of ways of moving (E22) and the sudden
+  change of velocity (method 51): "With nothing behind the object to measure against, its motion in the picture is the
+  camera's and the object's together, and nothing here separates them. So the bends, the sudden changes and the ways of
+  moving its track shows are not read as the object's." What its size says (a looming time to contact) is kept
+  (`track_said(motion=False)`);
+- the summary's load-factor row keeps its NO POWER, worded "its motion in the picture is the camera's and the object's
+  together" where it said "the camera moved".
+
+Every number stays in the case's fields and its tables (the turn's radius, the break's date, the models' set): only
+the words a reader quotes change. A threshold is not involved: the gate is the symbology step's, set from clip W and
+PR44 / PR113 (0.4.1), and the layers step's own no-power.
+
+**AM5: the thermal set on a consumer camera's video** (`Case.reasons`, `Case.grade`, the labelled set's figure). Clip A's
+conclusion rested partly on "On 432 labelled tracks of thermal infrared video, it was about 2.7 times as common on
+aircraft, drones and helicopters as on birds" (clip C's: "such answers were about 4.5 times as common on birds"). A
+point of light at night through a phone is not that set's population: band, sensor, range and faintness all differ.
+On a video in the population above the beat's reason carries no weight and says why in one sentence: "The labelled
+tracks that would weigh it are thermal infrared video from other cameras, not a phone's or a consumer camera's. So it
+carries no weight here." Its numbers (`lr`, `lo`, `hi`) are kept. The figure of the labelled set says the same under
+it, and a bird named on such a video has the grade's indirectness ("the labelled tracks it is weighed on are thermal
+infrared video from other cameras"). The condition is the consumer camera, not colour: several reference cases are
+colour video from military sensors with displays, and a phone's night video holds almost no colour in its pixels (a
+black sky), yet it is visible-light video.
+
+**What it was held to.** `tests/test_reduction.py`: `test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_its_own`
+(14 checks: the population; both rows; the sensor's rows word for word; the bottom line's sentences in and the turn,
+pigeon, break and models out, and the sensor's kept; the headline; the fields; clip A's shape, Can't tell, against
+PR44's pan, Yes; blocks across most of the track, as before; a phone's record; a measured background; no layers step;
+the glossary) and `test_the_thermal_set_does_not_weigh_a_phone_clip` (5 checks), on drawn cases. The reference cases:
+section 107's last part.
+
+## 107. Focus hunting, a copy's history, a dark overview and comotion's names; the guards held on the reference cases (`focus.hunting`, `phone.history`, `look.overview`, `comotion.csv_name`; IDEAS.md AM6-AM9; added 2026-11-20)
+
+**AM6, focus hunting** (`focus.hunting`, `hunting_frames`, `hunting_said`; `camera.shape`'s `flat`; `camera.measure`;
+`report.Case.focus_runs`, `focus_said`, `tau`). On clip A the night point's blur disc grows from about 80 to 360 px
+in area between 5 and 7 s and is back by 10 s, its core near saturation; on clip C the same on a smaller scale. The
+camera step listed "size steps ... not taken as zooms: its position holds" at clip C's frames 118, 141, 184, 205 and
+259, and named nothing, so a reader sees "it pulsed and grew".
+
+*What was measured first* (scratch, the two clips' shapes frame by frame, `camera.shape`): clip A's frames 145-213,
+length 8 -> 34 -> 8 px, width with it (round, median 0.94), the peak near saturation throughout; clip C's 183-205,
+8 -> 26 px, round 0.79. The light in a ring of 40 px held 15 and 10 times its in-focus light there: a core clipped in
+focus (on a colour video, one channel can clip under a grey peak of 150) hides its light, and a phone's exposure moves
+with the scene. So "light kept" cannot be asked of these clips. Nor can a flat top: clip A's disc has 0.44 of itself
+near its top (a pillbox 0.6 or more, a Gaussian 0.20), clip C's 0.1-0.2, a phone's processing drawing a point a
+little out of focus as a peaked blob.
+
+*The rule*, a lens's geometry and nothing fitted: a run of FOCUS_HOLD (4) or more tracked frames (gaps of FOCUS_GAP, 2,
+or less inside it) where the object's length at half its peak is at least FOCUS_GROW (2) times its in-focus length
+(the 25th percentile over the track: four times its area), that begins and ends inside the track (it grows and comes
+back), round (the median width over length FOCUS_ROUND, 0.7, or more: a lens's disc is as round as its aperture; a
+streak, a smear and a blob that takes in a neighbour are long), with no zoom the camera step took inside it, and its
+position held (its offset from the frame's centre does not scale by half the size's ratio in log or more, as a zoom
+about the centre would scale it; not asked within 5 % of the frame's side of the centre). The share near its top
+(`flat`) is said, not asked. The words say "most likely the camera's focus changing": a round body that came near and
+went in a few frames would read the same.
+
+*What follows from it*: the camera step's fields get `focus` (only where found: every other case's fields are as they
+were) and a line beside the size steps ("Once its image swells into a round disc and shrinks back, its position held:
+frames 145-213, from about 8 to 34 pixels long (x4.1). That is how a lens draws a point out of focus: most likely the
+camera's focus changing. Those frames are left out of its size"); a size step inside a run says "the camera's focus:
+see below" for "its position holds"; `size_trend` leaves the run's frames out, and so does `Case.extent`'s measured
+length, which reads it; a looming time to contact (method 33) is not taken (`Case.tau`), and the checklist's closing
+row answers Can't tell, "its image swelled and shrank back, most likely as the camera's focus changed, so its size says
+nothing of an approach or a retreat"; the bottom line says it in two sentences. `flicker`'s own size series is not
+changed (its tau is refused in the report instead), nor is the size the track was followed at.
+
+*Held to*: `tests/test_focus.py`, `test_focus_hunting_on_a_point` (drawn: a point that swells into a pillbox and back,
+its light kept and its core clipped; a peaked round blob; each one run, inside the frames drawn; the camera step's
+line, the size steps' words, the size trend without them; and no run for a streak, a zoom about the centre, a swelling
+that does not come back, one of two frames, a size that holds) and `test_the_report_keeps_focus_out_of_size_and_approach`.
+On the reference cases (scratch probe over the 32 objects' tracks, job 17399, then the reruns below): runs of four
+frames or more that swell twofold and come back exist on PR088's object 2 (frames 5922-5975, a bright feature passed:
+round 0.35-0.54), PR089's object 1 (0.27, 0.39) and PR135's objects 2-6 (birds' blobs taking in a neighbour: 0.39-0.50);
+none is as round as 0.7, and none fires.
+
+**AM7, a copy's history** (`phone.history`, `history_into`, `ASK`; `phone.measure`, `said`; `stages.run_case` after the
+symbology step; `report.Case.copy_said`). `mcdonald phone` exited 5 on all seven ("no timed-metadata track ..."), and
+said nothing else. The containers said a lot: the 720p files have the handler "Core Media Video", brands mp42/isom
+and none of the maker, model and creation tags an iPhone's camera writes into its originals (an Apple export); the
+1080p files the video track's vendor mark FFMP, an `encoder` tag "h264", H.264's Baseline profile and an iTunMOVI
+credits list whose values are its own field names ("studio", "codirector"): an ffmpeg-based editing app; two have no
+sound track; and every `creation_time` is when the copy was made (clip F's copy 3 minutes after clip B).
+
+`history` reads, from ffprobe's tags and the file's own `mdta` keys: `writer` -- "camera" (an iPhone's maker, model or
+creation date, Android's version tag, or a timed-metadata track), "apple" (Core Media without them), "ffmpeg" (FFMP, or
+an encoder tag of ffmpeg's libraries), "encoder" (another that names itself: DVIDS' "Elemental H.264"), or None --;
+`copy` (any writer but a camera); the brand, handler, vendor, encoder, profile; the credits list's placeholders (a
+value equal to its field's name or its singular); whether there is a sound track; the creation time; `said` (the
+sentences); `line` (the report's); and `ask`, the one request, for a phone's file or an app's copy: "The one request
+that would change this most is the original file from the phone's photo library. Ask for it with the date, time and
+place of filming, and the direction the camera faced. From an iPhone, it comes by AirDrop with All Photos Data turned
+on (under Options), or by Export Unmodified Original in Photos on a Mac." `history`'s `consumer` says the file was
+written by a phone or consumer software: a camera's own tags, Apple's Core Media, or an ffmpeg-based app that left its
+blank credits list; not a broadcaster's or a library's transcoder (DVIDS' "Elemental H.264" on every PURSUE video), nor
+ffmpeg alone (a pipeline's). `phone` keeps exit 5 for no record, and prints the history and the ask after its no-power
+line; with a record nothing is added. `run` keeps the history in the ingest step's fields and result only where the
+symbology step found no overlay, there is no record, and the file is a consumer's (`history_into`, called after that
+step), so every case with a display, and every PURSUE video, is as it was; the report then gives one line above the
+conclusion: "This file is a copy, not the camera's original: Apple's own software wrote it without the camera's tags,
+as an export or a share does. Its time, 2026-06-01 16:54 UTC (universal time), is when the copy was made. The original
+from the phone's photo library, with the date, time, place and direction of filming, would let much more be measured."
+Held to: `tests/test_phone.py`, `test_a_copy_with_no_record_says_how_it_was_written` (each writer from drawn tags, the
+CLI's lines with no record and none added with one, `run_case` on a drawn clip with nothing drawn on it), and
+`test_reduction`'s `test_a_copy_with_no_record_says_what_to_ask_for`. `tests/test_phone.py` is not in
+`tools/suites.sbatch`'s list (nor `test_breaks.py`); it was run on its own (all pass).
+
+**AM8, a dark video's overview** (`look.overview`, `level`, `stretch_frame`, `stretched`; `--stretch` / `--no-stretch`).
+The overview shrank each frame by averaging (ffmpeg's scale, or LANCZOS from extracted frames), so a star of a few
+pixels or the night point vanished, and showed the levels as recorded (clip E's sky, at about 2 of 255, is black). The rule
+is set from the frames' own levels: the median, over the tiles shown, of each tile's median grey level, under
+DARK_LEVEL = 16 of 255 (a level an sRGB screen draws at under 0.5 % of white). On the 144 PURSUE videos of the data
+folder (scratch scan, job 17408, the default overview of each) the levels are 0.00-10.50 on 21 and 39.33 or more on the
+rest: the rule falls in a gap no PURSUE video is near. The 21 whose overview is now stretched: DOW-UAP-PR024, PR49,
+PR072, PR073, PR084, PR111, PR114, PR123, PR124, PR125, PR126, PR127, PR159; FBI-UAP-PR001-PR004; LLE-UAP-PR001-PR004
+(night video, or a small picture in a black frame). None is a reference case's video, and no case report shows an
+overview. Of the seven phone clips, six are dark (0.0-3.0); clip D, by day, is 137.5. A dark sheet's tiles are
+stretched from each frame's median to its 99.97th percentile (at least 8 levels apart), raised to the power 0.6, and
+shrunk by the brightest pixel of each block (the block the width over the tile's, rounded up), then resized to the tile;
+a bar of words above the tiles says so and gives the level. The tiles of a sheet that is not dark are made exactly as
+before (the level is read from them), and the JSON's keys `stretched` and `level` are there only where it was
+stretched. A prototype written for those clips gave the idea, not the code. Held to:
+`tests/test_cli.py`, `test_a_dark_clip_has_a_stretched_overview` (a drawn sky at 2 of 255 with a star of one pixel: the
+star at full brightness on the stretched sheet, averaged away with --no-stretch; a clip that is not dark gets the sheet
+it had; the clip not extracted).
+
+**AM9, comotion's names** (`comotion.csv_name`, `measure(name=)`). It wrote `<tag>_comotion.csv` into `--out` whatever
+the frames and baseline, so two calls into one folder overwrote each other (one clip's long baselines had to go to a
+folder of their own). The default call -- the whole clip or `run`'s window, baseline 5, every pair -- keeps its name, so
+no report's link changes; else the frames, `_b` the baseline, `_s` the step and `_r` the annulus are named:
+`<tag>_comotion_256-556_b30.csv`. Nothing else reads the file (grep of src, tests, tools). Held to: `tests/test_cli.py`,
+`test_comotion_names_its_table_by_its_frames_and_baseline` (three calls into one folder on a drawn drifting sky, three
+tables).
+
+**The amateur clips before and after** (scratch only; 7531ede against this branch, the same marks, `run` on four CPUs). Every number in the kinematics, layers, flicker and integrity fields is the same; what changed
+is the camera step's `focus` and `size_trend` (clip A's trend over 221 frames for 289, its stretches 9.5-10.1 px where
+one was 27.4; clip C's over 175 for 198) and the ingest's `history`. In the report: the copy's line above the
+conclusion; the headline's guard sentence; the beat's reason (AM5); the camera row of clip A (Yes to Can't tell) and
+the moves row of clip C (Yes to Can't tell) and of clip A (Can't tell, its words); the straight-line row's addition;
+the closing row (focus); the bottom line (the turn, the comparison, the models and the break out, the guard's and the
+focus's sentences in); the summary's load-factor row (clip A: its NO POWER in the guard's words); the figure's
+caption; the ingest's history line; the camera step's size trend, size steps and focus lines (jobs 17365 and 17816,
+the final code). The strand's notes list every sentence.
+
+**The reference cases before and after.** The 15 staged reference case files (dev-0.6's, 32 objects) rerun by
+`tools/rerun_cases.py --strict` on four CPUs with 7531ede (jobs 17364) and with this branch's code (17575): every object
+reruns to its stored numbers both ways (0 differences), and between the two every report is the same line for line,
+every case JSON field for field, every CSV cell and every picture (scratch `compare.py`: 32 objects, 0 lines, 0
+fields, 0 tables, 0 pictures). Every object's symbology step reads its display (chroma or hue), so `consumer`,
+`nothing_behind`, `copy_said` and AM5's condition are false on all 32, and no focus run is found on any. The code after
+those reruns changed only in words the guard alone prints and in the population's container check; every case JSON of
+both reruns rendered again by the final code gives the same report and the same checklist, reasons, grade and bottom
+line as by the code that ran (scratch `render.py`, job 17817).
+
+**What is left.**
+- The open design point of the phone work (docs/handoff-phone.md): on a sensor's video whose picture held still on
+  screen, the camera row says Can't tell and the moves row "Yes -- about N pixels a second across the picture, which
+  held still". The guard settles it for phones and consumer cameras only. On the reference cases the pair stands as it
+  was, on 8 of the 32 objects (PR097's objects 1-5 and 8, "about 24 pixels a second across the picture"; PR141's two,
+  "... which held still"). Answering Can't tell there too, in the guard's words less its "phone" (a following camera
+  over an empty sky and a still camera over a slow scene both give it), would make the two rows agree everywhere; it
+  changes those 8 rows and nothing else, and is the maintainer's to decide. Decided and built 2026-11-22 (section 118).
+- The kinematics stage's own result lines (the turn with its comparisons, the models, the break) are in the
+  stage-by-stage section unchanged under the guard: they are the stage's record, and quote numbers the fields keep.
+- `flicker`'s size series and its looming reading are not given the focus runs' frames; the report refuses the reading
+  instead. A run that begins before the track does, or is still swelling at its end, is not named.
+
+## 108. The object as its own template: a link for an object wider than a spot that the camera holds (`autolink.follow_by_template`; IDEAS.md AM14, S2; added 2026-11-20)
+
+**What it answers.** One of seven phone clips sent to the maintainer (2026-11-20) was filmed from a car: a dark,
+lens-shaped object some 115 by 35 px that the phone keeps near the middle of an overcast sky while road walls, lamp
+poles and lorries sweep across in front of it, and that grows about 5.5 times as the phone zooms. It moves with the
+clouds round it, so nothing about it moves against the background: `look --propose` over two stretches of it listed
+lorries and poles only, on 0.5.9 and on dev-0.6 alike. And the spot link from marks holds it poorly: at its largest
+spot, 71 px, it follows it on 283 of 415 frames and reaches neither later mark (section 109). A prototype in the
+maintainer's private case folder followed it by normalised cross-correlation of its own pixels, with a fixed floor of
+0.6 and no test of where it took the object up again; it held it on 475 frames of 256-556 and 601-780 (checked by eye),
+wandered onto walls going back from its seed once the object was hidden, and slipped 25-55 px for a frame at a pole
+crossing. This section is that idea in the package: the outline from a mark, the floor from a null, a hidden frame lost
+rather than moved, the object taken up again only where it matches as well as before, and every mark a seed. It is the
+first part of S2 ("the object as its own template; pieces stitched across gaps").
+
+**The outline, from a mark** (`object_box`). The sky round a mark is the median of a square about it (half-side 24 px,
+doubled while the outline reaches its edge, up to 0.45 of the frame's smaller side), on the frame smoothed by a 1-px
+Gaussian. The object's strongest point is the pixel within 6 px of the mark farthest from that sky, darker or brighter,
+whichever stands out more (or as `dark` says). The outline is the connected region about that point that stands out by
+half as much. The sky is then taken again without the outline (grown by 3 px), and the outline made again. Then the
+test that it is an object: its strongest point must stand out of the sky right round the outline by 5 times that sky's
+own scatter (1.4826 MAD), the sky taken in a ring from 3 px plus half the outline's smaller side to 3 px plus all of it
+outside the outline (4 px wide at the least): past the object's own soft edge, and near enough that the square's
+slopes, poles and cloud banks are not in it. The square's own scatter was tried first and refused all three marks of
+section 109 but one, at 0.9 to 1.4 times, for a square 649 px across with a lamp pole, a wall and two cloud decks in
+it; a ring from 3 px out took the object's soft edge into the scatter (5.4 to 7.8 times on the clip, 5.5 to 6.0 on the
+drawn lens); the ring kept gives 11 to 17 and 5.6 to 6.4. A mark is also refused where the outline is under 3 px across
+in either direction (a point: the spot link's object), and where it runs on past the largest square (a cloud bank, the
+ground, the frame's edge); the reason is said. The test does not tell an object from a puff of texture that stands out
+as well: of 272 marks placed at random on the drawn sky of section 109, away from the object, the poles and the wall,
+12 were taken (puffs 23 to 112 px across, 5.2 to 11.8 times their ring's scatter; the lens's own marks 5.6 to 6.4). A
+puff that stands out of its sky is a thing a link can follow; whether it is the object is the marks' to say. The
+object's centre is the outline's centroid, each pixel weighted by how far it stands out, not its box's centre: on the
+drawn clip of section 109 the three marks' box centres, whole pixels at three zooms, put the track's offset from the
+drawn shape 1.06 px apart, the centroids 0.69 px.
+
+**The template and the match** (`_template_of`, `_match`). The template is the frame on the outline's box grown by a
+quarter of its size on every side (the object's edges and the sky by them), at the frame's own pixels up to 128 of them
+on its longer side, and on a coarser grid for a larger object (step q = its longer side over 128), so that a zoomed-in
+object costs what a small one does: on clip D the marks at 500 and 700 have boxes 198 and 334 px wide (section 109
+for the time). On each frame the picture is resampled onto the template's grid at scale s (bilinear; smoothed first by
+sqrt(s^2 - 1)/2 px where s > 1, so that a zoomed-in object is seen as a smaller copy would be) over a window that
+reaches half the object's present width (12 px at the least) beyond where it should be. There the zero-mean normalised
+cross-correlation (`forensics.zncc`) is taken at five scales, s times 1.03^-2..2: the best place to a fraction of a
+pixel (`forensics._par`), and the best scale by the same parabola on its logarithm. Where it should be: the last place
+plus the velocity, half-updated by each step, and after a lost frame the marks' velocity, as `_link_held` does. After
+lost frames the window reaches up to four times as far and the scales run to 1.03^+-8, never past half the frame.
+
+**Held, lost, and taken up again** (`_template_pass`). A frame is held where its best score is at least the floor and
+no more than three spreads below the object's own level: the level is the median of its last 30 held scores, the spread
+their 1.4826 MAD, 0.01 at the least (a drawn clip's scores can agree to the third decimal). Until five frames have been
+held from a mark, six spreads are allowed: the level is not yet known well, but the floor alone is too low (on clip D
+a lamp head over the object three frames after a mark let the match slip 31 px at 0.77, where the object had scored
+0.99 and 1.00, and the floor was 0.735). Anything else is a lost frame: something in front of the object, or the object
+gone. A lost frame does not move the track, and the object is taken up again only where it matches as well as before:
+the same rule, with the level from before the loss. A pass ends 40 lost frames in a row after the last frame it held
+(the link's `max_gap`). A held frame at or over the level refreshes the template by a tenth (the frame's pixels at the
+matched place and scale), so that a slow change of the object's look is followed and a frame partly hidden never enters
+it.
+
+**The floor, from a null** (`template_null`, `_floor_of`). On each marked frame the template's score at every placement
+that does not touch the object's box is cut into squares the size of the search, and the best of each square kept: what
+the search would take if the object were not there. The floor is the 99th percentile of those bests where there are 100
+or more, else the largest: a search over background reaches it about once in a hundred, or not at all on the marked
+frames. It is measured at each mark's own scale and on the marked frames only; a frame on which something else comes up
+beside the object is not in it, and that is what the object's own level is for.
+
+**One reference for every mark** (`_tie`). Each mark's outline is its own: its centroid and its box sit a little
+differently on the object from another mark's, a soft edge at another zoom against another sky. On clip D the pass
+from the mark at 330 arrived 6 px from the centroid of the mark at 500, whose box is 198 px wide, and the passes from
+the two disagreed by more than the tolerance below on 46 frames, each following its own mark's point faithfully. So
+where the forward pass from mark a and the backward pass from the next mark b hold frames in common, b's reference is
+tied to a's: the median offset between the two passes, in b's box widths, and the median ratio of their box widths.
+Chained from the first mark, every mark so tied gives its positions and boxes in the first mark's terms. Where the two
+passes share no frame (the object hidden longer than both waited), b keeps its own reference and the marks after it are
+tied to b: those pieces of the track are not joined (S2's "pieces stitched across gaps", still to do). The track file's
+head lists how many frames tied each mark. On the drawn clip the tie took the worst box against the zoom from 2.4 % to
+1.4 % where nothing is near the object.
+
+**Joined as the spot link's are** (`_merge_template`). Between two marks, the forward pass from the earlier and the
+backward pass from the later, both in the first mark's terms. Where both hold a frame and agree within 2 px or a tenth
+of the box's smaller side, the frame is "template"; where they do not, "disputed", and the nearer mark's place is kept.
+Back from the first mark and on from the last, the one pass. A mark's own frame is its own outline (in the first mark's
+terms). Arrivals are as the passes found them: how far the forward pass from one mark lands from the next mark's own
+centroid. Every frame carries its box (the mark's box times the scale), its scale against the first mark's box, and its
+score. The object's size for the stages after (`Link.size`, the case's `object_size_px`) is the median over the frames
+of the square root of the box's width times its height.
+
+**What reads it.** The track file gains four columns, `w_px`, `h_px`, `scale` and `score`, and its head says how the
+track was followed (`detector_of` reads its size and shade back). `boxes_of` reads the box; the track sheet draws it
+where a track has one, with an inset of the square round it (1.25 times its longer side, shown 128 px across) and the
+contrast of the box's inner half against the frame round the box, where a circle 9 px across measured a large object
+against itself; the link's strip crops round the box. Every other reader takes the file's frame and position columns as
+from any track.
+
+**When it is used.** Only when asked for: `link_from_marks(follow="template")`, `mark --no-window --link --follow
+template`, and `run --marks M --follow template` (or `--each`); with `follow="auto"` (`--follow auto`) it is tried
+where the spot link and the motion link both decline. `run` records `--follow` in its command, so `share rerun` follows
+the same way. With `follow` not given, nothing a link, a case or a report does changes: no default moved, and no
+existing track file has the box columns (section 109).
+
+## 109. The object as its own template: what it was held to, on drawn clips and on the phone clip (`autolink.follow_by_template`; IDEAS.md AM14; added 2026-11-20)
+
+**The drawn clip** (`tests/test_measurement.py`, `HeldLens`; drawn in the test, no footage). A dark lens 60 by 16 px
+where its shading is half gone, its lower half drawn darker, soft-edged, on a textured sky (smoothed noise, 8.3 DN
+across it) that moves with it; held near the middle of a 320 by 240 picture with a few pixels of shake; the camera
+zooms 1.5 times over 90 frames; two bright poles 10 px wide sweep across at 36 px a frame and pass in front of it on
+frames 20-22 and 48-50, and a bright wall rises over it, hides it on 61-73 and falls away; noise 2 DN a pixel. Three
+marks as a person would click them, 3-4 px off its centre, on frames 10, 40 and 85.
+`test_an_object_the_camera_holds_is_followed_by_its_own_picture` (15 checks):
+- 71 of 90 frames held; every one within a quarter of the object's height of the drawn shape's centre (worst 3.1 px,
+  the object 14-23 px tall: the outline's centroid is not the shape's centre, as its lower half is darker), and that
+  offset steady as the object grows (spread 0.68 and 0.74 px in the first frame's pixels);
+- every frame where a pole or the wall hides a sixth of its outline or more is lost (21, 49 and 61-73), none taken up
+  somewhere else, and every other frame lost (20, 22, 48, 50) has a pole on the sky within 1.5 times its outline;
+- taken up again on 74, the first frame after the wall, and followed to the end;
+- its box grows with the zoom to 1.4 % where nothing is near it and 4.9 % on frame 74, where the wall's edge is inside
+  the template's margin (bound 3 % and 8 %);
+- the floor (0.707, the largest of 36 background windows) below the object's level (0.996);
+- the marks 2.8-5.0 px from the track, the passes arriving 0.06 px from the next mark, the two later marks tied to the
+  first by 26 and 28 shared frames, and the only concern the lost frames;
+- `follow="auto"` with no spot size to try gives the same track; the ordinary link on the same marks is as it was (dark
+  spots 31 px, 28 of 83 frames, "one mark has no track under it") and never says "template"; a `follow` that does not
+  exist is refused; two marks on the sky link nothing and say why.
+`test_a_template_track_says_its_box_to_the_sheet` (4 checks, on its first 30 frames written as a lossless video): the
+track file's head and its box on every frame, read back by `read_track`, `detector_of` and `boxes_of`; the sheet's box
+drawn at the object's edge, and its contrast measured inside the box (median 75 DN, where a circle's gave 70).
+`tests/test_cli.py`, `test_an_object_followed_by_its_own_picture_from_the_command_line` (5 checks): `mark --no-window
+--link --follow template --json` on that video exits 0 with the envelope, says how it was followed, and writes the box
+columns; `--follow` without `--link`, and on `run` with a track and no marks, are usage errors with a sentence.
+
+**The test for an object, on marks placed at random** (`object_box`, the strand's probe, job 17672). Of 272 marks
+placed at random on the drawn sky away from the object, the poles and the wall, 12 were taken as objects: puffs of the
+texture 23 to 112 px across standing out of their ring 5.2 to 11.8 times its scatter. The lens's own three marks stand
+out 5.6 to 6.4 times. So the test refuses most marks on bare sky, and says why, but a puff of cloud that stands out of
+its sky is a thing a link can follow: whether it is the object is for the marks to say.
+
+**The phone clip** (clip D, one of the seven sent to the maintainer; read in place by scratch jobs only, nothing of
+it in the repository; the strand's notes hold the jobs). 720 by 1280, 30 frames a second, frames 256-780. Three marks
+placed by an agent on the object's darkest part, read off `mcdonald look --frame N --at X,Y`: frames 330, 500 and 700.
+The frame 341 the brief named was refused, and rightly: a lamp pole's head crosses the object's right end there, and
+the outline runs down the pole ("nothing at the mark stands out of the sky right round it by 5 times that sky's own
+scatter (at most 1.4 times)"). The outlines: 90 by 20 px at 330, 198 by 48 at 500, 334 by 84 at 700, standing out of
+their rings 11 to 17 times. `mark --no-window --link --follow template` (merlin, 4 CPUs, 107 s with the frames'
+extraction):
+- 445 of the 525 frames held, from 257 to 780. Lost: 256, 262-265 (a bridge pillar), 282-284 (a pole), 337-341 (the
+  lamp crossing the brief names), 385-388 (a pole), 540-542 (a lamp pole), 556-604 (under a bridge, then half out of
+  the frame's left edge: the passes found it there at 0.71-0.91 against a level of 0.96-0.97 and did not take it),
+  646-649, 703-705 and 752-755 (lamp heads). The track sheet, looked at page by page, has the box on the object on
+  every frame held; on 257-261 the bridge deck covers its lower half and the box sits on what shows.
+- Scores: median 0.996, lowest 0.953; the floor 0.735, from 119 background windows (their 99th percentile).
+- The mark at 500 tied to the first by 160 frames; the mark at 700 not tied (no frame across 556-604 is held by both
+  passes), so 601-780 is a piece in its own mark's terms. One frame disputed (487); before the tie, 46.
+- Against the prototype's track (its own legs, 256-556 and 601-780; 443 frames both hold): 14.2 px apart at the median.
+  That is a constant offset of the two definitions of the object's centre, -0.08 box widths across and 0.01 to 0.03
+  down (the prototype was seeded on a box 15 px right of the object's middle, the pole's head in it): with each piece's
+  offset taken out they agree to 0.8 px at the median (90 % within 1.8 px) on 257-556 and 1.5 px (3.1) on 601-780. The
+  largest difference left is 27 px on frame 342, where the prototype slipped at the lamp, and 4.8 px elsewhere. The
+  size in the picture grows 6.5 times (0.65 to 4.25 of the box at 330) where the prototype's grew 5.5 times; their
+  ratio wanders from 1.07 to 1.21 inside the first piece, and the second piece, untied, sits at 1.26-1.38: which scale
+  drifts is not known from this clip.
+- Before the early-frame rule (2f5e6b5), frame 703, three frames after the mark at 700, slipped 31 px at a score of
+  0.77 with a lamp head over the object, and was held: only the floor applied until five frames had set the level. Now
+  it is lost with 704 and 705.
+- The ordinary link from the same three marks (dev-0.6's, unchanged here): dark spots 71 px wide, 283 of 415 frames,
+  304-718, 11 px from the prototype at the median; it reaches neither the mark at 500 nor the one at 700.
+- `run --marks M --follow template --n0 256 --n1 780 --skip integrity` (merlin, 4 CPUs, 541 s; integrity is left out
+  because it decodes the whole video and had no power on this clip in the private case): every stage ran and none
+  raised. The track sheet (seven pages) draws the box on the object. Its report: "No physical conclusion. The object
+  moved about 20 pixels a second against the background."; in its reasoning the object moves 3 px/s against the
+  streaked layer and 9 px/s against the evenly textured one; the size the stages took is the template's box, 94 px (the
+  median over the frames of the square root of width times height); the flicker stage measured over the longer stretch
+  held, 257-555, with an aperture that follows an object wider than a point; no beat of its own. The camera stage read
+  one size step, at 357, and took it for no zoom, where the template's scale grew 6.5 times over the track: the stages
+  do not yet read the template's scale (below).
+
+**Nothing else changes.** No default moved, and no code a link without `follow` runs was changed: every new line of
+`autolink` sits behind `follow == "template"` (or `"auto"` after both other ways declined, where the old sentence is
+kept word for word), the track sheet's box only where a track file has box columns, and `run`'s and `mark`'s flag only
+where given. Held, each against a `git archive` of 7531ede run on the same inputs on arthur:
+- `tools/find_rank.py --link`, its 11 cases (jobs 17356 before, 17668 after on 2f5e6b5): every line the same, rank,
+  scores, link and summary; only each case's seconds and the frames' folder differ. 7:10 and 7:23 wall on 8 CPUs.
+- The fifteen reference case files as staged for dev-0.6 (`/hugespace/local/mcdonald-cases-dev06/files`),
+  `tools/rerun_cases.py --strict` (arrays 17355 before, 17669 after on 2f5e6b5): every file reruns to its own numbers
+  both ways, and the 812 files the reruns wrote are the same before and after: every case's fields by
+  `rerun.compare_cases`, every other JSON key by key, every report and table line by line (absolute paths masked),
+  every figure pixel by pixel (the strand's `compare_ref.py`; 0 differences on all 15).
+- The suites, `tools/suites.sbatch golden` with the footage, on the CPU: all 29 pass on 2f5e6b5 (job 17667) and on
+  b83bcae (job 17957). Every count is dev-0.6 4d9287e's (job 17305) but test_measurement, 796 to 815 (the 19 checks
+  above), and test_cli, 140 to 145 (5): gui 803 and 1 skip, gpu 203 and 1 skip, golden 266. No card code was touched.
+
+The last commit of code (b83bcae, the early-frame rule) changes `_template_pass` alone, which only `follow_by_template`
+calls: find_rank and the reference cases, run on 2f5e6b5, do not reach it. The drawn tests (19 of 19, job 17775) and
+Clip D above are b83bcae's.
+
+**What is left.**
+- *Pieces stitched across gaps* (the rest of S2). Where no frame is held by both passes about a mark (clip D's
+  556-604), the pieces either side keep their own marks' references: positions offset by a few hundredths of the
+  object's width and boxes by some percent (the second piece's scale stands 1.26-1.38 over the prototype's where the
+  first stood 1.07-1.21). A tie across the gap by the template itself (the first mark's template matched on the next
+  piece's mark frame) would join them.
+- *The stages do not read the template's scale* (section 120 takes it up, 2026-11-22). The size they take is one
+  number, the box's median; the camera stage reads the zoom from its own size steps and found none on clip D, where the
+  box grew 6.5 times. The template's scale on each frame is a direct reading of the object's size in the picture (zoom
+  times approach), for the camera stage and the time-to-contact row to take; neither is changed here, as both are other
+  strands' and other reports' ground.
+- *The window* has no way to ask for it (`l` links as always); a choice beside it, or `auto` as the window's default
+  once a person has looked at more clips, is the maintainer's.
+- *Find* does not use it: an object that moves with its background is still not listed, and the marks come from a
+  person or an agent (`look --frame N --at X,Y`).
+- *Cost*: `mark --link --follow template` took 107 s on merlin's 4 CPUs for 525 frames of 720 by 1280, the frames'
+  extraction included (the passes run one after another in one process); the link alone took 302 s on arthur before the
+  template's grid was capped at 128 px. The passes could run side by side.
 ## 110. One object found at different times: rows joined on the link's say (`propose.joined`, `link_reaches`; IDEAS.md TU1; added 2026-11-22)
 
 **What it answers.** Find's pieces are chains at constant screen velocity, and its two joiners keep to that: `things`
@@ -10605,11 +14895,13 @@ until then.
   (of the 18 development objects still followed twice, seven are such small objects). `several.same_things` still
   says so after they are followed, where their tracks meet.
 - A large body found as several parts at the same time stays several rows (ten helicopters and an airplane of those
-  18): the parts are different spots, and this step is about one spot at different times.
+  18): the parts are different spots, and this step is about one spot at different times. (Since 2026-11-28 a later
+  step takes such rows as one where their outlines in the picture are one patch: section 128.)
 - A link can go from one object to another where they cross. For a false join it must do so going forward and going
   back. None was seen in the 566 pairs; flocks whose members cross are where to look.
-- `mcdonald batch` asks for its lists without the step (`join=False`): what is one object in a batch is its own rule
-  (`long_lived`, `merged`), recorded with what it made, and the tables made so far are held to it.
+- `mcdonald batch` asked for its lists without the step (`join=False`) until its rule's version 2 (2026-11-28, the
+  maintainer's B5; section 124): what is one object in a batch is its own rule (`long_lived`, `merged`), recorded with
+  what it made, so turning the step on there is a new version of that rule, and each table says which made it.
 - The lists shown while a search goes on are not joined; the last is.
 
 ## 111. Starting a case over, and the count the one press keeps to (`mcdonald clear`, `clear.set_aside`, `auto_qt.AutoRun.outdated`; IDEAS.md TU2, TU3; added 2026-11-22)
@@ -10784,7 +15076,9 @@ one undo takes the marks and the record back.
   wherever a spot is under the next mark: on the drawn video of two discs, one disc's marks joined with the other's,
   five frames on, are "passed through" (test_cli holds what the report says there). "The track does not join them" is
   the strong reading: no spot under the other object's mark, or a link lost on the way. Hence the sentence that no
-  test here checks that they are one object.
+  test here checks that they are one object. (Since 2026-11-28 each seam is put to Find's own test of two rows, the
+  link followed on from one object's marks alone: section 127. Where that test is made, the report says what it
+  found in place of "passes through the marks of both".)
 - A seam is read only where the marks of two objects are next to each other in time. Marks that interleave make a
   seam at every change, each said.
 - A track given with `--track` and no link's header has no arrivals: the seam is then read from the track's distance
@@ -10796,3 +15090,2468 @@ conclusion with "passes through the marks of both"; then joined with the other d
 them"; a group's member, a group with members, a number that is no object and `--same` without `--each` refused)
 and test_gui `drive_same_object` (the card's button and its one line with no dialog, Cancel, Join them, the run, one
 card and one report after, the list, the line under the button; Find's two ticked rows taken as one, saved, undone).
+
+## 114. The sky for a time and a place, and a plate solve with no time or place (`sky`, `platesolve.solve`, `platesolve.solve_field`; IDEAS.md AM15-AM17, F37, F39, F53; added 2026-11-22)
+
+**What it answers.** Two questions a night clip raises once its stars are found. With no time and no place: which stars
+are these? That gives the camera's angular scale k (pixels a degree) from the stars themselves, the field of view, where
+the camera pointed, and the object's path on the sky in degrees a second. With a time and a place too: where was that in
+bearing and height, what else was in the sky (the Sun, the Moon, the planets), and from what height would something on
+the object's line of sight be lit by the Sun? The maintainer, 2026-11-22: "would it help for mcdonald to also include an
+astronomy engine? If the date/time and lat/lon are known, then it may be helpful in some cases to know the position of
+stars."
+
+**The engine, vendored.** Astronomy Engine by Don Cross (MIT), its Python edition 2.1.19 as released on PyPI, is
+`src/mcdonald/_vendor/astronomy.py`, unchanged (SHA-256 5f3a17c0b14290d084eeb0d29b00b3139cd1703a8d30fa5eb141398a24719261;
+the wheel's 232ba7dd2bbf42225c48be6721b676e8c6c079dbd4588d2781dfa68adcb6f67f is PyPI's own digest). One pure-Python file
+(10,573 lines) that imports only the standard library (math, datetime, enum, re, abc, typing): no file, process or network
+call. Vendored rather than a dependency, so that the package needs no download and the suites run it: the maintainer's
+decision (2026-11-22), as are the Yale catalogue rather than HYG and satellites as a hook only in this round. The
+licence is in the file's head and in `THIRD_PARTY_NOTICES.md`. `sky` is the one module that calls it. The engine computes the Sun, the
+Moon and the planets with light time and aberration, precession and nutation (IAU 2000B), sidereal time and the
+standard refraction (Saemundsson's); its stated accuracy is about an arcminute. One fault found: its
+`InverseRefractionAngle` never returns for a height of exactly 90 degrees (the refraction there is -3e-5 degrees, and 0
+above 90, so its iteration swings between the two); `sky.hor_vector` takes no refraction out above 89 degrees, where it
+is under 1.1 arcseconds.
+
+**The bright stars, shipped.** `src/mcdonald/bright_stars.csv` (425 kB): the Yale Bright Star Catalogue, 5th revised
+edition (Hoffleit and Warren 1991, CDS V/50; read from the ADC ASCII copy at the Smithsonian Telescope Data Center,
+`ybsc5.gz`, SHA-256 3dc44b1e90be8fbe5bcc7656032560f51275f985c7e3f783c9028e1838ec7bed; CDS itself did not answer from here),
+every entry with a J2000 position and a V magnitude: 9,096 stars (the 14 novae and galaxies kept for their numbers have
+none), 8,404 of them to V 6.5, the faintest 7.96. Columns: HR, RA and Dec (J2000, epoch 2000, to 0.00001 degree, under
+the catalogue's own 1-arcsecond precision), the proper motions (mu_alpha cos delta and mu_delta, arcseconds a year), V,
+the Bayer or Flamsteed name, and the IAU proper name where the star has one (341, joined on HR or HD from the IAU Working
+Group on Star Names' list of 2022-04-04, SHA-256 84fac0c90f1b19abc491c2793469e0caa7b003ad1bc93a790ca41147010d0eb0). Not
+HYG (CC BY-SA). File SHA-256 75e8d718ae457e939917ad35c7a6f34972c055ef246d87df0b533903e643bbbc, held in tests/test_sky.py.
+A star's place at a time: its J2000 vector moved by its proper motion (a straight step in the tangent plane), by the
+Earth's velocity from the engine (annual aberration, to first order: up to 20 arcseconds), then turned to the horizon by
+the engine's own rotation (`Rotation_EQJ_HOR`: precession, nutation, the Earth's turning), and lifted by the refraction.
+Parallax (0.1 arcsecond at most) and diurnal aberration (0.3) are left out.
+
+**`mcdonald sky`** (`sky.measure`). Given a time (UTC) and a place (latitude, longitude, height): the Sun's height and
+the light it means, from its geometric height (no air), as JPL Horizons marks it: day above -0.833 degrees (its upper
+limb on a sea-level horizon with the standard refraction; a site higher up sees it a little longer, and Horizons, which
+uses the visible horizon of a raised site, marks day lower), civil twilight to -6, nautical to -12, astronomical to
+-18, then night. The Moon's height, bearing, phase and the share of it lit; the planets from Mercury to Uranus with their
+magnitudes (the engine's); the catalogue's stars above the horizon to `--vmax` (2 by default; all of them in the JSON);
+each with its rate across the sky and its direction, read from two places a minute apart (degrees clockwise from
+straight up as seen facing it; 90 is toward a larger bearing). With no time or no place it has NO POWER and exits 5.
+
+**What lay near a direction, and the chance of it** (`sky.near`, `sky.chance`; IDEAS F37). With `--at AZ,ALT` (as
+seen), or `--field` (a plate solve's field from `mcdonald stars --json`: its centre at that time, half its diagonal as
+the radius): every star, planet, the Moon and the Sun within the radius, nearest first, each with its separation and
+the chance that a random line of sight has a body at least as bright that close. The chance is computed for that time
+and place: 200,000 lines of sight spread evenly over the sky above ALT_MIN = 10 degrees (the single-camera survey's
+choice; above the horizon where the direction asked is lower), the same every time (a fixed seed), and the share of them
+with such a body within the separation; where fewer than 20 hit, the bodies' caps added up over the sky's area (an upper
+bound, an overlap counted twice). A position alone never identifies: the report's sentence names the nearest body, its
+chance, and says that its place alone does not say the object is it. With `--rate` and `--heading` (the object's motion
+across the sky), each body's own rate and direction are set beside it: every star and planet crosses the sky at the
+Earth's turning, 0.0042 degrees a second at most, toward the west.
+
+**Sunlit or not** (`sky.sunlit`, `sky.shadow_exit`; IDEAS AM17, F39). For a direction, a time and a place: the least
+height at which a point on that line of sight is in sunlight. The Earth is a sphere whose radius is the place's distance
+from the Earth's centre less its height (the engine's observer vector on the WGS-84 ellipsoid); the Sun is the engine's
+(geocentric, with aberration). The shadow is the cylinder of that radius behind the Earth, widened on each side by the
+Sun's angular radius (0.2666 degrees) times the distance behind it for the Sun's whole disc, narrowed for its first
+limb. A line of sight that starts in the shadow leaves it once (the shadow is convex), found by bisection to a
+millimetre; the height there is the answer. `daylight` where the place itself is lit; `never` where the line stays in the
+shadow; `ground` where it meets the Earth first. No air: the light that grazes the ground is lost in it, so the real
+edge is somewhat higher, and a satellite lit by the Sun is above the stated height.
+
+**Satellites: the hook** (`sky.satellites`, `sky.lit_point`, `sky.tle_source`). Satellites themselves are the next
+piece of work, by the maintainer's choice (2026-11-22). Where they plug in: a source is a callable that gives, for an
+engine Time, each satellite's name and geocentric place in km in the J2000 equator's frame (what SGP4 gives, turned
+from TEME of date to J2000: the source's work). `satellites(t, place, source)` makes each a body of the sky in the
+planets' form: bearing and height as seen, its J2000 place as seen from the place, its range and height, its rate
+across the sky and its direction from its place one second later, and whether it is lit: `lit_point`, the same
+shadow as the sunlit height's (`in_shadow`: the Sun's centre past a sphere of the Earth's mean radius, no air).
+`measure(source=...)` lists those above the horizon, and `near` searches them beside the stars and planets; a
+satellite's brightness is not known, so its chance is that of any of the satellites given lying that close (with
+`--rate` and `--heading`, its rate and direction beside the object's: the single-camera survey measured 25 % of lines
+of sight with some catalogued satellite within 2 degrees, 0.02 % when rate and direction must agree too).
+`--tle FILE` calls `tle_source`, the stub SGP4 replaces: in this version it reads nothing and says satellites are not
+part of it, and the `sgp4` package is not a dependency. Elements for a past date need Space-Track's account.
+
+**The plate solve** (`platesolve.solve`; IDEAS F53, AM16). Blind, in right ascension and declination: no time or place.
+1. *Patterns.* The N_IMG = 10 brightest points of a frame (`stars.points`), every triangle of them whose sides are each
+   at least 5 % of the picture's diagonal. The focal length f is unknown, so it is tried on a grid F_STEP = 1.08 apart
+   from a diagonal field of 140 degrees to one of 4 (57 values): at each, the points become directions (a pinhole camera,
+   the principal point at the picture's centre) and each triangle's sides become angles on the sky, its key the two
+   shorter sides over the longest (its shape) and the longest's log (its size, weighted so that SHAPE_TOL = 0.01 and
+   SCALE_TOL = 0.6 ln F_STEP are one box). Angles, not pixels: a similarity of pixels holds only on a narrow field, and a
+   phone's is 60 degrees across.
+2. *The catalogue's triangles* (`index`, built once: 447,107 triangles, about a second). For each field size of BANDS
+   (120, 60, 30, 15, 7.5 and 3.75 degrees across), the brightest stars such that a circle that size holds PER_FIELD = 15
+   of them on average (from 60 stars at 120 degrees to all 9,096 at 7.5), and each star with every pair of its
+   NEIGHBOURS = 12 brightest neighbours within half the size; each triangle keeps its N_CHECK = 6 brightest other
+   neighbours for the cascade. A k-d tree on the keys.
+3. *Hypotheses.* Every picture triangle at every f against every catalogue triangle in its box, gathered first, so that
+   their number H is known before any is tested (about 100,000 to 260,000), and tried with the brightest points first.
+   Each is posed (`_posed`, 4,096 at a time): the rotation that carries the three stars onto the three points (Kabsch),
+   with f made again from the triangle's own spread three times (the grid's f is up to half a step off, and over a wide
+   field that alone misplaced the stars far from the triangle by more than they may miss: the first version refused a
+   clean drawn field), kept where the three land within 3 px and 1.5 % of the triangle's longest side and f stays in its
+   cell. Then the cascade: the triangle's six check stars placed, and the hypothesis tested in full only where two of
+   those inside the picture land on a point (within TOL0 + TOL_GROW times their distance from the triangle). The cascade
+   can only refuse; it took a refusal from 257 s to 10-14 s on merlin.
+4. *The test, from a null.* Under the pose, the catalogue's stars that should be in the picture, the brightest
+   PREDICT = 1.5 times as many as the picture has points, are placed, and each matched to a point within TOL0 = 2.5 px +
+   TOL_GROW = 2 % of its distance from the triangle (the pose of three stars is rough far from them). The triangle's own
+   three are not counted. Under no true match the points are scattered at random: each star finds one within its
+   tolerance with the chance n pi tol^2 / (W H) (n the points less three), so the count is Poisson with mean lam, their
+   sum. The pose is taken where P(count >= matched) <= ALPHA / H, ALPHA = 1e-3: at most one picture in a thousand with
+   no true solution solves, over every hypothesis it could try (Bonferroni), if the Poisson model holds; the null below
+   measures how far it does. And never on fewer than MIN_MATCHED = 4 beyond the triangle, a floor read from the null
+   (section 115), not judged. Never a k from no stars: a picture that does not solve says why ("no pattern of the stars
+   matched: H hypotheses tried, and the best matched m stars beyond its triangle where chance gives lam (it would need a
+   chance under ALPHA / H)"), and k stays unknown.
+5. *The fit.* Pointing (a rotation vector), and log f by least squares on every star matched (soft L1, scale 1 px), the
+   stars matched again within 2.5 px or three times the fit's own scatter, fitted again; then the lens's radial term
+   (as `stars.undistort`: k1 at the corners over the half-diagonal) where ten stars or more are matched, kept only where
+   it lowers the misfit by more than DIST_CHI2 = 10.83 of its own scatter and lies inside +-0.15, as `stars` does. A
+   mirrored picture (east and west swapped) does not solve: the pose is a proper rotation; that is one of the nulls.
+
+Its outputs: k (pixels a degree and a radian, at the picture's centre), the field across, up and down and on the
+diagonal, the centre's RA and Dec (J2000), the roll (the picture's up, degrees east of north), every star matched (HR,
+name, V, its point, its miss), the scatter, H, the hypotheses tried, the chance and the rate it was held to.
+
+**In `stars`** (`platesolve.solve_field`, `stars.measure(plate=True)`; on in the command, `--no-plate` to skip; off in
+the function, so no caller's numbers move). The frames are solved, not the star map: on a camera that turns, the map is a
+mosaic held together by shifts, turns and zooms, which a wide field's projection does not obey (clip E's kept k1 of
+-0.129 in section 105 was that). Each part of the field that shares no stars with the others (`stars`' parts) is its own
+sky: the longest first, the frame with the most points in each of TRIES = 5 stretches of a part tried blind until one
+solves, at most MAX_BLIND = 12 tries in all and none on a part under MIN_PART = 25 frames, each held to ALPHA over their
+number, so that the clip is held to ALPHA. The stars matched name their tracks; then every frame of the part, outward
+from the solved one, is fitted onto the named tracks its points belong to (the turn, and f where five stars or more are
+named: a phone zooms; the lens's term the blind solve's), robustly (a star that misses by more than 3 px, or four times
+the typical miss, is left out); and a frame's other points within 3 px (or three times its scatter) of a catalogue
+star's place name their tracks, so that stars entering the field as the camera pans are taken up. The object and the
+tracks that are it never take a name. The object's place on the sky in each frame is its pixel through that frame's
+pose. Its rate: a straight line in time through those places on the plane about the path's middle in the azimuthal
+equidistant projection (angles from the middle kept: the gnomonic one stretched a 4.5-degree drawn path by 0.05 %), its
+error as `stars._line`'s; the heading in degrees east of north. Where neither `--fov` nor `--graticule` is given, the
+rates in pixels a second become degrees a second with the solve's k at the first fitted frame's zoom (`k_ref`), and
+`k_from` says so.
+
+With `--time` (the first frame's, UTC) and `--place` too (`stars._sky_here`): the solved frame's centre in bearing and
+height, where the zenith lies against the picture's up, the horizon across the picture (bearings every 0.25 degree at a
+seen height of 0, through the frame's pose; none where it is out of the picture), the Moon and the planets placed in
+it (their J2000 places as seen from the place, with aberration); a point within 3 px of one (or three times the frame's
+scatter) is said to sit at its place, with the chance of a body that bright that close (`sky.chance`); the object's path
+in bearing and height, its rate against the horizon, and the least sunlit height on its line of sight at the middle of
+its path.
+
+## 115. The sky and the plate solve: what they were held to, and what was left (`sky`, `platesolve`; IDEAS.md AM15-AM17; added 2026-11-22)
+
+**The engine against independent numbers** (tests/test_sky.py; the strand's `scripts/check_engine.py`). JPL Horizons
+(the API, observer tables, fetched once on 2026-11-22; DE441, mar099, jup365_merged; stored in the test): the Sun, the
+Moon, Mars and Jupiter at three times and places (Boulder, 1.6 km up, 2026-11-20 03:00 UTC; Cape Town, 2026-03-15 12:00;
+Tokyo, 2027-01-05 18:30), their astrometric J2000 places, apparent places of date and airless bearing and height: the
+worst misses 1.9 arcseconds for the Sun, 16.2 for the Moon (its astrometric place; 4.3 apparent, 3.7 in bearing and
+height), 2.2 for Mars, 4.7 for Jupiter; the magnitudes within 0.07. Two stars against astropy 7.2 (ERFA, the IAU SOFA
+routines), airless, from the catalogue's own places and proper motions, at the same three: Vega and Arcturus (the bright
+star with the largest proper motion) within 0.1 to 1.0 arcsecond. The twilight through one dusk at Boulder in 5-minute
+steps: every one of the 24 steps Horizons marks civil, nautical, astronomical twilight or night is said the same, and
+the Sun's height is within 1.6 arcseconds at every step.
+
+**The shadow on drawn geometry.** Straight up with the Sun d degrees down, sunlight starts at R (1 / cos d - 1): 35.09,
+142.33, 327.87 and 985.60 km for 6, 12, 18 and 30 degrees, to the metre; a slanted line where the cylinder's closed
+form says (1,146.810 km); the Sun up: lit from the eye; the Sun straight below: never; a line into the ground: ground;
+the first limb, the centre and the whole disc at 317.8, 327.9 and 338.0 km for 18 degrees. At Boulder at 01:15 UTC
+(the Sun 18.08 degrees down), straight up: 329.2 km against the sphere's 330.7 (the place's up is the ellipsoid's, 0.19
+degrees off the sphere's radius there).
+
+**The plate solve's null** (the strand's `scripts/null_solve.py`, merlin arrays 18498 and 18729; 1,200 pictures with no
+true solution). Random point sets (15-80 points scattered evenly over 1920 x 1080, 1280 x 720, 1024 x 768 and 480 x 272
+pictures, their lights drawn), real fields of the shipped catalogue drawn and mirrored left to right (real patterns, no
+proper turn onto the sky), and real fields with their points' x places shuffled among them (their counts and lights
+kept, their shapes lost): 400 of each, none solved. A refusal takes 17-28 s on merlin at the median (about a quarter
+of that on arthur), for 80,000 to 260,000 hypotheses. How near they came: the chance times H (Bonferroni-corrected,
+to be held under ALPHA = 0.001) fell under 0.01 on 1 of the 1,200 and under 0.1 on the same 1, where an exact Poisson
+model with Bonferroni's bound allows up to 12 and 120: the threshold is conservative. That one was a mirrored field
+of 8 points with 3 stars beyond its triangle (mean 0.0057, corrected 0.0025, 2.5 times ALPHA): MIN_MATCHED = 4 comes
+from it. With 4 or more matched the nearest was 0.17 in the first 600, 0.45 in the second (after the floor was set).
+The rate stated is ALPHA a picture and a clip, by Bonferroni over hypotheses and over the frames tried; 0 of 1,200
+bounds the real rate under 0.25 % (one-sided 95 %).
+
+**Its power and accuracy on drawn real-sky fields** (the same arrays and 19054; the field drawn at a random centre and
+roll, 12 to 65 degrees across, on 1920 x 1080, 1280 x 720 or 1024 x 768, the stars to V 4.2-6.5 as Gaussian spots of
+0.9-1.6 px on noise of 1-3 grey levels, a lens term of 0, 0.02 or -0.03, raw or through x264 at CRF 23, 28 or 33;
+`stars.points` finds the points; arrays 18729 and 19054, after the lens's term was put in by Newton's method). Of 1,000
+such fields, 793 solved, and none wrongly (the farthest centre 2.3 arcminutes from the drawn): every 50- and
+65-degree field (395 of 395), 202 of 206 at 35 degrees, 146 of 210 at 20, 50 of 189 at 12; raw 227 of 250, CRF 23 214,
+CRF 28 182, CRF 33 170. The fields refused had a handful of points (5 at the median at 12 degrees, 6 at 20): the
+catalogue ends near V 6.5, and a narrow field holds few of its stars. Where solved, at the median from raw to CRF 33:
+the centre 0.05 to 0.36 arcminute, the roll 0.003 to 0.011 degree, k 0.006 to 0.027 %; the worst roll 0.14 degree and
+the worst k 1.65 %, every k past 0.5 % with a lens term drawn that 7 to 9 stars could not fit, which is why k's stated
+error allows one. A lens term drawn (0.02 or -0.03) and kept came back within 0.016 (366 fields); one was kept where
+none was drawn, on 401. (A first array, 18498, drew its lens terms with a fixed-point loop that folded stars from far
+outside the picture into it: 47 of its 91 fields with a lens term solved against 65 of 80 without; its nulls stand.)
+
+**The stated errors against the drawn truth** (array 19054, 323 solved fields). The centre: 59 % within one stated error
+(63 % for a two-dimensional normal), 97 % within two, all within three. The roll: 71 %, 94 % and 98 % (the largest 9.3).
+k against the fit's own error: with no lens term drawn 96 % within two and 99.4 % within three; with lens terms drawn
+and too few stars to fit them, 96 % within three and up to 9.6, so k's stated error adds K1_SYS = 0.03 times the
+matched stars' mean squared radius (over the half-diagonal): then 97 % within two and 99.4 % within three, and
+conservative (0.07 of it at the median). Stated at the median: the centre 0.13 arcminute, the roll 0.007 degree, k
+0.64 % (most of it the lens's allowance).
+
+**On real frames: ESA's tetra3** (two test frames from its repository, Apache-2.0, fetched as data and read with
+`python -I`; none of its code run; the strand's `scripts/tetra3_frames.py`, merlin job 18521). A FLIR Blackfly S binned
+2 x 2 (6.9 micrometre pixels) behind a 35 mm lens: 5,072 px/rad, 88.5 px/deg nominal, 1024 x 768. The frame "Alt 60":
+89.26 px/deg raw (16 bits), 89.33 made 8-bit as a phone would, 89.33 at CRF 23 and 28, 89.33 at CRF 33, 89.34 at half
+scale (scaled back), +0.83 to +0.91 % on the nominal (the single-camera survey's own solver read 89.33; a lens's
+nominal focal length is good to a percent or so), 13 stars of Corona Borealis (Epsilon, Delta, Xi, Iota CrB ...), the
+centre RA 240.455, Dec +28.94, the field 11.43 x 8.58 degrees (tetra3's README says 11.4). The frame "Alt 40", which
+the survey's solver refused: 89.31-89.33 raw through CRF 33, 9 stars of Serpens (Delta Ser ...), RA 230.66, Dec +11.03;
+refused at half scale (5 stars beyond the triangle against a mean of 0.13). The two agree on k to 0.02 %, and their
+pointings, with the names' nominal heights (60 and 40 degrees) at a bearing of 225, put both at latitude 53.3 N and
+the same sidereal time (17.61 h) to 0.1 degree: one site and one moment, as their file names say.
+
+**On the phone clips sent to the maintainer** (a development check from the strand's scratch; numbers only; `mcdonald
+stars` from a snapshot of the branch, d98959e, on merlin; no time or place is known for any of them, the files' times
+being the copies'):
+
+| clip, frames | the blind solve | k and the field | over the clip | the object on the sky |
+|---|---|---|---|---|
+| Clip E 1-951 (`--at 665,443@57`) | frame 212, the first tried: 49 stars beyond chance (5e-49 against 2e-4, ALPHA over 5 tries, H 187,815), Deneb, Schedar, Caph, Alderamin and 45 more of Cygnus, Cepheus, Cassiopeia and Lacerta, missing by 1.98 px typically | 27.50 +- 0.03 px/deg; 62.7 x 37.8 degrees (a phone's main camera at 1920 x 1080); the centre RA 334.48, Dec +54.41 (+- 0.9'); the lens's term -0.026, kept | 925 of 951 frames placed by 170 named tracks (24 stars a frame, typical miss 2.75 px); the axis turned 22.4 degrees, the picture's up turned 12.6 degrees against north; f 27.50 to 27.92 px/deg (`stars`' own zoom 0.997 to 1.009) | 0.626 +- 0.003 (+- 0.001 from k) deg/s toward 98 degrees east of north, from RA 303.13, Dec +53.33 to RA 324.77, Dec +51.67, over 460 frames (21 s); its rate in pixels a second over k, 17.24 / 27.35 = 0.631 |
+| Clip B 188-662 (`--at 1047,413@244`) | two parts that share no stars, both solved: 358-662 on frame 626 (38 stars: Vega, Altair, Deneb, Sadr ...; 6e-35 against 1e-4) and 191-338 on frame 223 (29: Deneb, Sadr, Alderamin ...; 4e-21) | 18.45 +- 0.04 and 18.51 px/deg; 62.4 x 37.6 degrees (1280 x 720); the lens's term -0.019, kept | 449 of 475 frames placed by 129 named tracks (17 stars a frame, 1.69 px); the axis moved 37 degrees between the parts, from Cepheus to the Summer Triangle | 0.747 +- 0.009 (+- 0.001 from k) deg/s toward 151 degrees, RA 309.23, Dec +37.33 to RA 311.29, Dec +34.07, over 94 frames placed (3.8 s) in the first part; its rate in pixels a second over the part's k, 15.2 / 18.66 = 0.82 over 4.8 s; against the stars still CANNOT TELL (one of its 34 stars, among the lit trees, as fast) |
+| Clip A 1-470 | refused on all 5 frames tried: 80 points a frame of the one light, noise and the codec; the best 3 to 5 stars beyond a triangle where chance gives 0.1 to 0.6, against under 1e-9 needed | -- | -- | NO POWER against the stars, as before |
+| Clip C 1-300 | refused on all 5: the best 3 to 5 where chance gives 0.13 to 0.69 | -- | -- | NO POWER, as before |
+
+On clip E the stars' own fit (section 105) took a radial term of -0.129 and kept it by both of its tests; the solve,
+which puts each frame through a pinhole camera turned onto the sky, reads the lens as -0.026: section 105's suspicion
+holds, the rest was the camera's 22-degree turn seen through a similarity. The typical miss per frame, 2.7 px on
+Clip E against 0.1-0.4 on drawn fields, is the phone: its rows are read over tens of milliseconds while the hand
+moves (rolling shutter), and its codec. Times on merlin (about a quarter of arthur's speed): clip E 8 min 42 s on six
+CPUs, the stars stage and the solve together; clip B 1 min 21 s on four; the two refused clips 2.5 to 3 minutes each,
+most of it the five blind tries (17-28 s each there).
+
+**Nothing else changes.** `run` calls neither `stars` nor `sky` (neither `stages.py` nor `run.py` names them), and
+`stars`' module imports nothing new at its head: `platesolve`, `sky` and the engine are imported only inside the
+functions that use them. `stars.measure` keeps `plate=False` as its default, so every caller's numbers stay as they
+were; only the command `mcdonald stars` solves by default, and its own printed lines and JSON gain the solve's. The 15
+staged reference case files rerun by the branch's head (arthur array 19173, `tools/rerun_cases.py --strict`) against
+the coordinator's runs of cb20ba9 (the same code as this branch's base): every file reran to its own numbers, 7,537 s in
+all against 7,309, and the 812 output files of the two runs are the same (case fields, JSON key by key, Markdown and
+CSV line by line with paths masked, figures pixel by pixel; the follow strand's `compare_ref.py`): 0 differences. The
+suites on 09cf77e (arthur job 19140): ALL SUITES PASS, 33 suites, every count as on the branch's base (test_measurement
+840, test_reduction 755, test_cli 150, test_gui 803 + 1 skip, test_gpu 203 + 1 skip, test_stars 34, test_phone 53,
+test_golden 266) and test_sky new.
+
+**Held.** tests/test_sky.py, 101 checks on stored reference numbers and drawn data, no network (94 in the suites'
+arthur job 19140; 101 with the satellite hook's, arthur job 19290): the vendored engine's and the catalogue's checksums; the engine against Horizons and two
+stars against astropy, each within an arcminute; the twilight against Horizons' 24 markers; the shadow on drawn
+geometries; the command (no power without a time or a place, --at at Jupiter with its chance, --rate, --tle, --field,
+the words); the solve on three drawn fields (Orion at 60 degrees, Scorpius at 35 with a barrel of 0.02, Cassiopeia at
+15) raw and at CRF 23 solved, at CRF 28 and 33 solved or refused but never wrong, each within three of its stated
+errors; random points, a mirrored field and a shuffled field refused; and `stars` with its solve on a drawn clip of
+the real sky over Leo (a camera turning 3 degrees and rolling 2): k within 0.3 %, the axis's turn, the mover at
+1.5006 +- 0.0003 deg/s toward 60.7 degrees (drawn: 1.5 toward 60 at its start; the heading at the path's middle is
+60.7), a point drawn at Jupiter's place said to sit there, the sunlit height, and `measure` without `plate` the same as
+before; and the satellite hook on a drawn source over Tokyo at night (one satellite 500 km straight up crossing east at
+7 km a second, one 20,000 km up): each a body at its range, the low one in the Earth's shadow and the high one lit as the
+line's least sunlit height (1,965 km there) says, the low one's rate 0.8021 deg/s as drawn, both found near the zenith
+with their chance and listed by `measure`, and the --tle stub saying satellites are not part of this version.
+tests/test_stars.py keeps its 34.
+
+**Left, and why.**
+- *Satellites* (the next strand, the maintainer's choice): `tle_source` is the stub to replace with SGP4 on orbital
+  elements for the time (TEME to J2000 in the source); `satellites`, `near(sats=...)` and `lit_point` take its places
+  as they stand, held on a drawn source in tests/test_sky.py. Elements for a past date need Space-Track's account; the
+  `sgp4` package would become a dependency or an extra. The sunlit height already rules a lit satellite in or out.
+- *ADS-B* (F38): not built.
+- *`stars` in `run`* (handoff decision 7): `run` calls neither `stars` nor `sky`; whether it should is the maintainer's.
+  Built 2026-11-22 for `stars`, with its plate solve, on a phone's night video (section 118); `sky` still not.
+- *Fields narrower than about 10 degrees* rest on the catalogue's depth (V 6.5): a 12-degree drawn field solved on 50 of
+  189; a phone's main camera at 60 degrees is the case this was built for. A deeper catalogue (Hipparcos, Tycho-2) is a
+  bigger file and another licence.
+- *Rolling shutter.* A phone reads its rows over 10-30 ms; on a fast pan the rows' times differ and the stars miss the
+  frame's pose by a pixel or more (clip E's typical miss 2.7 px against 0.1-0.4 on drawn fields). A pose per row band
+  would take it out; not built.
+- *The Moon and planets as found by the solve.* A planet in the picture is a point the solve does not name (it is not in
+  the catalogue); placed with a time and place it is said to sit at the planet's place. Without a time there is no
+  planet to place.
+- *A mirrored picture* does not solve (by design: no camera writes one, but a front camera's preview can).
+
+## 116. Satellites: SGP4, element sets past and present, and the match on place, rate and direction (`satellites`, `sky --plate`; IDEAS.md AM18, AM19, F37; added 2026-11-22)
+
+**What it answers.** A light crossing a night clip whose stars were identified (section 114) has a path on the sky: its
+place, its rate in degrees a second and its direction. With the time and the place the clip was filmed, is there a
+cataloged satellite on that path, at that rate and in that direction, and how often would so good a match turn up by
+chance? The maintainer, 2026-11-22: "I do want satellites"; then (handoff decision 18): sgp4's pure-Python form vendored,
+the current element sets from CelesTrak, the past ones from Space-Track through a login file he makes.
+
+**SGP4, vendored** (IDEAS AM18). Brandon Rhodes' `sgp4` 2.27 (MIT), the sdist as released on PyPI (SHA-256
+06d37247c6985739b707b8b39b6b83e06e8af783b2531e31965501ba983985f9, uploaded 2026-07-03), read with `python -I` and never
+built: its pure-Python modules (`propagation`, `earth_gravity`, `io`, `ext`, `functions`, `alpha5`, `model`, `api`,
+`omm`, `__init__`), its license and the verification set it ships (`SGP4-VER.TLE`, `tcppver.out`) are
+`src/mcdonald/_vendor/sgp4/`. Not the C++ extension. One change: the 11 lines `from sgp4.X import` in five files were
+made `from .X import`, so that the copy imports itself and never an installed sgp4 (whose C++ form, under skyfield say,
+would otherwise be mixed with it); the files' sums before and after are in THIRD_PARTY_NOTICES.md and the test. SGP4
+in pure Python costs 2.5 microseconds a call near the Earth and 4.6 in deep space on arthur (CPython 3.14), 17
+microseconds to read a TLE.
+
+**TEME to J2000** (`teme_to_eqj`). SGP4 gives a place in TEME: the true equator of date and an equinox that moves
+uniformly, whose x-axis lies at a right ascension of date equal to the equation of the equinoxes (Vallado et al. 2006,
+section on TEME). So r_TOD = R3(-EqEq) r_TEME, EqEq = delta psi cos(mean obliquity) (the engine's IAU 2000B nutation,
+`Time._etilt`), and r_EQJ from r_TOD by the engine's `Rotation_EQD_EQJ` (precession IAU 2006 and the same nutation).
+One rotation serves a stretch of time (it moves under 0.01 arcsecond in an hour). No sidereal time enters, so UT1 does
+not either; UT1 enters only the place's own turn with the Earth, where the engine takes UTC as UT1: |UT1 - UTC| is
+under 0.9 s by definition and under 0.1 s in 2024-2026, so the place sits at most 0.4 km, recently 0.05 km, from where
+it was (0.05 and 0.006 degrees at 500 km). Against astropy 7.2's TEME -> GCRS (ERFA; GCRS is J2000's axes to 0.02
+arcsecond): within 0.11 arcsecond at 2000, 2010, 2026 and 2035 (the strand's `scripts/frame_vs_astropy.py`).
+
+**How a satellite is seen.** Its direction is geometric (no light time: 2 ms; no refraction: the plate solve fits the
+stars as the catalog gives them, so a light seen through the same air lands at its unrefracted place to first order).
+The object's place from the plate solve is in the catalog's frame, the stars without the annual aberration; a
+satellite moves with the Earth and shows none, so the object's place is aberrated (`sky.aberrated`, up to 20
+arcseconds) before it is set beside a satellite's direction. Each satellite's angular velocity across the line of sight
+is (v - u (u . v)) / range, from SGP4's velocity less the place's (`ObserverState`). Lit or not: `sky.lit_point` (the
+Sun's center past a sphere of the Earth's mean radius, no air); and the least sunlit height on the object's own line of
+sight (`sky.sunlit`).
+
+**Element sets** (`load`: `--elements celestrak|spacetrack|FILE`, `--tle FILE` the same as a file).
+- *A file*: TLE (two lines an object, with a name line before them or not: 'NAME' or '0 NAME') or OMM as JSON (a list
+  of records with the CCSDS names, numbers as numbers or strings: CelesTrak's and Space-Track's), read by the vendored
+  `twoline2rv` and `omm.initialize`. A line or record SGP4 refuses is counted, not fatal; a file with none is refused.
+- *CelesTrak* (`celestrak`): its GP service, no account, the groups `active` (16,904 objects on 2026-11-22, 11,199 of
+  them Starlink) and `visual` (157 of the brightest; 128 of them not in `active`: rocket bodies), as OMM JSON, joined on
+  the catalog number (17,032 objects). Kept in `<storage>/elements/celestrak/<group>_<UTC date>.json` (the owner's
+  alone): a day's file is used for the rest of that day, and nothing is fetched within CELESTRAK_HOURS = 2 of the last
+  fetch even across midnight (CelesTrak's rule: the same data no more than once in about two hours). CelesTrak serves
+  no debris and no rocket bodies beyond `visual`'s: a bright tumbling rocket body may be missing from a current search.
+- *Space-Track* (`spacetrack`): its `gp_history` class, one query a case: every object's sets with epochs from the UTC
+  date 3 days before the clip to the end of the day after it (`/class/gp_history/EPOCH/<a>--<b>/predicates/<the 18
+  OMM fields SGP4 needs and the name and type>/format/json`), after a login (`/ajaxauth/login`, a form) and before a
+  logout. Kept as `<storage>/elements/spacetrack/gp_history_<a>_<b>.json` (the owner's alone); a later clip whose
+  window a kept file covers asks nothing. The login is read only here, at run time, from
+  `~/.config/mcdonald/spacetrack.ini` or the file `$MCDONALD_SPACETRACK` names: a section `[spacetrack]` with
+  `identity` and `password`; on a system with file modes it must be the owner's alone (mode 600), or it is refused.
+  Each refusal says why and what to do, never the password and never the file's contents: no file (how to make it),
+  a file others can read (`chmod 600`), a file without its identity or password, a login refused (Space-Track's
+  `{"Login":"Failed"}`, or 401/403), its rate limit (429, or its message), an answer that is not JSON or not element
+  sets; nothing is kept from a refused query. **Space-Track's user agreement limits passing its data on**: the kept
+  sets stay in the storage folder, never in a case's share file (`.mcdonald`), a test or a published package, and the
+  match's output carries a set's name, number, epoch and age, not its elements. No agent makes the login file or runs
+  a live query: the maintainer makes the file and runs the first fetch himself.
+- Per object the set whose epoch is nearest the clip's time (`nearest`), its age said; an object whose nearest set is
+  more than AGE_MAX_DAYS = 30 days off is left out and counted (`usable`): CelesTrak's current sets for a clip a year
+  old leave nothing, and say so (NO POWER, give Space-Track's).
+
+**The object's path** (`track_from`, from `stars --json`). `platesolve.path_rate` now also gives the straight line's
+own place at the mean time of the frames it was fitted on (`ra_at_mid_deg`, `dec_at_mid_deg`, `t_mid_s`; the older
+`ra_mid_deg` is the path's mean direction, a little off it on a long path) and two errors: the place's there, each
+axis's slope error (as `stars._line` makes it, widened by the residuals' lag-one autocorrelation) times
+sqrt(Sxx / n); and the heading's, from the part of the error across the motion. `stars` adds the path's first and last
+times. The match's errors for the object, one axis each:
+- place: the frames' typical miss on the named stars over k (the poses' own error where the object is: clip E's
+  2.75 px at 27.5 px/deg is 0.10 degree, which holds the phone's rolling shutter), with the line's place error and
+  the solve's center error;
+- rate: the line's error with k's own (`err_k_deg_s`), and the typical miss times sqrt(2) over k over the path's span
+  (the poses' error may differ between its two ends: clip E 0.0067 deg/s beside the line's 0.0033);
+- direction: the line's heading error with the solve's roll error, and that same end-to-end miss over the path's
+  length (clip E: 0.61 degree beside the line's 0.11).
+The satellite's own errors, at its range rho: its element set's error across the orbit and in height, CROSS_KM =
+0.5 km at its epoch and 0.5 km more a day, added in quadrature to the place's error (`--place-error`; by default half
+a unit of the last digit written of the latitude or longitude, at least 10 m), over rho, onto the place (and the rate
+times the same ratio onto the rate); its error along the orbit, ALONG_KM = 1 km at its epoch and 3 km more a day, as
+time (that over its speed, at most 30 s) added to the stretch it may be found in. These are allowances of the order
+the literature gives for element sets near the Earth (about a kilometer at epoch, along-track errors growing by
+kilometers a day with drag; Vallado and Cefola 2012; Flohrer et al. 2008), not measured here; they set the
+tolerances, and the null below says what the tolerances cost.
+
+**The search** (`match`, `_search`). The time of the video's first frame (`--time`, as `stars --time`), known to
+within W seconds either way (`--time-error`; by default 1 s where the time gives seconds, 60 s where it gives minutes
+only). The object's middle time is t_mid = first frame + `t_mid_s`; the object was at its place at some t_mid + delta,
+|delta| <= W. Every usable object is carried over [-W - 30 - step, W + 30 + step] about t_mid (`Window`): SGP4 at nodes
+NODE_S = 60 s apart, turned to J2000, and cubic Hermite interpolation on places and velocities between them (the error
+scales as h^4 omega^4 r / 384: under a meter near the Earth). Steps of step = STEP_DEG / rate (1 degree of the object's
+own motion; 0.1 to 10 s): at each, the place's position, velocity and zenith from the engine, and for every object
+that could be up in that minute (within PRUNE_DEG = 15 degrees below the horizon at one of the minute's ends), its
+direction, angular velocity, range and height above the horizon. Kept (`Samples`): those above the horizon whose rate
+lies within Z = 3 of its error of the object's (the object's rate error with the satellite's range term). Each kept
+step is scored against the object (`score_pairs`): the satellite's own closest approach to the object's place within
+the step about it (a straight line on the sky from its angular velocity, held inside its own stretch of time); there
+its miss in place, the difference of its rate and of its direction, each over its error (z_pos, z_rate, z_head). A
+match: all three within Z = 3. The score: z_pos^2 + z_rate^2 + z_head^2; the best per object. The first few
+candidates are then found again with SGP4 itself (no interpolation, no straight steps; `_exact`): Newton's steps on
+the angular velocity to the closest approach, and the path over the object's own frames fitted by the same straight
+line in time as the object's (`path_rate`). **A satellite is named only where both say all three match.**
+
+**The chance** (F37: never a name on place alone). Two nulls, each scored exactly as the object is, over the same
+stretch of time, so that a longer stretch costs what it should (the look-elsewhere effect):
+- *Random paths* (`_random_probes`): NULL_N = 20,000 places spread evenly over the sky above ALT_MIN = 10 degrees
+  (above the horizon where the object is lower) at t_mid, each with a random direction and the object's own rate and
+  errors. The chance is the share of them whose best match scores as well as the object's or better; where the object
+  matched nothing, the share with any match: the search's own false-match rate, what a match would have been worth.
+- *The object's own path at other times* (`chance_shifted`): NULL_SHIFTS = 20 stretches of the same length, shifted
+  by multiples of 2W + 2 x the largest allowance + the path's span + 120 s either side, the object's place and
+  direction turned with the sky (the same bearing, height and direction against the horizon), each searched in full.
+  It counts how many of the 20 match as well.
+Words (`said_result`, sciencespeak; "path", since the glossary's "track" is the object's own frames): "The object
+matches the satellite NAME (catalog number N) in its place, its rate and its direction across the sky"; where it was
+and how fast it crossed; "So good a match turns up by chance for K of 20,000 random paths across this sky, over the
+same W either side"; where K is CHANCE_WORTH =
+1 % of them or more, "That is too common for the match to say the object was this satellite"; lit by the Sun and how
+high, or in the Earth's shadow "so it could be the light only if it carries a light of its own"; and where the orbits
+came from. With no match: what the search covered (objects, the stretch, the tolerances) and its false-match rate. NO
+POWER (exit 5) with no time, no place, no solved field or no path, no usable element set, or elements refused.
+
+## 117. Satellites: what they were held to, and what was left (`satellites`; IDEAS.md AM18, AM19; added 2026-11-22)
+
+**SGP4 against its verification set** (tests/test_satellites.py, no network). Vallado, Crawford, Hujsak and Kelso
+(2006), "Revisiting Spacetrack Report #3" (AIAA 2006-6753): the 33 element sets of `SGP4-VER.TLE` (near-Earth, deep
+space, resonant, decaying and broken ones), each carried over its own span and printed as the C++ reference program
+prints them, against the reference output `tcppver.out`: all 700 lines, time, position and velocity within 2e-7 km and
+km/s (sgp4's own tolerance; the file prints 1e-8 km), the orbital elements printed after them the same as text, and the
+seven cases that must stop stopping with the reference's error codes (1, 1, 6, 6, 4, 3, 6).
+
+**The frame chain.** TEME to J2000 against astropy 7.2 (ERFA's TEME -> ITRS -> GCRS, which passes through UT1 and polar
+motion and so is independent of the equation of the equinoxes used here): five vectors at 2000, 2026 and 2035, within
+0.11 arcsecond (stored in the test; within 0.5 required). The ISS against JPL Horizons' own trajectory for it ('iss',
+the API, fetched 2026-11-22 21:51 UTC, stored in the test): CelesTrak's element set of epoch 2026-11-22 13:24:24 UTC
+carried by SGP4 to four times 30 minutes before to 50 minutes after it, its geocentric place within 0.29 to 0.37 km of
+Horizons', and seen from four places (the South Pacific, the Atlantic, Russia, New Guinea; 473 to 646 km away) through
+`sky.satellites` within 0.26 to 0.37 km at its range (0.023 to 0.043 degrees), the range within 0.03 to 0.22 km; 1 km
+is required, what SGP4 on fresh elements allows (Vallado and Cefola 2012).
+
+**The clients** on answers written by hand in the test (no network; made-up login files in a temporary folder, the
+real one never read): CelesTrak's two groups fetched once and kept by date for the owner alone, nothing fetched again
+the same day or within two hours across midnight, a network failure, an answer not a list and one not JSON refused with
+nothing kept; Space-Track's login file missing, readable by others (on systems with modes) and without its password,
+each refused saying how to make it and nothing asked; a good file: one login (the form), one query for epochs from
+2026-11-19 to 2026-11-24 for a clip on 2026-11-22, one logout, the sets kept for the owner alone, and a second clip in
+that window asking nothing; a login refused (`{"Login":"Failed"}`, 401), a rate limit (at the query, its message with a
+500; at the login, 429), an answer not JSON and JSON not element sets: each refused, nothing kept; no message of the
+nine holds the password.
+
+**A drawn known answer, end to end.** The ISS's real element set (CelesTrak, the one above) over northern Poland (54.59
+N, 17.17 E, 100 m) from 16:54:22 UTC on 2026-11-22, 3.5 hours after the set's epoch: 49 degrees up in the south, in
+Pegasus, 543 km away, lit, the Sun 18.8 degrees down (the strand's `scripts/find_pass.py`). Drawn: 100 frames at 25 a
+second, 640 x 360, a still camera 40 degrees across pointed 3 degrees from the path's middle, the shipped catalog's
+stars to V 5 (test_sky's drawing), and the ISS at its place in every frame (its direction from SGP4, the annual
+aberration taken off, as the catalog's stars are drawn without it). Searched: the ISS and 3,000 drawn orbits (heights
+350 to 1,200 km, nearly round, inclinations as launches give them). `stars` identified the field and measured the path:
+0.7786 +- 0.0083 deg/s against 0.7786 drawn (job 20430). The match, the time given to the second (1 s either way) and the place to
+10 m: the ISS, 0.0001 degree from the object's place at 0.0006 s from the time given, its rate and direction from SGP4
+itself 0.01 and 0.05 of their errors off; lit, 414 km up; so good a match on none of 20,000 random paths and on none of
+the object's own path at 20 other times; 0.8 s. Made wrong four ways, each NO MATCH, and no random path matching at all
+among 20,000: the mover's direction turned 90 degrees (the ISS passes the same place at the same time, 0.06 degree
+off, and fails on direction), its rate doubled, the time given 10 s late with 2 allowed, the place moved 1,000 km north.
+
+**The look-elsewhere effect on drawn orbits.** A path measured more roughly (its place to 0.2 degree, its rate to 0.01
+degree a second, its direction to 2 degrees) at 0.6 degrees a second among the same 3,001 orbits: the share of 5,000
+random paths with a match rises with the stretch searched: none at 1 s, 0.06 % at a minute and 0.22 % at 10 minutes
+either side (arthur job 20430).
+
+**The false-match rate on the real catalog** (development, the strand's `scripts/dev_match.py` and `null_study.sbatch`,
+arthur array 20404, one CPU each): CelesTrak's 17,032 objects of 2026-11-22 at four made-up night skies within a day of
+their epochs (Boulder 40.0 N, 105.3 W at 03:00 UTC on 2026-11-23; Rome 41.9 N, 12.5 E at 18:00 UTC on 2026-11-22;
+Tokyo 35.7 N, 139.7 E at 11:00; Cape Town 33.9 S, 18.4 E at 20:00), the place known to 0.1 km, with the measured paths
+of clip E (0.626 deg/s; three errors: place 0.31 degree, rate 0.023 deg/s, direction 1.9 degrees) and clip B (0.747
+deg/s; place 0.29 degree, rate 0.085 deg/s, direction 6.5 degrees): how many of 20,000 random paths find any match, by
+the stretch of time searched either side. The place's own error and each set's: 0.88 km at the median, at each
+object's range.
+
+| stretch either side | clip E's path: Boulder, Rome, Tokyo, Cape Town | clip E, all four | clip B's path: the same four | clip B, all four |
+|---|---|---|---|---|
+| 1 s | 0, 1, 0, 0 | 1 of 80,000 (0.001 %) | 1, 3, 1, 2 | 7 (0.009 %) |
+| 1 minute | 3, 5, 4, 2 | 14 (0.018 %) | 53, 52, 26, 21 | 152 (0.19 %) |
+| 10 minutes | 53, 40, 33, 28 | 154 (0.19 %) | 425, 357, 290, 221 | 1,293 (1.6 %) |
+| 1 hour | 280, 209, 239, 183 | 911 (1.1 %) | 1,636, 1,427, 1,352, 1,038 | 5,453 (6.8 %) |
+
+Each cell is how many of 20,000 random paths found any match. The objects up and near the path's rate somewhere in the
+stretch: 21 to 37 at 1 s, 42 to 86 at a minute, 241 to 467 at 10 minutes, 1,393 to 2,289 at an hour. The rate grows
+about in proportion to the stretch searched: that is the look-elsewhere effect, and the reason the chance is always
+computed over the stretch searched, never at the best time alone. It grows faster with a rougher path: clip B's
+five-second path, a quarter of clip E's span, allows 3.8 times the rate error and 3.5 times the direction error,
+and matches by chance 6 to 10 times as often.
+
+**The stretch beyond which a match is not worth reporting.** A match is worth reporting where its chance is under
+CHANCE_WORTH = 1 % (the words say "too common" at 1 % or more). By the table, a path measured as well as clip E's
+(21 s, its direction to 1.9 degrees at three errors) reaches 1 % at about 50 minutes either side; one like clip B's
+(5 s, 6.5 degrees) at about 6 minutes. A time read from a phone's own record, good to the second, is far inside both;
+a time remembered to the hour is outside both, and the chance printed with any match says so. The stretch is not
+capped: the chance is computed for each case, and it is the judge.
+
+**Time and size** (arthur array 20422; the whole search with both nulls, 20,000 random paths and 20 other stretches).
+CelesTrak's 17,032 objects: 1 minute either side in 7.9 to 8.1 s on one CPU (the other stretches in this process:
+their SGP4 work is under SHIFT_POOL), 0.2 GB; 1 hour either side in 64 to 69 s on eight CPUs (the 20 other stretches
+in a pool of eight processes), 0.43 GB in the first process. 30,032 objects (those and 13,000 drawn orbits, as the
+whole catalog's size): 13.4 s on one CPU at a minute, 0.27 GB; 120 s on eight at an hour, 0.67 GB. Without the other
+stretches, an hour on 17,032 objects is 9 to 17 s on one CPU (array 20421). Reading the 17,032 sets takes 0.5 to 0.8 s.
+The cache: CelesTrak's two files are 7.2 MB a day (`active` 7.09 MB, `visual` 0.07 MB). Space-Track's for one case is
+not known before the first fetch: at CelesTrak's 420 bytes a record, two to three sets a day for each of about 30,000
+objects over the five or six days asked would be 100 to 200 MB.
+
+**The phone clips at made-up times** (development only: no time or place is known for any of them, so these are not
+results). Against CelesTrak's sets at Boulder, 03:00 UTC on 2026-11-23 (array 20422): clip E's path matched nothing,
+over a minute or an hour either side. Clip B's matched nothing over a minute; over an hour it matched LEMUR-2-CAEL
+(58903), 0.31 degree off and in the Earth's shadow, with so good a match on 1,276 of 20,000 random paths (6.4 %), so the
+words called it too common to say anything. That is what an hour does to a five-second path, and why the chance is
+printed with every match. Clip B at 02:00 UTC with a minute either side (job 20343): no match, 4 of 20,000.
+
+**Nothing else changes.** `run` calls neither `sky` nor `stars`: no module a case report uses imports `sky`,
+`satellites`, `platesolve` or `stars` (only `cli.py` names `stars` and `sky`, as commands). The changes outside the new
+module are additive: `platesolve.path_rate` gains the line's middle and its errors, `stars` the path's first and last
+times, `sky` its options and the match; `sky.tle_source` is built where it was a stub, so two checks of test_sky that
+held the stub's sentence now hold the built behaviour (a file that is not there: NO POWER for the satellites, saying it
+cannot be read; test_sky keeps its 101). The 15 staged reference files rerun on snap_final1 (arthur array 20427, `tools/rerun_cases.py --strict`) against the
+coordinator's run of c6f1cfc (array 19884), by the follow strand's `compare_ref.py` (case fields, JSON key by key,
+Markdown and CSV line by line with paths masked, figures pixel by pixel): 0 differences in 812 files, and each file's
+own rerun verdict as before (the five that do not rerun to their own numbers on this line, pr113, pr135, pr144, pr149
+and pr43, by design, as before); 7,738 s in all against 7,788. The suites on snap_final1 (the branch's code and tests, before the test's checksums were read with line endings as
+LF; arthur job 20426): ALL SUITES PASS, 34 suites, every count as on c6f1cfc (job 19882: test_measurement 851,
+test_reduction 755, test_cli 174, test_gui 879 + 1 skip, test_gpu 203 + 1 skip, test_stars 34, test_phone 53,
+test_sky 101, test_golden 266, and the rest), and test_satellites new with 128. On the commit itself (9f34956, a `git
+archive`; arthur job 20430): test_satellites 128, test_sky 101, test_stars 34.
+
+**Left, and why.**
+- *Rocket bodies and debris now.* CelesTrak's GP groups hold active satellites and the brightest objects (`visual`, 157);
+  a bright tumbling rocket body or a piece of debris outside them is not in a current search. Space-Track's past sets
+  hold every object.
+- *Brightness.* No magnitude is predicted for a satellite (its size, shape and attitude are not in its elements); lit
+  or in shadow is said. A satellite's flare (a sunlit panel's glint) is not modeled.
+- *A train of satellites.* Starlink's fresh launches fly in a line along one orbit; each is matched alone. A row of
+  lights at one rate along their own path is the look-alike to add (method section S6 of the single-camera survey).
+- *Maneuvers.* An element set says nothing of a burn after its epoch (Starlink's satellites adjust often): the
+  nearest set in time is used and its age said; Space-Track's past sets bracket the clip.
+- *The allowances for an element set's error* (CROSS_KM, ALONG_KM) are the literature's order, not measured here
+  against precise orbits; the chance from the null holds whatever they are.
+- *UT1* is taken as UTC (up to 0.4 km of the place, recently under 0.05).
+- *ADS-B* (F38) and *`stars` in `run`* stay as section 115 left them.
+- *The first live Space-Track query* is the maintainer's: no agent made the login file or asked Space-Track anything.
+
+## 118. The stars in `run`, and the background row on a held sensor picture (`stars.wanted`, `stars.in_run`, `report.Case.against_stars`, `Case.stars_row`, `Case.stars_said`, `Case.checklist`; IDEAS.md AM20, AM21; added 2026-11-22)
+
+**What it answers.** `mcdonald stars` (sections 104-105) measures a point of light against the stars, and since section
+114 names the stars and gives k and the point's rate on the sky. `run` did not call it, so on a phone's night clip the
+report said only that nothing behind the object could be measured against (section 106), where the stars could tell.
+The maintainer, 2026-11-22 (the amateur handoff's decision 7): `stars` becomes an optional stage of `run`.
+
+**When `run` asks the stars** (`stars.wanted`, called by `stages.run_case` right after the layers step; `stars` is in
+`STAGES` after `layers`, with its own command, so `--skip stars` leaves it out and the window's plan has a jewel for it
+that is over at once where it is not asked). All of:
+
+- a track (the object is the track given: `stars.measure(track=)`, as `mcdonald stars --track` does);
+- the layers step ran and gave the object no rate against the background (`Case.rate`: the picture held still on
+  screen, the step had nothing to follow, or its blocks read the background only under a pattern fixed on the sensor);
+- the picture is a night's: the median over 9 frames spread over the run's frames of each frame's median grey level
+  (`stars.sky_grey`, the same number as the stage's own `median_grey`) is under NIGHT = 50, the stars' own "not a night
+  sky" level (section 104);
+- **and the clip is a phone's or a consumer camera's** (`Case.consumer`, the hand-held guard's population, section 106;
+  read from the symbology step's fields and the ingest's history, so a run with `--only` asks the stars only with
+  `symbology` among its stages, or on a phone's own file with its record).
+
+The last condition was not in the brief (decision 7 named the first three, the stage "beside the guard's sentence").
+It was added after measuring the grey level alone on the data folder's videos (scratch census, jobs 19941 and 20263;
+numbers only): 27 of the 147 PURSUE videos are under 50 over the whole video (26 over their middle 301 frames), 21 of
+them at 0 to 11 (night video, and pictures in a black frame, where the median is the frame's black) and 6 at 40 to 47;
+none from 12 to 39; 7 of the 32 AARO files. `mcdonald stars` with no object over the middle 301 frames of each of
+the 27 followed five or more points at once -- power, for its test -- on 13, up to 139 points followed and 73 at once
+(DOD_111719723, grey 45; two of the 13 are the FBI's digital recreations), and the plate solve named none of the 13
+(jobs 20308 and 20479: no pattern matched on any frame tried; a sensor's narrow field would not solve either, section
+115). Those points are the
+scene's, the display's drawing or the sensor's own, and the stars' null would take them for stars. On a sensor's video
+the grey level is no test of a night sky, and a verdict against such "stars" would be read as one against the sky. No PURSUE
+video is in the phone population (every one was written by DVIDS' transcoder: the census's 147, and the data folder's
+32 AARO files too, all `encoder`, none `consumer`), so with the population asked none is. A better test of a night sky on a sensor's video
+would be the plate solve itself (the points are catalogue stars, held to its null of 0 in 1,200); not built (section
+119). The phone clips' grey levels are 1.6 to 3.6 (section 104); every reference stretch 66 to 121.
+
+**What runs.** `stars.measure` over the run's frames, the object the track given, with the plate solve (on by default on
+the command line, decision 17; about 30 s on a clip with no stars), no k handed in and no mask (as the command does,
+so the recorded command `mcdonald stars VIDEO --track TRACK --n0 --n1` makes it again). Its need of a k is the scale
+step's, and is not said twice.
+
+**What the report says** (`Case.against_stars`: the stage's verdict where it judged the object, MOVES, HOLDS STILL or
+CANNOT TELL; NO POWER and no stage are as before).
+
+- The checklist's row "Does the object move against the background?" answers from the stars, its stage "stars": **Yes**,
+  "about 17 pixels a second against the stars (0.63 degrees a second on the sky), faster than all 69 stars measured over
+  the same frames"; **No**, "it holds still with the stars, to within 0.7 pixels a second, so its motion in the picture
+  was the camera's"; **Can't tell**, with the part of the test that failed, "about 15 pixels a second against the stars,
+  but 1 of the 34 stars measured over the same frames moved as fast". The rate on the sky is the plate's path rate where
+  the stars were named, else the stage's own with a given k, else none.
+- The bottom line, under the hand-held guard: in place of the guard's first sentence, whose "nothing here separates
+  them" the stars contradict, "Nothing behind the object could be followed from frame to frame, so its motion in the
+  picture is the camera's and the object's together." (`NOTHING_FOLLOWED`), then the stars' sentences ("Against the
+  stars, which show the camera's own motion, it moves about 17 pixels a second, give or take 0.15." "None of the 69 stars
+  measured over the same frames moved as fast."; HOLDS STILL and CANNOT TELL in their words), the picture's scale where
+  the stars were named ("The stars were identified, which puts the picture's scale at about 28 pixels a degree.") and the
+  rate on the sky with its heading in words; then the guard's own sentence on the track (`NOT_READ`: the track in the
+  picture is still the camera's and the object's together, so its bends are not read as the object's). Outside the guard
+  the stars' sentences come before the track's.
+- The first line's guard sentence (`guard_head`): "That is the camera's motion and the object's together; against the
+  stars, it moves about 17 pixels a second." (HOLDS STILL: "...; against the stars, it holds still."; CANNOT TELL: "...,
+  and the stars cannot tell the two apart.").
+
+The stars' k is said, not handed to the scale step: a k from the stars would give the conclusion an angular rate and
+the four unknowns a constrained k (left, section 119).
+
+**Decision 8: the background row on a held sensor picture** (`Case.checklist`; IDEAS.md AM21; a report-changer, the
+maintainer's word of 2026-11-22: "Can't tell there too"). Where the layers step's frame pairs held the picture still on
+screen (`behind_held_still`, or the held share over half), and its blocks did not read the background moving under the
+sensor's pattern, the camera's row answers Can't tell (since 0.4.2): a camera following its target over an empty sky and
+a still camera over a slow scene both give that picture. The row of the object's motion answered "Yes -- about 72 pixels
+a second across the picture, which held still" beside it (PR169, exercise 1's own report; handoff-tune decision 5),
+while the first line said its motion against the background is not measured. It now answers **Can't tell** in the camera
+row's words and the first line's: "about 72 pixels a second across the picture, but the picture behind it held still on
+screen, so its motion against the background is not measured"; where the picture held in part of the pairs only, "...
+held still on screen in 62% of the frame pairs, so ...". Its stage is the layers step's where the rate is "as the camera
+held it", else kinematics'. Unchanged: a rate that rounds to nothing keeps its No ("under half a pixel a second across
+the picture, which held still": `rank` reads a No as a feature of the scene, and changing it is not in the decision); a
+rate against a measured background; a camera that moved ("so did the background"); the hand-held guard's own row. The
+exercise pages quote only conclusions, which do not change.
+
+## 119. A display must hold across a phone's clip; what `stars` in `run` and the held row were held to (`symbology.pointer_test`, `symbology.display_holds`, `phone.consumer_file`, `report.Case.consumer`; IDEAS.md AM22, AM20, AM21; added 2026-11-22)
+
+**What it answers.** Clip D, a phone's daytime clip from a car, fell outside the phone population (section 106): its
+symbology step found a "colored reticle" on the first frame (four colored things near the middle), so the "no overlay"
+gate did not fire, and the chroma method "solved" a north pointer on 59 of its 175 frames read, 377 px from the center
+with a scatter of 14 % of that, turning 13.2 degrees a second with its angle 56 degrees off a steady turn: colored
+things of the scene. So the case had no history kept, no copy line, and the thermal set still weighed its beat. The
+maintainer, 2026-11-22 (decision 10, both fixes).
+
+**(b) The pointer's own test on a phone's video** (`symbology.pointer_test`; `measure(phone=True)`). Where the file was
+written by a phone or consumer software (`phone.consumer_file`: a camera's record, or `history`'s `consumer`; read once
+before the step, any failure read as no), a pointer the automatic methods read (chroma or hue; a template is a person's
+choice and is not held to it) must:
+
+- be found on most of the frames read (POINTER_MOST 0.5, the share HUE_FRAMES asks of a pointer's color);
+- keep its distance from its center (the fitted circle's, where it sweeps enough to fit one, else the boresight's) to
+  POINTER_RADIUS 2 % (the rule `radius_is_fixed` already holds a drawn pointer's reading to);
+- turn steadily: its angle within POINTER_RESID 5 degrees rms of a steady turn. The 13 reference displays read by chroma
+  scatter 0.02 to 0.74 degrees (PR077-PR149, the reruns of c6f1cfc); PR141's two read 13 and 14 of 71 frames with a 27-34
+  degree scatter and are a sensor's, untested. A tolerance of the drawing, not a level from a null: a phone's video has
+  no population of displays to draw one from (left).
+
+The rate itself is not bounded: PR141's display turns 5 to 10 degrees a second, clip D's "pointer" 13, and a sensor
+slewing or an aircraft turning hard can turn faster; it is the steadiness that tells. A pointer that fails is not taken:
+no rotation is read, the result says "none: what the chroma method found on 59 of 175 frames is not a display's pointer
+(...)" and the no-power line why; the fields keep the readings (`frames_solved`, the radius) and say
+`display: {drawn_share, least, pointer: the test, holds}`.
+
+**(a) A display must hold across the clip** (`symbology.display_holds`; `Case.consumer`; `stages.run_case` keeps the
+file's history where no display holds). On such a file the display holds where something stays drawn across the clip
+(the static mask's share, OVERLAY_MIN, 0.1 %: section 106) or a pointer passed (b). Nothing drawn holds nothing, as
+before. A file not written by a phone or consumer software has no `display` field: it holds as before, so every PURSUE
+video and reference case reads as it did (all 147 PURSUE files, DVIDS' Elemental, and the 32 AARO files are `encoder`, none `consumer`; every
+reference object reads its pointer by chroma or hue). `mcdonald symbology` holds a pointer on such a file to (b) too.
+
+Clip D after (scratch, job 20394): the pointer fails all three parts (found on 59 of 175 frames, its distance 377 px
+with a scatter of 13.6 %, its angle 56 degrees rms off a steady turn); no rotation is read; no display holds (nothing
+drawn across the clip: 0.00 %); the file's history is kept (Apple's Core Media, no sound track) and the clip is a
+phone's. Its report gains the copy's line above the conclusion and the history line, and the beat's reason and the
+labelled set's figure say the thermal set carries no weight ("On 432 labelled tracks of thermal infrared video, it was
+about 2.7 times as common on aircraft, drones and helicopters as on birds" goes). Its layers step measured the object against the background ("about 20
+pixels a second", the scene's clouds, walls and lorries together: the follow strand's note), so the hand-held guard's
+rows (section 106, which ask for no rate against the background) do not fire; what joining the population changes is the
+copy's line, the file's history at ingest, and the thermal set's weight.
+
+**The older issue** (the "no overlay" gate firing on windows of PR051 and PR113 that have a display elsewhere): not
+settled here. Those files are DVIDS' and never in the population, so the gate there changes no report; the symbology
+step's own reading of such a window is as before.
+
+**Held to.**
+
+- Drawn data (the suites): tests/test_reduction.py `test_a_held_sensor_picture_cannot_say_the_object_moves_against_the_background`
+  (6 checks), `test_the_stars_answer_where_the_background_gave_nothing` (7), `test_a_display_must_hold_across_a_consumer_clip`
+  (3), and three stored expectations moved to the new row (`test_a_background_that_moved_under_the_sensors_pattern_did_not_hold_still`,
+  `test_checklist`, `test_a_phone_clip_with_nothing_behind_the_object_is_the_cameras_motion_and_its_own`);
+  tests/test_golden.py's reference objects: the 8 held objects' rows Can't tell in those words (1 check);
+  tests/test_stars.py `test_run_asks_the_stars_on_a_dark_sky` (4: a dark drawn star field with a mover in an Apple copy,
+  through `run_case`: the stage asked, MOVES at the drawn rate, the row Yes from the stars; the same field bright, the
+  same dark field written by ffmpeg alone, and `--skip`: no stage); tests/test_phone.py
+  `test_a_pointer_on_a_phones_video_must_be_a_displays` (5: a real-looking burned-in display passes and holds, every
+  reading as without the test; a colored patch on a third of the frames read is no display's on a phone's video and read
+  as before elsewhere; nothing colored, the hue method's path, holds no display) and `test_run_keeps_a_phones_clip_with_no_display_in_the_population` (3, through `run_case`).
+- The 15 reference files rerun --strict (array 20504) against the coordinator's reruns of c6f1cfc (array 19884,
+  `coord/runs/ref_m1`; the follow strand's `compare_ref.py`): 8 differences, each the one Markdown line of the moves row
+  on PR097's objects 1-5 and 8 and PR141's two; no case field, JSON field, CSV cell or figure differs. Both sides
+  rerun every file to its own numbers but for PR113, PR135, PR144, PR149 and PR43, whose integrity record counts 147
+  catalogue videos for the stored 144 (release 8 in the catalogue since the tune round): the base's too. Every case JSON
+  of those reruns rendered by both trees (job 20506): 16 of 64 differ, the 8 objects as stored and as rerun, each in the
+  moves row alone. PR169's exercise case rendered the same way (job 20408): its moves row, Yes to Can't tell; its
+  conclusion, which exercise 1 quotes, as before. The reruns caught a fault in a first version (the new closure in
+  `symbology.measure` shared its name with a count the hue method sets, so every hue reading raised): fixed, and every
+  check here is of the fixed tree.
+- The suites on the CPU (job 20503): ALL SUITES PASS, 33 suites, every count as on c6f1cfc (job 19882) but
+  test_reduction 755 -> 771, test_stars 34 -> 38, test_phone 53 -> 60 (61 with the hue check added after), test_golden
+  266 -> 267; test_gui 879 + 1 skip, test_measurement 851. No card code was touched.
+- Five of the seven phone clips through `run`, before (c6f1cfc, jobs 19956 and 19978) and after (job 20394), scratch
+  only, the same marks and tracks (clip E's and clip B's tracks are the points `stars --at` followed, job 19937):
+
+  | clip, frames | before | after |
+  |---|---|---|
+  | clip E, 1-606 | the guard's rows: "Can't tell -- about 13 pixels a second across the picture, but nothing behind it could be measured against" | the stars asked (grey 1.7): MOVES, 17.23 +- 0.15 px/s against 66 stars (113 times its error); 44 stars named, 27.5 px a degree, 0.62 degrees a second toward the east. The row **Yes**, "about 17 pixels a second against the stars (0.62 degrees a second on the sky), faster than all 66 stars measured over the same frames"; the first line and the bottom line as above |
+  | clip B, 188-662 | the guard's rows, 22 px/s across the picture | the stars asked (grey 1.0): CANNOT TELL, 15.2 +- 0.66 px/s, 1 of its 34 stars as fast; 39 stars named (Vega, Altair, Deneb), 18.4 px a degree, 0.75 degrees a second toward the southeast. The row **Can't tell**, "... but 1 of the 34 stars measured over the same frames moved as fast" |
+  | clip A, 1-470 | the guard's rows | the stars asked (grey 4.0): NO POWER (at most one other point followed at once). Rows, first line and bottom line as before, but for "13 tests could not decide" now 14, and the stage's own section |
+  | clip C, 90-300 | the guard's rows | NO POWER (grey 3.0; no other point followed at once); as clip A |
+  | clip D, 256-780 (template link) | chroma pointer on 59 of 175 frames, -13.2 degrees a second; not a phone's | the pointer refused; a phone's: the copy's line, the history line, the thermal set no weight; its rows as before (the layers step measured it against the background) |
+
+  Times on four CPUs: clip E 250 to 349 s, clip A 230 to 276, clip C 174 to 200, clip B 123 to 147, clip D 331 to 323.
+  Every sentence that changed is in the strand's notes.
+
+**Left, and why.**
+
+- *`stars` on a sensor's night video.* Held to the phone population; with the plate solve as the test of a night sky
+  (the points named as catalogue stars), `run` could ask it on any dark picture. The maintainer's.
+- *The stars' k into the scale step.* A named field gives k (section 114); the scale step and the conclusion do not take
+  it, so the report's "real speed" row still asks for the field of view. Not built: it would move the conclusion of every
+  clip whose stars solve.
+- *The pointer test's threshold from a null.* POINTER_RESID is a tolerance of the drawing. A set of phone clips with
+  colored scenes, read by chroma, would give the rate at which a scene passes it.
+- *A No over a held picture* ("under half a pixel a second across the picture, which held still") stays: decision 8 named
+  the Yes. The same logic would make it Can't tell; `rank` reads it.
+- *Time and place in `run`*: the stage takes none, so nothing is placed in bearing and height.
+
+## 120. The template link's scale given to the stages: a zoom or an approach, told by the scene round the object (`camera.template_check`, `autolink.template_of`; IDEAS.md AM23; added 2026-11-22)
+
+**What it answers.** A link that follows an object by its own picture (section 108) knows, on every frame, how many
+times larger the object is drawn than at the first mark: its scale. That scale is the camera's zoom times the object's
+own approach (or growth), and nothing in the object's picture tells the two apart. On clip D (one of seven phone clips
+sent to the maintainer, 2026-11-20) the box grew 6.5 times while the phone zoomed in bursts; the camera stage, reading
+the object's half-maximum blob, found one size step it would not call a zoom, the closing row said its size could not be
+read, and the kinematics stage read a sudden change of velocity at 23.4 s that falls in a zoom burst (section 109's
+"what is left"; the maintainer's decision 11 (b), 2026-11-22). The scene round the object does tell them apart: a zoom
+magnifies it with the object, an approach does not. This section reads the scene's own scale over the same frames and
+sets the two side by side; the stages then take the zoom out, read the approach, or say that neither is measured.
+
+**The scale's error** (`autolink._scale_errors`; the track file's column `scale_err`). Two readings, the larger kept.
+Where the forward pass from one mark and the backward pass from the next both hold a frame, each has followed the
+object's size from its own end, so the spread of their log ratio about its median (1.4826 MAD, the median taken out mark
+by mark as `_tie` takes it out), over sqrt 2, is one pass's error: its slow wander as well as its jitter, one number for
+the track. And each frame's own jitter: its log scale's second differences over the held frames 7 either side, 1.4826
+MAD over sqrt 6, which is larger where something passes in front of the object. Where no frame is held by two passes the
+jitter alone, and the file's head says the wander is not measured. It is the scale's consistency, not its accuracy: a
+bias the passes share (where the outline sits on a soft edge) is not in it. On the drawn zoom below the error reads
+0.06 % at the median where the scale is off the drawn zoom by up to 0.52 %; on the drawn approach 1.8 % where it is off
+by up to 13 % (below). `autolink.template_of` reads box, scale and error back (the error None in a file made before it);
+any other track gives None, and nothing below runs.
+
+**The scene's scale between two frames** (`camera.scene_scale`). The template field `layers` matches
+(`forensics.shift_field_auto`: 128-px templates every 96 px, or 64 every 48 where under 16 of the larger fit clear of
+the masks and the object with texture, as `layers.template_size` chooses), on the two frames with the overlay (the
+clip's static masks, its caption rows) and the object's box masked: at the later frame its own box, at the earlier its
+box as large as it will be (grown by the template's own margin and 4 px). The sure templates (`forensics.good`) whose
+centres lie within 2.5 times the box's larger side of the object, or 2.5 templates' widths, are the scene round it. They
+are read as one similarity -- scale, roll and shift, q = c p + t with c complex -- but not by least squares over all of
+them: on clip D the scene round the object is two surfaces, the sky and the road's walls and lorries moving across it,
+and a fit over both gave rolls of up to 14 degrees and a spread of 30 to 490 times the templates' own errors. Every two
+templates at least three quarters of a template apart give one similarity exactly; the one the most templates land
+within 2 px of is kept (the fewest pixels left over between equals), and every pair is tried, so the answer does not
+depend on a draw (`scene_similarity`). On those templates, generalised least squares with each template's own
+information, their spread taken in where it is more than their peaks say and a template further out than 2.5 sigma
+weighed down to there, as `forensics.weighted_shift` does for a shift (`similarity`): the ratio and the error of its
+log. A pair has no reading where under 6 templates agree ("too little texture": an empty sky) or where the scene held
+still on screen (`shift_field_auto`'s still): a still picture's texture matches at no shift whatever the camera's zoom
+did, as a pattern fixed on the sensor does, which is `layers`' own no-power. The templates are matched by shift alone,
+so a pair spans a change of the object's scale of at most 1.10 (a 128-px template magnified by a tenth moves its edges 6
+px, which its peak stands through) and at most 15 frames, and never a gap of more than 15 frames, across which a piece
+in its own mark's terms may begin (`scale_pairs`); at most 60 pairs, spread evenly.
+
+**The two side by side** (`camera.template_check`, `_slope`). Over the pairs read, the scene's log ratio y against the
+object's x: a line through the origin, y = b x, with errors in both (the scene's from its fit, the object's from the two
+frames' `scale_err`), b minimising sum (y - b x)^2 / (e_y^2 + b^2 e_x^2). A fit of y on x alone is pulled toward 0 where
+x scatters more than y, and here it does: on clip D the object's scale wanders a few hundredths about a held zoom while
+the scene's reads to a thousandth (a fit weighted by the scene's errors alone gave 0.70 there). Its error from that
+sum's curvature, widened by the pairs' scatter where it is more than their errors say and by their memory as
+`record_check` counts it. A zoom draws b = 1, an approach (or the object's own growth) b = 0, and the verdict reads b as
+`record_check` reads its slope, with its margin (SLOPE_TOL 0.25, a judgement, and RECORD_Z 1.96): "zoom", b within 0.25
+of 1 and known to better than that; "own", within 0.25 of 0; "partly", known and neither (a zoom and an approach at
+once, or a scene that is not one surface); "not measured", fewer than 4 pairs read or b too unsteady; "held", where the
+object's scale ranged under x1.10 along the track and there is nothing to tell apart. The rates of these verdicts on
+drawn scenes are below.
+
+**What reads it.** Only a track whose file has the scale columns: every other case is as it was.
+- *The camera stage* (`camera.measure(template=, template_checked=)`; `mcdonald camera --track` reads it from the file
+  itself, with the clip's static masks). Under "zoom" the object's scale over the track's first frame is the picture's
+  zoom on every frame, taken out of the stage's track about the frame's centre, as a phone's record of its zoom is
+  (`zoomed_out`), and out of the object's measured shapes, so the size trend and the focus test see its own size; no
+  size step is then a zoom, and the stage's rates are in the first frame's scale. Not where the display's fields or the
+  phone's record give the scale; `mcdonald zoom`'s steps are then not read. Under "own" no size step of the object's is
+  taken as a zoom. Under "not measured" and "partly" the stage is as without it, with a no-power, "zoom or approach".
+  Its fields carry the check (`template`), and the stage says it in a line.
+- *The kinematics stage.* Under "zoom" `run` gives it the track on one scale before its rate is fitted, as the phone's
+  record does, with a note (`stages.TEMPLATE_NOTE`); `add_known` does the same when it works the stage out again.
+- *The report.* The image extent (`report.template_extent`): under "zoom" the box's median with the zoom taken out, in
+  the first frame's pixels; under "own" or "held" its box on the median frame; under "not measured" or "partly" none,
+  with why. The approach (`report.template_tau`, read in place of the flicker stage's for such a track): under "own"
+  `kinematics.tau_of` on the box's size, the looming law as for any size; under "zoom" no tau, and the checklist says
+  the camera zoomed and the size held, to within the slope's bound ((|1 - b| + 1.96 errors) of the scale's range); under
+  "not measured" or "partly" no tau, and the closing row says the picture grew and the cause is not measured -- before
+  the path's own reading, since a zoom about the middle draws the same path as a straight approach (on the drawn empty
+  sky the pinhole test said "closing on the camera, T = 2.04 s"); the bottom line and the pinhole row say so where they
+  read one. The camera row adds that the camera zoomed, and how many times.
+
+**Held to: drawn clips** (tests/test_camera.py, `GrowingLens`; drawn in the test, no footage). A dark lens 52 by 14 px,
+soft-edged, on a texture of six octaves (8 DN across it) drawn at four times the picture's resolution, so a zoomed-in
+camera shows finer detail as a cloud deck does; 480 by 360, 60 frames, noise 2 DN; three marks a few pixels off the lens
+on frames 5, 30 and 56.
+- *Zoom* (the camera zooms 4 times about the frame's centre, the lens fixed in the scene 22 and -14 px from it at the
+  first frame): the template's scale on the drawn zoom's to 0.52 %; the scene read on 16 of 16 pairs, x4.01 against the
+  drawn x4.00 over them; b 0.998 +- 0.003, "zoom"; the box with the zoom out 24.6 to 24.8 px; the camera stage's track
+  one stretch at 0.02 px/s (the lens holds still in the scene), its size trend "holds"; the extent 24.6 px; the
+  checklist's "the camera zoomed ... its size held to within 1.01 times". (`test_template_scale_zoom`, 7 checks.)
+- *Approach* (the scene drifting 2.0 and 0.6 px a frame as the camera turns, the lens held near the middle coming nearer
+  at a steady speed, 4 times larger by the last frame): the scene read on 11 of 18 pairs (7 pairs near its end, a few
+  frames apart as its picture grew fastest, read as held still on screen: the scene moved too little), x1.000 where the
+  object's picture grew x2.27 over them; b 0.000, "own"; no step taken as a zoom; the extent the box on the median
+  frame, 43 px. Its tau is not read: the template's scale runs up to 10 % over the drawn one, then 3.5 % under it after
+  the last mark, because its margin of sky (a quarter of the box each side) does not grow with an approaching object as
+  it does with a zoom, and the looming law leaves 1.3 px where a free curve leaves 1.0 ("its size changes, but not as a
+  straight approach draws it"). (`test_template_scale_approach`, 3 checks.)
+- *An empty sky* (the zoom of 3 times with no texture) and *a picture held still* (the approach of 3 times with the
+  camera still): 0 of 17 and 0 of 15 pairs read ("too little texture", "held still on screen"), "not measured"; the
+  camera stage's track and steps the same as without the check; no extent, no tau, the no-power said.
+  (`test_template_scale_not_measured`, 6 checks.)
+- *Through a whole case* (`run_case` on ffv1 videos of the zoom and the empty sky, stages ingest, track, scale,
+  kinematics, camera, report): the closing row "Can't tell", from the camera stage, with the zoom's or the not-measured
+  sentence; the extent 24.6 px and none; the same frames from a plain track give no `template`.
+  (`test_template_scale_in_a_case`, 3 checks.)
+
+test_camera keeps 152 checks and adds these 19: 171.
+
+**The verdicts on drawn scenes, over seeds** (the strand's sweep, job 20413; the same lens and texture, eight seeds
+each, 40 clips): a zoom of 2 times and one of 4, "zoom" on 8 of 8 each (b 1.000 to 1.007, and 0.993 to 0.998); an
+approach of 2 times and one of 3, "own" on 8 of 8 each (|b| under 0.001); a zoom of 2 times with an approach of 2 times
+at once, "partly" on 8 of 8 (b 0.685 to 0.731). No verdict was wrong. The margin of 0.25 is `record_check`'s judgement,
+not set from a null: on these scenes the slopes sit within 0.01 of 0 or 1, and the mixed ones 0.27 from 1, so the margin
+decides only the mixed case, which it calls "partly" with 0.02 to spare.
+
+**Clip D** (read in place by scratch jobs only; the strand's notes hold the jobs), `mark --link --follow template` from
+the three marks of section 109 and `run --follow template --n0 256 --n1 780`, before (c6f1cfc, job 19904) and after (job
+20443, on 3c310d8):
+- The check: 47 pairs, 41 read with 64-px templates (on 6 too few templates agreed: 257-293 and 357-372, where the box
+  is small and the scene read round it reaches only 160 px, and 707-737 at the highest zoom); the scene grew 4.33 times
+  over them where the object's picture grew 4.40; b = 1.07 +- 0.08, "zoom"; 36 of the 41 pairs within two errors of each
+  other. The scene follows each burst of the phone's zoom (293-312, 459-506 and 680-707: x1.04 to x1.11 a pair) and
+  holds within 1 % of 1 between them on all but two pairs (x1.03 at 272-281, x0.98 at 737-751), where the object's scale
+  wanders up to 4 % a pair; `scale_err` read one pass's error as 0.0127 of the scale, from the 160 frames the passes
+  from 330 and 500 both hold. The object's own size, with the zoom out, held to within 1.54 times (b's bound over the
+  scale's range of 6.5).
+- The camera row: "... and moved in the rest" became "... and moved in the rest. The camera zoomed 6.5 times: the object
+  and the scene round it grew together".
+- The approach row: "its size could not be read on enough frames to say" became "its picture grew 6.5 times as the scene
+  round it did, so the camera zoomed. With the zoom taken out, its size held to within 1.5 times, so no approach or
+  retreat shows in it" (still "Can't tell"); the time to contact gives the bound and the 41 pairs.
+- The image extent: 94 px, "the spot size the track was followed at", became 30 px, the box with the zoom taken out in
+  the first frame's pixels.
+- The kinematics stage on one scale: the speed band 4-277 px/s became 1-98; the turn 32.7 +- 6.9 px over 413 on a width
+  of 93.9 ("about 7 body widths") became 18.2 +- 2.9 over 213 on 29.6 ("about 11"); "Its velocity changed suddenly at
+  23.4 s ... by about 126 pixels a second" -- frame 702, inside the third zoom burst -- is gone ("none beyond the
+  wander, p 0.209"); the path now "swings from side to side more than a bend would", so the load factor's no-power reads
+  that in place of "the camera moved"; 13 tests that could not decide became 12.
+- The camera stage: the size step at 357 (x1.58) is no longer listed (the zoom on every frame is the object's scale);
+  its size trend, half-maximum blobs with the zoom out, "goes up and down" 29.5-50.4 px where it went 45.8-303.4; its
+  rate steps 72 stretches at 5-268 px/s became 60 at 3-151.
+- Not changed: the conclusion and its first line ("No physical conclusion. The object moved about 20 pixels a second
+  against the background."), the layers' rates, the flicker, tether and integrity stages. `run` took 314 s on 4 CPUs
+  (290 before), the check within it.
+
+**Nothing else changes.** Everything above runs only on a track whose file has the scale columns, which only a template
+link writes (`run --follow template`, or `auto` where it falls back to one; `mark --link --follow template`); a spot or
+motion link, a track from anywhere else and every existing case file are as they were. Held against c6f1cfc:
+- The fifteen reference case files staged for dev-0.6, `tools/rerun_cases.py --strict` (the coordinator's array 19884
+  before, the strand's 20441 after on 3c310d8): the 812 files the reruns wrote are the same before and after (the follow
+  strand's `compare_ref.py`: case fields, JSON key by key, reports and tables line by line, figures pixel by pixel), 0
+  differences on all 15; the same ten files rerun to their own numbers and the same five do not, as on c6f1cfc (the
+  catalogue's count of videos, 144 to 147). 7,788 s before, 7,718 after.
+- `tools/find_rank.py --link`, its 11 cases (jobs 20414 before, 20442 after): every line the same but the seconds and
+  the frames' folder; 7:34 and 7:32 wall on 8 CPUs.
+- The suites on the CPU, `tools/suites.sbatch golden` (job 20440 on 3c310d8; c6f1cfc's 19882): all 33 pass, every count
+  as on c6f1cfc but test_camera, 152 to 171 (the 19 checks above): gui 879 and 1 skip, gpu 203 and 1 skip, golden 266.
+  No card code was touched.
+
+**What is left.**
+- *A zoom and an approach at once* are said as "partly" and not separated. The pair readings would give the zoom where
+  the scene was read (its ratios chained), and the object's own growth as the rest; chained ratios carry their errors
+  along, and no drawn case of it was built for a test.
+- *The approach's size.* The template's margin of sky biases its scale on an approaching object (up to 10 % on the drawn
+  one), so the looming law does not take it; the object's own outline on each frame (`object_box`, as at a mark) would
+  not have the margin in it.
+- *Pieces in their own marks' terms* (S2's stitching, section 109): across clip D's gap 556-604 the second piece's scale
+  stands on its own mark's outline, so the zoom taken out there is off by the two outlines' difference; no pair spans
+  the gap.
+- *A picture held still* is not read, as `layers` does not read it: on a phone held on a tripod over a still scene a
+  real approach would be said as not measured. A test that told a still scene from a pattern fixed on the sensor would
+  let it be read; none is built.
+- *The kinematics stage on one scale* where the template's zoom is confirmed is new here (as the phone's record does);
+  the turn in body widths and the speed band then change on such a case (clip D's above).
+
+## 121. The edit reading kept per video (`edits.measure(keep=)`, `edits.kept`, `edits.keep_reading`, `edits.identity`, `edits.reading_version`; IDEAS.md AM24; added 2026-11-22)
+
+**Why it exists.** `run` reads the video's edit at its survey step (section 102): every frame of the whole video, once
+a file a process. A window's run, a `batch` and a shared file's rerun each start a new process for every object, so
+the same video was read again and again: the 15 reference case files took 6 % longer to rerun with the guard than
+without it (7,309 s against 6,905; the edits strand measured 9 %). The maintainer chose to keep the reading per video
+(handoff decision 5, 2026-11-22).
+
+**What is kept, and where.** `measure(keep=True)` keeps its reading -- the result lines, the fields, the no-power lines
+and the notes, and the scan's per-frame times and changes that the timeline figure draws (the thumbnails and points
+are not kept: a reading is tens of kB, 6-70 kB on the reference videos, a scan tens of MB) -- in the storage folder,
+`<storage>/readings/edits/<name>.<a hash of its path>.npz`, written whole and then put in place. Not among the frames:
+`batch` removes a unit's frames when it is done, and tests/test_batch.py holds that the frames folder is then empty.
+Where it cannot be written (a read-only folder, a value JSON cannot hold) nothing is kept and the video is read again
+next time; a failure to keep is never a failure of the run. `mcdonald clear` leaves it there: it is in no results
+folder, and it is keyed by the file.
+
+**What it is held to.** A kept reading is taken only where all of these are the file's and the code's now
+(`identity`, `reading_version`): the file's size; its time of change, to the nanosecond; a SHA-256 hash of its size
+and its first and last MiB (`HEAD_TAIL`), so that another file put at the same path with the same time is read again;
+and the reading's version -- `READING` (a number bumped by hand where something outside `edits.py` changes what it
+reads), the package's version and a hash of `edits.py` itself, so that any change to the reading's code is a new
+version and an older kept reading is never taken for it. A reading whose file or version differs is read again and
+kept in its place.
+
+**Who reads it, and how to ignore it.** `run`'s guard (`guarded`: the process's own memory first, then the kept
+reading, then every frame) and the command (`mcdonald edits VIDEO`, which says on stderr where the reading was kept,
+so that its printed lines and `--json` envelope are the same either way). `mcdonald edits VIDEO --fresh` reads every
+frame again and keeps that; `run` then takes it. The convention is `layers`' and `dense`'s (`--fresh`).
+
+**Held to.**
+- *Drawn clips* (tests/test_edits.py, `test_kept`, 13 checks): cold (every frame read once, the reading kept), warm (no
+  frame read; fields, lines and notes the same, and its JSON file and figure the same byte for byte and pixel for
+  pixel as a fresh read's), stale three ways (the file's time moved; another version of the reading; this version
+  again after another's) each read again with the same reading, `--fresh` read again, another file at the same path
+  with the same time of change read and not taken for the first, `run`'s guard in a new process reading no frame, and
+  the command twice giving the same envelope.
+- *The reading's own time* (one job on arthur, two cores, each of the 15 distinct videos the reference cases measure:
+  `guard_time.py` in the strand's scratch): read by c6f1cfc 548 s in all (3-67 s a video); read by this code with an
+  empty storage folder 625 s (+14 %: section 122's picture method), and from the kept reading 0.04 s in all (2-4 ms a
+  video), the fields the same; the kept readings 6-70 kB.
+- *The reference case files*: the 15 staged files rerun --strict three ways -- cold (an empty storage folder, as each
+  file's first rerun), warm (the readings the cold runs kept) and stale (those readings made another version's, so
+  that every one is read again) on arthur, 4 cores each (arrays 22589-22591): every one of the 812 outputs identical
+  to c6f1cfc's (coord/runs/ref_m1: case fields, JSON by key, Markdown and CSV by line with paths masked, figures by
+  pixel) all three ways, and each file's own verdict as c6f1cfc's. Their times, against c6f1cfc's 7,788 s: cold 7,121
+  s (a file with several objects reads its video once, not once an object: PR097's eight objects 1,139 -> 834 s), warm
+  6,605 s (-15 %), stale 7,108 s. The machine was shared, so a file's time moves by some tens of seconds run to run.
+
+## 122. Replays found by matching pictures, for daylit footage (`edits.replays_by_picture`, `_when`, `_follow_pictures`, `_judged`, `_Pictures`; IDEAS.md AM25; added 2026-11-22)
+
+**Why it exists.** Section 102 finds a replay along the path of a bright point on a dark sky. A replay of daylit
+footage -- the same street enlarged, a bird slowed -- was not found at all, and `run` on frames inside one would
+measure the editor's zoom as the object's growth and the slowing as its speed. The maintainer chose this next
+(handoff decision 12, 2026-11-22). It reads the scan `edits` already makes (thumbnails about 100 px wide, every frame
+up to 40,000): no second pass over the video.
+
+**What a picture is here.** Each thumbnail less the video's own pattern -- the detail of the median of an even sample
+of up to 400 of its thumbnails (`PIC_OWN`) -- by its least-squares share of the thumbnail's detail (0 to 1.5): an
+infrared sensor's fixed pattern and anything burned in at a fixed place match between any two frames unmoved, and an
+AARO video's stripes and shading passed for a replay whose crop held still until they were taken out (DOD_111294469,
+frames 5873-6792 "of" 2248-2478, slowed 4: other clouds); a scene that moves leaves its median nearly plain and its
+thumbnails nearly as they were (taking the whole median out cost the drawn calibration 136 of 160 replays -> 100, by
+its share 130). Then the video's marks and the frame's own redaction boxes filled with its level, and the picture less a
+Gaussian of 1.5 thumbnail pixels (`PIC_SIGMA`, finer than the cut test's 3, so that a picture shrunk four times keeps
+some detail). A picture taken as an earlier one enlarged m
+times is first blurred by sqrt((m^2 - 1)/12) and shrunk m times (each of its pixels then the mean of m x m of the
+enlarged picture's, as the earlier thumbnail's are), and its middle 80 % (`PIC_CORE`) is what is looked for. Dark
+frames (median under 60) are left to the point's path: their thumbnails keep each block's brightest pixel, and on
+clip C the picture method took its replay with the wrong factors (x4.12, slowed 1.37, against the point's x3.12 at
+1.00).
+
+**Where a replay may start** (`_picture_starts`): just after a card, a held or a blank picture, and at every change of
+the whole picture (`cuts`' rows; one a pan or zoom of the frame before gives counted at half its size: an unlabelled
+replay of a slow pan starts as a zoom of the frame before, and leaving those out lost 12 of the drawn replays); with
+2 s before it and 2 s after it that a replay can run through. Changes under 0.5 s apart are one join, tried at its
+first and its last frame (`PIC_BURST_S`); the largest first, 30 at most (`PIC_STARTS`).
+
+**Which earlier picture** (`_Pictures.bank`, `look`, `_refine`). The picture two frames in (past a dissolve's first
+frames) is shrunk 1 to 4 times (13 enlargements, 9 % apart to 2 and 19 % after: a large picture misses by more when its
+scale is off) and looked for, wholly inside, in every earlier picture 0.2 s apart (1,000 at most), all at once: the bank
+keeps their Fourier transforms and running sums, so one template is one batched correlation. The best match, 0.45 or
+better (`PROPOSE_BANK`), is refined over every frame near it and the enlargement to 1 %, and must reach 0.6
+(`PROPOSE`).
+
+**When it was filmed** (`_when`). A panning camera shows one piece of the scene in many frames, each at another place,
+so the first picture alone cannot say when it was filmed: on a drawn pan every frame matched at 0.8 to 0.97. The time is
+in the camera's own wander. The replay's next 3 s (`PIC_WHEN_S`) are each placed in that best earlier picture; their
+places trace the original camera's path, p(v) = c - z(u(v)), where z is the scene's place in the original (each
+thumbnail matched against the one before at the best shift up to 6 % of the width, to a fraction of a pixel, and summed
+over the stretch a candidate needs; a step matched under 0.5 starts a new piece: `_Pictures.step`, `path`) and
+u(v) = u0 + (v - v0) / slowed_by. Every candidate first thumbnail (the 24 earlier pictures it was most like, with their
+neighbours) and every slowing of SLOW_GRID (0.25 to 4) is tried; the least miss, after the crop's place c is taken out,
+gives u0 and the slowing. Before it is followed, those pictures must match their mapped originals better than the
+originals 0.5 s either side (`_sharp`, at the crop held: by 0.06 at the median, `PIC_SHARP`): a pattern fixed in the
+frame -- a sensor's, the codec's blocks, the edge of a redaction box -- matches every original alike. It is what held
+off the two false replays a census reading of an earlier version called: PURSUE's PR098 (the sea under heavy redactions,
+13,359 frames "replaying" 668-3998 slowed 4 times; a contact sheet shows other bright spots and the north pointer
+elsewhere) and the AARO video above, whose starts read -0.03 to 0.01; the drawn true replays read 0.12 and over (median
+0.77).
+
+**Following it** (`_follow_pictures`). Picture by picture from there, forward and then back: each picture's original is
+looked for within two frames of the mapping of time, which is fitted again every five pictures on those that matched
+one original clearly better than the next (by 0.01); a near tie goes to the one nearer the mapping. The crop is held
+where the first picture had it (within 1 thumbnail pixel), and the original is chosen by its match at that crop: a pan
+makes a shift of the crop and a frame of time alike, and with the crop free the time wandered by two frames. Each
+picture's original is taken to a fraction of a frame by a parabola through its match and its neighbours' (a blended
+picture lies between two). Three misses in a row, a held picture, a blank or a cut end it.
+
+**Is it a replay** (`_judged`): its originals lie on one mapping of time (slowed by 0.25 to 4, within one frame rms), 2
+s of original or more, all before the replay starts; its pictures match their originals at a median of 0.7 or better,
+and better than the originals 0.5 s either side by 0.06 (`_sharp` again, over the whole replay); and the crop held
+still -- its place wanders under 0.6 thumbnail pixels and under a quarter of the original camera's
+own wander (`PIC_STEADY`), both about a quadratic in time. The last is what tells a replay from the same view filmed
+again: a second filming has a shake of its own, so the place where its pictures match the first wanders with the
+difference of the two shakes. A camera that wandered under 0.3 px (`WANDER_MIN`) held still, and then a replay cannot be
+told from the same view filmed again: the command says so in a no-power line where such a stretch matched in all else.
+The output is the point method's (`replay a-b of c-d`, enlarged, slowed; `how` "picture"), with the match, the
+mapping's miss, the crop's wander against the camera's, and the crop's box; a point's replay comes first.
+
+**Held to.**
+- *Drawn clips* (tests/test_edits.py, `test_daytime_replays`, 11 checks): a hand-held textured scene replayed enlarged
+  2 times after a card (frames 176-275 of 21-119, slowed 1.001), enlarged 3 times and slowed 2 times by showing each
+  picture twice with no card (x2.97, slowed 1.998), enlarged 2 times and slowed 4 times by blending (4.004), and a
+  replay with a cut inside it (its two parts, each with its own original); a camera panning over a view, back over it
+  and over it again, and one whipped back to the start and over it again: no replay.
+- *A drawn calibration* (scratch, `drawn_calib.py`: true replays with an enlargement of 1 to 3.8, slowed 1, 2 or 3 times
+  by repetition or 1.67 or 4 times by blending, a random crop, after a card or not, the hand's shake 0.3 to 1.0 px a
+  frame; and the same view filmed again: whipped back, panned back, or zoomed in 1.5 to 3 times, the second pass at
+  half, the same or twice the speed). The crop's wander over the camera's: smoothing it hurts (a second filming
+  differs frame to frame too). The limit, a quarter, was chosen on seeds 100-107 (320 clips: the same view filmed
+  again 0.33 and over) and held on seeds 200-207 (320 clips): true replays 130 of 160 found (81 %), each with its
+  enlargement and slowing; the same view filmed again 0 of 160 called (its crop over the camera's 0.41 and over), under
+  3 % at 95 %. The test in time: true replays 0.12 and over (median 0.77).
+- *Unrelated videos joined end to end* (`nulls_pic.py`, the join a cut; every replay called with its original in the
+  first and itself in the second is false): 120 pairs of census videos of one size (most of them Svanström's
+  ten-second clips), up to 1,500 frames each, and 64 pairs of PURSUE and AARO videos, up to 3,000 frames each: 5
+  stretches followed, none called. Without the test in time, the second set had 4 replays called inside single PURSUE
+  videos (the fixed-pattern kind above).
+- *The seven phone clips* (scratch, numbers only): clips A, C and G's replays found by the point as before (757-1106
+  of 5-348 at x2.49; 306-475 of 136-304 at x3.12; 3692-3814 of 2758-2819 at x4.0, slowed 2); no replay by the pictures
+  on any of them. Clips A, B, C, E and G are night footage, left to the point; clips D and F are daylit and hold no
+  replay. Clip D's end, where the phone zoomed in on a view it had panned over before, was called one while the crop
+  could float (a wander of 4.2 thumbnail pixels); held, it is not.
+- *The census* of 843 videos (section 103's; every scan read again by c6f1cfc and by this code, merlin): no replay by
+  the pictures anywhere, and every other reading -- the first sentence, the pieces, cards, held and blank pictures,
+  cuts, slowed stretches, annotations, the point's replays -- the same on every video; `run`'s guard silent on all 24
+  reference spans. The picture method followed 7 stretches in all 843 videos (2 on PURSUE, 5 on Svanström's clips)
+  and took none: 6 failed as a camera that held still, the rest on the mapping or the match. On the way (the commits'
+  messages say so) an AARO infrared video and PURSUE's PR098 were called replays and contact sheets showed they were
+  not; the video's own pattern and the test in time are what held them off.
+- *The suites* on cbd0656 (`tools/suites.sbatch golden`, arthur, CPU, job 22593): all 33 pass, every count as
+  c6f1cfc's (coord job 19882) but test_edits, 40 -> 64 (the 11 checks above and section 121's 13).
+
+**What it cannot find.**
+- A replay of footage from a camera that held still (a tripod, a stabilised turret): its time and its crop cannot be
+  told from the same view filmed again. PR051's excerpts and PR055's zoomed parts are such (their camera wandered
+  0.00-0.01 px), and PR055's are sharpened and contrast-stretched too.
+- A replay changed in its pictures: sharpened, contrast-stretched, stabilised, or with a crop that moves (an editor
+  following the object); and one enlarged over about 4 times, where the shrunk picture is under 8 thumbnail pixels.
+- A replay under 2 s of original, or of dark frames other than along a point's path.
+- In the drawn calibration, about one true replay in seven: its crop's place wandered over a quarter of the camera's
+  (enlarged over 2 times, the shrunk picture is small and its place uncertain).
+
+**Cost.** It reads the scan `edits` already makes: no second pass over the video. In the census its reading took 9,835
+s on one of merlin's cores against 6,965 for c6f1cfc's (+41 %; the scan itself, 6,709 s on two of arthur's cores, is
+unchanged), most of it the earlier pictures' bank and the 13 enlargements tried at each join of the long sensor
+videos (a 31,396-frame AARO video 126 -> 217 s). The whole edit reading of the 15 videos the reference cases measure,
+scan and reading, took 625 s on two of arthur's cores against 548 (+14 %), and it is paid once a video (section
+121). An earlier version took three times as long (the camera's path over the whole video; 60 joins; every candidate
+followed): a fixed pattern is now refused before the expensive steps, by the first picture's test in time.
+
+## 123. One route in for footage of known objects: a table of truth, a seal, a blind run and a scorecard (`tools/known_set.py`; ROADMAP 0.6, item 2; IDEAS.md KS1-KS4; added 2026-11-28)
+
+**What it is for.** ROADMAP 0.6 asks that new footage of known objects go in by one route and be run blind. Until
+now each set had its own tool: AARO's resolved cases `tools/aaro_blind.py` (section 46), the triangulated objects
+`tools/known_answers.py` (section 97), Svanström's clips `tools/find_bench.py` and its split (section 78). The route
+is the one way a new set goes in, the classes of ROADMAP 0.6 item 3 first, and AARO's cases are its first set. It
+measures nothing new: it fixes who knows what, and when, and reads the package's own reports back.
+
+**The steps, in their order.** Each step is a subcommand of `tools/known_set.py`, and each refuses to run out of order.
+
+1. *The table of truth* (`check`). One tab-separated row a clip of a known object, written before any run: the set;
+   the object (what is scored; an object seen in two videos is two rows); the clip's name (the run's and its case
+   file's); the video, by its path under the data folder and its sha256; the segment opened (`n0`, `n1`, or the whole
+   video); the count of objects the description gives; what the object is (`truth`, the class the rule reads), the
+   source's answer in brief, its confidence and where it is said; whether it is a known answer or a weak one; a
+   `group` for clips that must fall in one part (clips of one recording); and, where known, the range, the size across
+   and the speed across the line of sight, each with its error and source. Two columns serve the runs: `marks`, the
+   object's place on a few frames, used only for a second run, and `inputs`, the known quantities of `stages.KNOWN`
+   the description gives (`--fov 2.5`), passed to `run` as a person holding the description would. The header fixes
+   the **scoring rule** before any run: a line a label (`# rule: LABEL | CLASSES | IF THE TRUTH IS ONE OF THEM | IF
+   NOT`, with `*` for every class or every other label), the order in which a run's outcomes give way to each other,
+   the stages every run skips, and a tolerance for each known number (relative, or a factor). A table without a rule,
+   without a rule for the labels it does not name, without each video's sha256, its truth or its source, with a known
+   number that has no source or no tolerance, or with an object whose rows disagree, is refused.
+2. *The seal* (`seal`), before anyone looks. The draw is `tools/find_bench_split.py`'s: blocks never split (a `group`,
+   else an object alone), within each class of truth shuffled by a fixed seed (`random.Random("<seed>-<set>-<class>")`),
+   and a share of them held, a third by default, rounded. The seal file beside the table (`<table>.seal.json`) keeps the
+   table's sha256, the seed, the share, the draw, the date and who sealed it. A set is sealed once; a table changed
+   after its seal is refused by every later step, so a new set goes in as a new table. The held part is pressed only
+   with `--held` and scored only with `--read-held-once`, which writes the reading (its time, the part, who read it,
+   the scorecard's sha256) into the seal file and refuses a second. That is the rule of the Find benchmark's held-out
+   third and of the standing test's score part, kept by the tool instead of by a person.
+3. *The blind run* (`press`), section 46's protocol. The first run is the window's one press from the command line
+   (`look --propose` over the segment; the rows `propose.one_press_rows` takes, the count's likeliest where one is
+   given, else row 1 and every row not weak, each an object folder by `mark --no-window --set` at the row's seeds,
+   recorded as an agent's; then `run --each`), with the table's skip and inputs. Its code is `tools/aaro_blind.py`'s
+   press, moved into the route, not copied: the same commands, the same reason recorded with each mark. Where the
+   first run followed something other than the described object, `--marked` makes a second run from the table's marks.
+   Before anything runs, the video is held to its sha256, so a run always reads the table's file. Every command goes to
+   the run folder's `commands.txt` before it runs, and the folder is packed as one shared case file,
+   `<clip>_<run>.mcdonald` (`share make`). `--slurm` submits the set as an array, a clip a task, six at once
+   (`tools/known_set.sbatch`); `--index` is the task's row. A task asks for one CPU, the press keeping about one busy
+   (73-109 % of one when given four, on the five AARO runs below), and on PR-007 and the Atmospheric Wakes' first
+   sensor one CPU gave the same case files as four.
+4. *The judgement* (`judge`). Which object each run followed, the described one or another, is judged from Find's
+   strips with the truth unread, one row an object folder in `<table>_followed.tsv` (clip, run, object, yes or no,
+   why). `judge` lists the folders still to judge, with the row of Find's list each came from, and reads nothing of
+   the truth or of the report's label. Nothing is scored while a folder is unjudged. The judgement is the place where
+   what an operator knows can enter (section 46, "Blind in its inputs, not in its operator"); splitting the table's
+   writer from the operator who presses and judges, linear sequential unmasking, is how a set keeps it out.
+5. *The scorecard* (`score`). Each case file's reports are read back (`Case.load`; nothing is measured). Each object's
+   conclusion label is scored by the table's rule against its truth, and each run takes the first outcome of the
+   table's order among its objects on the described object; a run with none on it is **Find failed**. An object is
+   scored by its second run where it has one, else its first. A weak object is reported, not scored. The summary is
+   section 46's: the outcomes as they are, coverage, accuracy on the answered, agreement informative and consistent
+   apart, each with its exact 95 % interval. Where the table knows a number, each report of the described object gives
+   its own: the range it worked out (`Case.ranged`; a range given as an input is counted as given, not scored), the
+   speed across the line of sight (kinematics' omega R, or the speed from a reference of known size) and the size
+   across (the image extent times R over k, never from the tracker's default spot). Each is within the tolerance of
+   the truth widened by the truth's own error, outside it, or no number. The scorecard is JSON (`--json`, `--out`) and
+   Markdown. Its keys can keep the names of a set's record made before the route (`# names:`).
+
+**AARO's cases through it** (`tools/known_sets/aaro.tsv`, `aaro.seal.json`, `aaro_followed.tsv`). The table is the 17
+videos of section 46's 16 cases, with tools/aaro_blind.py's segments and counts of 2026-11-07, AARO's class, confidence
+and answer as the scorecard of record gives them, the sources (AARO's imagery and case-resolution pages) and each
+video's sha256 from the data folder's index: public sources only. No row has inputs or marks, and no number is known:
+AARO's assessed speeds are the object's speed with the wind, not a speed across the line of sight. The rule is section
+46's, written as four lines of the table: a bird's beat agrees, informatively, with birds and disagrees with any other
+class; "Subsonic motion" agrees, consistently, with every class; "Supersonic motion" disagrees; every other label is no
+power. test_controls holds it equal to `aaro_blind.verdict` as written on 2026-11-07, on every label and class. The
+seal holds nothing back (share 0, seed 20261128): every case was run blind and read on 2026-11-07, before the route,
+so no part of the set can be put aside now. It fixes the table. The judgement file is the record's (54 object folders;
+51 on the described object, 3 beside it).
+
+What it was held to:
+- **The scorecard of record to the byte.** `known_set.py score tools/known_sets/aaro.tsv --json`, from the 17 case files
+  in the data folder's `aaro/blind`, prints `tests/golden/aaro_blind.json` exactly (17,129 bytes; 14 known answers, every
+  one no power, coverage 0 of 14, 0-23 %). test_golden's AARO check holds it, beside its object-by-object check.
+- **tools/aaro_blind.py the same.** It is now a thin caller of the route (its table, its rule, its press). Its scorecard
+  (`--json`) and its table (`--markdown`) are byte for byte what the code before the route printed (1bc8809, arthur).
+- **The blind run the same.** Five cases were run blind again on arthur, each by the code before the route
+  (`tools/aaro_blind.py press` at 1bc8809) and by the route (`known_set.py press --slurm`), on four CPUs, with the
+  same package code: PR-007; the Atmospheric Wakes' first sensor; Mt. Etna, a segment with a count of 1; PR-006, the
+  whole video, five rows taken; and Puerto Rico, a segment with a count of 2. Their ten objects' case files are the
+  same by the comparison `share rerun --strict` makes (`rerun.compare_cases`: a number to one part in a billion, a path
+  by its file name, every other string to the letter), and every one tracked its object. Each folder holds the same
+  files, every table, figure and contact sheet the same byte for byte, and the same commands, the route adding only
+  its `share make`. The rest (each folder's `look.json`, its list of objects, each object's `case.md` and log) differ
+  only by the folder's path and the time of writing.
+- **The tests.** test_controls' `test_known_set` holds the route with no footage, on a drawn table of 12 objects in
+  three classes (13 checks). A table that is not whole is refused, seven ways. The seal's draw is the same for the same
+  seed and another for another, holds a third of each class's blocks and keeps a group whole; a second seal is
+  refused, and so is a table changed after it. A clip of the held part is not pressed without `--held`. The held part
+  is left out of a score of the open part, refused without `--read-held-once`, read once with it (the reading in the
+  seal file), and a second reading is refused. On drawn reports the rule gives each outcome it should (a run's
+  disagreement wins, an object beside the described one does not count, none on it is Find failed, a weak object is
+  not scored), the numbers fall within or outside their tolerance as drawn, an unjudged object stops the score, `judge`
+  lists what is left with Find's row, and the one press's commands are section 46's. AARO's table's rule is the
+  verdict of record on 11 labels and 14 classes. Each check was seen to fail with its fix taken out: the seal's guard
+  made a no-op (two checks fail), the rows said without the count (test_golden's byte check fails), "Subsonic
+  motion" scored no power in AARO's table (the rule check fails). The last is the one only the rule check catches:
+  every AARO label is "No physical conclusion", so the record could not have.
+
+**A new set, step by step.**
+1. Whoever has the truth writes the table (`tools/known_sets/<set>.tsv`): its rows, its rule, its tolerances and its
+   skip, and `known_set.py check TABLE --videos` until it passes. Its videos go in the data folder.
+2. `known_set.py seal TABLE --by WHO`, before anyone runs or opens a video of it. Commit the table and the seal file
+   together: the commit is the record of what was fixed, and when.
+3. `known_set.py press TABLE --all --out RUNS --slurm`, best by an operator who has not read the table's truth.
+4. `known_set.py judge TABLE --blind RUNS --write`, then the operator fills each row from Find's strips (the
+   `find/` sheet and each object's strip in the case file), with the reports' labels unread. Where a first run
+   followed none of the described object, the table's marks give a second run (`press --marked`), judged the same way.
+5. `known_set.py score TABLE --blind RUNS --out CARD`, the open part, as often as wanted. The held part is scored once,
+   at a release, with `--part all --read-held-once`, and the seal file with its reading is committed.
+
+**What it does not do.** It does not make the operator blind: that is a matter of who writes the table and who runs
+it, and the route only keeps the truth out of what `press` and `judge` read. It scores the numbers a report gives, but
+no AARO row knows one, so that part is held by the drawn table alone until a set with a known range, size or speed
+comes in. It keeps one rule a set; a set whose answers call for another kind of rule (a count of objects, a time) would
+need a new kind of rule line.
+
+## 124. A batch that loses nothing when its computer dies, and the batch's rule, version 2: Find's join (`batch.write_text`, `batch.window_file`, `batch.status`, `batch.RULE`, `batch.make_of`; IDEAS.md KA6, TU1, BA1, BA2; added 2026-11-28)
+
+**What was lost (KA6).** A unit of `mcdonald batch` (section 54) keeps every step's product in a small file, written
+under another name and renamed, so that a reader never meets half a file and a unit taken up again goes on from what
+it finished. A rename alone does not say that the data reached the disk. On 2026-11-20 a Cannon node died at 10:09
+during the standing test's measure G (rank-ka2, job 62346909). On Lustre the files written in its last seconds kept
+their names and held no data: the rename had reached the disk and the data had not. Of 312 files written from 10:04 to
+10:20, two Find window files (`find/w00.json`, `find/w03.json` of two objects' clips) were empty, and the resumed batch
+took each as a window searched with nothing in it, because a window was taken as searched where its file existed.
+Every spot of those 400 frames would have been missing from the table, and no row would have said so. The runner of
+the standing test found them by size and by parsing, and ran the four damaged objects again from nothing.
+
+**The fix, in two parts.**
+
+- *Each file reaches the disk before it has its name* (`write_text`, `write_json`, `_sync_folder`). The file is
+  written under another name, flushed and sent to the disk (`os.fsync`), renamed over the old one, and the folder's
+  entry for it is sent to the disk after (POSIX; on Windows a folder cannot be opened for it, and the rename is left to
+  the system). A computer that dies then leaves the old file or the new one, never a name with no data, on a file
+  system that keeps its promise to `fsync`. The bytes written are the same: only when they reach the disk changes.
+- *A unit taken up again reads each window's file back* (`window_file`). It is taken as searched only where it parses
+  as the JSON of that window (its name, first and last frame) with a list of proposals. A file that is missing is
+  searched as before; one that is empty (nothing but zero bytes or white space), unreadable (it does not parse: cut
+  short, or not text) or not this window's is searched again, and the unit says so three ways: a line in its log
+  ("Find's file of window 1 of 3 (frames 1-400) is empty: the window is searched again"), its record
+  (`<tag>_batch.json`'s `searched_again`: the window, why, when) and its row's note. A unit whose state says done and
+  whose record does not read back is not done (`status`, `run_unit`): it is taken up again, from the windows and
+  objects whose files are whole. An audit file that does not read back is drawn again (`audit_object`); its draw is
+  seeded, so it is the same draw.
+
+What is not read back: an object's case. `several.measured` already loads each case before it is taken as measured,
+and one that does not load is measured again; the case file (`share.make`) and the index are made again on every
+resume.
+
+**Held to.** tests/test_batch.py: `write_json` calls `fsync` on the file before the rename and on the folder after;
+`window_file` refuses an empty file, one of zero bytes, one cut short, one of another window and one with no list,
+and takes a window searched with nothing in it. A drawn video of three windows run to its end; its folder copied and
+damaged as the node left its folders (the state "running" for a process that is gone, nothing after Find, the first
+window's file empty and the second's cut in half); taken up again, both windows are searched again, the run says so,
+the two files are again the ones the video left alone gave, and the table is the same, every label and number. And a
+copy whose record was left empty with its state done is taken up again and gives the same table. Each check fails
+with its part of the fix taken out (three mutants, Cannon job 64605013). **No number changes**: a small batch of real
+clips (PR113 400-420, PR149 1-158, PR135 1180-1449, every stage, windows of 150 frames so that each part is two)
+gives the same Find files, the same rows and the same cases, to a part in a billion, by the code before the fix and
+after it, and after the crash taken up again: 7 rows, 6 cases and 5 window files each, the same; the run taken up
+again searched its 5 damaged windows again and said so for each (Cannon job 64600537).
+
+**Find's join in the batch: the rule's version 2 (B5; IDEAS TU1's batch half, BA1, BA2).** Until 2026-11-28 the batch
+asked Find for its lists without the join of section 110 (`join=False`): what is one object in a batch is its own
+rule, and the tables made by it were held to it. A bird that turns is then two rows, and where each piece is seen on
+fewer than 40 frames neither is an object at all. The maintainer's B5 (2026-11-28) turned the join on. Each window's
+list is now joined before the rule reads it (`propose.find(join=JOIN)`): a row lent another's frames is seen on the
+frames of both (its `seen_in` is its whole track), and is marked stretch by stretch (`Proposal.seeds`). Nothing else
+of the rule changed: 40 frames seen, background all round on 0.3 of them, no tape, the same object in two windows
+made one where they share 5 frames under 15 px.
+
+So that a table says which rule made it, the rule has a version (`RULE`, 2; `make_of`'s `rule.version` and
+`rule.join`; `rule_of` reads a make with no version as 1), and every row of `batch.tsv` carries it (`rule`). A unit
+made by rule 1 is another make: left as it is, counted apart, and done again only with `--again` (section 54). A
+window file whose list was made without the join (one of rule 1, or one copied in from such a run, as section 62.2
+seeded its Find files) is not taken as searched by rule 2 (`window_file(..., join=True)`: "made without Find's join"),
+and is searched again; the window files of rule 2 say `join` and `keep`. Each object's record keeps how many pieces
+its row was found in (`<tag>_batch.json`'s `pieces`; the table's `found_pieces`).
+
+**What the join changed, on the planted pass** (section 62.1's 80 planted videos, 3,856 planted objects; both runs
+`--keep 400 --most 40 --only track,groups,report`, one CPU a video on Cannon; the base code 1bc8809 against this one;
+`score_plants.py` in the strand's scratch, after `plant.completeness`). No planted object moved at any level: 1,571
+on Find's list, 1,486 in the rows kept, 818 objects of the rule (21.2 %, 20-23) and 766 followed by their own object
+(19.9 %, 19-21), in both runs. In the joined lists 36 rows were found in two pieces or more, 33 of them objects of the
+rule. Of the 36, 35 lie on nothing planted (the videos' own lasting spots) and one on nothing in one piece and on a
+planted object in the other (PR149 seed 1, frames 184-256 and 257-395); none joins two planted objects. The objects
+of the rule went from 1,108 to 1,093, those on no planted path from 295 to 280, and the controls' from 25 to 23 in
+7,900 frames. So the plants say that the join takes nothing away from what the batch found; they cannot say what it
+adds, because no planted object was found in pieces that the link could join: the draw's paths (section 62) are
+straight, wander about a line, or are recorded tracks moved elsewhere, and the join is for an object that turns and
+slows as it turns, as PR169's bird does. Find took 25.9 hours of one
+CPU against 24.3 (+6.5 %: the link's questions).
+
+**What it changed on real footage** (a sample of the 144-video pass: ten videos drawn with
+`random.Random('s06-batch-b5-2026-11-28')` from the 67 outside the held-out third of 6,000 frames or fewer, and PR088
+and PR135 named; 32,325 frames; Find and the rule only, `--most 0`; the base code against this one). The objects of
+the rule went from 92 to 83: 78 are the same one to one, and 14 became 5 (PR149 2 to 1, found in three pieces; PR134
+2 to 1; PR088 4 to 1, 4 to 1 and 2 to 1). None is new, none was lost, none was split. PR088 is the bird paper's: its
+Table 1 bird of frames 5300-8857 (the reference case file's object 2) was 11 objects of the rule on its recorded track
+(each 0.8-0.9 px from it at the median) and is 6, each joined object on the recorded track to 0.9 px over all its
+frames; the two objects that cross those frames off the track stayed apart, and the paper's other bird is two objects
+in both. Find took 31,649 s of one CPU against 29,671 (+6.7 %).
+
+**Held to** (tests/test_batch.py). A make says its rule's version, and one made before versions were kept reads as
+version 1; a window file of rule 1 is not taken as searched by rule 2. Test_measurement's turning spot drawn as a video
+(a spot 7 px wide that slows to a third of a pixel a frame as it turns a right angle): Find sees it as two rows of
+fewer than 40 frames, which rule 1 refused as brief; by rule 2 it is one object, found in two pieces and followed
+over 70 frames through the turn, and neither piece is left on the list. A folder whose window was searched without
+the join, taken up by rule 2, is searched again and gives rule 2's table. Each check fails with its part taken out
+(the join off; the window file's join unchecked: Cannon job 64601686).
+
+## 125. The batch's second pass: each member of a group an object, and every object measured (`batch._unit` step 5b, `batch.MOST`, `batch.MEMBER_HOW`, `batch.case_file`, `several.split_group`, `several.run_each(ks=)`; IDEAS.md BA3; added 2026-11-28)
+
+**What the batch left out.** Section 54's batch measured, by default, every stage `mcdonald run` has (the s23 strand
+chose the full run over `--quick`, its decision 8) -- but not of every object. Two kinds had no case:
+
+- *The objects past the cap.* The first twelve by Find's score were measured; the rest were listed. In the catalog
+  run of 2026-11-13/14, 786 were measured and 929 more were listed, in 44 videos.
+- *The members of a group.* Where Find lists a group of points as one spot (PR135's flock), the row is the group,
+  measured member by member inside its own case (section 9), and its label is the group's. The members became
+  objects of their own only where a person said how many objects to look for (`run --each --objects N`), which a
+  batch never does. In the catalog run 100 rows were groups; their cases followed 1,944 member tracks, 996 of them on
+  60 frames or more.
+
+And four stages never run in a batch, by construction rather than by its rule: co-motion, the horizon, the haze and
+the focus (`stages.OPTIONAL`) run only where a known quantity is given (a diameter, the camera's height, the
+visibility or a dark reference, the camera's band), and a batch is given none. `stars` runs where `stars.wanted` says
+the sky is dark and the background gave nothing (section 118), as in `run`. A member's case leaves out the groups
+stage (a member is one point) and takes its beat from the group's flicker stage, where it was measured beside its
+fellows (`flicker.of_member`).
+
+**What the maintainer chose (D2, 2026-11-28): now, both.** By default every object of the rule is measured
+(`MOST = None`; `--most M` keeps a cap, `--most all` lifts one a plan has), and a second pass makes each member of a
+group an object of its own.
+
+**The second pass** (step 5b of a unit). After the objects of Find's rule are measured, each whose case found it to be
+a group (`several.is_group`: the groups stage says several, with two members followed or more, and their tracks
+written) has each member followed on `flicker.MIN_FRAMES` = 60 frames or more made an object of its own
+(`several.split_group`, as `run --each --objects N` makes one): a folder `object-N` after the others, the member's
+positions as its track (not linked again, so the link cannot wander to a neighbour), marks every ten frames for the
+record, recorded as an agent's with the rule as the reason (`MEMBER_HOW`), and `<tag>_group.json` naming its group.
+Each is then measured (`several.run_each(ks=...)`: the members only) with every stage asked for but groups, its beat
+read from the group's, and its fellows known to the tether stage. No new threshold: which objects are groups is the
+groups stage's own call, and which members are long enough is flicker's. Which groups were split is recorded before
+any member is measured (`split`, `split_made`), and a pass stopped half way is taken up from there: members not
+measured are measured, the others left. `--no-members` leaves the groups whole; it is part of the make.
+
+In the table a member is a row of its own: `member_of` (its group's object number) and `member` (the member's number
+in the group's tracks); the group's row says how many members became objects (`members_split`). A member and an object
+found on its own can be on one track (a bird Find also listed alone): `same_as` says so, as for any two objects
+(`several.same_things`, which counts a member before a thing found on its own).
+
+**The case file leaves the members out** (`case_file`; `share.make`'s `leave_out` now also takes a path pattern,
+`object-7/*`). `share rerun` measures each object again by the `mcdonald run` its report records, alone. A member's
+beat was read from its group's case, measured with its fellows, which `mcdonald run` cannot be told to do; so a member
+in the file would not measure again to its numbers. The members stay in the folder and the table, and the file's note
+says how many were left out and why. (A choice for the maintainer: teach `share rerun` to measure a member with its
+fellows.)
+
+**What the second pass changed, on the planted pass** (the same two runs as section 124's; the members' tracks are
+the groups stage's, so a member is followed where some row of the table has a track within 6 px of it on half its
+frames or more). A planted object's own levels do not move: 818 objects of the rule and 766 followed by their own
+object in both runs. What moves is the members of planted groups. Followed by any row of the table, 793 planted
+objects before (20.6 %, 19-22) and 1,072 after (27.8 %, 26-29); none lost. The members of planted flocks went from
+179 to 322 of 1,082 (16.5 to 29.8 %, 27-33), those of formations from 177 to 313 of 1,054 (16.8 to 29.7 %, 27-33);
+every other kind is as it was (plain bright points that move 172 of 255 in both). The groups with a member followed
+are the same 86 of 240 flocks and 84 of 240 formations: the pass follows more members of the groups the batch
+already had, not more groups.
+
+The pass made 1,776 members objects, in 392 groups. 1,119 lie on a planted member of a flock or a formation, none on
+a planted single object, and 657 on nothing planted: the points of the videos' own groups. 904 lie on
+the track of another row (`same_as`): a member of two overlapping group rows, split twice, or a member that Find also
+listed alone. With `--only track,groups,report` a member costs its report and little else; the pass took 4.0 of the
+run's 56.7 unit-hours (one CPU a unit), and the run 6 % more than the base's (53.6), most of it the join. With every
+stage a member costs about two thirds of what an object does (below).
+
+**What it costs, every object and every member with every stage** (the defaults; three catalog videos chosen for
+their groups and their objects past the old cap, PR22, PR135 and PR101, each a unit at 4 CPUs on arthur and on
+Cannon's shared nodes; `cost_analysis.py` in the strand's scratch). The old default's share is the same unit's time
+less what the objects past the twelfth and the members took.
+
+| video | frames | objects of the rule (past 12) | members | arthur: the unit (the old default) | Cannon: the unit (the old default) |
+|---|---:|---|---:|---|---|
+| PR22 | 426, 1080p | 6 (0) | 29 | 1.09 h (0.34 h: 3.2 times) | 1.71 h (0.52 h: 3.3 times) |
+| PR135 | 1,798, 720p | 14 (2) | 51 | 1.81 h (0.63 h: 2.9 times) | 2.88 h (0.96 h: 3.0 times) |
+| PR101 | 3,132, 720p | 19 (7) | 5 | 0.67 h (0.44 h: 1.5 times) | 0.99 h (0.65 h: 1.5 times) |
+
+At 4 CPUs an object took 122 s and a member 82 s on arthur at the mean, 180 s and 133 s on Cannon. Sized by the catalog
+run's own counts (929 objects past the cap of twelve and 996 members followed on 60 frames or more, in 56 videos),
+measuring them all would add about 54 unit-hours on arthur (217 CPU-hours at 4 CPUs) and about 83 (333 CPU-hours) on Cannon to a
+pass of the 144 videos. The cost is in few videos: PR063 alone holds 68 objects past the cap and 530 members, about 14
+of those hours on arthur (23 on Cannon), then PR098, PR097, PR087 and PR060 about 2 to 4 hours each; half
+the videos that add anything add under 0.6 hours. These are estimates from three videos and from rule 1's counts:
+rule 2's join leaves a few objects fewer (section 124), and a member's time is that of its own frames, which in a
+group of thousands of points (PR063's) the three did not sample. A video with hundreds of objects runs past its size
+class's time (`classes`, sized for PLANNED = 19 objects) and is taken up again by the next submission; `--most M` and
+`--no-members` bound it.
+
+**What "every object" changed there: nothing.** Neither run had an object on a planted path, or any object, past
+the cap of 40 the plants are run with (section 62.1), so measuring every object takes nothing more and adds nothing.
+
+**Held to** (tests/test_batch.py). A drawn flock (three bright points 20-30 px apart that fly together, each weaving
+2 px about its place at its own period, 120 frames): Find lists one object; its case's groups stage follows three
+members; the second pass makes each an object of its own, a row that names its group, measured with every stage
+asked for but groups (its flicker read from the group's), with its audit and its marks recorded as an agent's by
+the second pass. The case file holds the objects of Find's rule and leaves the members out, and its note says so. A
+unit stopped half way through the members measures the one not finished and leaves the rest, to the same table.
+`--no-members` gives no member rows and another make. By default the plan keeps no cap; `--most M` sets one and
+`--most all` lifts it. Each check fails with its part taken out (no second pass; the members kept in the case file:
+Cannon job 64601686).
+
+## 126. A class of `rank` for the Galileo Project's cameras: the standing test's own aircraft at 60 frames a second (`tools/known_answers.py --make-class`, `--class`, `make_class`, `CLASS_SNIPPET`, `score_class`; IDEAS.md KA7, KA8, KA9; added 2026-11-28)
+
+**What it answers.** On the standing test's set part `rank` has NO POWER on every aircraft and cloud Find found (section
+98, measure G): every labelled class was filmed at 30 frames a second, these cameras run at 60, and E5's range refuses a
+frame rate outside a class's. So `rank` could neither call an aircraft unlike ordinary aircraft nor raise a false alarm
+on these cameras. The set part offers the class the labelled set lacks: its own aircraft, matched by G on the
+detector's boxes and known to be aircraft by their transponders (the maintainer, 2026-11-28, B1: "KA7 in 0.6.0").
+
+**What it is.**
+- `known_answers.py KIT RUN --make-class TABLE` writes a run's G files on the set part as a controls table that
+  `mcdonald rank --controls TABLE` reads (`rank.read_controls`' columns, every axis of `rank.AXES` exactly as G measured
+  it, as Python's shortest round trip). Each flier's clip whose known object G found and followed is a row of the class
+  `aircraft`, scored; each drifter's is a row of `cloud`, a check (unscored: `rank.checks` holds it against the class,
+  and `rank`'s page says how often a check comes out unlike it). A defect or a group is kept and marked, as in the
+  reference table, and is in no class (`rank.usable`). The `video` column holds the observing night, so `rank.calibrate`
+  leaves a night's clips out together: an aircraft's two or three cameras, and the night's winds and calibration, are
+  never held against themselves. The header says the table is private and which version made the batches.
+- It reads the set part only, always: `--part score`, an `--only` of a score-part object and `make_class` itself each
+  refuse. The score part is the class's test.
+- The table lives in the private kit (`/models/data/galileo_project/nevada/standing/class/standing_aircraft.tsv`, with a
+  README; Cannon `GalileoProject/jacob/nevada/standing/class/`), never in the repository or the data folder.
+  Given alone, `rank`'s classes are its one class, cut into two strata at the class's own median contrast (97.5 grey
+  levels; 72 clips in each); E5's range is the class's in each stratum, widened by a tenth: 1-10 px wide, 26-222 grey
+  levels, 60 frames a second. A video at 30 frames a second therefore has NO POWER against it, so no list of the PURSUE
+  corpus or the reference controls, and no report (which `rank` never touches), can move.
+- The runner's step `class` (`--class TABLE`) runs `mcdonald rank --records` on G's saved records against the table
+  (seconds an object, no batch again) and `CLASS_SNIPPET`: `rank`'s own answer for each clip's known object and for
+  the other batch objects, and beside it the held-out reading, with the object's night left out of the class and the
+  strata cut again on what is left. On the set part every object shares a night with the class, so `rank`'s own answer
+  there holds a clip against a class with itself in it and is not counted: the held-out reading is the
+  cross-validation. On the score part (14 nights, none of them the class's 11) the two are the same, and the scorecard
+  counts that they are. The scorecard's section "G with the standing test's own class" (`score_class`) counts what the
+  held-out reading says, by group; `--check` and `--compare` read the step.
+
+**The class.** 144 clips of 67 aircraft (134 from the ring cameras, 10 from the zenith cameras), on 11 nights (in
+February 5, 5, 4, 6 and 5 clips; in May and June 19, 17, 12, 29, 26 and 16), from rank-ka2's batches of the set part
+(dev-0.6 267c9eb; Cannon job 62346909 and its reruns, section 98). The marked rows: 6 aircraft clips with the defect
+"added" and one "lost", 8 cloud groups and 5 clouds that are part of the scene. Of the score axes, the clips carry the
+brightness's strongest line (143), its spread (143), its frame-to-frame spread over the background's (143) and the
+size's trend along the track (144); a line's frequency where the line stands above the slow wander only 18, and the
+rate against the background 3 (KA8, below). The width is the spot size followed on 100 of the 144 (5 px), so E5's width
+range says little here.
+
+**What it was held to** (the set part, cross-validated by night; CPU):
+- *Validity.* Held out by night against its own class, as `rank`'s page reports it (`rank.calibrate`: the night left
+  out, the strata cut on the whole class): 4.9 % of 142 clips at or under 0.05, 8.5 % at 0.10, 22.5 % at 0.20, 51.4 % at
+  0.50 (the Kolmogorov gap 0.045, p 0.94; two clips have no power, one too wide, one too faint once its night is out);
+  4.2 % and 5.6 % at 0.05 in the faint and bright strata. With the strata cut again without the night, as a new night
+  sees the class: 4.2 % / 11.3 % / 50.7 %. The runner's own reading (Cannon job 64599857, the class step on all 128
+  objects in 40 s on 4 CPUs): 6 of 142 aircraft clips unlike the class at 0.05 (4 %; 2-9 % by the exact interval, 1-8
+  % over nights), 16 at 0.10 (11 %), 72 at 0.50 (51 %); 6 of the 70 aircraft on some clip; by group 4 of 63 below 3 km,
+  2 of 32 at 3-8 km, 0 of 47 above 8 km. So the class is valid where it is used: an ordinary aircraft of these cameras
+  comes out unlike it about as often as the level says, and that is the list's false alarm on them.
+- *What sets an object apart.* Each of the 6 aircraft was set apart by its size's trend along the track, and so were
+  the clouds and 117 of the 134 unknown objects below. On these cameras the class is mostly a test of whether a spot's
+  size holds as steady as a distant aircraft's does.
+- *Power, planted on the class's own clips* (each held out with its night, one score axis changed, the share unlike at
+  0.05): the brightness's spread 2, 3, 5 and 10 times: 4, 9, 23 and 45 %; a third and a tenth: 12 and 48 %; its spread
+  over the background's 3 and 10 times: 10 and 53 %, a third: 13 %; the strongest line 10 times: 14 %; the size's trend
+  shifted by 0.25, 0.5 and 1 (a size 1.3, 1.6 and 2.7 times larger by the track's end): 17, 62 and 99 %.
+- *The clouds* (12 single clips with no defect; Find followed a cloud on 25 of 131 clips): 3 of 12 unlike the aircraft
+  at 0.05 (25 %; 5-57 %), each by its size's trend. Nine of twelve are not told from an aircraft.
+- *The five Galileo flyers* (birds at 60 frames a second on the same kind of camera, checks of the reference table
+  made at abdc399; 3 usable): none unlike the class (p 0.056, 0.25, 0.64). The class does not tell these birds from
+  aircraft: a line's frequency is an axis of 18 class clips only, under the 19 a stratum needs, so a wingbeat's rate
+  never enters, and the brightness's spread differs too little.
+- *The labelled airplanes* (45; 13 under the reference strata's cut of 157 grey levels, where the labelled set has too
+  few for a p-value): NO POWER against the class, all for the frame rate, as E5 means. With the frame rate let go (a
+  reading of the axes, not `rank`'s answer) 4 of 44 come out unlike the class, 2 of the 13 faint ones. So on these axes
+  Svanström's airplanes at 30 frames a second look like the Galileo aircraft at 60 about as often as the class looks
+  like itself; E5's range, not the axes, keeps them apart, and the class gives the faint airplanes nothing.
+- *The other batch objects* in the set part's clips (unknown): 660, of which 437 have power against the class and 134
+  (31 %) are unlike it at 0.05 (65 of 237 in the aircraft clips, 69 of 200 in the cloud clips); the size's trend set 117
+  of them apart, the brightness's spread over the background's 15, its spread 2. A night of these cameras run through
+  `batch` and `rank` would put such spots at the head of the list, Find's spots whose size does not hold steady.
+- *The class at the 0.6 line's code* (KA9). G again on 8 set objects (the two cheapest of each aircraft group, one
+  February aircraft and one cloud: 18 clips, 18,471 frames) at the round's base 1bc8809 and at 267c9eb, side by side in
+  one Cannon job (64599834; 43 minutes on 16 CPUs, 11.6 CPU-hours asked, 69 % of them busy): every clip's known object
+  found or not, its key, defect and kind, every axis and p-value, and every other batch object in the clip are the same
+  to the bit at both versions, and the same as rank-ka2's run of 2026-11-20. So the stages' changes from 267c9eb to
+  1bc8809 move nothing the class reads on these cameras, and the class stands for the 0.6 line as it was at 1bc8809.
+  The round's strands change Find and some stages after it, so the A/B is run again at the release.
+
+**What it cannot say.**
+- One place, two seasons and one kind of camera (the sites' thermal cameras at 60 frames a second, their lenses): the
+  class is these cameras' ordinary aircraft, nothing else's. Another camera at 60 frames a second is inside E5's range,
+  but not the class's population.
+- It hears little but the size's trend. On these still cameras the rate against the background is missing on 141 of
+  144 clips, and a line's frequency on all but 18; the brightness's spread is seen only at 5 to 10 times. The rate is
+  missing because `Case.rate` says "in the picture, as the camera held it" where the picture behind held still, and
+  `rank.axes_of` takes only a rate "against the background" (KA8). A reading, not `rank`'s answer: with the picture's
+  rate in object widths a second taken as that axis on the 130 class clips whose picture held still on every frame
+  pair (what "the camera stood still", D1, would allow), the class stays valid (2.8 % / 11.3 % / 51.4 % at or under
+  0.05 / 0.10 / 0.50, held out by night) and 9 of the 12 clouds come out unlike it (3 as built), by their slowness
+  (0.1-0.3 widths a second against the aircraft's median 2.7); the three usable flyers still do not (p 0.059 to 0.24).
+  Whether `rank` should read it so is the maintainer's: it moves the labelled set's still clips too.
+- Twelve clouds and three birds are few. The class is the aircraft Find and Follow followed as single spots with no
+  defect (144 of 190 clips): an aircraft Find missed, a group or a defect is not in it, so the class leans to the
+  easier aircraft.
+- The class was made by 267c9eb's batches; the score part is measured at a release by the release's code (KA9).
+
+**At a release** (B2; the scripts are in the strand's scratch, `release/`, and on Cannon beside the class):
+1. The A/B (`ka7_ab.sbatch`, about 4 CPU-hours): G at the release's code on the same 8 set objects, then
+   `scripts/class_ab.py` against the table, clip by clip and axis by axis. If anything moves, the class is made again at
+   the release's code (`ka7_set_again.sbatch`: G on the set part, then `--make-class`; about 160-185 CPU-hours).
+2. The runner check (`ka7_gcheck.sbatch`, about 1.3 CPU-hours): G and the class step on one score-part object, then
+   `--check` only. No outcome is read.
+3. The score part, read once (`ka7_score.sbatch`): G and the class step on its 117 aircraft and clouds (287 clips,
+   709,341 frames), then the scorecard. About 155-185 CPU-hours on Cannon (0.8 CPU-s a frame, as the A/B used; the set
+   part took 184 with a node's failure), or roughly 100-115 on arthur's faster cores; the aircraft alone (373,044
+   frames) about 80-120. What it should show: the aircraft unlike the class at about 5 % (the set part's 4 %; 2-9 %),
+   and `rank`'s own answer and the held-out reading the same on every clip (none of the score part's nights is the
+   class's).
+
+**What it costs.** Making the table reads JSON: a second. The class step reads G's records again: 40 s on 4 CPUs for the
+set part's 128 objects (Cannon job 64599857; 0.1 GB). G itself (the batches) is the cost: about 155-185 CPU-hours a part on Cannon.
+
+**At 0.6.0 (2026-12-02; open questions E13, R3).** The release's A/B (`release/ka7_ab.sbatch`, run on arthur from the
+release snapshot, job 81416, 37 minutes on 8 CPUs): of the 8 set-part objects' 18 clips, 10 measure the same to the bit
+as the class has them, and on the other 8, 28 axis values move, the largest by 4.2 parts in a million (`speed_spread`
+of one clip; the rest by 1e-15 to 1e-9): the matching's peak read in double precision (section 133), not a change in
+what is measured. The rule asks for the class to be made again where any axis moves; such moves cannot change a
+p-value, and the maintainer chose to let the class stand (R3).
+
+## 127. A join made by a person, tested: the track followed on from one object's marks alone (`stages.seams`, `stages.seam_test`, `propose.marks_reach`, `report.seams_tested_said`; IDEAS.md TU10; added 2026-11-28)
+
+**What it answers.** Section 112 lets a person say that two found objects are one ("Same object as…" on an object's
+card, Find's ticked rows taken as one, `run --each --same`). Its report said what the track did where one object's
+marks meet the next one's, and that was weak evidence: the track is linked from all the marks at once, a link is
+anchored at every mark, and over frames with no spot it holds the line between two marks, so it passes through the
+marks of both whatever they are on. On the drawn video of two discs, one disc's marks joined with the other's were
+"passed through". So the report ended "No test here checks that they are one object." The maintainer chose to build
+the test for 0.6.0 (open-questions B6, 2026-11-28): the one Find already joins its rows by (section 110), asked of a
+person's marks.
+
+**The test** (`stages.seam_test`, `propose.marks_reach`). A seam is two marked frames next to each other whose marks
+came from different objects (`stages.seams`, section 112). At each, the package's link (`autolink.link_from_marks`)
+is started from the last two marks of the earlier object up to the seam, *alone*, and left to follow the spot on
+with no mark ahead of it to the frame of the next object's first mark: `forward` is how far from that mark it
+arrives, px, or None where it lost the spot on the way (two frames in a row with nothing like it,
+`autolink.END_GAP`). Then the same back, from the next object's first two marks to the earlier one's last mark
+(`backward`). The seam `arrives` where both are within the link's own tolerance for a mark (`autolink.mark_gate`:
+6 px, a fifth of the spot's size above 30 px). It is `propose.link_reaches` with marks in place of two rows' seeds:
+one function (`marks_reach`; `link_reaches` now calls it with the rows' seeds, the same answers to the bit), the same
+link, the same gate, no new threshold. Find's join stops at the first way that fails; here both ways are asked
+(`both=True`), so that the report can say which way the track does not get there. A side with a single mark is not
+tested (`asked` false): a link from one mark has no velocity to carry it on.
+
+**Where it runs.** `stages.run_case`, where a case's marks carry a join record (`MarkSet.joined`): after the track is
+linked and before the stages, with the case's own clip and masks (`stages.seams(..., clip=, masks=)`; the step says
+"Checking where the objects' marks meet"). Both shells reach it: `run --each --same`, and the window's "Same object
+as…" and "They are one object", which end in `run_case` too. The fields go into the case file's `made_one.seams`
+beside the anchored track's: `asked`, `forward`, `backward`, `arrives`, `forward_gate`, `backward_gate`. A case
+without a join record has no `made_one`, as before. A case file made before the test has seams without `asked`, and
+its report reads back with the words it had.
+
+**What the report says** (`report.seams_tested_said`, above the conclusion with the rest of section 112's
+paragraph), for the first seam that fails, or the first where none fails:
+
+- "Followed on from object 1's marks alone, the track arrives on object 2's first mark." Or "... is lost before
+  object 2's first mark, on frame 15." Or "... arrives 37 pixels from object 2's first mark, on frame 15."
+- "Followed back from object 2's marks alone, it arrives on object 1's last mark." (or is lost, or so many pixels off).
+- Where the marks meet at more than one place: "Their marks meet at 3 places. The track gets there both ways at 2 of
+  them."
+- Then the last sentence, by what the test found (`report.SEAM_VERDICT`): every seam tested and arriving both ways,
+  "This is the test Find uses to take two of its rows as one object. On labelled videos it took two different
+  objects for one in 7 of 1,971 tries. Look at the track sheet." (`SEAM_RATE`, below); a
+  seam that does not, "So no test here shows that they are one object. Look at the track sheet."; some seams not
+  tested, "So the test does not show that they are one object everywhere they meet."; none tested, "No test here
+  checks that they are one object. Look at the track sheet." (as before).
+
+"Followed from those marks, the track passes through the marks of both" is no longer said where the test was made:
+it said nothing the test does not say better. "The track does not join them at frame N" (the anchored track has no
+position there, or one off the mark) and the frames with no position are still said: they are facts of the track
+that every number below is measured on. Nothing is decided by the test. The person's word made them one, and stays
+the authority, as a hand mark is. The card says nothing of the join (section 112's judgement call 4), so no sentence
+of this reaches the card.
+
+**Its rate on controls** (`SEAM_RATE`; scratch `scripts/seam_null.py`, Cannon job 64611551, 16 tasks, 3.4 CPU-hours).
+The Find benchmark's development part (section 78; the held-out third was not run): for every clip, the base's list
+(1bc8809, the run of section 128), every pair among its first 12 rows of which at least one is on a labelled object
+or a listed mover (40 pairs a clip at most), made one as `several.join` makes two objects (the better row's mark kept
+on a frame both marked), and every seam put to the test (`stages.seam_test`, both ways, as the report asks it): 3,759
+pairs in 278 clips, 0.61 s a pair at the median on one CPU. A pair passes where every seam was tested and arrives.
+
+| the two rows, by the benchmark's labels | one after the other: tested, passed | at the same time: tested (of all), passed |
+|---|---|---|
+| on one labelled object | 449, 22 | 80 (of 453), 1 |
+| on two labels never in the picture together (two objects, or one whose label number changes) | 282, 0 | 8 (of 24), 0 |
+| on two objects labelled at the same time | 29, 1 | 34 (of 136), 0 |
+| on a labelled object and on nothing | 1,078, 2 | 540 (of 1,308), 4 |
+
+So pairs not on one labelled object passed 7 times in 1,971 tries (0.36 %; 95 % upper bound 0.7 %): the number the
+report gives. Each of the 7 joins marks on one object at the seam. Six are rows that begin on the labelled helicopter
+and go on to a street lamp (IR_HELICOPTER_038, rows 2 to 6 with row 1; IR_HELICOPTER_039, rows 4 and 8; the movers
+table's own notes: "the labelled helicopter in two crops, then a street lamp"): the row's first marks are on the
+helicopter, which is where the link from the helicopter arrives. The seventh is a bird's row on the frames before its
+label begins (V_BIRD_014, the listed mover m0, "the labelled bird before its label begins"). The test is of the seam;
+what an object's own marks do after it is the track sheet's to show. Untested pairs (a side with one mark) are not in
+the count: their report says the test could not be made.
+
+**How it fails.**
+
+- It is a test of one spot. A large object's parts are different spots: on the benchmark, rows on one labelled
+  airplane, helicopter, drone or bird seen one after another passed 22 times in 449, most of the rest being rows on
+  different parts of one aircraft, or with the spot lost between them. A person who joins the front and the tail of
+  one aircraft is told that the test does not show them one object, which is so.
+- A person joins what Find could not, and Find could not join what its link loses: an object unseen for two frames in
+  a row between the two (behind a cloud, out of the picture), or more than 60 frames apart with the spot lost on the
+  way. There the test fails on one object, and the report says so; the person's word still makes them one.
+- A link can go from one object to another where they cross or one comes up where the other went. A false join must
+  do so going on and coming back. And the test asks nothing of an object's marks away from the seam: a row that
+  begins on the object and goes on to a street lamp passes at the seam (the 7 of 1,971 above).
+- Two objects seen at the same time and made one have marks that interleave: each stretch of one object's marks
+  between the other's may hold a single mark, and is not tested.
+- An object followed by its own picture (`run --follow template`, section 108) is tested by the spot link, which may
+  lose it: the test is Find's, and Find's is a spot's.
+
+**Held to.** test_cli `test_two_found_objects_said_to_be_one` (3 new checks: test_cli's count rises by 3): one disc
+marked as two objects, joined by `run --each --same`, arrives 0.09 px on and 0.10 px back, and the report says so and
+that this is Find's test; the same disc joined with the second disc is lost going on (disc 1 leaves the picture on
+frame 13) and arrives 108 px off coming back, and the report says that no test here shows that they are one object;
+the list's line; and the words on drawn seams (both ways, one way lost, one way off, three places, a side with a
+single mark). test_gui `drive_same_object`: the window's join reports the test's sentences. With the base's code
+(1bc8809) the new checks fail (Cannon job 64604722); with this branch's they pass (64604809). Find's join, which now
+asks `marks_reach` through `link_reaches`: the benchmark's development part and `tools/find_rank.py --link` (section
+128's runs) give the lists before the body step the same as the base's.
+
+## 128. One object found as several parts at once: rows taken as one where their outlines are one patch (`propose.bodies`, `at_once`, `one_outline`, `autolink.object_box`; IDEAS.md TU11; added 2026-11-28)
+
+**What it answers.** Section 110 left two kinds of object that Find lists twice. One is an object seen at different
+times with frames between where it was not seen; "Same object as…" is for that (sections 112 and 127). The other is
+a large body found as several parts at once: a helicopter close to the camera is a fuselage, a tail boom and rotor
+blades, each a spot of its own to the residual, each a row. On the base's lists of the development part (1bc8809)
+the one press would follow 16 labelled objects as two rows or more; 6 of them are a helicopter or an airplane found as
+parts at once (V_AIRPLANE_048, V_HELICOPTER_029, 030, 036, 037 and 038), with 2 to 5 rows each. The one press then
+followed and measured the same helicopter two to five times. The join of section 110 is about one spot at different
+times; these are different spots at the same time. The maintainer chose to build it for 0.6.0 (open-questions B6,
+2026-11-28).
+
+**Why not "keep their places".** The tune round's handoff, and this strand's brief, proposed `groups`' test for
+points (section 60's `places`: each separation about a steady change, against its own jitter). It was measured first,
+on tune-06's lists of the development part, on two rows seen together on 60 frames or more: it said "keep their
+places" for 18 of 26 pairs on one labelled object, but also for 13 of 59 pairs on two different labelled objects and
+30 of 89 pairs on an object and on nothing. Find's position for a large body is a residual's centroid, and it hops
+between the body's parts by 5 to 20 px; and two birds that close in on each other in a straight line keep their
+places by a reading that allows a steady change (V_BIRD_008, rows 1 and 3: 20 to 103 px apart, 0.9 px about the
+line). What tells a body's parts from two objects side by side is in the picture between them: the dark pixels of a
+boom, or sky. So the step reads the picture.
+
+**The test** (`one_outline`). On 5 of the frames both rows were seen on, spread over them (`BODY_FRAMES`, the number
+`points_in` reads), the outline about each row's place is read: `autolink.object_box`, the outline the template link
+takes an object by (section 108): the connected patch about the strongest point within 6 px of the place that stands
+out of the sky by half as much as that point, and that stands out of the sky right round it by 5 times the sky's own
+scatter (a patch of texture does not, and a patch that runs past a square of up to 0.45 of the frame has no outline).
+Two parts of one object give one patch read at two levels: the patch about the fainter part, taken down to half of
+it, holds the stronger part's patch, so one outline's box lies wholly inside the other's. Two objects with sky
+between them give two patches, and neither box holds the other. The rows are one object where one box lies inside
+the other on more than half the frames read. No new threshold: the outline is the template link's, read as it is,
+and the share is a majority. (`object_box` now also returns its box's extent, `x0`, `x1`, `y0`, `y1`: its `cx`,
+`cy` is the outline's contrast-weighted centroid, which sits on the body, and a box drawn about it cut the tail off.
+Nothing that used it changes.)
+
+Chosen among others on tune-06's lists of the development part (3,034 pairs of rows seen together on 3 frames or
+more, seven frames read, scratch `scripts/body_outline.py` and `body_tab3.py`, Cannon job 64602697), each read as "on
+most frames read":
+
+| the outlines' test | one labelled object (472 pairs) | one object whose label number changes (33) | two labelled objects at once (118) | an object and nothing (1,152) | both on nothing (1,259) |
+|---|---|---|---|---|---|
+| each row's place in the other's outline box, to the link's gate | 137 | 1 | 0 | 1 | 22 |
+| the two boxes overlap | 212 | 5 | 0 | 2 | 49 |
+| **one box wholly inside the other (one patch)** | **193** | **5** | **0** | **1** | **40** |
+| one row's place in the other's box, to the gate | 319 | 9 | 0 | 3 | 104 |
+
+The first holds fewer pairs on one object, because a row's place can sit on a faint part beside its own patch (a
+rotor blade beside the fuselage's patch); the last two hold more, but also more pairs on an object and on nothing.
+"One box inside the other" is the plain reading of one patch read at two levels, with no tolerance to set; the boxes
+at the half-way level (90 % of the smaller inside the larger) give the same pairs to the one.
+
+**Which pairs are asked** (`at_once`). Both among the first 12 rows (`JOIN_ROWS`, as `joined` holds them), seen
+together on 3 frames or more (`BODY_SHARED`, what a chain needs). Nothing is asked of their polarity, size or
+velocity: a fuselage and a tail boom are different spots of one patch.
+
+**What a join does** (`bodies`). The better row keeps its place, its score and its own track: it is not lent the
+other's places, which are another part's, so its marks are on its own spot. Its `body` is the stretches of the parts
+(`to_dict`'s `body`, for every row, as `pieces`), and its sentence says so ("seen as 2 spots at once (frames 72–158,
+4–132) inside one outline in the picture, and taken as parts of one object"). The other leaves the list and the rows
+under it move up. Again until nothing more is taken as one. It runs on the last list only, after `joined`, under the
+same `join` flag: `mcdonald batch` (`join=False`) is as it was, and the lists shown while a search goes on are not
+read.
+
+**Its rate on controls** (the run below: every pair the step asked about, 3,307 in all, held against the labels by
+scratch `scripts/eval_check.py`). Pairs on two labelled objects in the picture at the same time: none of 117 taken as
+one (95 % upper bound 2.6 %). Pairs on a labelled object and on nothing: 3 of 1,170, each a row on an unlabelled part
+of the labelled helicopter, by eye (IR_HELICOPTER_002: a bright row on the whole hot body that the labels' box does
+not hold, with a dark row at its nose; V_HELICOPTER_021: rows on the rotor's mast). Pairs on one aircraft whose label
+changes its number (V_AIRPLANE_040, V_HELICOPTER_056): 11 of 41. Pairs on one labelled object: 233 of 536. Pairs both
+on nothing: 50 of 1,308 (rows on nothing taken as one, which takes rows off the list and no position off any object).
+
+**Its score on the development part** (camelot job 72333, `find_eval.py` in scratch: Find run once a clip on one
+CPU with the branch, the list kept before the step and after it; scored with `tools/find_bench.py`, compared object by
+object with the base's run, job 72102). The list before the step is the base's list on all 441 clips (order, frames,
+track, score, strength, shade, size): the refactoring of `link_reaches` (section 127) changes nothing.
+
+| | base (1bc8809) | with the step |
+|---|---|---|
+| first row on the object, infrared / visible / flyers | 212 of 294 / 168 of 286 / 5 of 5 | the same: no object gained or lost |
+| shortlist, infrared / visible | 254 / 245 | 254 / 245 |
+| any row, infrared / visible | 260 / 267 | 260 / 267 |
+| an object lower on its list | -- | none; three one place higher (IR_BIRD_006 23 -> 22, V_AIRPLANE_040's o2 4 -> 3, V_AIRPLANE_048's o1 3 -> 2) |
+| first row's output on nothing, infrared / visible (positions a frame) | 0.0170 / 0.0224 | 0.0170 / 0.0224 |
+| shortlist's output on nothing, infrared / visible | 0.0983 / 0.1603 | 0.0982 / 0.1613 (rows from under it move up) |
+| rows the one press takes, infrared / visible / flyers | 269 / 277 / 7 | 269 / 271 / 7 |
+| labelled objects the one press would follow as two rows or more | 16 (20 rows too many) | 12 (14) |
+
+V_AIRPLANE_048, V_HELICOPTER_036, 037 and 038 are followed once; V_HELICOPTER_029 twice in place of three times, and
+030 four times in place of five. The other ten are objects seen one after another (section 110's kind; "Same object
+as…" is for them). The step took 294 s of the 16,239 s that Find and it took together on one CPU a clip (1.8 %); a
+pair is about 0.1 s.
+
+**How it fails.**
+
+- A body whose parts are joined only by pixels fainter than half of its strongest point stays several rows: the thin
+  rotor blades of a helicopter seen from below against cloud (V_HELICOPTER_029) are not in the fuselage's patch, and
+  the blade's own patch is its tip. V_HELICOPTER_030 is still four rows: a dark body, its rotor and lights and
+  glints on it that come and go, not seen together on most of the frames read.
+- Nothing is asked of the two rows' shades. A bright light on a dark body has a patch of its own inside the body's
+  box, and is a part of it; so is the dark halo at the nose of a hot body in infrared (IR_HELICOPTER_002). 8 of the 300
+  pairs taken as one on the development part are of opposite shade.
+- The boxes are boxes. A small object that lies within the box of a large one's outline without touching it, a bird
+  in the frame of a helicopter's patch, would be taken as its part. None was seen on the development part.
+- Two objects that overlap in the picture on most of the frames read are one patch there, and one row.
+- A row is joined to the better row it shares a patch with: a third part that shares one only with the second stays a
+  row of its own, and in the window a person can still say it is the same object ("Same object as…").
+
+**Held to.** test_measurement (4 new checks: its count rises by 4): `BodyClip`, a dark body and a tail joined by a
+boom crossing a textured sky: the outlines are one patch on all 5 frames read, the body's row keeps its track and
+score and lists the tail, and the tail's row leaves the list; the same two spots with sky between them (two birds)
+stay two rows; only rows seen together on 3 frames or more are asked; and Find itself lists the drawn helicopter once
+and the two spots twice. With the step taken out of `search` that last check fails (Cannon job 64604730); with it,
+it passes (64604786). The benchmark's development part (above). `tools/find_rank.py --link` on its 11 cases (base
+job 72107, branch 72334): every line the same, rank, score, the frames linked and what the link said. PR169 (jobs
+72336 and 72335): one row, frames 3-406 in its three pieces, the 30 rows the same in every field but the new `body`.
+
+## 129. The object's rate against whole blocks of frames, and the first line where no motion of the background was found (`layers.over_blocks`, `report.Case.against_blocks`, `Case.as_held`, `Case.blocks_said`, `Case.blocks_bottom`, `Case.not_against_said`, `Case.HELD_STILL_SAID`; IDEAS.md GL7, GL9; added 2026-11-28)
+
+**Why it exists.** A pattern fixed on the sensor holds the match between frames at no shift while the scene streams
+past (section 41). Since 2026-11-13 the layers step reads the scene there by whole blocks of frames, and where they
+say it moved, the report says so (`layers.scene_state`, "under"; IDEAS GL4). The maintainer's choice of 2026-11-02 had
+put that reading beside the step's NO POWER, not in its place, so the object's rate stayed the one as the camera held
+it: its motion in the picture, which is not its motion against the background. Session 23's scene strand measured what
+the rate against the blocks would be (IDEAS GL7: PR41 830 px/s against the 27 the report gave, PR135's six 544-551
+against 93-132), and on 2026-11-28 the maintainer chose to take it (open question C2: "take the blocks' rate").
+
+**What is measured** (`layers.over_blocks`, the stage's field `against_blocks`). At every k-frame pair of the track
+that starts inside a block that was read: the object's velocity in the picture over the pair, less that block's
+velocity (`scene.velocity`, the upper band's where it stands, times the frame rate). One-second windows of those, as
+the step's own rates are made (`forensics.windowed`, 80 % of a window's pairs needed), and their median, 16-84 % and
+range, px/s, with `read_share` (the share of the track's pairs inside read blocks) and `blocks_read`. Only the pairs
+inside read blocks count: no velocity is carried across a block that was not read, or past the ends, as `over_track`
+carries the templates' readings. *A judgement call:* a block not read may be one the scene crossed too fast to read
+(section 41's "at the edge of the search"), and a velocity carried across it would be a guess. The arithmetic is the
+scene strand's (`against_blocks.py`, session 23), which held it to the templates' own readings: where the templates
+did read a motion inside a read block (49 pairs on three reference objects), they agree with the block's velocity to
+0.97-1.03 in speed and under a degree in direction. A block gives its steadiest velocity over its 60 frames, not each
+second's, so a scene whose speed changes inside a block is read at its middle; and where a block found two places
+(`layer2`, two layers), the rate is against the first.
+
+**Where the report takes it** (`Case.against_blocks`). Where the step's state is "under" and the blocks stand for
+most of the track (`most`: half the blocks asked were read, and the templates were left still on nine pairs in ten):
+`Case.rate()` is then the median against the blocks, "against the background". Where the blocks stand for part of the
+track only (PR44's pan of six seconds in a track of fourteen; PR077 object 1, PR099 object 2), the rate stays the one
+as the camera held it, as before. *A judgement call:* a rate over part of a track is not the track's, and the words
+for it would need a part of their own; the maintainer is asked. A case file written before 0.6.0 has no such field,
+and reads as it did.
+
+**What the report says.**
+- The first line and the card: "The object moved about N pixels a second against the background." Then
+  (`blocks_said`): "The background behind it moved across the picture at about M pixels a second, read from whole
+  blocks of frames. A pattern fixed on the camera's sensor hid that motion from the match between single frames."
+- The bottom line (`blocks_bottom`): the rate against the background over each second inside the blocks that read it;
+  the blocks' sentences as before; what the speed is against and over how much of the track; and the object's motion
+  in the picture alone, as the camera held it, beside it.
+- The checklist's "Does the object move against the background?": Yes, "about N pixels a second against the
+  background, read from whole blocks of frames" (it was Can't tell). The camera's row is as before: Yes, it moved.
+- With a scale: the bottom line's turn across the view is against the background, as for a background the templates
+  read. The headline's angle across the view stays the track's, as the camera held it, and builds no speed at a
+  distance; the rate against the background is said beside it (`not_against_said`). *A judgement call*, to keep the
+  headline's speeds where the templates read the background; the maintainer is asked.
+- Downstream: `batch`'s table takes `rate_is` "against the background" for these objects (it reads `Case.rate()`),
+  and `rank`'s `rate_scene` axis with it.
+
+**The first line where no motion of the background was found** (IDEAS GL9). Where neither the pairs nor the blocks
+found the background moving, the first line said "The picture behind it held still on screen, so its motion against
+the background is not measured." Three things give that reading: a picture that held still, a camera following the
+object over an empty sky, and a background crossing faster than either search can follow (PR051's 4X hold, over 200
+pixels a picture on its data bar, past `layers`' reach and the blocks' 30 reduced pixels a frame). Since 0.6.0 the
+first line says what was found, not which of the three it was: "No motion of the background behind it was found, so
+its motion against the background is not measured." The bottom line names the three, as before. The checklist's rows
+keep their words ("the picture behind it held still on screen"), which say what the match between frames found.
+
+**Held to.** test_reduction's `test_with_blocks_of_frames_the_rate_is_against_the_background` (the stage's arithmetic
+on a drawn track and blocks; the first line, card, bottom line and checklist; part of a track and a file from before
+as they were; no motion found), which fails with the change taken out (NOTES); the 15 reference case files measured
+again (below); exercise pages 1 and 4; the suites.
+
+**What it changed on the reference case files** (the 15 files measured again, `--strict`, against the base's own rerun;
+the strand's NOTES give the jobs). The rate moved on the 15 objects whose blocks read the background across most of
+the track, and on no other:
+
+| object | the rate before, px/s ("in the picture, as the camera held it") | against the blocks, px/s | the track's pairs inside read blocks |
+|---|---|---|---|
+| PR41 | 27 | 830 | 98 % |
+| PR077 object 2 | 60 | 638 | 100 % |
+| PR079 | 24 (across the picture: its templates had no one-second window) | 297 | 99 % |
+| PR085 | 27 | 87 | 71 % |
+| PR088 object 1 | 26 | 269 | 100 % |
+| PR088 object 2 | 73 | 659 | 83 % |
+| PR089 | 54 | 488 | 65 % |
+| PR099 object 1 | 31 | 187 | 79 % |
+| PR099 object 3 | 38 | 801 | 91 % |
+| PR135 objects 1-6 | 103, 108, 93, 132, 122, 117 | 547, 545, 550, 553, 549, 548 | 100 % |
+
+Where the blocks stand for part of the track the rate is as it was: PR077 object 1 (135; against its blocks 512),
+PR099 object 2 (76; 149), PR44 (33; 155, on a fifth of its track). PR141 object 1 has one block read of three, which is
+not the scene (section 41's count), and keeps its words. On those 15 objects the first line, the card's sentence, the
+bottom line and the checklist's row of the object's motion change (Can't tell to Yes); the labels do not. The first
+line's new words where no motion of the background was found change 8 more objects' first lines (PR097 objects 1-5 and
+8, PR141's two). Exercise 1 (PR169) quotes them; exercise 4 (PR135) quotes eight first lines of rates against the blocks
+(526-558 px/s, against 85-142 as the camera held them).
+
+## 130. The group sentences from `places`, an integrity flag on the card, and the rotor sentence's count from the record (`report.Case.group_places`, `Case.group_row_said`, `Case.flame_said`, `Case._concluded`, `report.ROTOR_RECORD`, `Case.rotor_said`, `tools/controls/rotor_count.py`; IDEAS.md RG3, TU12, N26; added 2026-11-28)
+
+Three report-changers the maintainer approved on 2026-11-28 (open questions C1, B8 and C5).
+
+**The group sentences follow `places`** (C1: "places"; IDEAS RG3). The bottom line's flame sentence and the
+checklist's "Is it a single object?" row said whether a group keeps its shape from `groups`' `rigid`. Section 60 built
+two calibrated readings beside it. On drawn formations carrying the detector's real errors `rigid` was true for 71 %
+and "neither" for the rest, and it called 8-14 % of turning rigid bodies a flock; `places` kept 99.7-99.9 %, whatever
+the jitter, and called none of 32,640 that had not moved wandering. So the sentences now read `places`
+(`Case.group_places`):
+- keep their places: "The group keeps its shape, as lanterns drifting on one wind would, so a flame is not ruled out."
+  The row: "..., keeping their places as the parts of one body would".
+- wander, with nothing to say one rigid body turning would do it: "The group does not keep its shape. A flock
+  rearranges, while lanterns drifting on one wind would keep their places." The row: "..., changing places as a flock
+  does".
+- wander, where one rigid body that turns is not ruled out (`places.one_body_not_ruled_out`: fewer than five members,
+  or the other reading did not say several; a turning body's distances in the picture wander 28-58 % of the time):
+  "The group's shape changes in the picture, while lanterns drifting on one wind would keep their places. One rigid
+  body that turns would change it too." The row: "..., changing places as a flock does, though one rigid body that
+  turns would look the same".
+- cannot say: "Whether the group keeps its shape cannot be told, and nothing else here decides it." The row says only
+  how many move together.
+A case file from before the reading (no `places`) reads `rigid` as it did. The nine sentence forms of section 60 were
+held to sciencespeak's checker (PASS); the four sentences over 25 words (what is left after the best rigid body, 26-27
+words) were split at their comma, "flexes" became "bends", and a count of one takes the singular.
+
+**An integrity flag on the card** (B8: "yes"; handoff-tune decision 12; IDEAS TU12). The card's one sentence
+(`Case.in_short`, method section 111) is about what the label says. Where an integrity check flags the object as
+possibly added to the video, that is now the card's sentence, whatever the label: "N integrity checks flag it as
+possibly added to the video." Nothing else on the card matters as much if the object may not be in the scene. The
+headline still names the checks. The one press skips integrity, so the window shows it after Advanced Mode's Measure
+with integrity ticked. No reference case file has a flag (their integrity checks pass, or could not decide).
+
+**The rotor sentence's count** (C5: "count again"; IDEAS N26). The bottom line's sentence for a rotor's look (flicker's
+item 14) quoted "6 of 8 helicopters whose beat would have named a bird showed this, against 1 of 50 birds", a count of
+2026-10-25 (30 of the labelled set's birds and 20 Galileo birds outside it) that the record of 2026-11-07 had left
+behind. The count now comes from the labelled set's table of record (`tools/controls/rotor_count.py`): the calls in
+`controls/svanstrom_tracks.csv`, judged again with each release's code, and the marks in `controls/set/*/stage.json.gz`,
+which need the frames. It is kept in `report.ROTOR_RECORD`, which test_controls holds to that count. On 2026-11-28 it
+is 3 of the 7 helicopter tracks whose beat would have named a bird (IR_HELICOPTER_054 object 1 and IR_HELICOPTER_055
+objects 0 and 1, all three "off its middle", none by the coherence), against 0 of the 31 such bird tracks. The set's
+55 helicopter clips and the 32 others with a track called a bird were also measured again from their frames at this
+code (115 tracks, `tools/controls/run_set.py`): the same calls and the same marks, track for track. The sentence now
+says "In a labelled infrared set, 3 of 7 helicopters whose beat would have named a bird showed this, against 0 of 31
+birds whose beat did." The 20 Galileo birds of the first count are in no table of the data folder, and are not
+counted. PR088's object 2 is the one reference report with the sentence.
+
+## 131. The camera stood still: a known quantity, weighed against the pixels (`stages.platform_of`, `still_said`; `report.Case.still_camera`, `still_holds`, `camera_speed`, `still_said`, `still_clause`; IDEAS.md KN1, Av10, Av11; added 2026-11-28)
+
+**Why it exists.** Section 61's two readings against the class table, the speed in body lengths a second (Av11) and
+the turn as a load factor (Av10), need a camera that neither moved nor turned. Through `run` the layers step can say
+the camera moved, never that it stood still: a camera following the object over a sky with nothing to read and a
+camera held still over a slow scene both hold a match at zero (`report.Case.behind_held_still`). So `platform_of`
+answered "moved" or "may have turned" on every case with a layers step, and both readings were NO POWER on all 31
+reference objects (section 61). The s23 kin strand's decision 1 asked for a known quantity, and the maintainer chose
+it for 0.6.0 (D1, 2026-11-28). A camera fixed on the ground, as the Galileo Project's are, or on a tripod, is where the
+two readings are worth having.
+
+**What it is.** `--still-camera`, a row of `stages.KNOWN` whose kind is bool: a yes said by the flag alone, or
+nothing (`run.py` and `case_cli.py` make it a `store_true`; `known_of` reads it back off a recorded command by the flag
+alone; `add_known` and `report` write it so in Reproduce). It is in `stages.AFTER`: `mcdonald report CASE
+--still-camera` works the case out again (`stages.add_known`) as `run --still-camera` does from the start, to the last
+digit (test_cli), and `--forget still-camera` takes it away. In the window it is a tick in both forms: the plain one
+on the segment step and the report card ("The camera stood still and did not turn", with "On a tripod or a fixed
+mount, not in a hand or on a vehicle." under it, since a check box does not wrap and the right column is narrow), and
+the Measure form's row (`measure_qt`: a row of kind bool is a tick). It is remembered for the video as the others are.
+Beside `--own-ship` it is refused before anything is measured (`check_known`; the plain form: "give one of them").
+
+**How it is weighed** (`platform_of(own_ship, layers, still)`). The pixels' answer comes first: `_platform_seen`, the
+function as it was. Where that is "nothing says the camera moved" (no layers step: False) or "the picture behind held
+still on screen" (None), the camera did not move, on the person's word: `moving` False, `given` True, and `why` says the
+word and, for a picture that held still, that a still camera draws one too. Where the layers step read the background
+moving across the picture -- still again in half the frame pairs or fewer, or moving by whole blocks of frames under a
+pattern fixed on the sensor (`layers.scene_state` "under", section 41) -- the two disagree: `moving` stays True,
+`contradicts` is True, and `saw` says in words what the pixels showed. There is no new threshold: the line between
+"held" and "moved" is `platform_of`'s own, unchanged since B7 (2026-11-02). The disagreement is said and not settled,
+because a background can move on its own, as clouds in a wind do under a camera that stood still. Both readings are
+then NO POWER, each saying both, and the report nowhere takes the camera to have stood still. The kinematics stage
+keeps the weighed word as its field `still_camera`, only where it was given, so a case without it has no new key.
+
+**What it changes where it holds.**
+- The two readings speak (section 61), and each one's first condition is "the camera stood still, as given".
+- The camera's own speed is 0. The stage's reduction is given v_own 0, so its `missing` (the report's Missing
+  quantities) leaves out "v_own (platform velocity)"; the summary's "platform velocity" row is "0 m/s", "given: the
+  camera stood still"; the four unknowns' v_own row is constrained; D8's table is worked out with v_own 0, as section
+  61.5 already allowed ("0 for a camera that stands still"); the window card's "Camera's speed" is 0 m/s.
+- The paragraph (`Case.track_said`) opens with two sentences, "It was given that the camera stood still and did not
+  turn, so its own speed is 0." and "The object's motion in the picture is then its own, not the camera's." After
+  them the camera's own motion is no longer one of the ways a path bends or misses a straight line: "It is a turn, or
+  the camera's own motion while it followed the object" becomes "It is the object's own turn, since the camera stood
+  still"; "a turn, or the camera moving sideways, or the lens" becomes "a turn, or the lens"; "unless the camera moved"
+  goes; "The camera's motion, or the object's own, is in it" becomes "The object's own motion is in it"; a bend "a hair
+  off straight" is as easily the lens's as the object's. The paragraph's first sentence says "without the range or the
+  field of view", the camera's own speed being known. Where a scale and a range give a speed, "It is a relative speed:
+  it already includes the camera's own motion" becomes "The camera stood still, as given, so that speed is the
+  object's own, not partly the camera's."
+- The hand-held guard (section 106) is lifted: a phone on a tripod is not shaken by a hand, so its case reads as a
+  sensor's whose picture held still.
+- The checklist's camera row keeps the pixels' answer (Can't tell, Yes or Partly) and adds "; it was given that it
+  stood still".
+
+**Where the pixels disagree.** The paragraph opens: "It was given that the camera stood still and did not turn. But
+the background moved across the picture in 64% of the frame pairs. Either the camera moved after all, or the
+background moved on its own, as clouds do in a wind. Nothing here tells which, so the report does not take the camera
+to have stood still." The rest of the report reads as if nothing had been given: both readings NO POWER with the
+disagreement as their why, v_own missing, the hedges kept, the hand-held guard standing. The checklist's camera row
+adds "; it was given that it stood still, which this disagrees with".
+
+**With nothing given** every case is as it was, key for key and sentence for sentence (the 15 reference files rerun
+on this branch against the base, below).
+
+**Held to.** test_unknowns: the weighing (no layers step, a picture held still, the background moving in 64 % of the
+pairs, and PR41's shape of blocks read under a fixed pattern; `check_known`; the KNOWN row; `known_of`), and what it
+lets the two readings say on Galileo flyer 4's vendored track (the readings, v_own, D8, the paragraph, the checklist,
+held still and moved and with no layers step; every other number of the stage the same). test_reduction: the guard
+lifted on a drawn phone case, and standing where blocks of frames read the background moving. test_cli: `report
+--still-camera` against `run --still-camera` to the last digit, `--forget still-camera` back to the stage as it was,
+refused beside `--own-ship`, `run --help`. test_gui: the tick on the segment step (counted among those given, read as
+a yes) and on the report card (refused beside the aircraft's speed; Work out the speed is `report CASE
+--still-camera` to the last digit; the camera's speed 0 on the card; kept for the video and ticked in the Measure
+form, whose tick takes it away again). Each new check fails on the code without it (the strand's NOTES.md).
+
+**On footage.** Galileo flyers 2 and 4 (two birds over a camera that stands still) through `run` on their vendored
+tracks, with nothing given and with `--still-camera`: the layers step held the picture behind still on screen in 100 %
+of the pairs, so the word holds. Both readings were NO POWER and now speak. Flyer 4: at least 14 body lengths a second
+(6.0 px, the camera stage's length), in the range of small and large birds, outside the range of airliners; its loop
+at 0.449 rad/s (0.291-0.607) holds an airliner below 77 m/s and is gentle enough for small birds at any speed. Flyer 2:
+at least 25 lengths a second, birds within; a bend of 20° that limits no class. No bird's own class is excluded by
+either reading on either flyer. The conclusion, its label and the count of tests that could not decide are the same
+with and without it; `report --still-camera` afterwards and `run --still-camera` from the start give the same case,
+number for number. Said wrongly, of three reference cases whose cameras moved, the pixels disagree on all three:
+PR144 and PR149 (the background moved in 100 % of the pairs) and PR135 object 1 (a fixed pattern held the pairs, and
+3 of 4 blocks of frames read the background at about 19 pixels a frame). A camera that followed an object over an
+empty sky would not be caught: there the pixels cannot tell, and the word is taken.
+
+**Judgement calls, to be calibrated.** (1) The disagreement withholds both readings, though a still camera under
+clouds in a wind shows it too. How often a camera known to stand still reads "moved" by `platform_of`'s rule would
+come from a null of still cameras (the five Galileo flyers, the triangulated set's cameras); it was not measured here.
+(2) The hand-held guard is lifted on the word alone.
+
+## 132. A beat's centile against the PURSUE videos' backgrounds, in the report (`noisemodel.corpus`, `corpus_said`, `ship`, `packaged`, `beatreadings.beside`; IDEAS.md S3, E24; added 2026-11-28)
+
+**What it answers, and who decided.** Section 63 built the corpus noise model as readings only: no call and no
+sentence read it. Open question C4 asked whether a report should quote it. The maintainer's answer (2026-11-28, "as
+recommended") is the session-23 strand's recommendation: a report quotes a beat's **centile** against the corpus's own
+backgrounds, in the flicker stage's notes, **for the PURSUE videos only**; ABOVE and BIRD_FLOOR do not follow the
+corpus's levels until a window-level p exists (they are unchanged); and the model is the one built on the **66 videos
+outside the held-out third** (`tools/sweep/holdout.tsv`, which nothing here reads: the model's own `only` list, 69
+folders, is the list used). The line's p (section 63's tail) is not quoted: the question was the centile or the p, and
+the answer is the centile.
+
+**Which clips.** A clip is read against the backgrounds only where the catalog in force is the PURSUE videos'
+(`catalog.CATALOG`, the list the package ships or a mirror of the release) and knows the file by its name
+(`noisemodel.record_id`: the head of its release title, "DOW-UAP-PR41", as `mcdonald batch` names a video). The model's
+backgrounds are those releases' sensors, encoders and overlays, and section 63 found its tail about 1.5 times high on
+another camera (the labelled infrared set): **any other clip gets no field and no sentence**, whatever its look. So
+does a PURSUE file analysed with no catalog (`MCDONALD_CATALOG=none`), and a stage run with no video (the controls
+harness replays saved curves with none: no call and no field of it can move). The clip's own video's backgrounds are
+left out where the model has them; a PURSUE video the model was not made on (the held-out third, a later release) has
+none to leave out. The phrase "other PURSUE videos" is true either way.
+
+**The table the package ships** (`src/mcdonald/noise_backgrounds.npz`, made by `tools/ship_noise.py` =
+`noisemodel.ship` from the data folder's `noise/`; read by `noisemodel.packaged` into the same `Model`, so a centile is
+the same function on the same backgrounds). It holds every background aperture the model keeps at about 30 frames a
+second (1,943 in 61 videos, 8,830 windows of 2 s), with its video folder and record id, its frame rate, length,
+aperture and contrast as they are, and its strongest share in each half-hertz bin from 1.5 to 14.5 Hz (26 bins), over
+its whole stretch and in each window. Dropped, and said in the table's `meta`: the 85 apertures of the 4 videos at 24
+and 25 frames a second, which can never make a stratum of STRATUM_MIN_VIDEOS = 10 (the frame rate is never dropped
+from a stratum), so no reading is held against them; a clip at another rate gets no centile, as section 63 already
+said of the pass. A share is kept in single precision, a part in about 17 million of itself, with nought and "none"
+kept as they are: 130 shares of the model are exactly nought (a bin with no line at all). The table is 1,020,776 bytes. Its
+`meta` names the model's three files by their SHA-256, the date the model was made (2026-11-15) and its 69 folders.
+A 16-bit code of each share's logarithm was tried first (a step of 1.0e-4 decades, 0.023 % of a share; 493 kB). Its
+first form made the 130 noughts "none" and so dropped them from every centile; with that mended, it still moved 3 of
+the 659 beats below by up to 5.8 points and changed 2 of their sentences. A video with one aperture in a stratum turns
+its whole share over when a beat ties one of its values within a step, and one video in 14 is 7 points. So the
+shares are kept as numbers, not codes.
+
+**How close the table is to the model** (the strand's `scripts/fidelity.py`, job 72304). Every beat of an object
+of the model's own videos that gets a centile, 659 of them (session 23's readings of those 69 folders; the held-out
+third's files were not opened), was read against the model of record and against the table, its own video left
+out, by the same `Model.centile`. All 659 give the same centile, interval and stratum to the bit, so all 659
+sentences are the same. `test_noise` holds the table to the model on 452 readings near background values (whole
+tracks and windows), and holds the table made again from the data folder to the shipped one, array by array.
+
+**The reading** (`noisemodel.corpus`, from `beatreadings.beside`, which `flicker._judge` hands the video file). For
+each beat of the stage's own (`strong`), with the inputs the model of record's readings used (`at_beat`; section 63's
+`video_reading` and `pass_pvalues`): the beat's frequency and amplitude as the stage reports them (`fields.beat`), the
+object's contrast (the median of its curve over its stretch, as the stage judged it, over the aperture's area: grey
+levels a pixel), the aperture's radius, the frames the beat was read over, and whether that was a 2-s window (then it
+is held against the backgrounds' windows). `Model.centile` with BOOT = 1,000 resamples of the videos and seed 0, so the
+same case gives the same numbers. The result is `fields["corpus"]`: the record id, the video folder left out, what the
+table was made from, and each beat's centile, interval, stratum, videos, levels and inputs. It changes no call and no
+other field: `test_beat` runs the same drawn curves through `flicker.judge` as a PURSUE video's, as another video's and
+as none, and only `corpus` and one note differ.
+
+**The sentence** (`corpus_said`, in the stage's notes, first among the readings' sentences): only where the beat is
+called the object's own (`beats` True and in `strong`) and a centile was read.
+
+> Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in 14
+> other PURSUE videos. Another set of such videos would put it between 91 and 100 %, nineteen times in twenty.
+
+(PR41's bird, from the package's table; `test_noise` holds it.) The centile is rounded down and the interval outward,
+so neither says more than was measured. Where the interval's lower end is 100 the second sentence goes and the first
+says "stronger than every rhythm that the background alone shows at its rate". A member of a group is named, "Its beat
+(member 2)"; a member followed on its own (`flicker.of_member`) says what its group's case said of it
+(`noisemodel.member_said`). sciencespeak's checker: PASS (19.3 words a sentence, the longest 22, no rare word). The
+command line has it too: `mcdonald flicker` prints each beat's centile, interval, stratum and levels
+(`corpus_printed`), and `mcdonald noise --model package` reads any beat against the table, a record id or a folder
+left out.
+
+**On the 15 reference case files.** Rerun at 36b326e against the same files rerun at the base (1bc8809; array 72511 against 72054, `compare_ref.py`), the only differences are the new note and its field (`stages.flicker.fields.corpus`): 22 objects gain the sentence, on pr077 (2), pr079, pr085, pr088 (2), pr089, pr097 (5), pr099 (2), pr135 (6), pr41 and pr44. No other note, line, number, figure or verdict moves. pr113 and pr43 are not among the model's videos, and pr141, pr144 and pr149 have no beat of the object's own, so they gain nothing. All suites pass on 36b326e (job 72512; test_noise 29 -> 43, test_beat 75 -> 77, golden 305).
+
+**What was held, and the judgement calls.** The model is section 63's, unchanged: its strata, its validation (planted
+beats in real backgrounds come back at the 90.9th centile for the 90th and the 99.3rd for the 99th) and its four
+judgement lines stay as built and are **judgement calls, to be calibrated**: ten videos a stratum, the contrast edges
+20 and 40, and, for the tail this sentence does not use, the threshold rule and the cautious p. The sentence's own
+words are new and are the maintainer's to read (the coordinator shows them before the release).
+
+**Traps.**
+- *Where the stage names a fundamental under its double*, the bin is the fundamental's and the amplitude the stage's
+  strongest line's, as the model's own validation read them. The backgrounds are redder (stronger at lower rates), so
+  the centile is then low, not high.
+- *A beat un-called after the stage judged it* (an uneven clock, `flicker.measure`): its sentence stays, as the stage's
+  other notes on it do. It says "its beat", not "its own".
+- *The centile of a selected line* (section 63): the beat is the strongest of its band, the backgrounds' bin the
+  strongest of half a hertz.
+- *The model's backgrounds are abdc399's apertures* (section 63): a model made again from a later pass is shipped again
+  with `tools/ship_noise.py`, and test_noise holds the shipped table to the data folder's model where it is there.
+
+## 133. The peak's numbers exactly: the card's rows the CPU's to the bit (`forensics.EXACT`, `_exact_values`, `_exact_sum`, `_candidates`, `_finer`, `_exact_peaks`, `_peaks_exact`, `_integral_on`; IDEAS.md G9.2; added 2026-11-28)
+
+**What it answers.** Why the card's matching and the CPU's now give the same rows to the last bit, and what that cost
+the CPU's own numbers. Section 74 made the card decide as the CPU does by matching again, by the CPU's arithmetic,
+every template whose numbers the card read within their rounding of a decision (G9's AGREE). The rest of its numbers
+still differed from the CPU's by the transforms' rounding, a few parts in ten million, and so did every number made
+from them. Now neither the card nor the CPU reads a number off its map of matches: the maps only say where to look.
+
+**The values read are exact.** A template's row comes from ten values of its map, the peak's 3 x 3 and the runner-up,
+and from its own norm. Each value is now the zero-mean normalised cross-correlation of the template with its box,
+worked out directly in double precision (`_exact_values`): the box less its mean, its norm, and the sum of the 16,384
+products, each sum by halves in an order the shape alone fixes (`_exact_sum`: a row's first half added to its second,
+place by place, again and again, then the rows the same way). Every step is one operation on whole arrays, one
+rounding each, which NumPy and CuPy round alike, where a reduction of either adds in an order of its own. So the same
+box gives the same value to the bit on the card and on the CPU, and whatever boxes are computed beside it. A
+template's norm, which decides whether it is placed (`flat`, FLAT), is worked out the same way (`_exact_template`). A
+value is within 2e-16 of the correlation by sums rounded once (`math.fsum`; test_gpu), where a map's is within some
+1e-7, and up to 1e-2 on a box nearly flat.
+
+**Which placement is the peak, the same on both** (`_candidates`, `_best`). A map's value is off the exact one by at
+most b = rho / the box's norm, rho = ROUNDING x the norm of the region the transform was made over (section 74's
+bound: 1.5e-7 the most measured; ROUNDING 1e-6). Every placement q is sure to reach c(q) - b(q), and the exact best at
+least the highest of those, L. Every placement whose value could reach L, c + b >= L, is a candidate. The exact best
+is among the candidates on the card's map and on the CPU's alike, however each rounded. Of the candidates, the highest
+exact value is the peak, the first of equals in the map's order, which is the frame's. The runner-up is found the same
+way outside the square of 12 px about that peak. So both computers choose the same places and read the same values
+there; the rows (`_peak_read`, `_peak_read_many`) are the same to the bit, and a decision taken on one of them --
+PK_MIN, PK_GAP, the texture classes, a peak beside a masked placement -- falls the same way on both. A wider bound only
+adds candidates: with ROUNDING 10,000 times wider the fields are the same to the bit (test_gpu).
+
+**Many candidates, narrowed in double** (`_finer`, FINER_FROM 64). A box nearly flat, its band-passed spread a few
+thousandths of a grey level, just over FLAT, has a value as uncertain as its rounding, 0.002 to 0.09 on the clips
+measured. Under a weak peak (no true match: PR49's sky, peaks 0.003 to 0.06) or along a bright ridge (PR113, a column
+8 px wide and 330 rows long at 0.9999) thousands of such boxes can reach L: 4,189 candidates for one search on PR49,
+2,872 on PR113. Their exact values cost more than the search. So a search with more than 64 candidates is narrowed
+first by its template's map made again in double (one correlation by FFT, made once a template, for every zone), its
+values off the exact ones by at most
+
+    (FFT_ROUNDING x the region's norm + |the box's mean| x |the template's sum|) / (the template's norm x the box's norm)
+    + the box norm's own relative error from the summed-area tables + 1e-13,
+
+the tables' error bounded from their sums' lengths (each entry of `integral` is up to H + W roundings, each within half
+a unit in the last place of the frame's summed magnitudes; `_Tables`), FFT_ROUNDING 1e-10 a bound on a double
+correlation's rounding with a margin of some 10^5 over a double transform's measured behaviour. Candidates are kept
+as before, c64 + b64 >= the highest c64 - b64: the exact best is still among them, and which it is does not change,
+only how many values are computed (PR113 123,137 values for six pairs to 29,455; PR49 47,363 to 19,621). The card does
+the same with its own transform (`_peaks_exact`).
+
+**The card's inputs, the CPU's to the bit.** Two steps before the matching were not: the band-pass, where CuPy's
+Gaussian in double left a few pixels of a million a last bit apart once kept in single precision (section 52), and the
+summed-area tables, whose cumulative sums CuPy adds in parallel. A real card now filters by Find's code for it
+(`propose._gaussian_on`, section 81: SciPy's sums step for step), and makes the tables' two passes in NumPy's order
+(`_integral_on`, `_TABLE_SOURCE`). Each placement's norm, and whether a box is flat, are then the same on both.
+
+**AGREE retired.** Measured without it (`EXACT` on, nothing matched again): on test_gpu's drawn pairs (14 kinds of
+search, cloud and streaks, masks, edges, both zones, a reach past the frame, 64-px templates) every field is the CPU's
+to the bit on the RTX 5070 Ti and on NumPy standing in for it, where with the maps' own values 13 of 14 are not
+(`smoke.py`, jobs 72606, 72667); on six clips' real pairs (PR097, PR099, PR113, PR135, PR44, PR49 at 720p and 1080p, six
+pairs each, both zones) all 72 fields and all 6,432 rows are the same bits on the card and on the CPU, where the base
+with AGREE had 1,058 of 6,437 rows the same and shifts up to 0.013 px apart (`ab.py`, jobs 72627 and 72665); and on the
+fifteen reference case files and PR49's stretch (below). Nothing is left for AGREE to settle, and it is retired with
+`_near_decisions`, `_settled`, `_tables_begun`, the matcher's threads and the AGAIN counters. The card gains the time it
+spent matching again: a pair on the card (the six clips, jobs 72665) PR097 70 -> 36 ms, PR099 45 -> 35, PR44 120 -> 84,
+PR113 245 -> 158, PR49 132 -> 125, PR135 31 -> 37 (its many weak peaks' exact values); a case (job 72668, one job, the
+base and this code back to back) PR097 371 -> 323 s, PR113 58.0 -> 57.5, PR44 131.6 -> 132.7.
+
+**What it moves on the CPU.** Every case file changes, as the maintainer accepted (B9). Measured on the fifteen
+reference files and PR49's stretch, 33 objects, the base and this code back to back in one job a case on 8 CPUs (jobs
+72616 and 72779; `compare_ref.py` against the round's `ref_base`, and every file of each object to the bit,
+`cmpbit.py`):
+
+- *Most numbers move by a few parts in ten million* -- every field read from `layers`' and `integrity`'s templates,
+  their tables and `layers`' figure. Template by template (six clips' pairs, job 72602) the peak's value moves by up to
+  3e-7, a shift by up to 2e-5 px.
+- *A few templates take another place.* 207 of 6,437 first-pass templates (3.2 %) move by more than 0.05 px, every one
+  to a placement whose exact value is at least the old one's (none lower): near ties, which the map's rounding had
+  decided. 119 keep their whole-pixel place, their peak so flat (0.999996) that the parabola's offset moved by up to
+  0.59 px; 94 take another place, PR49's as far as 200 px away with values equal to 1e-8 (a runner-up as high as the
+  peak, so the template is sure only across the line to it). 7 rows are lost and 2 gained (a new peak beside a masked
+  placement, or no longer).
+- *What that moves.* The numbers read from many pairs' decisions near their thresholds -- the same that parted the card
+  and the CPU before G9 (section 52): `layers`' speed of one layer against the other where the two
+  nearly agree (PR099 object 1's least, 0.00146 to 0.00054 px/s; its median 0.0111 to 0.0118), the object against the
+  whole scene where the scene is nearly still (PR097 object 6's median 5.58 to 4.46 px/s), PR41's against the striated
+  layer (49.8 to 45.8 px/s, its one-second windows 555 to 587, the layer read on 90 to 92 % of the track), the shift
+  errors' median (PR49's 0.094 to 0.115 px), the object's rate over the parallax and the directions apart (PR099
+  object 3, 11.2 to 7.9 degrees), and `integrity`'s shake test (PR144's inverse slope 8.34 to 8.32). 21 of the 33
+  objects have a field moved by more than a part in 10,000 (PR49 39 such fields, PR097's eight objects 13 to 29 each,
+  PR099's three 16 or 17, PR41 11, PR089 8, PR144 7); every object has fields moved by less. With them move 30 of
+  `layers`' figures, 18 of its tables (`<tag>_layers.csv`) and 142 values of the integrity reports' own JSON.
+- *Printed lines* -- 12 lines on 6 objects, each a number:
+  - PR097 object 7, its bottom line: "Against the streaked background, the object moves about 14 pixels a second" ->
+    "about 13"; its table "0.5 px/frame (14 px/s)" -> "0.4 px/frame (13 px/s)"; `layers`' line "median 14 px/s ...
+    every second once, median 14 px/s" -> "13 ... 13"; and against the whole scene "(16-84 %: 3-50" -> "(16-84 %: 2-50";
+  - PR097 object 6, against the whole scene: "median 6 px/s (16-84 %: 4-12" -> "median 4 px/s (16-84 %: 2-12";
+  - PR097 object 8, against the striated layer: "(16-84 %: 6-46; 159 one-second windows)" -> "(16-84 %: 6-47; 158";
+  - PR41: its table "1.7 px/frame (50 px/s)" -> "1.5 px/frame (46 px/s)"; `layers`' line "median 50 px/s (16-84 %:
+    20-96; 555 one-second windows) ... the layer read on 90%" -> "median 46 px/s (16-84 %: 19-93; 587 ...) ... 92%";
+  - PR49's stretch, its bottom line: "the object moves about 16 pixels a second" -> "about 17"; `layers`' line "median 16
+    px/s (16-84 %: 8-27" -> "median 17 px/s (16-84 %: 8-28"; the velocity break's scene "(+106.1 ± 206.7, -86.2 ±
+    96.9)" -> "(+107.2 ± 212.0, -86.4 ± 96.2)", its abnormal change "(-119.0 ± 208.8, +62.9 ± 102.9)" -> "(-120.2 ±
+    214.2, +63.1 ± 102.2)", and the scene's change along the object's "0.89 ± 4.94" -> "0.87 ± 5.00";
+  - PR144's integrity report, the shake test: "slopes 0.03 and 8.34" -> "slopes 0.03 and 8.32".
+
+  The numbers that moved are those PR097 object 7 (14 against 13 px/s), PR41 and PR49 showed apart on the card and the
+  CPU before G9 (section 52, 2026-11-14): a rate read from many pairs, some of whose templates sat at a near tie.
+
+No verdict, word, count of tests or checklist answer changes; two bottom lines change a number by one (PR097 object 7,
+PR49). The exercise pages are as on the base (exercise 4's six known failures, word for word; job 72685).
+
+**The card against the CPU.** The fifteen reference case files and PR49's stretch measured on arthur's card in one job
+(72668) against the same code on its CPUs (72616, 72779), every file of every object compared to the bit (`cmpbit.py`):
+of the 33 objects, every field of `layers`, `integrity`, `tether`, `dense`, `kinematics` and every other stage but
+`flicker` is the same to the bit, every table (CSV) and every figure is the same, and no line of any report or integrity
+report differs but the card's own note. What still differs is `flicker`'s, whose camera-shake pass registers each frame
+against the scene on the card by its own transforms and sums (`flicker._lk_shift_on`, section 52; not the matching): 430
+fields on 20 of the 33 objects, every one a position-beat fit or a camera-shake reading, most by a part in 100,000 or
+less, the farthest a fit's term near zero (PR135 object 4's position-beat jitter in x, 0.00263 against 0.00283 px). None
+of it is printed. So a case measured on the card says so still (`computed_on`), and `rerun` holds it to the card's
+agreement; the card's line under the report's heading now says which of its numbers are the CPU's exactly.
+
+**What it costs.** On the CPU a template's numbers now cost its exact values -- about 13 a template on most clips, 18 to
+27 where nearly flat boxes give many candidates, each 16,384 products in double -- and the search for its candidates,
+beside its map. On six clips' pairs (one CPU, the base and this code alternating in one job, job 72627) a pair took 16
+to 32 % longer on PR097, PR099, PR44 and PR135, 37 to 52 % on PR49 and 58 to 70 % on PR113 (where, before the narrowing
+in double, it took 3.4 to 3.8 times as long). A whole case on 8 CPUs, the base and this code back to back (job 72779):
+the fifteen reference files 4,098 -> 4,509 s (+10 %; from -13 % on PR113 to +18 % on PR141, the workstation shared with
+other jobs), PR49's stretch 277 -> 316 s. On the card the gain of AGREE's retirement outweighs the exact values where
+AGREE matched often (above); the fifteen files took 2,716 s and PR49's stretch 193 s on the card in one job (job 72668),
+against 4,509 and 316 on 8 CPUs.
+
+**How it is held.** tests/test_gpu.py, with NumPy standing in for the card and on the card where the job has one:
+`test_the_cards_shift_field_is_the_cpus` (every field of 14 kinds of search the CPU's to the bit with EXACT, and not
+with the maps' own values: the fix taken out), `test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold`
+(a peak placed by bisection across PK_MIN: from the maps the verdicts differ, held still on one and moved on the other;
+exact, the same verdict and every row the CPU's to the bit),
+`test_the_peak_is_the_exact_best_whatever_the_maps_rounding` (`_best` on drawn maps with a ridge, a second hill and a
+nearly flat box: the exact best in 200 of 200 draws, where the map's own best was elsewhere in 193; the first of equals;
+none where all is left out), `test_the_exact_values_are_the_same_everywhere` (each value alone as beside others, within
+2.2e-16 of `math.fsum`'s, the card's the CPU's to the bit), `test_a_wider_bound_chooses_the_same_peaks` (ROUNDING 10,000
+times wider, and every search narrowed in double: the same fields), `test_the_cards_band_pass_is_the_cpus` (every pixel,
+where a few of a million were allowed), `test_zz_the_summed_area_tables_are_the_same_on_the_card`,
+`test_the_fused_pass_is_the_plain_pass_to_the_bit` (both ways), and `layers` and `integrity` whole on two drawn clips,
+every row and field the CPU's to the bit. The fix taken out (`EXACT = False`) fails the card-against-CPU checks: in
+`smoke.py` 13 of 14 kinds of search differ, and the threshold test's verdicts. tests/test_measurement.py's check that
+the tables are read once a frame holds them with the maps' own values, which its reference implementation reads.
+
+**The way back.** `EXACT = False` reads the maps' own values, as before 0.6.0: a test's switch, which shows the card
+and the CPU apart again (test_gpu), not a way back for the card's decisions, since AGREE is gone. `layers`' cache name
+carries EXACT and ROUNDING, so no template measured before is read back.
+
+## 134. T3 from several cameras, its open rules measured: which camera leads, a camera that did not listen at the beat's rate, a camera that set a beat aside, the whole track's beat, and the checklist's "No" over a band cut short (`drift.lead_camera`, `drift.test_beat_cameras`, `report.Case.checklist`; IDEAS.md N20, TB6, N12; added 2026-11-28)
+
+**What was asked.** The maintainer's question C6 (2026-11-28): drift's open rules, each measured first and brought
+back as a multiple choice, before 0.6.0. This section holds the measurements for the beat (T3, section 34) and the
+report's beat row (section 38); section 135 holds those for T1, the route from the ranges and the route from an
+aircraft's own track. Each rule was measured first and its choices put to the maintainer; the strand's record is
+`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`. **He decided them on 2026-11-29, each as recommended**
+(docs/open-questions.md E15-E24): the camera that listened furthest leads, N20 is a rule, TB6 stands as built, N12
+keeps the clearest window, and the checklist keeps its "No" with the band said. The choices as they were put follow at
+the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
+release says.
+
+**The data.** Two populations whose answer is known, neither of which beats as a wing or a rotor does:
+- the drift paper's 239 objects (80 aircraft, 119 clouds, 40 mismatched pairs; sections 66-69, development data),
+  with the 513 `flicker` envelopes made with the jitter control (section 69), in the paper's T3 order (the longest
+  track first);
+- the standing test's set part (173 objects, 321 clips; sections 97-98), with the envelopes of its run at dev-0.6
+  (fb24e83). Its score part was not read.
+T3 made again from every object's envelopes by the base of the 0.6 round (1bc8809) gives back the recorded outcome
+and reading on 239 of 239 and 173 of 173 objects (arthur job 72136). drift is not a stage of `run`: no rule of this
+section moves a reference report or a PURSUE clip, except the beat row of item 4, which is the report's.
+
+**1. Which camera a pass leads with.** A several-camera pass opens with one camera's band and floor ("no beat of its
+own between 1.5 and 4.8 Hz; only a beat over 2% of its brightness would have shown (camera 1, of 2 cameras)") and
+carries that camera's fields (`smallest_beat_seen`); every camera's band and floor follow where they differ. Until
+now the lead is the first camera that passes.
+
+| | the drift paper's 239 | the set part's 173 |
+|---|---|---|
+| several-camera passes | 196 | 126 |
+| the lead's band cut short (frames read as a cadence; 4.8-5.3 Hz) | 50 | 21 |
+| of those, another passing camera listened further | 38 (to 24.0 Hz on 36, 5.3 on 2) | 17 (24.0 on 16, 5.3 on 1) |
+| of those, the furthest camera's floor is the higher | 31 | 10 |
+
+Led by the camera that listened furthest (`drift.lead_camera`), those 38 and 17 readings open with the wider band,
+and on 31 and 10 of them with a higher floor (the full-band camera's track is shorter or noisier); T3's `finding` and
+`smallest_beat_seen` are the lead camera's, so they follow it. No outcome, verdict or other field moves (job 72227: T3 made again by the candidate; 72226 with N20 too). Led by the lowest floor instead, most of them would
+go back to the camera cut short. The cameras' list after the lead says every band and floor either way.
+
+**2. A camera that did not listen at the beat's rate (N20).** A beat that holds across one camera's video is taken
+back where another camera could have seen a third of it and does not. "Could have" reads that camera's floor, not
+its band. Measured: every held beat in either population and every other camera beside it.
+
+| | the 239 | the set part |
+|---|---|---|
+| beats that hold across a camera's video, with another camera | 1 (an aircraft, 2.91 Hz at 43 %) | 2 (a cloud, 3.03 Hz at 17 %; an aircraft, 2.22 Hz at 29 %) |
+| other cameras beside them | 1 | 4 |
+| taken back by a camera that listened at that rate | 1 (heard to 24.0 Hz) | 1 (heard to 4.8 Hz) |
+| other camera could not see a third of it | 0 | 3 (the aircraft: T3 fails, section 98) |
+| a camera whose band stops under the beat's rate | 0 | 0 |
+
+So N20 as a rule moves nothing in hand: their held beats lie at 2.2-3.0 Hz, under every camera's top. Where it would
+act, a camera heard to 4.8 Hz no longer takes back a 9-Hz beat, and T3 fails unless a camera that listened at that
+rate takes it back. Its cost is a false fail where a held beat above 5 Hz is a single camera's artefact: of the 834
+envelopes, none holds a beat above 3.1 Hz; the one beat above 5 Hz (6.0 Hz, a set-part cloud) is in one stretch
+and does not hold.
+
+**3. A camera that set a beat aside (TB6).** Since decision 13 (2026-11-17), a camera whose beat `flicker` gave to the
+track's jitter takes another camera's held beat back only where that beat is three times as strong as the one set
+aside (and as its floor). `flicker` judges a curve's strongest beat, so under a beat set aside a weaker one of the
+object's own is not judged (IDEAS.md N22), and the general rule asks a camera to have been able to see a third of the
+held beat: three times the beat set aside is that rule with the floor raised to it. Measured: of the 834 envelopes,
+11 set a beat aside (8 of the 239's, 3 of the set part's); none of them sits beside another camera's held beat. The
+rule meets no object in hand, as built or changed. The factor follows from the code rather than from a measurement:
+`flicker` reports one beat a curve, its clearest, and makes no second pass under a beat it sets aside (N22: such a
+pass was found fragile), so a camera that set aside a beat of strength g would have reported an object's own beat
+only where that beat was the clearer; the general rule asks for a third of the held beat; so the held beat must be
+3g or more. The one judgement left is reading "clearer" as "stronger": the pick is the window that stands furthest
+over its own continuum, not the one with the largest amplitude. A drawn study of how strong a hidden beat must be to
+be reported would measure that, and was not made.
+
+**N12: the whole track's beat against the clearest window's.** Where the whole track beats (`whole_passes`), `flicker`
+reports the clearest window that passes where it stands over the whole track: its rate and strength are what T3
+quotes and compares across cameras, while what held across the video is the whole track's beat, and another camera's
+floor is a whole-track measure. The envelopes do not record the whole track's beat beside the pick, so the 15 clips
+whose envelope beats or set a beat aside (9 of the 239's, 6 of the set part's) were run again by the base's `flicker`
+with it recorded (a measurement copy, not built; array 72235). Every pick came back as recorded. Where the whole
+track beats, its beat is 3-10 times weaker than the clearest window's: 2.96 Hz at 11.8 % under a window's 2.91 Hz at
+43.5 %, and 3.01 Hz at 5.7 % under 3.03 Hz at 16.8 %, for the two held beats; 0.7-3.3 % under 4.4-18.8 % on the six
+clips whose beat was set aside, on four of them at another rate (2.85 Hz under 4.16 on the clip IDEAS N12 was seen on;
+a seventh reports the whole track itself). Compared at the whole track's strength, the two held beats in hand can no
+longer be taken back, since a third of them is under the other camera's floor (4.5 % and 4.2 %): T3 fails both. One
+is the 239's aircraft (its verdict stays not drifting, by T2); the other is a set-part cloud seen by two cameras,
+whose verdict moves from drifting (tentative) to not drifting, a miss (the standing test's clouds 14 / 44 / 0 would
+read 13 / 44 / 1). So reading the whole track's beat is the consistent comparison (a whole-track beat against a
+whole-track floor) and, on what is in hand, it costs one cloud of 177 a false fail and catches nothing.
+
+**4. The checklist's "No" where the band was cut short.** The beat row answers "No" ("no rhythm of its own between
+1.5 and 6.1 times a second stands out above the background beside it") where `flicker` found no beat on a track that
+could have shown a bird's (`beat_power` at or under BIRD_FLOOR), and since 0.5.8 it names the band and why it stops
+short. A wingbeat's rate is 2-25 Hz (WINGBEAT_HZ), so a band cut to 5 Hz misses most of that range in hertz. But so
+does the full band of a 30-frame video (1.5-12 Hz), and what the row's "No" claims is narrower: that a beat strong
+enough to name a bird would have been found. Measured under the base (job 72163), every case's beat row and the band
+its `flicker` recorded:
+
+| | objects | beat rows "No" | of them, the band cut short (its top) |
+|---|---|---|---|
+| the 15 reference case files | 32 | 1 | 0 |
+| the PURSUE videos through `batch` (99 videos, session 23's run) | 786 | 204 | 13 (4.2 Hz on 1; 6.0-6.2 on 7; 9.3-9.6 on 5) |
+
+Where the labelled set's birds beat (`controls/svanstrom_tracks.csv`, the 31 named at 30 frames a second): 29 of 31
+at 2.0-3.9 Hz, 2 near 8 Hz. A band to 4.2 Hz holds 29 of the 31 (94 %), and so does one to 6.2; one to 9.3 holds all.
+So by the birds the stage has named, every cut band in hand would have heard nearly every bird's beat; the "No" is
+what the labelled set measured it to be. What this cannot say: the labelled set is one infrared sensor at 30 frames a
+second, and a small bird beating 10-25 times a second is named in it seldom or never, so its birds' rates are the
+large birds' (gulls, crows, waterfowl). A band to 4 Hz would miss a pigeon's 8.
+
+**The choices as put to the maintainer** (2026-11-28; each with the strand's recommendation, which he took on
+2026-11-29; the candidates taken are in this release, the patches not taken stay in the strand's scratch folder):
+- *Which camera a pass leads with:* (a) the first that passes, as now; (b) the one that listened furthest, its band's
+  top the highest (candidate C6-1(b)) **(recommended)**: the opening clause then names the widest band any camera
+  covered, and the list after it says every other camera's band and floor; (c) the one with the lowest floor.
+- *N20:* (a) a camera whose band stops under the beat's rate cannot take it back (candidate C6-2(a)) **(recommended)**:
+  it moves nothing in hand and closes a hole the words already show; (b) words only, as now.
+- *TB6:* (a) confirm the threefold rule as built **(recommended)**: it is the general rule with the floor raised to the
+  beat set aside, and meets nothing in hand; (b) a camera that set a beat aside takes nothing back; (c) its plain floor,
+  as before decision 13.
+- *N12:* (a) compare the clearest window's beat, as now **(recommended)**; (b) the whole track's beat where the whole
+  track beats (needs a field from `flicker`): on what is in hand it turns one cloud of 177 from drifting to not
+  drifting.
+- *The checklist's "No" over a band cut short:* (a) keep "No", with the band and why it stops said, as since 0.5.8
+  **(recommended)**: every cut band in hand reaches 4.2 Hz or more and would have heard 29 of the 31 named birds'
+  beats; (b) "Can't tell" wherever the band was cut short (13 of the 204 PURSUE "No" rows; a patch); (c) "Can't tell"
+  where the band stops under the named birds' median beat, 3.16 Hz (none in hand; a patch).
+
+## 135. T1 between its two thresholds, the route from the ranges, and a misfit gate for the route from an aircraft's own track, measured (`drift.test_vertical_track`, `drift.test_vertical`, `drift.test_wind`, `sightlines.asked`; IDEAS.md TB4, DR10, DR13, FL2, TB1; added 2026-11-28)
+
+**What was asked.** The rest of the maintainer's question C6 (2026-11-28; section 134 has the beat): T1's words
+between its two thresholds (TB4); a sourced airspeed band for the route from the ranges (DR10), that route's allowance
+by separation (DR13) and planted fliers on it (FL2), which his decision 17 of 2026-11-18 had put after the drift
+paper; and whether a null for a misfit gate on the route from an aircraft's own track can be built from what is in
+hand (handoff-misfit item 4). Each measured; nothing decided when this was written. The drift paper cites 0.5.9, and
+nothing here changes what that release says.
+
+**1. T1 between its two thresholds (TB4).** T1 fails a climb faster than VERTICAL_MAX (8 m/s) by two errors, and
+passes the rest, with the words "no faster than a balloon" from the lines of sight ("as a sounding balloon does" from
+the ranges). Between |climb| > 8 and |climb| - 2 errors <= 8 the words contradict the fit. Read from the drift files
+of 0.5.9's run of the 239 and of the set part's run at 0.5.9 (section 98), against each object's triangulated climb:
+
+| | the 239 | the set part |
+|---|---|---|
+| T1 passes between the thresholds | 7 of 80 aircraft (fitted 8.0-12.4 m/s; errors 0.5-3.3) | 11 of 70 aircraft (8.3-12.1; 0.6-3.4) |
+| of them, truly climbing faster than a balloon | 7 (10.1-13.8 m/s) | 11 (8.3-14.9) |
+| clouds, mismatched pairs, other objects there | 0 of 159 | 0 of 103 |
+| T1 passes "no faster than a balloon" with a fitted climb under 8 m/s, but truly faster | 6 aircraft | 6 aircraft |
+
+No verdict turns on T1 here (T2 fails all 150 aircraft), and T1's pass is not a strong test. With T1 "cannot say"
+between the thresholds (the candidate), those 18 aircraft's T1 moves from pass to cannot say, its reason joins what
+could not decide (`no_power`), and no other field moves; with words alone, the 18 readings change. The six aircraft under 8 m/s by the fit but faster in truth show the band is
+the fit's errors at work, not a fault of the band's edge: a rule that passes unless excluded passes them, and says
+nothing false of them.
+
+**2. A sourced airspeed band for the route from the ranges (DR10).** The Yemen clip's known answer is run with
+`--airspeed-kn 0,240`, a band chosen by hand. Sources for the MQ-9A: a cruise of 150-170 kn (Collinson 2011, p. 495, as
+the Wikipedia article on the MQ-9 cites it), 169 kn cruise and 260 kn at most (the US Air Force's fact sheet of
+2010, as the same article quotes it; the fact sheet itself refused an automated fetch), and "speeds of 240 KTAS"
+(General Atomics' own page, read 2026-11-28). No source gives a least airspeed; 150 kn is the low end of the cruise.
+The clip's drifter needs the aircraft at 179-191 kn, inside every band, so its T2 passes as before under 150-240 and
+150-260 (job 72217). On the drawn cases of section 68 (the tool's own cases, each pass made again from its recorded
+shortfall, tolerance and airspeeds; odd-numbered stations; job 72211):
+
+| body (per cent passing; failing) | 0-240 kn (as given) | 150-240 kn | 150-260 kn |
+|---|---|---|---|
+| a drifter, three cells x 24 hours (the Yemen run's shape) | 95.6; 0.0 | 73.6; 0.0 | 76.9; 0.0 |
+| bodies at 5 / 10 m/s | 93.3 / 80.9 | 71.1 / 59.0 | 75.1 / 64.6 |
+| bodies at 25 / 50 m/s, every direction | 26.8 / 12.7 (fail 22.7 / 72.2) | 11.2 / 0.0 (the same fails) | 16.3 / 0.7 |
+| bodies at 25 / 50 m/s along the heading, either way | 68.9 / 49.7 | 25.2 / 0.0 | 39.2 / 2.4 |
+| a drifter, the station's cell at three hours | 98.5 | 94.2 | 94.2 |
+| bodies at 25 / 50 m/s along the heading, one cell | 77.4 / 49.3 | 42.0 / 0.1 | 55.9 / 8.1 |
+
+These are the cases whose drawn true airspeed lies in the sourced band (150-220 kn of the tool's 120-220; 33,869
+drifters and 270,952 bodies a speed on the odd-numbered stations, three cells). The tool, run again at the base
+(job 72211, 11 minutes on 9 CPUs), gives both golden tables (`wind_model_soundings.csv`, `wind_model_t2_ranges.csv`)
+to the digit; the recorded fields are rounded (0.1 kn, 0.01 m/s), so 0.02 % of the cases' passes made again from them
+come out the other way at a band's edge. What the band does: the fail does not read it, so no fail moves; a pass
+needs the drifter's airspeed in the band at every one of the samples, so a band costs a drifter where the samples
+spread (three cells over a day: 96 -> 74 in 100) and costs little where they do not (one cell: 98.5 -> 94); its power
+is against a body flying along the heading, which no other part of the rule sees (at 50 m/s, 50 in 100 pass at 0-240
+and none at 150-240). The pass carries no verdict (section 68), so no verdict moves anywhere.
+
+**3. The allowance by separation (DR13).** `WIND_DIFF_ERR` (4.8 m/s) is the 90th percentile of the
+model's error on the wind difference across a heading, set at the Yemen clip's own pair of heights (3,695 and 7,488 m,
+3.8 km apart) with its files' three levels (700, 600, 400 hPa). The same tool's cases, by separation above 3,695 m, at
+the hour before the sounding, the even-numbered stations (where it is set) and the odd (held out; job 72211):
+
+| separation | every level: 90th percentile, set; held | 4.8 covers (held) | the Yemen files' levels: set; held | 4.8 covers (held) |
+|---|---|---|---|---|
+| 0.5 km | 3.35; 3.43 | 97.2 % | 3.34; 3.42 | 97.1 % |
+| 1 km | 4.51; 4.36 | 92.3 % | 4.68; 4.59 | 91.4 % |
+| 2 km | 4.61; 4.57 | 91.4 % | 6.05; 5.94 | 82.3 % |
+| 3 km | 5.02; 5.01 | 88.8 % | 5.33; 5.35 | 86.7 % |
+| 3.8 km (the clip's) | 4.80; 4.69 | 90.6 % | 4.84; 4.77 | 90.2 % |
+| 5 km | 5.38; 5.51 | 86.1 % | 7.95; 8.22 | 70.7 % |
+| 6 km | 4.99; 4.93 | 89.1 % | 11.59; 12.00 | 54.9 % |
+
+With every level the allowance a nine-in-ten rule asks runs from 3.4 m/s at 0.5 km to 5.5 at 5 km. With the Yemen
+files' levels it grows to 8-12 m/s at 5-6 km, where the upper height lies above the files' highest level (400 hPa,
+about 7.5 km) and the model's wind there is that level's held. So the levels a file holds matter more than the
+separation. The only case in hand on this route is the Yemen clip, at the separation and levels the constant was set
+on: a table gives it 4.84 for 4.8, and no number of its file moves. A table would change T2 for a case at other
+heights: narrower near the aircraft's height (passes fewer, fails more), wider far from it; with the files' levels
+not reaching a height, an allowance of 8-12 m/s says more plainly that the model's wind there is not read.
+
+**4. Planted fliers on the route from the ranges (FL2).** Planted on the Yemen clip's own geometry (job 72217): its
+fitted relative motion, its heading (144.9 deg), its 72 wind samples; each plant rides the case's own motion and adds
+an airspeed in one of eight directions from the heading, with an error drawn from the fit's east and north errors, 50
+plants a direction. Per cent passing; failing:
+
+| airspeed (m/s) | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 |
+|---|---|---|---|---|---|---|---|---|---|
+| `--airspeed-kn 0,240` | 100; 0 | 76; 0 | 63; 0 | 60; 12 | 50; 31 | 23; 40 | 13; 50 | 13; 75 | 13; 75 |
+| `--airspeed-kn 150,240` | 100; 0 | 77; 0 | 63; 0 | 53; 12 | 37; 33 | 11; 39 | 0; 50 | 0; 75 | 0; 75 |
+
+Across the heading a flier of 10 m/s no longer passes (45-135 deg from it) and from 15-20 m/s it fails; along the
+heading every flier passes at any speed with the band 0-240, since only the airspeed it asks of the aircraft moves, and
+with a sourced band none passes from 30 m/s. So the route's power on this case is a flier crossing the heading at 15
+m/s or more; a body flying 5-10 m/s passes nearly as often as a drifter, as section 68 found on balloons. The plants
+ride the model's winds as truth: the model's own error on the difference (WIND_DIFF_ERR) is in the tolerance and not
+in the plants, so a real drifter passes less often than these (96.8 in 100 on the stations of section 68).
+
+**5. A misfit gate for the route from an aircraft's own track (TB1's open part).** The route from an aircraft's own track (the lanterns,
+PR051's second leg) has no misfit gate (section 92 built it for cameras that each have their own pointing). Its
+reading would be the same: the path fitted again with a constant offset added to every azimuth and one to every
+depression, each held to what is taken as known of it (`--az-ref-err`, by default the azimuth's error given, 0.3 deg;
+the depression's 0.1), and the larger offset asked, in units of what is known (`sightlines.asked` with the aircraft as
+the one camera). What is in hand to make a null of single bodies seen this way:
+- *the standing test's set part and the 239*: rays from cameras on the ground, each with its own pointing. They are
+  real single bodies with real errors, but not of this route's kind: an aircraft's display has one reference, which
+  moves with the aircraft, and a ground camera's error is its own. Fitted with one shared reference
+  (`reference="shared"`, as the aircraft's route is fitted; known 0.7 and 0.4 deg; 327 objects, job 72185), the
+  reading is 2.7 at the median, 9.9 at the 90th percentile and 25 at the 99th (largest 48): the cameras' own
+  disagreement, which one shared offset cannot take up, not a display's;
+- *ADS-B tracks*: a transponder gives an aircraft's path, not the lines of sight its camera would have printed, so it
+  gives the platform and none of the errors a null must hold;
+- *the route's two known answers*, whose platforms are real aircraft. A null drawn on each (job 72184): the body on
+  the case's own fitted path, each line of sight with the case's own miss at that reading (its sign drawn afresh,
+  enlarged for the six parameters, as `fliers` plants), a constant error in the azimuth and in the depression drawn at
+  the size taken as known, 2,000 draws; then mismatches made from the same draws, the rays from the middle reading on
+  following a second body 0.3-3 km away and moving 5-20 m/s differently, 300 draws each:
+
+| | the lanterns (39 readings; the aircraft's path 855 m off a line) | PR051's second leg (23 readings; 94 m) |
+|---|---|---|
+| the known answer's own reading | 0.73 | 0.0002 |
+| drawn single bodies: median; 99th; 99.9th percentile; largest | 0.53; 1.78; 2.02; 2.61 | 0.0007; 0.0024; 0.0027; 0.0029 |
+| made mismatches over the 99.9th percentile (by distance and speed) | 95-99.7 % (median reading 11-70) | 91-100 % (median 0.04-12) |
+
+The two scales lie a factor of 750 apart: PR051's rays fit about a hundred times closer than the errors given (IDEAS
+DR3), and the offsets asked are in units of what is known, not of the rays' own scatter. So no one threshold serves
+the route, as MISFIT 19 serves the cameras; a threshold drawn for each case from its own platform would refuse most
+made mismatches on both and neither known answer, at a rate that is the drawing's (the case's own misses, its stated
+reference error), not one measured on real displays. A real null needs aircraft-borne video of known single bodies
+with the display's own position and pointing: AARO's resolved cases with a readable position block are the nearest in
+hand, and only the lanterns among them has been read. Each drawn null takes about 30 s on one of arthur's CPUs (2,000
+fits of 16 ms).
+
+**The choices as put to the maintainer** (2026-11-28; as in section 134; he took each recommendation on 2026-11-29:
+T1 cannot say between its thresholds, DR10 0-240, DR13 one constant with the table above, FL2 after 0.6.0, no misfit
+gate for an aircraft's own track yet):
+- *TB4:* (a) the words as they are; (b) the words alone corrected, T1 still passing (a patch); (c) T1 cannot say
+  between its thresholds, and says why (candidate C6-5(c)) **(recommended)**: all 18 bodies there climb faster than a
+  balloon, no cloud is there, and no verdict moves.
+- *DR10:* (a) leave `--airspeed-kn` as the user gives it and the Yemen recipe at 0-240 **(recommended for 0.6.0)**:
+  the pass carries no verdict, and a band costs drifters a quarter of their passes with three cells over a day; (b)
+  give the Yemen known answer and its recipe the sourced 150-240 kn (its file does not move); (c) 150-260 kn.
+- *DR13:* (a) one constant, as now, with this table in the method note **(recommended)**: no case in hand moves;
+  (b) the allowance from this table by separation, for files with every level; (c) by separation and by the levels a
+  file holds, and "cannot say" where a height lies above the file's top level.
+- *FL2:* (a) after 0.6.0, built as `fliers.plant_line` with its method note, drawn test and golden
+  **(recommended)**: its numbers for the one case in hand are above; (b) now.
+- *The misfit gate for an aircraft's own track:* (a) none, as now, said in the words (`unfixed` asks the cameras'
+  gate only) **(recommended)**, until aircraft-borne video of known single bodies with the display's own errors is in
+  hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
+  threshold: no value serves both known answers.

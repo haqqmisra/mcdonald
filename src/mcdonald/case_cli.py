@@ -61,7 +61,8 @@ def main():
                          "object in every frame: the report stops calling the object measurements provisional")
     after = [k for k in KNOWN if k.name in AFTER + LATER]     # what can be known after the measuring: the rows of `run` that
     for k in after:                                           # only reckon, and those whose steps read the track's frames alone
-        ap.add_argument(k.flag, dest=k.name, type=k.kind, help=k.help + " (as for `run`). " +
+        more = dict(action="store_true", default=None) if k.kind is bool else dict(type=k.kind)   # a yes by the flag alone
+        ap.add_argument(k.flag, dest=k.name, **more, help=k.help + " (as for `run`). " +
                         ("The speed is worked out again with it" if k.name in AFTER else "Its step is done again on the track"))
     ap.add_argument("--forget", metavar="NAMES",
                     help="what the case was told that is not known after all, by the options' names, comma separated (such as "
@@ -103,7 +104,8 @@ def main():
         from .stages import add_known
         typed = lambda v: f"{v:.15g}" if isinstance(v, float) else str(v)
         cmd = (f"mcdonald report {shlex.quote(str(path))}"
-               + "".join(f" {k.flag} {shlex.quote(typed(known[k.name]))}" for k in after if known.get(k.name) is not None)
+               + "".join(f" {k.flag}" + ("" if known[k.name] is True else f" {shlex.quote(typed(known[k.name]))}")
+                         for k in after if known.get(k.name) is not None)
                + (f" --forget {args.forget}" if args.forget else ""))
         try:
             with said_to_stderr(args.json):           # the figures say where they went: with --json, stdout is the envelope's

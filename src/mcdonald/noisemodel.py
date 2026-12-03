@@ -26,7 +26,10 @@ object's `<tag>_flicker.csv`. This module reads them all, as the stage read them
 6. **The false discovery rate** (`bh`, `by`, `per_video`): Benjamini-Hochberg and Benjamini-Yekutieli over the pass's
    objects, and the same over videos, each video's smallest p corrected for its count.
 
-These are readings and tools. No call of the stage, and no sentence of a report, reads them.
+These are readings and tools. No call of the stage reads them. One sentence of a report does (2026-11-28, open
+question C4; docs/method.md section 132): where the clip is a PURSUE video, each beat of the object's own is read
+against the table the package ships (`ship`, `packaged`: the model of record's backgrounds), its own video left out
+(`corpus`), and its centile is said in the flicker stage's notes (`corpus_said`).
 """
 import argparse
 import csv
@@ -960,6 +963,203 @@ def figure(model, path, points=()):
     return str(path)
 
 
+# ---- the table the package ships, and the sentence a report quotes (C4, 2026-11-28; docs/method.md section 132) ------
+PACKAGED = Path(__file__).with_name("noise_backgrounds.npz")
+CATALOG = "pursue"       # the catalog whose videos the model's backgrounds came from: a beat is read against them only
+#   where the clip is one of its videos (its sensors, its encoder, its overlays); any other clip says nothing
+def ship(model_dir, out=PACKAGED, say=print):
+    """The package's table from a model's folder (`save`'s files; the model of record is the data folder's `noise/`,
+    method section 63): what a beat's centile is read against (`Model.centile`) where no model folder is at hand. For
+    each background aperture the model keeps, its video folder and record id, its frame rate, length, aperture and
+    contrast (the strata's inputs, as they are) and its strongest share in each half-hertz bin over its whole stretch
+    and in each of its 2-s windows. A share is kept in single precision (a part in about 17 million of itself; nought
+    and none as they are): the centiles read from the table are the model's, measured in method section 132. (A 16-bit
+    code of the logarithm, half the size, moved 3 of 659 real beats' centiles by up to 5.8 points: a video with one
+    aperture in a stratum turns its whole share over on a near tie.)
+    Dropped, and said in its `meta`: the backgrounds of a frame-rate class with fewer than STRATUM_MIN_VIDEOS videos
+    (no reading can be held against them: the rate is never dropped from a stratum, `FALLBACK`), and the bins past the
+    last any kept background reaches. Nothing is drawn or fitted: the same model gives the same arrays. Returns the
+    path."""
+    import hashlib
+    import re
+    d = Path(model_dir)
+    m = open_model(d)
+    rate_videos = {}
+    for r in m.bg:
+        rate_videos.setdefault(rate_class(r["fps"]), set()).add(r["folder"])
+    rates = sorted(k for k, v in rate_videos.items() if len(v) >= STRATUM_MIN_VIDEOS)
+    keep = [i for i, r in enumerate(m.bg) if rate_class(r["fps"]) in rates]
+    bins = np.array([[np.nan if v is None else v for v in m.bg[i]["bins"]] for i in keep], float)
+    wins = [np.asarray(m.wins.get((m.bg[i]["folder"], m.bg[i]["row"]), np.zeros((0, len(GRID)))), float) for i in keep]
+    reach = np.isfinite(bins).any(axis=0) | np.array([np.isfinite(w).any(axis=0) if len(w) else np.zeros(len(GRID), bool)
+                                                      for w in wins]).any(axis=0)
+    nb = int(np.flatnonzero(reach)[-1]) + 1
+    bins = bins[:, :nb]
+    W = np.concatenate([w[:, :nb] for w in wins if len(w)]) if any(len(w) for w in wins) else np.zeros((0, nb))
+    start = np.concatenate([[0], np.cumsum([len(w) for w in wins])]).astype(np.int64)
+    readme = (d / "README.md").read_text(encoding="utf-8") if (d / "README.md").exists() else ""
+    made = re.search(r"Made (\d{4}-\d\d-\d\d)", readme)
+    meta = dict(what="the background apertures of the corpus noise model, as `noisemodel.packaged` reads them (docs/method.md "
+                     "sections 63 and 132)", catalog=CATALOG, model_made=made.group(1) if made else None,
+                sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (d / MODEL, d / BACKGROUNDS, d / WINDOWS) if p.exists()},
+                only=m.meta.get("only"), kept=len(keep), videos=len({m.bg[i]["folder"] for i in keep}), windows=int(len(W)),
+                rates=rates, dropped={k: dict(videos=len(v), apertures=sum(1 for r in m.bg if rate_class(r["fps"]) == k))
+                                      for k, v in rate_videos.items() if k not in rates},
+                grid_hz=[float(g) for g in GRID[:nb]], grid_step_hz=GRID_STEP, shares="float32",
+                strata=dict(lengths=LENGTHS, apertures=APERTURES, contrasts=CONTRASTS, fallback=FALLBACK,
+                            min_videos=STRATUM_MIN_VIDEOS, boot=BOOT))
+    out = Path(out)
+    np.savez_compressed(out, folder=np.array([m.bg[i]["folder"] for i in keep]),
+                        video=np.array([str(m.bg[i].get("video") or "") for i in keep]),
+                        fps=np.array([m.bg[i]["fps"] for i in keep], float), frames=np.array([m.bg[i]["frames"] for i in keep], np.int64),
+                        aperture_px=np.array([m.bg[i]["aperture_px"] for i in keep], float),
+                        contrast=np.array([m.bg[i]["contrast"] for i in keep], float),
+                        bins=bins.astype(np.float32), windows=W.astype(np.float32), start=start,
+                        meta=np.array(json.dumps(_plain(meta), sort_keys=True)))
+    say(f"{out}: {len(keep)} background apertures in {meta['videos']} videos, {len(W)} windows, {nb} bins "
+        f"({GRID[0]:g}-{GRID[nb - 1] + GRID_STEP:g} Hz); {out.stat().st_size:,} bytes")
+    return out
+
+
+_PACKAGED = {}
+
+
+def packaged(path=None):
+    """The package's table (`ship`) as a Model, with its `meta` and its record ids (`ids`: {record id: video folder}).
+    Read once a process; None where there is no table."""
+    path = Path(path or PACKAGED)
+    if path in _PACKAGED:
+        return _PACKAGED[path]
+    if not path.exists():
+        return None
+    z = np.load(path, allow_pickle=False)
+    meta = json.loads(str(z["meta"]))
+    nb = len(meta["grid_hz"])
+    pad = lambda a: np.concatenate([np.asarray(a, float), np.full(a.shape[:-1] + (len(GRID) - nb,), np.nan)], axis=-1)
+    bins, W, start = pad(z["bins"]), pad(z["windows"]), z["start"]
+    rows, wins = [], {}
+    for i, f in enumerate(z["folder"]):
+        rows.append(dict(folder=str(f), row=i, video=str(z["video"][i]), fps=float(z["fps"][i]), frames=int(z["frames"][i]),
+                         aperture_px=float(z["aperture_px"][i]), contrast=float(z["contrast"][i]),
+                         bins=[None if not np.isfinite(v) else float(v) for v in bins[i]], standing=None))
+        if start[i + 1] > start[i]:
+            wins[(str(f), i)] = W[start[i]:start[i + 1]]
+    m = Model(rows, wins, meta=meta)
+    m.ids = {r["video"].upper(): r["folder"] for r in rows if r["video"]}
+    _PACKAGED[path] = m
+    return m
+
+
+def record_id(video):
+    """The PURSUE record id of a video file ("DOW-UAP-PR41", the head of its release title, as `mcdonald batch` names
+    it), where the catalog in force is the PURSUE videos' (CATALOG) and knows the file; else None."""
+    if not video:
+        return None
+    from . import catalog
+    try:
+        cat = catalog.active()
+        rec = cat.by_path(video) if cat.name == CATALOG else None
+    except Exception:                                    # a catalog that cannot be read: no record, as for any other clip
+        return None
+    head = ((rec or {}).get("title") or "").split(",")[0].strip().upper()
+    return head or None
+
+
+def at_beat(fields, n, use, seg, fps):
+    """What a beat's centile is read with, from `flicker._judge`'s own curves (`use` over `seg`), as the model of
+    record's readings had it (`video_reading`, `pass_pvalues`): its frequency and amplitude as the stage reports them
+    (`fields["beat"][n]`), the object's contrast (its median brightness over its stretch, over the aperture's area: grey
+    levels a pixel), its aperture's radius, the frames the beat was read over, and whether that was a 2-s window."""
+    b = fields["beat"][n]
+    s0, s1 = seg[n]
+    level = float(np.median(np.asarray(use[n][s0:s1], float)))
+    ap = fields.get("aperture_px")
+    R = float((ap.get(n) if isinstance(ap, dict) else ap) or flicker.APERTURE)
+    return dict(hz=b.get("hz"), amplitude=b.get("amplitude"), contrast=level / (math.pi * R * R) if level > 0 else None,
+                fps=float(fps), frames=int(b["last"] - b["first"] + 1), aperture_px=R,
+                windows=not str(b.get("source") or "").startswith("the whole"))
+
+
+def corpus(fields, names, use, seg, fps, video, table=None):
+    """Each beat in `names` (the stage's own, `strong`) read against the PURSUE videos' backgrounds (S3, C4): where the
+    clip is one of the catalog's videos, `fields["corpus"]` = {video (its record id), left_out (its own folder, where
+    the table has it), model (what the table was made from), beats: {name: `Model.centile`'s reading and its inputs}}.
+    The clip's own video's backgrounds are left out. Nothing where the clip is not one of them, or the package has no
+    table: the stage's fields are then as they were. Changes nothing else the stage found."""
+    key = record_id(video)
+    if key is None or not names:
+        return None
+    m = table if table is not None else packaged()
+    if m is None:
+        return None
+    own = m.ids.get(key)
+    beats = {}
+    for n in names:
+        x = at_beat(fields, n, use, seg, fps)
+        c = m.centile(x["hz"], x["amplitude"], x["contrast"], x["fps"], x["frames"], x["aperture_px"], windows=x["windows"],
+                      leave=own)
+        beats[n] = dict(c, **{k: x[k] for k in ("contrast", "aperture_px", "frames")})
+    meta = m.meta or {}
+    fields["corpus"] = dict(video=key, left_out=own, beats=beats,
+                            model=dict(made=meta.get("model_made"), apertures=meta.get("kept"), videos=meta.get("videos")))
+    return fields["corpus"]
+
+
+def _pct(x, up=False):
+    return f"{(math.ceil(x) if up else math.floor(x)):.0f}"
+
+
+def corpus_said(n, c, several=False):
+    """The report's sentence for a beat's centile against the PURSUE videos' backgrounds (the flicker stage's notes), or
+    None where no centile was read. The centile is said rounded down and its interval outward, so neither says more
+    than was measured."""
+    if not c or c.get("centile") is None:
+        return None
+    who = f" ({n})" if several else ""
+    head = f"Its beat{who} is stronger than "
+    tail = (f" that the background alone shows at its rate, beside objects in {c['videos']} other PURSUE videos")
+    if c["lo"] >= 100.0:
+        return head + "every rhythm" + tail + "."
+    return (head + f"{_pct(c['centile'])} % of the rhythms" + tail + ". Another set of such videos would put it between "
+            f"{_pct(c['lo'])} and {_pct(c['hi'], up=True)} %, nineteen times in twenty.")
+
+
+def corpus_notes(fields, names, strong, beats):
+    """The sentences for the stage's notes: one for each beat called the object's own (`beats` True, `strong`) that was
+    read against the PURSUE videos' backgrounds."""
+    if beats is not True:
+        return []
+    got = ((fields.get("corpus") or {}).get("beats") or {})
+    said = [corpus_said(n, got.get(n), len(names) > 1) for n in strong]
+    return [s for s in said if s]
+
+
+def member_said(group, name, fields, beats):
+    """A member of a group followed on its own (`flicker.of_member`): its reading against the PURSUE videos' backgrounds as
+    the group's stage made it (`group["corpus"]`), into its own `fields` as the one object's, and its sentence where its
+    beat is its own. Nothing where the group's case has no reading of it."""
+    cp = group.get("corpus") or {}
+    c = (cp.get("beats") or {}).get(name)
+    if not c:
+        return []
+    fields["corpus"] = dict(cp, beats={"object": c})
+    return corpus_notes(fields, ["object"], ["object"], beats)
+
+
+def corpus_printed(fields):
+    """What `mcdonald flicker` prints of it: each beat's centile, its interval, its stratum and how many videos."""
+    cp = fields.get("corpus") or {}
+    own = f"{cp.get('video')}'s own left out" if cp.get("left_out") else f"none of {cp.get('video')}'s in them"
+    L = []
+    for n, c in (cp.get("beats") or {}).items():
+        where = ", ".join((c.get("stratum") or {}).values()) + (", 2-s windows" if c.get("windows") else "")
+        L.append(f"  {n}, against the PURSUE videos' backgrounds ({own}): "
+                 + (f"{c['centile']:.1f}th centile ({c['lo']:.1f}-{c['hi']:.1f}), {c['grey']:.2f} grey levels a pixel against "
+                    f"{c['level50']:.2f} at the median and {c['level99']:.2f} at the 99th, {c['videos']} videos, {where}"
+                    if c.get("centile") is not None else f"no centile -- {c.get('why')}"))
+    return L
+
+
 # ---- the command -----------------------------------------------------------------------------------------------------
 def folders_with_curves(batch_dir):
     """The video folders of a batch that hold at least one object's flicker curves, in order."""
@@ -973,7 +1173,8 @@ def main(argv=None):
         prog="mcdonald noise",
         description="What the background beside every object of a batch does. It builds a corpus noise model, places a "
                     "beat's strength as a centile of it, and gives a p-value past its largest. It also gives the false "
-                    "discovery rate over the batch's objects. These are readings only: no call of the flicker stage reads them.")
+                    "discovery rate over the batch's objects. These are readings only: no call of the flicker stage reads them. "
+                    "A report says a beat's centile, read from the table the package ships, where the clip is a PURSUE video.")
     ap.add_argument("--read", metavar="BATCH", help="read every video folder of a `mcdonald batch` folder (read only) into --out")
     ap.add_argument("--unit", type=int, help="with --read: only the K-th video folder that has curves (0-based), for a job array")
     ap.add_argument("--build", metavar="DIR", help="make the model from the readings in DIR (needs --batch for its table); "
@@ -984,7 +1185,8 @@ def main(argv=None):
                                                          "chosen on (the rest are not looked at for it)")
     ap.add_argument("--only", metavar="FILE", help="with --build: video folders, one a line, whose background apertures "
                                                     "make the model (the others' are left for checking it)")
-    ap.add_argument("--model", metavar="DIR", help="a model's folder (what --build wrote): read a beat against it")
+    ap.add_argument("--model", metavar="DIR", help="a model's folder (what --build wrote): read a beat against it. The word "
+                                                   "'package' reads the table the package ships, as a report does")
     ap.add_argument("--hz", type=float, help="with --model: the beat's frequency")
     ap.add_argument("--share", type=float, help="with --model: the beat's strength as a share of the brightness (0.12 is 12 %%)")
     ap.add_argument("--contrast", type=float, help="with --model: the object's brightness over its ring, grey levels a pixel")
@@ -994,7 +1196,8 @@ def main(argv=None):
     ap.add_argument("--window", action="store_true", help="with --model: the beat was read in a 2-s window, not over the whole track")
     ap.add_argument("--standing", type=float, help="with --model: the line's ratio over its own continuum divided by the "
                                                    "drawn null's 99th centile (`flicker.continuum`): its p from the tail")
-    ap.add_argument("--leave", metavar="FOLDER", help="with --model: a video folder whose backgrounds are left out (the object's own)")
+    ap.add_argument("--leave", metavar="FOLDER", help="with --model: a video folder whose backgrounds are left out (the object's own; "
+                                                      "with 'package', a folder such as pr41 or a record id such as DOW-UAP-PR41)")
     ap.add_argument("--fdr", metavar="DIR", help="the false discovery rate over the batch's objects, from the model in DIR "
                                                   "and the readings it was built from (--readings, else DIR's own)")
     ap.add_argument("--readings", metavar="DIR", help="with --fdr: the readings folder")
@@ -1047,7 +1250,11 @@ def main(argv=None):
                       f"the largest {fit['largest']:.3f}")
             res = {k: m.meta[k] for k in ("curves", "backgrounds", "kept", "dropped", "videos", "threshold", "fit")}
         elif args.model:
-            m = open_model(args.model)
+            m = packaged() if args.model == "package" else open_model(args.model)
+            if m is None:
+                raise Stop(f"the package has no table ({PACKAGED.name})", 2)
+            if args.leave and getattr(m, "ids", None):
+                args.leave = m.ids.get(args.leave.upper(), args.leave)
             if args.hz is None or args.share is None or args.contrast is None or (args.frames is None and not args.window):
                 raise Stop("--model needs --hz, --share, --contrast and --frames (or --window)", 2)
             c = m.centile(args.hz, args.share, args.contrast, args.fps, args.frames or 0, args.aperture, windows=args.window,
@@ -1059,7 +1266,9 @@ def main(argv=None):
                       f"({c['lo']:.1f}-{c['hi']:.1f} %, from {c['videos']} videos)")
             else:
                 print(f"no centile: {c['why']}")
-            if args.standing is not None:
+            if args.standing is not None and args.model == "package":
+                print("no p: the package's table holds no tail; give a model's folder for it")
+            elif args.standing is not None:
                 res["p"] = m.p_value(args.standing, leave=args.leave)
                 res["p_cautious"] = m.p_cautious(args.standing, leave=args.leave)
                 past = bool(m.fit and args.standing ** 2 > m.fit["largest"])

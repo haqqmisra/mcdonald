@@ -15,10 +15,14 @@ COMMANDS = {
     "run": ("every stage on one clip, into one case report", "mcdonald.run"),
     "batch": ("many videos with nobody looking: every frame searched, each lasting spot followed, measured and reported", "mcdonald.batch"),
     "look": ("see the clip with no window: an overview, a frame's candidates, a place enlarged", "mcdonald.look"),
+    "edits": ("a video's pieces before anything is measured: cuts, title cards, replays, slowed stretches, drawn annotations",
+              "mcdonald.edits"),
     "mark": ("say which spot is the object: in a window, or with --set and no window", "mcdonald.mark"),
     "stabilize": ("a screen filmed by a phone: hold the display still, and write the display's own video", "mcdonald.stabilize"),
     "layers": ("how does the background move, and in how many layers?", "mcdonald.layers"),
     "scene": ("does the scene move under the sensor's pattern? a reading of whole blocks of frames, for what `layers` holds still", "mcdonald.scene"),
+    "stars": ("a night sky: does a point of light move against the stars, or hold still with them?", "mcdonald.stars"),
+    "sky": ("what was in the sky for a time and place: the Sun, Moon, planets and bright stars; what lay near a direction", "mcdonald.sky"),
     "integrity": ("has the clip been altered, was the object added?", "mcdonald.integrity"),
     "tracksheet": ("every frame tiled, with the tracked object circled", "mcdonald.tracksheet"),
     "symbology": ("boresight, north pointer, corner brackets -- the overlay's own readings", "mcdonald.symbology"),
@@ -62,7 +66,7 @@ USAGE = f"""mcdonald {__version__} — measurement tools for single-sensor video
 For the graphical interface, type `mcdonald-gui`: it walks you through each
 step of the analysis.
 
-usage: mcdonald [--cpus N] [--gpu CARD] <command> [options] VIDEO
+usage: mcdonald [--cpus N] [--gpu CARD] [--find-card WHEN] <command> [options] VIDEO
 
 commands:
 """ + "".join(f"  {n:<12} {d}\n" for n, (d, _) in COMMANDS.items()) + """
@@ -87,6 +91,15 @@ is the first NVIDIA card found, if the add-on for it (CuPy) is installed:
 `mcdonald setup --install-gpu` installs it. With no card every step runs on
 the CPU and gives the same measurement. MCDONALD_GPU in the environment says
 the same; `mcdonald setup` says which card is in use.
+
+--find-card WHEN says where Find (`look --propose`, `batch`) searches the
+frames when a graphics card is in use. Its list is the same either way, to the
+last digit: only the time differs. `auto`, the default, uses the card where it
+was measured to be faster: where a frame has at least 25,000 pixels for each CPU
+core Find uses (with 32 cores, frames of 1280 by 720 and larger; with fewer
+cores, smaller frames too). `yes` uses the card for frames of any size, and `no`
+the CPU cores. MCDONALD_FIND_CARD in the environment says the same; `look
+--propose` says where Find searched.
 
 Every command takes --json: one object on stdout (command, inputs, clip, files,
 results, no_power, needs, exit, error), and everything else on stderr. `results`
@@ -155,11 +168,33 @@ def take_gpu(argv):
     return rest
 
 
+def take_find_card(argv):
+    """`--find-card WHEN` or `--find-card=WHEN`, wherever it is, taken out of `argv` (no command has an option of that
+    name) and put where this process and its children will see it (`propose.choose_find_card`): `auto` (where the card
+    is faster), `yes` or `no`. The message of a ValueError says what was wrong with it."""
+    rest, i = [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--find-card" or a.startswith("--find-card="):
+            if a == "--find-card":
+                if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+                    raise ValueError("--find-card takes auto, yes or no")
+                value, i = argv[i + 1], i + 2
+            else:
+                value, i = a.split("=", 1)[1], i + 1
+            from .propose import choose_find_card
+            choose_find_card(value)
+        else:
+            rest.append(a)
+            i += 1
+    return rest
+
+
 def main(argv=None):
     utf8_streams()
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        argv = take_gpu(take_cpus(argv))
+        argv = take_find_card(take_gpu(take_cpus(argv)))
     except ValueError as e:
         print(f"mcdonald: {e}", file=sys.stderr)
         return EXIT_USAGE

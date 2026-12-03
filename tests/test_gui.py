@@ -1579,6 +1579,25 @@ def drive_getting_in(td):
     on_chooser(lambda m: seen.append((m.chosen(), m.count.value())) or m.reject())
     check(keep[1](clip, w0) is None and seen == [((12, 40), 3)],
           "opened again, the player starts on the part chosen last time and the count said then; and Cancel opens nothing", str(seen))
+    # The window closed while its chooser asks (a long video opened from the file manager, then the window closed):
+    # the chooser's own loop ends with no answer, so the program can end. Before 2026-11-28 it waited for ever with no
+    # window; two such programs had run for five and seven days. A timer answers in its place if it does not, so a
+    # failure fails here and does not hang the suite.
+    w1 = mark_qt.QtMarker(cases=str(cases))
+    w1.show()
+    rescued = []
+
+    def close_when_asked():
+        if w1.chooser is not None and w1.stack.currentWidget() is w1.chooser:
+            w1._closing = True                        # no unsaved marks to ask about; the close itself is what is tested
+            w1.close()
+            QtCore.QTimer.singleShot(3000, lambda: w1.chooser is not None and (rescued.append(1), w1.chooser.reject()))
+        else:
+            QtCore.QTimer.singleShot(60, close_when_asked)
+    QtCore.QTimer.singleShot(60, close_when_asked)
+    check(keep[1](clip, w1) is None and not rescued and w1.chooser is None and not w1.isVisible(),
+          "the window closed while it asks which part: the question ends with nothing opened, so the program can end",
+          f"rescued by the timer: {bool(rescued)}")
     mark_qt.settings().remove(f"objects/{clip.video.name}")
     w0._closing = True
     from mcdonald import catalog as cat
@@ -2921,7 +2940,10 @@ def drive_opening_another(td):
               and not whole.extracted() and w.busy_slot.count() == 0 and w._opening is None and not said,
               "File -> Open while a video's frames are being saved: that wait is stopped (its card gone, its frames not all "
               "saved), and the next video opens and stays -- before, it opened inside that wait, and the first then "
-              "replaced it", str(log) + (f"; {said[-1][:80]}" if said else ""))
+              "replaced it", str(log) + (f"; {said[-1][:80]}" if said else "")
+              # each part apart (Windows run 135 failed it with the log as wanted, and said nothing of which part)
+              + f"; got the window {got is w}, open {getattr(w.ms, 'tag', None)}, the first's frames all saved "
+                f"{whole.extracted()}, cards {w.busy_slot.count()}, opening {w._opening is not None}")
         w._closing = True
         w.close()
 
@@ -3735,12 +3757,20 @@ def drive_same_object(td):
         QtTest_wait(lambda: sorted(w.object_cards) == [1], 10)
         md = (case / "object-1" / "two_case.md").read_text(encoding="utf-8") if (case / "object-1" / "two_case.md").exists() else ""
         line = next((ln for ln in md.splitlines() if ln.startswith("> **Objects 1 and 2 were made one object")), "")
+        cj = case / "object-1" / "two_case.json"
+        seams = ((json.loads(cj.read_text(encoding="utf-8")) if cj.exists() else {}).get("made_one") or {}).get("seams") or []
         check(done and not said and sorted(w.object_cards) == [1] and w.object_cards[1].isVisible() and line
               and md.index(line) < md.index("## Conclusion") and "because a person, in the window, said they are the same object" in line
-              and ("The track does not join them at frame" in line or "passes through the marks of both" in line)
-              and "No test here checks that they are one object. Look at the track sheet." in line,
+              and seams and all("asked" in x for x in seams)
+              and (("Followed on from object 1's marks alone, the track" in line and "Followed back from object 2's marks alone, it" in line
+                    and ("This is the test Find uses to take two of its rows as one object." in line
+                         or "So no test here shows that they are one object. Look at the track sheet." in line))
+                   if any(x["asked"] for x in seams) else
+                   ("one of them has only one mark on its side, so the track cannot be followed from either one's marks alone" in line
+                    and "No test here checks that they are one object. Look at the track sheet." in line)),
               "when it ends there is one card, and its report says on its face that objects 1 and 2 were made one because a "
-              "person said so, and what the track did where their marks meet", (line or "; ".join(said) or w.auto.why)[:230])
+              "person said so, and what the track followed from either one's marks alone did where their marks meet (the "
+              "seam test, method section 127), or that a side had one mark there", (line[-300:] or "; ".join(said) or w.auto.why))
         page = (case / "two_objects.md").read_text(encoding="utf-8")
         where = Path(clear.EARLIER) / dated[0].name if dated else "?"
         check("- **made one object:** Objects 1 and 2 were made one object" in page and "## Object 2" not in page and "# TWO: 1 object" in page
@@ -4218,8 +4248,10 @@ def drive_preferences():
     # out if no GPU is available"), with the computer's own lists, ffplay and its tone stood in for
     from mcdonald import gpu, speaker
     keep = speaker.outputs, speaker.try_output, speaker.available, speaker.Speaker, gpu.found, gpu.installed
-    kept = {k: mark_qt.settings().value(k) for k in ("sound/device", "gpu")}
-    kept_env = {k: os.environ.pop(k, None) for k in (gpu.GPU_VAR, mark_qt.GPU_FROM_OUTSIDE)}
+    from mcdonald import propose
+    kept = {k: mark_qt.settings().value(k) for k in ("sound/device", "gpu", "gpu/find")}
+    kept_env = {k: os.environ.pop(k, None) for k in (gpu.GPU_VAR, mark_qt.GPU_FROM_OUTSIDE, propose.FIND_CARD_VAR,
+                                                     mark_qt.FIND_CARD_FROM_OUTSIDE)}
     played = []
 
     class Speaker:
@@ -4285,6 +4317,27 @@ def drive_preferences():
               "Graphics card: the cards mcDonald can compute on, and None -- not one that cannot compute, nor one it cannot "
               "use (Jacob, 2026-10-19: \"only show devices with real GPU features\"); the first until another is chosen; and "
               "it says what runs on the card, and that the measurement is the CPU's", str(items(d.gpu)))
+        cores = mark_qt.progress.default_workers()
+        check(items(d.find_card) == [w for w, _ in mark_qt.FIND_CARD_CHOICES] and d.find_card.isEnabled()
+              and d.find_card.currentData() == "auto"
+              and d.find_card_said.text() == mark_qt.FIND_CARD_SAID["auto"].format(cores=cores, frames=mark_qt.find_card_frames(cores))
+              and "same list" in d.find_card_said.text() and str(cores) in d.find_card_said.text(),
+              "under the card, where Find searches (decision 12): on the card where that is faster, at first; and the "
+              "line says the list is the same either way, and from what size of frame the card is used here",
+              d.find_card_said.text())
+        d.find_card.setCurrentIndex(1)
+        d.find_card.activated.emit(1)
+        check(mark_qt.find_card_setting() == "yes" and propose.find_card_asked() == "yes"
+              and d.find_card_said.text() == mark_qt.FIND_CARD_SAID["yes"],
+              "Always on the card: remembered, put where Find reads it, and said", d.find_card_said.text())
+        d.find_card.setCurrentIndex(2)
+        d.find_card.activated.emit(2)
+        no = (mark_qt.find_card_setting(), propose.find_card_asked(), d.find_card_said.text())
+        d.find_card.setCurrentIndex(0)
+        d.find_card.activated.emit(0)
+        check(no == ("no", "no", mark_qt.FIND_CARD_SAID["no"]) and mark_qt.find_card_setting() == "auto"
+              and propose.FIND_CARD_VAR not in os.environ,
+              "Always on the CPU, likewise; and back to where it is faster, which leaves nothing set", str(no[:2]))
         d.gpu.setCurrentIndex(1)
         d.gpu.activated.emit(1)
         check(mark_qt.gpu_setting() == "Test Graphics Three" and os.environ.get(gpu.GPU_VAR) == "Test Graphics Three",
@@ -4293,6 +4346,9 @@ def drive_preferences():
         d.gpu.activated.emit(2)
         check(mark_qt.gpu_setting() == mark_qt.GPU_NONE and gpu.asked() == gpu.NONE and gpu.card() is None,
               "None chosen is remembered, and the measuring is on the CPU from the next step", mark_qt.gpu_setting())
+        check(not d.find_card.isEnabled() and d.find_card_said.text() == mark_qt.FIND_CARD_NONE,
+              "with None chosen, where Find searches is greyed out, and the line says it searches on the CPU",
+              d.find_card_said.text())
         d.close()
         os.environ.pop(gpu.GPU_VAR, None)
         mark_qt.settings().setValue("gpu", "Test Graphics Three")
@@ -4304,6 +4360,28 @@ def drive_preferences():
               and os.environ.get(mark_qt.GPU_FROM_OUTSIDE) == "none",
               "when the window opens, the card remembered is the one the measuring uses; one set before the window "
               "opened wins", str(first))
+        mark_qt.settings().setValue("gpu/find", "no")
+        mark_qt.use_remembered_gpu()
+        find_first = os.environ.get(propose.FIND_CARD_VAR)
+        os.environ[propose.FIND_CARD_VAR] = "yes"
+        mark_qt.use_remembered_gpu()
+        check(find_first == "no" and os.environ.get(propose.FIND_CARD_VAR) == "yes"
+              and os.environ.get(mark_qt.FIND_CARD_FROM_OUTSIDE) == "yes",
+              "where Find searches likewise: the one remembered, unless MCDONALD_FIND_CARD was set before", str(find_first))
+        os.environ.pop(gpu.GPU_VAR, None)
+        os.environ.pop(mark_qt.GPU_FROM_OUTSIDE, None)
+        w.do("preferences")
+        d = w.prefs_page
+        QtTest_wait(lambda: w._cards is not None and d.gpu.count() == 3, 10)
+        check(not d.find_card.isEnabled() and d.find_card.currentData() == "yes" and "before the window opened" in d.find_card_said.text()
+              and propose.FIND_CARD_VAR in d.find_card_said.text(),
+              "and Preferences says so, that choice greyed out", d.find_card_said.text())
+        d.close()
+        for k in (propose.FIND_CARD_VAR, mark_qt.FIND_CARD_FROM_OUTSIDE):
+            os.environ.pop(k, None)
+        mark_qt.settings().setValue("gpu/find", "auto")
+        os.environ[gpu.GPU_VAR] = "none"
+        mark_qt.use_remembered_gpu()
         w.do("preferences")
         d = w.prefs_page
         QtTest_wait(lambda: w._cards is not None and d.gpu.count() == 3, 10)
@@ -4635,7 +4713,11 @@ def drive_what_is_known(td):
         QtTest.QTest.mouseClick(d.preview, Qt.MouseButton.LeftButton, pos=r.topLeft() + QtCore.QPoint(100, 60))
         seen["horizon"] = (k.horizon, d.shown, 100 * per, 60 * per, k.horizon_said.text(), k.horizon_clear.isVisible())
         k.edits["height"].setText("2000")
+        seen["still"] = (k.still.text(), k.still.isChecked(), k.still.toolTip(), k.given())   # the camera stood still (KN1): a tick
+        k.still.setChecked(True)
+        seen["still"] += (k.given(),)
         seen["horizon_values"] = k.values()
+        k.still.setChecked(False)
         k.edits["height"].setText("")
         k.horizon_clear.click()
         seen["horizon_cleared"] = (k.horizon, k.horizon_said.isVisible(), k.horizon_button.text())
@@ -4672,6 +4754,11 @@ def drive_what_is_known(td):
           and seen["horizon_cleared"] == (None, False, "Click it on the video"),
           "the sea's horizon is a click on the player, on the frame on the screen, in the video's own pixels; with the camera's "
           "height it is `run`'s --height 2000m --horizon N,X,Y; Clear takes it away", f"{hp} on {at}; {hv['height']}")
+    st_text, st_ticked, st_tip, n_before, n_after = seen["still"]
+    check(st_text == known_qt.STILL and not st_ticked and tip_breaks(st_tip) is None and n_after == n_before + 1
+          and seen["horizon_values"]["still_camera"] is True,
+          "the segment step asks whether the camera stood still, as a tick (`run --still-camera`; method section 131): counted "
+          "among those given, and read as a yes", f"{st_text!r}; {st_tip!r}")
     check(got == (1, 24) and rem == {"fov": 30.0, "range_m": 5 * 1609.344, "ref_m": 60 * 0.3048, "ref_px": seen["ruled"][0]},
           "and what was given is remembered for the video, in meters", str(rem))
     w0._closing = True
@@ -4835,6 +4922,38 @@ def drive_what_is_known(td):
           "and in the Measure form", err[-160:] if rc else "")
     check("a lens that bends straight lines by -0.2" in d.ask_text.text() and plain(d.ask_text.text()),
           "and the card says it", d.ask_text.text()[-90:])
+
+    # the camera stood still (KN1, method section 131): a tick in the card, refused beside the aircraft's speed, worked out as
+    # `mcdonald report CASE --still-camera` works it out; the camera's speed 0 on the card; kept for the video and in the
+    # Measure form, whose own tick takes it away again
+    d.ask_button.click()
+    check(not d.known.still.isChecked() and d.known.still.text() == known_qt.STILL and tip_breaks(d.known.still.toolTip()) is None,
+          "the card asks whether the camera stood still, as a tick")
+    d.known.still.setChecked(True)
+    d.known.edits["own_ship"].setText("180")
+    d.work_out.click()
+    refused = d.known_said.text()
+    check(d.known.isVisible() and "give one of them" in refused and plain(refused),
+          "a still camera beside the aircraft's speed is refused under the form", refused)
+    d.known.edits["own_ship"].setText("")
+    other = home / "by-command-still"
+    shutil.copytree(case, other)
+    d.work_out.click()
+    QtTest_wait(lambda: d.known.isHidden(), 120)
+    mine = json.loads((case / "planted_case.json").read_text(encoding="utf-8"))
+    rc, out, err = command("report", other / "planted_case.json", "--still-camera", "--workdir", frames, "--json")
+    theirs = json.loads((other / "planted_case.json").read_text(encoding="utf-8")) if rc == 0 else {"stages": {}}
+    from mcdonald import report_qt
+    speed = dict((k, v) for k, v, _ in report_qt.facts(d.case)).get("Camera's speed")
+    check(rc == 0 and all(mine["stages"][n]["fields"] == theirs["stages"].get(n, {}).get("fields") for n in ("scale", "kinematics", "ingest"))
+          and mine["stages"]["kinematics"]["fields"]["still_camera"]["given"] and known_qt.remembered(clip).get("still_camera") is True
+          and mp.fields["still_camera"].isChecked() and speed == "0 m/s",
+          "ticked in the card: `mcdonald report CASE --still-camera` to the last digit, the camera's speed 0 on the card, kept for "
+          "the video, and ticked in the Measure form", f"{speed!r}; {err[-160:] if rc else ''}")
+    check("the camera stood still" in d.ask_text.text() and plain(d.ask_text.text()), "and the card says it", d.ask_text.text()[-90:])
+    mp.fields["still_camera"].setChecked(False)
+    check("still_camera" not in known_qt.remembered(clip) and "still_camera" not in w.known_values,
+          "unticked in the Measure form, it is taken away for the video, as the card and the segment step take it")
 
     # typed in the Measure form, it is kept for the video too
     mp.fields["fov"].setText("12")

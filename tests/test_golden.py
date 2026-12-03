@@ -423,7 +423,7 @@ def test_checklist_on_the_case_files():
         print(f"  SKIP  no case files in {folder}")
         SKIP.append("checklist on the case files")
         return
-    seen, bad, tables, graded = {}, [], 0, {}
+    seen, bad, tables, graded, by_blocks, stages = {}, [], 0, {}, set(), {}
     with tempfile.TemporaryDirectory() as td:
         for path in files:
             with zipfile.ZipFile(path) as z:
@@ -435,6 +435,9 @@ def test_checklist_on_the_case_files():
                     rows = c.checklist()
                     seen[f"{path.stem}/{name.split('/')[-2]}"] = {r["key"]: r for r in rows}
                     graded[f"{path.stem}/{name.split('/')[-2]}"] = (c.conclusion()[0], c.grade(), c.reasons())
+                    if c.against_blocks():                # a file made since 0.6.0: its rate against the blocks (method 129)
+                        by_blocks.add(f"{path.stem}/{name.split('/')[-2]}")
+                    stages[f"{path.stem}/{name.split('/')[-2]}"] = c.stages
                     bad += [f"{path.stem}: {r}" for r in rows if r["answer"] not in ANSWERS or not r["said"] or "|" in r["said"]
                             or r["test"] != CHECKS[r["key"]]]
                     md = c.markdown()
@@ -448,11 +451,18 @@ def test_checklist_on_the_case_files():
     # 15-21 px a frame on 3 of 4 blocks, under the pattern that held the templates, so the picture did not hold still: the camera
     # moved (it was Can't tell, "held still on screen"), and the object's motion against the background is Can't tell (it was Yes,
     # "about 103 pixels a second across the picture, which held still")
-    want = dict(video=NO, camera=YES, moves=CANT, straight=NO, closing=CANT, beat=YES, lookalike=YES, flash=NO, added=CANT, real=NO, chosen=CANT, checked=NOT_YET)
+    # ... and since 0.6.0 (open question C2, "take the blocks' rate"; method section 129), in a file made with that code, the
+    # object's motion against the background is Yes, against the blocks' reading: a file made before keeps its Can't tell
+    remade = "pr135/object-1" in by_blocks
+    want = dict(video=NO, camera=YES, moves=YES if remade else CANT, straight=NO, closing=CANT, beat=YES, lookalike=YES, flash=NO, added=CANT,
+                real=NO, chosen=CANT, checked=NOT_YET)
     want["with"] = YES
+    moves_said = pr135.get("moves", {}).get("said", "")
     check(all(pr135.get(k, {}).get("answer") == a for k, a in want.items()) and pr135.get("beat", {}).get("said", "").startswith("7.8 times a second")
-          and pr135.get("moves", {}).get("said") == "it moves about 103 pixels a second across the picture, but so did the background, and its rate "
-                                                    "against the background was not measured"
+          and (moves_said.startswith("about ") and moves_said.endswith(" pixels a second against the background, read from whole blocks of frames")
+               if remade else
+               moves_said == "it moves about 103 pixels a second across the picture, but so did the background, and its rate "
+                             "against the background was not measured")
           and pr135.get("camera", {}).get("said") == "the background moved across the picture at about 569 pixels a second, read from whole blocks of "
                                                      "frames under a pattern fixed on the camera's sensor",
           "PR135 object 1: the camera moved (the background crossed the picture at about 569 pixels a second by its blocks of frames; until "
@@ -467,11 +477,18 @@ def test_checklist_on_the_case_files():
                     "pr135/object-6", "pr41/object-1", "pr44/object-1"]
           and held == ["pr097/object-1", "pr097/object-2", "pr097/object-3", "pr097/object-4", "pr097/object-5", "pr097/object-8", "pr141/object-1",
                        "pr141/object-2"]
-          and all(seen[k]["camera"]["answer"] == YES and seen[k]["moves"]["answer"] == CANT for k in moved)
+          and all(seen[k]["camera"]["answer"] == YES and seen[k]["moves"]["answer"] == (YES if k in by_blocks else CANT) for k in moved)
+          and by_blocks <= set(moved)
           and all(seen[k]["camera"]["answer"] == CANT for k in held),
           "the 18 objects whose blocks read the background moving under the sensor's pattern say the camera moved (PR089's, PR088's object 2 "
           "followed into the second part of its recording, since 2026-11-18), and the 8 with no such "
           "reading that the picture held still on screen (Can't tell), as before", f"moved {len(moved)}, held {len(held)}: {held}")
+    # the amateur handoff's decision 8 (Jacob, 2026-11-22): on those 8 the row of the object's motion agrees with the camera's,
+    # in its words -- it was "Yes, about N pixels a second across the picture[, which held still]"
+    check(all(seen[k]["moves"]["answer"] == CANT and "but the picture behind it held still on screen" in seen[k]["moves"]["said"]
+              and seen[k]["moves"]["said"].endswith(", so its motion against the background is not measured") for k in held),
+          "and on those 8 the object's motion against the background is Can't tell, in the camera row's words (decision 8, "
+          "2026-11-22: it was Yes)", str({k: seen[k]["moves"]["answer"] for k in held}))
     # the beat row's "No" only where a bird's beat would have shown, and integrity's agreement (2026-11-07, method section 47)
     beat = {k: v["beat"]["answer"] for k, v in seen.items() if "beat" in v}
     deaf = sorted(k for k, a in beat.items() if a == CANT and "too noisy to show a bird's" in seen[k]["beat"]["said"])
@@ -508,6 +525,30 @@ def test_checklist_on_the_case_files():
           and moved.get("real", {}).get("answer") == "Partly" and "115 m/s" in moved.get("real", {}).get("said", ""),
           "PR149: the camera moved, so its rate against the background is Can't tell; the ship of known size gives a Partly",
           str({k: r["answer"] for k, r in moved.items()}))
+    # The set made again on the branch toward 0.6 (2026-11-19; the maintainer's decisions 5, 7 and 13; method sections 74
+    # and 84): every shake test prints its inverse slope to three significant figures from the field that keeps it whole;
+    # FLAT leaves PR41's scene held still over 30 frames in 97 % of the pairs; and with every pass of the tether stage on
+    # the grey as read, PR099 object 1's stack features move 131 px against it. The 0.5.8 files say "-646.25", 96 % and
+    # 116 px, so these checks go into the data folder's tests with those files (the staging folder's install_cases.sh)
+    import re
+    from mcdonald.integrity import three_figures
+    printed, wrong = 0, []
+    for k, st in stages.items():
+        for part in ("object", "selftest"):
+            sh = ((st.get("integrity") or {}).get("fields") or {}).get(part, {}).get("shake") or {}
+            for axis, s1, s2 in re.findall(r"\b([xy]): r = [^;]*?slopes (-?[\d.]+) and (-?[\d.]+|-?inf)", sh.get("finding", "")):
+                v = sh.get(f"slope_inverse_{axis}")
+                printed += 1
+                if s2 != ("inf" if v is None else three_figures(v)):
+                    wrong.append(f"{k} {part} {axis}: {s2} for {v}")
+    check(printed >= 24 and not wrong, f"the shake test's inverse slope in words to three significant figures, from its field "
+          f"(since 2026-11-19), on every object that has the test: {printed} printed", "; ".join(wrong[:4]))
+    held = ((stages.get("pr41/object-1", {}).get("layers") or {}).get("result") or {}).get("scene held still", "")
+    tied = ((stages.get("pr099/object-1", {}).get("tether") or {}).get("fields") or {}).get("finding", "")
+    check(held.endswith("held still over those too in 97%") and "(the scene moves 131 px against the object" in tied,
+          "PR41: a box with no picture in it is not matched (FLAT), so the scene held still over 30 frames in 97 % of the pairs "
+          "(96 % in the 0.5.8 file); PR099 object 1: every pass of the tether stage on the grey as read, so its stack's features "
+          "move 131 px against the object (116 px in the 0.5.8 file)", f"{held[-40:]}; {tied[60:120]}")
 
 
 def test_aaro_blind():
@@ -515,7 +556,9 @@ def test_aaro_blind():
     again: each blind case file's reports read back (`Case.load`), every object's conclusion label the one the
     scorecard of record (tests/golden/aaro_blind.json) says, each run's verdict by the rule fixed before the runs
     (tools/aaro_blind.py `verdict`), and the agreement of record with its exact interval. A change to the report's
-    conclusion that moves one of these labels fails here, and the scorecard and the method's table move with it."""
+    conclusion that moves one of these labels fails here, and the scorecard and the method's table move with it. Since
+    2026-11-28 the scorecard is made by the route for sets of known objects (tools/known_set.py, method section 123), and
+    the route's scorecard of AARO's table is held to the record to the byte."""
     print("\nAARO's resolved cases, run blind: the scorecard read back from the case files")
     sys.path.insert(0, str(HERE.parent / "tools"))
     import aaro_blind
@@ -530,7 +573,7 @@ def test_aaro_blind():
         print(f"  SKIP  the blind case files are not in {folder}")
         SKIP.append("AARO blind")
         return
-    rows, summary = aaro_blind.scorecard(folder, record)
+    rows, summary = aaro_blind.scorecard(folder)
     moved, n = [], 0
     for case, row in zip(record["cases"], rows):
         for run, r in case["runs"].items():
@@ -553,6 +596,16 @@ def test_aaro_blind():
           f"the scorecard of record over the 14 known answers: " + ", ".join(f"{v} {k}" for v, k in summary["tally"].items())
           + f"; coverage {summary['answered']} of 14 ({pc(summary['coverage'])}), accuracy on those {pc(summary['accuracy'])}, "
           f"informative agreement {summary['informative']} of 14 ({pc(summary['informative_interval'])})", f"recorded {want}")
+    # since 2026-11-28 the route every set of known objects goes in by (tools/known_set.py, method section 123): AARO's
+    # table of truth, its seal and its judgement file, scored from the same case files, give the record to the byte
+    import known_set
+    card = known_set.card_json(known_set.scorecard(known_set.read_table(aaro_blind.TABLE), folder)[2])
+    text = aaro_blind.RECORD.read_text(encoding="utf-8")
+    check(card == text, f"the route (tools/known_set.py score tools/known_sets/aaro.tsv) gives the scorecard of record to the "
+                        f"byte: {len(text)} bytes, {len(record['cases'])} cases",
+          "" if card == text else next((f"first difference at byte {i}: {card[i:i + 60]!r} for {text[i:i + 60]!r}"
+                                        for i in range(min(len(card), len(text))) if card[i] != text[i]),
+                                       f"{len(card)} bytes for {len(text)}"))
 
 
 def test_pr135_flock():
@@ -2141,8 +2194,26 @@ def test_audio_cases():
             continue
         f = _audio(p, **kw)
         hits = [q["airframe"].split()[0] for q in (f.get("families") or {}).get("searched", []) if q["identified"]]
-        check(not _airframes(f) and hits == [frame], f"{what}: no line names it; the targeted search finds {frame}",
+        # (the same airframe at two of its settings is one airframe: the door gunner's span holds the Osprey's 397 and
+        # its 410 rpm, each an entry of the table since round 2, 2026-11-25)
+        check(not _airframes(f) and set(hits) == {frame}, f"{what}: no line names it; the targeted search finds {frame}",
               f"lines {_airframes(f)}, search {hits}")
+    # round 2 (2026-11-25/26): the Osprey's third rotor setting, and a rotor's comb read member by member
+    for name, kw, lo, hi, long_, what in (
+            ("dvids_749465.m4a", dict(t0=36, seconds=64), 20.35, 20.65, None,
+             "MV-22 door gunner: its rotors' top setting (about 410 rpm) is named beside 397 rpm"),
+            ("dvids_1009490.m4a", dict(t0=30, seconds=70), 20.35, 20.65, None,
+             "MV-22 cabin and ramp, takeoff and landing practice: named at its rotors' top setting, by the search"),
+            ("dvids_967062.m4a", dict(t0=0, seconds=92), 16.40, 16.90, True,
+             "MV-22 ramp gunner, a span cut from two rotor speeds, never named before: an Osprey by its long comb")):
+        p = reference_data.aircraft_audio() / name
+        if not p.exists():
+            SKIP.append(f"audio round 2 {name}")
+            continue
+        f = _audio(p, **kw)
+        s_ = [q for q in (f.get("families") or {}).get("searched", []) if q["identified"] and lo <= q["f0_hz"] <= hi]
+        check(len(s_) == 1 and s_[0]["airframe"].startswith("MV-22/CV-22") and (long_ is None or s_[0].get("long_comb") is True),
+              what, f"{[(q['airframe'][:40], q['f0_hz'], q.get('long_comb'), q.get('tone_z')) for q in (f.get('families') or {}).get('searched', []) if q['identified']]}")
     for rid in ("PR113", "PR166", "PR39", "PR106", "PR111"):
         path, why = have_clip(rid)
         if path is not None:
@@ -2152,7 +2223,7 @@ def test_audio_cases():
     from mcdonald import audio as _a
     p = reference_data.aircraft_audio() / "dvids_826283.m4a"
     if p.exists():
-        r = _a.impulses(_a.decode(p, 62, 158))
+        r = _a.impulses(_a.decode(p, 62, 158), platform="aircraft")      # a cabin: its echo window, and a gun's rate
         reg = [b for b in r["bursts"] if b["regular"]]
         check(len(reg) >= 3 and r["within"] and "GAU-23" in r["within"][0]
               and all(120 <= b["per_min"] <= 215 for b in reg),
@@ -2331,6 +2402,36 @@ def test_held_pictures_known_cadences():
           f"(random words {p.get('balance_random')}), top {p.get('top_hz')} Hz")
 
 
+def test_channels_cases():
+    """IDEAS Ac30 on released tracks (its development data, kept as goldens). The phone recordings read as they were
+    made: PR117 one signal in both channels (a phone can record in mono), PR072 two microphones of a phone's size, and
+    AARO's PR-017 two microphones whose channels agree again above the dip (no size said). The sensor tracks read as
+    lines: PR111 one signal copied, PR36 one silent channel, PR44 a signal per channel."""
+    from mcdonald import audio
+    print("the two channels on released tracks (Ac30)")
+    want = {"PR117": ("copied", None), "PR111": ("copied", None), "PR36": ("one silent", None),
+            "PR44": ("separate", None), "PR072": ("two microphones", "phone")}
+    for rid, (lay, size) in want.items():
+        path, why = have_clip(rid)
+        if path is None:
+            print(f"  SKIP  {why}")
+            SKIP.append(f"channels {rid}")
+            continue
+        c = audio.channels(path)
+        check(c.get("layout") == lay and (size is None or c.get("size") == size),
+              f"{rid}: {lay}" + (f", {size}-sized" if size else ""),
+              f"{c.get('layout')}, {c.get('spacing_cm')} cm, {c.get('size')}, dip {c.get('dip')}")
+    p = reference_data.root() / "aaro" / "videos" / "DOD_111415215.mp4"
+    if not p.exists():
+        print(f"  SKIP  {p} not found")
+        SKIP.append("channels PR-017")
+    else:
+        c = audio.channels(p)
+        check(c.get("layout") == "two microphones" and c.get("recovers_hz") and not c.get("size"),
+              "AARO PR-017 (a phone): two microphones that agree again above the dip, so no size is said",
+              f"{c.get('layout')}, back at {c.get('recovers_hz')}, {c.get('spacing_cm')} cm")
+
+
 def main():
     full = "--full" in sys.argv
     print("mcDonald UAP Toolkit — golden check against real clips")
@@ -2368,6 +2469,7 @@ def main():
     test_no_pendulum_on_the_birds()
     test_nothing_tied_leaves_nothing_in_the_record()
     test_audio_cases()
+    test_channels_cases()
     test_flyover_cases()
     test_pr051_zoom_with_no_blank()
     test_pr051_scene_path_against_the_data_bar()

@@ -113,7 +113,7 @@ from scipy import ndimage
 from scipy.ndimage import gaussian_filter
 
 from . import forensics as vf, gpu
-from .progress import BESIDE, PROCS_HELP, Beside, counted, to_stderr, workers
+from .progress import BESIDE, PROCS_HELP, Beside, counted, free_memory, to_stderr, workers
 from .report import Found, emit, inputs_of, said_to_stderr
 
 R_MIN = 1.2          # x the object's size: the first ring a companion is looked for in (inside is the object)
@@ -232,7 +232,13 @@ def _stroke_mask_on(c, gg, length, above, bright):
     return c.down(m)
 
 
-CACHE_BYTES = 600 * 1024 ** 2   # frames are kept between passes as uint8 while they fit in this
+CACHE_BYTES = 600 * 1024 ** 2   # frames kept between passes, in bytes: at least this much of them (`cache_budget`) ...
+CACHE_MOST = 2 * 1024 ** 3      # ... and up to this much, where a quarter of the memory free (CACHE_SHARE) has room: a
+CACHE_SHARE = 0.25              # 1080p window of 920 frames whose grey is whole, 2,071 at 720p (method section 85)
+ROUNDED = False                 # 0.5.8's rule, dropped on the maintainer's word (2026-11-19, method section 84): True keeps
+                                # a window whose frames fit CACHE_BYTES at 1.125 bytes a pixel with its grey rounded to
+                                # whole levels, which the passes after the first then see (`Frames`); False, every pass
+                                # sees the grey as read
 STACK_BANDS = 4                 # threads a frame's rows are shared among, a stack, as it is added to the stacks (`stack_both`)
 
 
@@ -263,11 +269,61 @@ def _read(clip, masks, rows, track, radius, strokes, n, only=None, card=None):
     return grey, bad
 
 
+def cache_budget():
+    """How many bytes of frames a `Frames` keeps between passes: CACHE_BYTES, or more where this process has the memory
+    free for it -- CACHE_SHARE of what `progress.free_memory` says (a batch job's own limit where it has one), to
+    CACHE_MOST. A frame is kept to the bit (`kept`), so how many are kept decides only how many a later pass reads
+    again, never what it sees."""
+    try:
+        free = free_memory()
+    except Exception:                                   # a guess at the room, never a reason the stage fails
+        free = None
+    return int(max(CACHE_BYTES, min(CACHE_MOST, CACHE_SHARE * free))) if free else CACHE_BYTES
+
+
+# (r + g + b) / 3 of three 8-bit channels as `clip.grey_of` makes it of a frame read as float32: one value for each sum
+THIRDS = (np.arange(3 * 255 + 1, dtype=np.float32) / 3).astype(np.float64)
+
+
+def kept(g):
+    """A frame's grey `g` (float64, as a pass is given it) in the fewest bytes that give it back to the bit (`unkept`):
+    uint8 where every value is a whole number 0-255 (a video's luma, an infrared video's grey), uint16 sums where it is
+    the mean of three 8-bit channels as `clip.grey_of` makes it (a colour video: thirds of a level), float32 where
+    that holds it, else float64 itself. Each is checked against `g` itself, so nothing kept is ever rounded."""
+    if not np.signbit(g).any():                         # no value below 0, and no -0.0 (which a whole 0 would turn into 0.0)
+        w = np.rint(g)
+        if np.array_equal(w, g) and (w.size == 0 or w.max() <= 255):
+            return w.astype(np.uint8)
+        s = np.rint(3 * g)
+        if s.size and s.max() <= 3 * 255:
+            s = s.astype(np.uint16)
+            if np.array_equal(THIRDS[s], g):
+                return s
+    g32 = g.astype(np.float32)
+    return g32 if np.array_equal(g32, g) else g.copy()
+
+
+def unkept(k):
+    """The grey `kept` made `k` of: the same float64 values, to the bit."""
+    if k.dtype == np.uint16:
+        return THIRDS[k]
+    return k.astype(np.float64)                         # a new array from each: a pass may write into what it is given
+
+
 class Frames:
     """The clip's frames as the stage reads them: grey, with the static masks and the
     overlay's strokes (within `radius` of the track) as `bad`. One place, so every pass
-    sees the same pixels; and a cache, uint8 and packed bits, while the window fits in
-    CACHE_BYTES, so the second pass decodes nothing. A pass takes them in order from
+    sees the same pixels: the first pass reads each frame, and keeps it for the passes after
+    while `cache_budget` allows (the grey to the bit, `kept`, and `bad` as packed bits),
+    so a later pass decodes only the frames not kept. A frame is kept in the order the
+    first pass goes through them, whatever thread read it, so which are kept repeats; and
+    since what is kept is what was read, which are kept never changes what a pass sees.
+    0.5.8 had one rule more, kept by name as ROUNDED (False since 2026-11-19, the maintainer's
+    decision; method section 84): a window whose frames fit CACHE_BYTES at 1.125 bytes a pixel
+    was kept with its grey rounded to whole levels, so the passes after the first saw the grey
+    rounded where it was not whole (a colour video's: the mean of three channels), and the first
+    pass the grey as read, while a longer window's passes all saw the grey as read. The reference
+    case files made before that rest on it. A pass takes them in order from
     `each`, which reads the frames not kept ahead of it, on as many threads of this
     process as `progress.workers` allows for `procs` (0: none, one after another).
     Threads, not a pool's processes: a frame is 8.6 MB at 1080p, and sent back through a
@@ -277,14 +333,32 @@ class Frames:
     def __init__(self, clip, masks, track, radius, rows=None, strokes=True, cache=True, procs=None, card=None):
         self.clip, self.masks, self.track, self.radius, self.rows, self.strokes = clip, masks, track, int(radius), rows, strokes
         self.procs, self.card = procs, card                # card: where the overlay's strokes are found (`stroke_mask`)
+        self.cache = {} if cache else None              # {frame: (`kept` grey, packed `bad`)}
+        self.budget = (cache_budget() if cache is True else int(cache)) if cache else 0    # bytes; a number: that many
+        self.used, self.full = 0, False                 # bytes kept; and whether a frame found the budget spent
         n = sum(1 for k in track if clip.n0 <= k <= clip.n1)
-        self.cache = {} if cache and n * clip.W * clip.H * 1.125 <= CACHE_BYTES else None
+        self.rounded = bool(ROUNDED and cache and n * clip.W * clip.H * 1.125 <= min(CACHE_BYTES, self.budget))
         self.only = {}                 # {frame: what the strokes alone mask near the object, (ys, xs)}: see `unstroked`
 
-    def _keep(self, n, g, bad):
-        if self.cache is not None:
-            self.cache[n] = (np.clip(np.rint(g), 0, 255).astype(np.uint8), np.packbits(bad))
-        return g, bad
+    def _small(self, g, bad):
+        """What `_keep` keeps of a frame, or None once nothing more will be kept (made in the thread that read it): the
+        grey to the bit (`kept`), or, in a window 0.5.8's rule keeps (`rounded`, where ROUNDED is set), rounded to whole
+        levels as 0.5.8 kept it."""
+        if self.cache is None or self.full:
+            return None
+        return (np.clip(np.rint(g), 0, 255).astype(np.uint8) if self.rounded else kept(g)), np.packbits(bad)
+
+    def _keep(self, n, small):
+        """Keep frame n's `small` while the budget allows; the first that does not fit ends the keeping, and the
+        frames after it are read again by each pass. A `rounded` window is kept whole, as 0.5.8 kept it (it fits)."""
+        if small is None or self.full or n in self.cache:
+            return
+        size = small[0].nbytes + small[1].nbytes
+        if self.used + size > self.budget and not self.rounded:
+            self.full = True
+            return
+        self.cache[n] = small
+        self.used += size
 
     def _read(self, n):
         return _read(self.clip, self.masks, self.rows, self.track, self.radius, self.strokes, n, self.only, self.card)
@@ -320,10 +394,12 @@ class Frames:
 
     def __call__(self, n):
         if self.cache is not None and n in self.cache:
-            g8, packed = self.cache[n]
-            return g8.astype(np.float64), np.unpackbits(packed, count=g8.size).reshape(g8.shape).astype(bool)
+            k, packed = self.cache[n]
+            return unkept(k), np.unpackbits(packed, count=k.size).reshape(k.shape).astype(bool)
         grey, bad = self._read(n)
-        return self._keep(n, grey.astype(np.float64), bad)
+        g = grey.astype(np.float64)
+        self._keep(n, self._small(g, bad))
+        return g, bad
 
     def each(self, ns, progress=None, stop=None, what="", also=None):
         """(n, grey, bad) for each frame of `ns`, in order, exactly as `self(n)` gives them, saying how far
@@ -334,18 +410,24 @@ class Frames:
         pass's own thread, 59 of the pass's 97 s; SciPy's filters let other threads run)."""
         ns = list(ns)
         fresh = {n for n in ns if self.cache is None or n not in self.cache}
-        size = workers(self.procs, self.clip.W * self.clip.H) if fresh or also is not None else 0
+        # kept frames too are given back on the threads, ahead of the pass: unpacking one is 5-10 ms at 1080p, which the
+        # reverse pass, all kept and computing nothing beside, would otherwise do between its followers' looks
+        size = workers(self.procs, self.clip.W * self.clip.H)
 
         def one(n):
+            small = None
             if n in fresh:
                 grey, bad = self._read(n)
-                g, bad = self._keep(n, grey.astype(np.float64), bad)
+                g = grey.astype(np.float64)
+                small = self._small(g, bad)
             else:
                 g, bad = self(n)
-            return (n, g, bad) if also is None else (n, g, bad, also(n, g, bad))
+            return small, ((n, g, bad) if also is None else (n, g, bad, also(n, g, bad)))
         if not size:
             for n in counted(ns, progress, stop, what):
-                yield one(n)
+                small, got = one(n)
+                self._keep(n, small)
+                yield got
             return
         out, it = deque(), iter(ns)
         ex = ThreadPoolExecutor(size)
@@ -358,8 +440,9 @@ class Frames:
             for _ in range(2 * size):
                 more()
             for n in counted(ns, progress, stop, what):
-                got = out.popleft().result()
+                small, got = out.popleft().result()
                 more()
+                self._keep(n, small)                    # here, in the frames' order: which are kept repeats
                 yield got
         finally:
             ex.shutdown(wait=False, cancel_futures=True)
@@ -776,6 +859,33 @@ def why_not(c):
             "jumps about, once followed" if c.get("jumps") else "not followed")
 
 
+def _seen_at(g, bad, noise, ox, oy, cands, w, W, H):
+    """Each candidate at its own offset from the object (ox, oy) on one frame: [(index, seen there at FRAME_Z times the
+    frame's `noise` with its own sign?, where its peak is in its window or None)] for those whose window is in the frame
+    and mostly scene. One frame alone: `examine` asks it in the thread that read the frame, and sums what it gives in
+    the frames' order, as it once did in its own thread (2026-11-18: 1.9 s of PR44's pass)."""
+    out = []
+    if not noise > 0:
+        return out
+    for k, c in enumerate(cands):
+        x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
+        if w <= x < W - w and w <= y < H - w:
+            sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
+            sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
+            if np.isfinite(sub).sum() > 0.8 * sub.size:
+                d = _dog(sub)
+                core = d[w - 2:w + 3, w - 2:w + 3]
+                v = core.min() if c["sign"] == "dark" else core.max()
+                hit = (abs(v) / noise >= FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
+                at = None
+                if hit:
+                    dd = np.where(np.isfinite(d), d, 0.0)
+                    iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
+                    at = (ix - w, iy - w)
+                out.append((k, hit, at))
+    return out
+
+
 def examine(clip, track, frames, cands, size=None, follow=(), progress=None, stop=None, keep=None, more=None):
     """One pass over the frames, and for the followed candidates a second, in reverse. With `more` (a dict, `r1` in it:
     how far from the object a line that starts at it is looked for, px), the pass also reads what "does it hang?"
@@ -808,7 +918,8 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
     def alone(n, g, bad):          # what the pass needs of one frame alone: in the thread that read it (`Frames.each`)
         noise = wide_noise(g, bad, *track[n])
         return (noise, g.astype(np.float32) if follow else None, scene_small(g, bad) if more is not None else None,
-                around(g, frames.unstroked(n, bad, r1), *track[n], r1, max(noise, 0.25)) if r1 else None)
+                around(g, frames.unstroked(n, bad, r1), *track[n], r1, max(noise, 0.25)) if r1 else None,
+                _seen_at(g, bad, noise, *track[n], cands, w, clip.W, clip.H))
 
     def stepped(a, b, bad_a, bad_b):                        # the background's step from one frame to the next
         return background_shift(a, b, ~(bad_b | bad_a))
@@ -821,7 +932,7 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
         for job in jobs:                                    # and the frame is not gone on from until all have looked
             job.result()
     try:
-        for n, g, bad, (noise, g32, sm, line) in frames.each(ns, progress, stop, "Frames", also=alone):
+        for n, g, bad, (noise, g32, sm, line, here) in frames.each(ns, progress, stop, "Frames", also=alone):
             ox, oy = track[n]
             if more is not None:                                # the scene's own turn and scale, beside the pass too
                 scene[n] = None if small is None else beside.call(scene_step, small, sm, (ox, oy))
@@ -842,23 +953,11 @@ def examine(clip, track, frames, cands, size=None, follow=(), progress=None, sto
                 last = (n, g32, bad)
             while len(waiting) > 4 * BESIDE:                    # never far ahead of the steps: each holds two frames
                 waiting.popleft().result()
-            for k, c in enumerate(cands):
-                if noise > 0:
-                    x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
-                    if w <= x < clip.W - w and w <= y < clip.H - w:
-                        sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
-                        sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
-                        if np.isfinite(sub).sum() > 0.8 * sub.size:
-                            d = _dog(sub)
-                            core = d[w - 2:w + 3, w - 2:w + 3]
-                            v = core.min() if c["sign"] == "dark" else core.max()
-                            seen[k] += 1
-                            hit = (abs(v) / noise >= FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
-                            hits[k] += hit
-                            if hit:
-                                dd = np.where(np.isfinite(d), d, 0.0)
-                                iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
-                                where[k].append((ix - w, iy - w))
+            for k, hit, at in here:                             # each candidate at its own offset (`_seen_at`), in order
+                seen[k] += 1
+                hits[k] += hit
+                if at is not None:
+                    where[k].append(at)
             if follow and noise > 0:
                 noises[n] = noise
                 looked(0, n, g, bad, noise, (ox, oy))

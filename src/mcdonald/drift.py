@@ -352,6 +352,19 @@ def height_steps(slant, horiz, fps):
     return fg, dh, e, Sg, rms
 
 
+def between_said(climb, err):
+    """T1's reading between its two thresholds (IDEAS.md TB4; 2026-11-28, a candidate of the maintainer's C6): the fitted
+    climb is faster than VERTICAL_MAX, and within two errors of it. T1 fails only "by two errors", so there it passed,
+    with the words "no faster than a balloon" (from the lines of sight) or "as a sounding balloon does" (from the
+    ranges), which the fit itself contradicts. Measured on known objects (scratch drift/NOTES.md): every one of the 18
+    bodies that fell there is an aircraft whose triangulated climb is faster than a balloon's (7 of the drift paper's 80
+    aircraft, fitted at 8.0-12.4 m/s, their truth 10.1-13.8; 11 of the standing test's 70, at 8.3-12.1, truth 8.3-14.9),
+    and no cloud (119 and 58), mismatched pair or other object is there. So T1 cannot say there: neither a
+    balloon's climb nor a faster one is excluded."""
+    return (f"it climbs or sinks at {climb:+.1f} +- {err:.1f} m/s: faster than a balloon rises or sinks "
+            f"({VERTICAL_MAX:g} m/s), but not by two errors, so this test cannot say")
+
+
 def test_vertical(slant, horiz, own=None, fps=30.0):
     """T1. `own` = (frames, metres) of the aircraft's own height (sea readings), optional."""
     out = dict(test="T1", question="does it hold its height, or rise as a balloon does?")
@@ -379,6 +392,8 @@ def test_vertical(slant, horiz, own=None, fps=30.0):
         return dict(out, outcome=PASS, reading=(
             f"it holds its height: {climb:+.1f} +- {err:.1f} m/s, the height difference steady to {rms_dh:.1f} m rms "
             f"over {t[-1]:.1f} s; a sounding balloon's {ASCENT:g} m/s climb is {excl:.0f} errors away")), delta
+    if abs(climb) > VERTICAL_MAX:                       # between the two thresholds (IDEAS.md TB4; C6, a candidate)
+        return dict(out, outcome=CANNOT, reading=between_said(climb, err)), delta
     return dict(out, outcome=PASS, reading=f"it climbs at {climb:+.1f} +- {err:.1f} m/s, as a sounding balloon does"), delta
 
 
@@ -1000,6 +1015,15 @@ def az_reference(fit, R, sig, plane, tm, scale, known=None):
     return dict(fitted_deg=float(g.x[6]), err_deg=float(sd), used_deg=float(used), part=pull * used, pull=pull)
 
 
+def counted_only(R, off):
+    """Whether `fit_track` draws and counts the bootstrap's resamples without fitting them: rays from one camera (with
+    a name, `sightlines.rays`) whose places leave one straight path by `off` m or less than the path gate asks, one
+    camera standing still above all. `unfixed` then refuses the path by the path gate's words whatever the resamples'
+    fits give, and only their count (against BOOT_MIN) is read before it. Rays from several cameras, and an aircraft's,
+    are resampled and fitted as ever (IDEAS.md KA3, N14; method section 99)."""
+    return "camera" in R and len(R["cameras"]) == 1 and not off > PATH_GATE * POSITION_ERR
+
+
 def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err=None, pointing_err=None):
     """The object's straight, steady path through the rays `R` (from `rays`): east, north and height at the readings'
     mean time on a map about the aircraft's mean position, and their rates; least squares in angle (azimuth weighted by
@@ -1020,7 +1044,13 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
     a constant in azimuth and one in elevation taken as known to `pointing_err` (az, el; deg; by default the errors
     given, `sig`), carried in place of the one azimuth reference (`sightlines.pointing`; `az_ref_err` is then not
     read). The fields then name the cameras (`cameras`, `places`, `baseline_m`, `los_cross_deg`), and `range_bound`
-    counts the pointing. Cameras that share one reference (`reference="shared"`) are fitted as an aircraft's rays."""
+    counts the pointing. Cameras that share one reference (`reference="shared"`) are fitted as an aircraft's rays.
+
+    One camera whose places the path gate refuses (one standing still; since 2026-11-20, IDEAS.md KA3, method section
+    99): `unfixed` refuses its path whatever the resamples' fits give, so they are drawn as the bootstrap draws them
+    and counted as it keeps them (BOOT_DISTINCT distinct readings, and residuals finite at the start, the one start
+    SciPy refuses), and none is fitted (`boots_fitted` False). `boots` and the random generator's state are then what
+    the bootstrap leaves; its fields are None and the errors the covariance's, as where too few resamples are kept."""
     rng = rng or np.random.default_rng(20261021)
     cams = "camera" in R and R.get("reference", "camera") != "shared"     # each camera its own pointing and scatter
     if "camera" in R:
@@ -1047,7 +1077,8 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
     off = path_off_line(R, plane)
     bound = range_bound(cov, p, R, plane, tm)
     mF, mp = model_test(fit, R, sig, plane, tm)
-    boots = []
+    counted = counted_only(R, off)          # one camera the path gate refuses: resamples drawn and counted, not fitted
+    boots, kept = [], 0
     for _ in range(nboot):
         i = sightlines.resample(R["camera"], rng) if cams else np.sort(rng.integers(0, n, n))
         if len(set(i.tolist())) < BOOT_DISTINCT:
@@ -1055,6 +1086,9 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
         S = {k: (v[i] if isinstance(v, np.ndarray) and len(v) == n else v) for k, v in R.items()}
         q = p.copy()
         q[:3] += p[3:] * (S["t"].mean() - tm)
+        if counted:            # kept where SciPy would fit from q: its one refusal is residuals not finite there
+            kept += bool(np.all(np.isfinite(_residuals(S, sig, plane, float(S["t"].mean()))(q))))
+            continue
         f, _ = _fit_track(S, sig, plane, start=q)
         if f is not None:
             boots.append(f.x)
@@ -1077,7 +1111,9 @@ def fit_track(R, sig=(0.3, 0.1), ground_m=None, rng=None, nboot=2000, az_ref_err
                depression_deg=float(np.mean(e)), los_turn_deg=float(np.degrees(turn.max() - turn.min())),
                path_off_line_m=off, path_gate=bool(off > PATH_GATE * POSITION_ERR), range_bound=bound,
                model_F=mF, model_p=mp,
-               readings=n, boots=len(B), boots_of=nboot, params=p.tolist(), map_origin=[lat0, lon0])
+               readings=n, boots=kept if counted else len(B), boots_of=nboot, params=p.tolist(), map_origin=[lat0, lon0])
+    if counted:
+        out["boots_fitted"] = False
     if len(B) >= BOOT_MIN:                         # the bootstrap's errors, where enough resamples were fitted
         btw = (np.degrees(np.arctan2(B[:, 3], B[:, 4])) - tw + 180) % 360 - 180 + tw
         bsp = np.hypot(B[:, 3], B[:, 4])
@@ -1346,6 +1382,8 @@ def test_vertical_track(path, readings=None):
         return dict(out, outcome=FAIL, reading=f"it climbs or dives at {climb:+.1f} +- {err:.1f} m/s, faster than a balloon")
     if abs(climb) <= 2 * err + 1.0:
         return dict(out, outcome=PASS, reading=f"it holds its height: {climb:+.2f} +- {err:.2f} m/s")
+    if abs(climb) > VERTICAL_MAX:                       # between the two thresholds (IDEAS.md TB4; C6, a candidate)
+        return dict(out, outcome=CANNOT, reading=between_said(climb, err))
     return dict(out, outcome=PASS, reading=f"it climbs or sinks at {climb:+.1f} +- {err:.1f} m/s, no faster than a balloon")
 
 
@@ -1761,6 +1799,19 @@ def cameras_bands(names, bands, outcomes, said=None, floors=None, lead=None, giv
     return out
 
 
+def lead_camera(passing, bands):
+    """The camera a several-camera T3 pass leads with (its reading's first clause, its band, its floor and the fields
+    the answer carries): of the cameras that pass, the one that listened furthest, the highest top of its band
+    (`beat_band`), and of those the first given (the longest track first, as the standing test gives them). A camera
+    whose envelope records no band counts as listening no higher than any that does. Until 2026-11-28 (C6, a candidate)
+    the reading led with the first camera that passes, and where that camera's frames were read as a cadence the
+    reading's first clause said "no beat of its own between 1.5 and 4.8 Hz" of an object another camera had heard to
+    24.0 Hz: 38 of the drift paper's 196 several-camera passes and 17 of the standing test's 126 (its set part). The
+    other cameras' bands and floors are said after it as before (`cameras_bands`); no outcome moves."""
+    top = lambda i: bands[i]["top"] if bands[i] else float("-inf")
+    return max(passing, key=lambda i: (top(i), -i))
+
+
 def test_beat_cameras(envs):
     """T3 from several cameras watching the object at the same time (`--flicker a.json,b.json`; 2026-11-13, IDEAS.md
     N4). A beat that is the object's own (a wingbeat, a rotor) shows from every side, so another camera that could have
@@ -1776,10 +1827,17 @@ def test_beat_cameras(envs):
     2026-11-17; IDEAS.md N11; no outcome of the 239 Galileo objects turned on it).
 
     A pass says the bands the cameras listened in (`cameras_bands`; since 2026-11-17): the one the reading names is
-    its first passing camera's, as before, then every camera's where they differ, and why for a camera whose band was
-    cut short. Words only. One thing the words now show and the rule does not yet ask (IDEAS.md N20): a camera counts
-    as one that could have seen a beat by its floor alone, also where the beat's rate is above the band that camera
-    listened in. The reading says so where it happens; the outcome is as the rule gives it.
+    that of the passing camera that listened furthest (`lead_camera`; the first that passed until 2026-11-28), then
+    every camera's where they differ, and why for a camera whose band was cut short. No outcome reads the band; since
+    2026-11-28 which camera's floor and fields the pass carries does.
+
+    A camera that did not listen at the beat's rate cannot take it back (IDEAS.md N20; since 2026-11-28, a candidate of
+    C6): where the held beat's rate is above the top of that camera's band (`beat_band`), it neither agrees nor
+    refutes, whatever its floor, and the reading says it listened only up to its top. Until then a camera counted as
+    one that could have seen the beat by its floor alone, and a camera heard to 4.8 Hz took back a 9-Hz beat of
+    another's; the reading said so ("but that rate is above the 4.8 Hz this camera listened to, where no beat could
+    have shown") and the outcome was a pass. It met none of the drift paper's 239 objects nor of the standing test's
+    173 (their held beats are at 2.2-3.0 Hz, under every other camera's top).
 
     A beat `flicker` gave to a camera's own track (`given_to_track`; since 2026-11-17, the maintainer's decision 13) is
     not a beat of the object's in this rule. Its camera passes, and the reading says of each such camera what was seen
@@ -1821,15 +1879,16 @@ def test_beat_cameras(envs):
             near = g is not None and abs(g["hz"] - b["hz"]) <= HEADLINE_NEAR
             if o is not None and abs(o["hz"] - b["hz"]) <= HEADLINE_NEAR and o["amplitude"] >= b["amplitude"] / AGREE:
                 agree.append(f"{names[j]} sees {o['hz']:.2f} Hz at {o['amplitude']:.0%}")
+            elif bands[j] and b["hz"] > bands[j]["top"]:      # it did not listen at that rate: it cannot take the beat back
+                silent.append(f"{names[j]} listened only up to {bands[j]['top']:.1f} Hz, under that rate, so it could not "
+                              "have seen it")                 # (IDEAS.md N20; a candidate of 2026-11-28)
             elif floor is not None and floor <= b["amplitude"] / AGREE:
                 at = (f"{o['amplitude']:.1%} at {o['hz']:.2f} Hz" if o is not None and abs(o["hz"] - b["hz"]) <= HEADLINE_NEAR
                       else f"{g['amplitude']:.1%} at {g['hz']:.2f} Hz, which follows its own track's jitter," if near
                       else "no beat at that rate")
-                above = (f" (but that rate is above the {bands[j]['top']:.1f} Hz this camera listened to, where no beat "
-                         "could have shown)" if bands[j] and b["hz"] > bands[j]["top"] else "")
                 shown = (f"only a beat over {100 * floor:.1f}%, the strength of the one given to its track, would have shown"
                          if g is not None and floor == g["amplitude"] else f"a beat of {100 * floor:.1f}% would have shown")
-                refute.append(f"{names[j]}, watching at the same time, sees {at} where {shown}{above}")
+                refute.append(f"{names[j]}, watching at the same time, sees {at} where {shown}")
             elif near:                                   # it saw that rate, following its own track, as strongly as a third
                 silent.append(f"{names[j]} saw {g['amplitude']:.1%} at {g['hz']:.2f} Hz, but that beat follows its own "
                               "track's jitter and is not counted")       # of the beat: it neither agrees nor takes it back
@@ -1853,7 +1912,7 @@ def test_beat_cameras(envs):
         return dict(base, outcome=PASS, reading="no beat of its own: " + "; ".join(views) + said_given() + said_bands())
     passing = [i for i, t in enumerate(each) if t["outcome"] == PASS]
     if passing:
-        i = passing[0]
+        i = lead_camera(passing, bands)
         named = (f"{bands[i]['lo']:g}", f"{bands[i]['top']:.1f}") if bands[i] else None
         return dict(each[i], **{k: v for k, v in base.items() if k not in each[i]},
                     reading=f"{bare[i][0]['reading']} ({names[i]}, of {len(envs)} cameras){said_given()}{said_bands(named, i)}")

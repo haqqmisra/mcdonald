@@ -36,16 +36,18 @@ First worked on DOW-UAP-PR144 (U.S. DoW PURSUE release 06); docs/method.md gives
 the method, the traps and the validation record.
 """
 import argparse
+import atexit
 import json
 import re
 import subprocess
+import threading
 from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
 
 from . import catalog, forensics as vf
-from .progress import PROCS_HELP, to_stderr
+from .progress import PROCS_HELP, Ahead, to_stderr
 from .report import Found, emit, inputs_of, plain, said_to_stderr
 
 _G = {}
@@ -108,11 +110,105 @@ def record_report(rec):
     return out
 
 
+_frame_lists = {}               # (path, bytes, modified): the Future of its frame list, for this process
+FRAME_LISTS = 4                 # ... for this many videos at most, the latest
+_frame_lists_lock = threading.Lock()
+_listing = {}                   # {ffprobe process reading a frame list now: ended by `_end_listing`?} (as the process exits)
+LISTING_POLL = 0.25             # s: how often a frame list's thread asks the run's `stop` while ffprobe reads
+
+
+def frame_list(video, stop=None):
+    """ffprobe's list of every frame of the video: its key flag, picture type and packet size, one line a frame (what
+    `container_report` reads). A Future: begun the first time it is asked for, in a thread of its own, and kept for the
+    rest of the process, so that `run_case` can begin it as a case starts and its integrity stage take it at the end,
+    and a batch's objects of one video share one reading.
+
+    It is the whole video decoded, every frame from the first: on PR113's 5,291 frames at 1080p 16 s on one thread,
+    12.8 s of a 41-s case on the graphics card, where the stage's own work was 8 (2026-11-18). So it is decoded on the
+    CPUs this process may use (`progress.cpus`), and without the decoder's inverse transform and loop filter, which
+    the list does not depend on (as `clip.gop` reads its types): 6 s on four threads. The list is the same byte for
+    byte -- every PURSUE video and the data folder's other footage, H.264, HEVC, FFV1 and MPEG-1 (tests/test_measurement
+    on drawn ones).
+
+    `stop`, where given (the run's own, which its stages ask), is asked every LISTING_POLL s while ffprobe reads: once
+    it says yes, ffprobe is ended, the Future holds `progress.Stopped`, and the list is forgotten, so that the next run
+    to ask begins it again. Until 2026-11-18 a stopped run left ffprobe decoding to the video's end. One still reading
+    as the process exits is ended then (`_end_listing`). A list read to its end is the same as ever."""
+    p = Path(video)
+    try:
+        s = p.stat()
+        key = (str(p.resolve()), s.st_size, s.st_mtime_ns)
+    except OSError:
+        key = (str(p), None, None)
+    with _frame_lists_lock:
+        got = _frame_lists.get(key)
+        if got is None:
+            from concurrent.futures import Future
+            from .progress import cpus
+            for old in list(_frame_lists)[:max(0, len(_frame_lists) - FRAME_LISTS + 1)]:
+                del _frame_lists[old]                  # the videos longest past: a batch goes on to others
+            got = _frame_lists[key] = Future()
+
+            def read(fut=got, threads=max(1, int(cpus()))):
+                try:
+                    out = _listed(["ffprobe", "-v", "error", "-threads", str(threads), "-skip_loop_filter", "all", "-skip_idct",
+                                   "all", "-select_streams", "v:0", "-show_entries", "frame=key_frame,pict_type,pkt_size",
+                                   "-of", "csv=p=0", str(video)], stop)
+                    if out is None:
+                        from .progress import Stopped
+                        with _frame_lists_lock:
+                            if _frame_lists.get(key) is fut:
+                                del _frame_lists[key]
+                        fut.set_exception(Stopped("the frame list"))
+                    else:
+                        fut.set_result(out)
+                except BaseException as e:             # kept for `.result()`, as a thread's would be
+                    fut.set_exception(e)
+            threading.Thread(target=read, name="mcdonald-frame-list", daemon=True).start()
+    return got
+
+
+def _listed(cmd, stop=None):
+    """`cmd`'s standard output, as `subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")` gives
+    it -- or None where `stop` said yes while it ran, and it was ended."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+    with _frame_lists_lock:
+        _listing[p] = False
+    try:
+        while True:
+            try:
+                out = p.communicate(timeout=None if stop is None else LISTING_POLL)[0]
+                return None if _listing.get(p) else out   # ended by `_end_listing`: what it had read is not the list
+            except subprocess.TimeoutExpired:          # asked again: communicate keeps what it has read so far
+                if stop():
+                    p.kill()
+                    p.communicate()
+                    return None
+    finally:
+        if p.poll() is None:                           # left by an error (in `stop`, say): not left to run on
+            p.kill()
+            p.wait()
+        with _frame_lists_lock:
+            _listing.pop(p, None)
+
+
+def _end_listing():
+    """As the process exits: end every ffprobe still reading a frame list, which nobody will read now."""
+    with _frame_lists_lock:
+        for p in list(_listing):
+            _listing[p] = True
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+
+atexit.register(_end_listing)
+
+
 def container_report(clip):
     fmt, st = clip.info["format"], clip.info["stream"]
-    fr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                         "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0", str(clip.video)],
-                        capture_output=True, encoding="utf-8", errors="replace").stdout.split()
+    fr = frame_list(clip.video).result().split()
     types = [f.split(",") for f in fr]
     keys = [i + 1 for i, f in enumerate(types) if f[0] == "1"]
     sizes = {t: int(np.mean([int(f[1]) for f in types if f[2] == t])) for t in "IPB" if any(f[2] == t for f in types)}
@@ -254,6 +350,19 @@ class Obj:
         yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
         return (self.img(n, headroom)[yi - r:yi + r + 1, xi - r:xi + r + 1], np.hypot(xx - (cx - xi), yy - (cy - yi)),
                 xx - (cx - xi), yy - (cy - yi))
+
+
+def _cuts(o, frames, r, headroom=False):
+    """`o.cut(n, r, headroom=headroom)` for each of `frames`, read ahead by threads in their order (`progress.Ahead`):
+    `.get(n)` gives each, and the object's tests loop over them as before. The same function on the same file, so the
+    same arrays; only the decoding is beside the loop, not in it (2026-11-18: the tests' frames decoded one by one in
+    this thread were 7-16 s of a case on the graphics card, PR135 and PR144). A context, closed after the loop. Each cut
+    is a copy, not a view of its whole frame, so the frames read ahead are not all kept. Anything with `cut` will do
+    (a test's stand-in for `Obj`)."""
+    def read(n):
+        c = o.cut(n, r, headroom=headroom)
+        return c if c is None else (c[0].copy(),) + tuple(c[1:])
+    return Ahead(read, list(frames))
 
 
 def t_cadence(o, reps, dbl, bg):
@@ -494,56 +603,58 @@ def _overlay_drawn(o, masks, polarity):
     box = lambda x, y: (max(0, int(x) - R), min(clip.W, int(x) + R + 1), max(0, int(y) - R), min(H, int(y) + R + 1))
     lines, crossed, text_frames, widths, wide = [], [], [], [], []
     thin = LINE_THIN * vf.stroke_step(H)
-    for n in sorted(o.trk):
-        x, y = o.trk[n]
-        x0, x1, y0, y1 = box(x, y)
-        if x1 - x0 < 9 or y1 - y0 < 9:
-            continue
-        g = clip.grey(n)[y0:y1, x0:x1]
-        lab, k = vf.ridges(g, polarity, height=H)
-        if not k:
-            continue
-        yy, xx = np.mgrid[y0:y1, x0:x1]
-        d = np.hypot(xx - x, yy - y)
-        core = d <= max(1.5, 0.5 * o.size)
-        own = _footprint(g, x, y, x0, y0, o.size, o.dark)
-        own_px = np.column_stack([xx[own], yy[own]]).astype(float)
-        # the strokes less the object's own body and the fixed symbology, grouped again: a bar that crosses the object
-        # is joined to it in the frame (the object stands out of the picture as a stroke does), and comes apart here
-        lab, _ = ndimage.label((lab > 0) & ~(static[y0:y1, x0:x1] | core | own), structure=np.ones((3, 3), bool))
-        near = [i for i in np.unique(lab[d <= r + 2]) if i]
-        if not near or not core.any():
-            continue
-        obj = float(g[core].min() if o.dark else g[core].max())
-        found = False
-        for px in _collinear([np.column_stack([xx[lab == i], yy[lab == i]]).astype(float) for i in near]):
-            line = _line_through(px, (x, y), r, own_px, beyond) if len(px) >= 9 * H / 240 else None
-            if line is None:
+    # each frame's box about the object, decoded ahead by threads in the order the loop takes them (`progress.Ahead`):
+    # the same crops, the decoding beside the loop rather than in it
+    boxed = [n for n in sorted(o.trk) if (lambda b: b[1] - b[0] >= 9 and b[3] - b[2] >= 9)(box(*o.trk[n]))]
+    with Ahead(lambda n: (lambda b: clip.grey(n)[b[2]:b[3], b[0]:b[1]].copy())(box(*o.trk[n])), boxed) as crops:
+        for n in boxed:
+            x, y = o.trk[n]
+            x0, x1, y0, y1 = box(x, y)
+            g = crops.get(n)
+            lab, k = vf.ridges(g, polarity, height=H)
+            if not k:
                 continue
-            across = _across(px)
-            if across > thin:                            # too wide for a stroke: the rings of a row of points, a texture
-                wide.append((n, across))
+            yy, xx = np.mgrid[y0:y1, x0:x1]
+            d = np.hypot(xx - x, yy - y)
+            core = d <= max(1.5, 0.5 * o.size)
+            own = _footprint(g, x, y, x0, y0, o.size, o.dark)
+            own_px = np.column_stack([xx[own], yy[own]]).astype(float)
+            # the strokes less the object's own body and the fixed symbology, grouped again: a bar that crosses the object
+            # is joined to it in the frame (the object stands out of the picture as a stroke does), and comes apart here
+            lab, _ = ndimage.label((lab > 0) & ~(static[y0:y1, x0:x1] | core | own), structure=np.ones((3, 3), bool))
+            near = [i for i in np.unique(lab[d <= r + 2]) if i]
+            if not near or not core.any():
                 continue
-            found = True
-            crossed.append(n)
-            widths.append(across)
-            if not opposite:
+            obj = float(g[core].min() if o.dark else g[core].max())
+            found = False
+            for px in _collinear([np.column_stack([xx[lab == i], yy[lab == i]]).astype(float) for i in near]):
+                line = _line_through(px, (x, y), r, own_px, beyond) if len(px) >= 9 * H / 240 else None
+                if line is None:
+                    continue
+                across = _across(px)
+                if across > thin:                            # too wide for a stroke: the rings of a row of points, a texture
+                    wide.append((n, across))
+                    continue
+                found = True
+                crossed.append(n)
+                widths.append(across)
+                if not opposite:
+                    break
+                foot, u, half = line
+                # the line's own level, read where it is clear of the object
+                clear = np.hypot(px[:, 0] - x, px[:, 1] - y) > r
+                if not clear.any():
+                    break
+                lv = float(np.median(g[px[clear, 1].astype(int) - y0, px[clear, 0].astype(int) - x0]))
+                if abs(obj - lv) < 40:
+                    break
+                t = np.arange(-min(half, mid), min(half, mid) + 0.01, 1.0)
+                qx = np.clip(np.round(foot[0] + t * u[0]).astype(int) - x0, 0, x1 - x0 - 1)
+                qy = np.clip(np.round(foot[1] + t * u[1]).astype(int) - y0, 0, y1 - y0 - 1)
+                lines.append((n, float(np.mean(np.abs(g[qy, qx] - lv) <= 0.5 * abs(obj - lv))), obj, lv))
                 break
-            foot, u, half = line
-            # the line's own level, read where it is clear of the object
-            clear = np.hypot(px[:, 0] - x, px[:, 1] - y) > r
-            if not clear.any():
-                break
-            lv = float(np.median(g[px[clear, 1].astype(int) - y0, px[clear, 0].astype(int) - x0]))
-            if abs(obj - lv) < 40:
-                break
-            t = np.arange(-min(half, mid), min(half, mid) + 0.01, 1.0)
-            qx = np.clip(np.round(foot[0] + t * u[0]).astype(int) - x0, 0, x1 - x0 - 1)
-            qy = np.clip(np.round(foot[1] + t * u[1]).astype(int) - y0, 0, y1 - y0 - 1)
-            lines.append((n, float(np.mean(np.abs(g[qy, qx] - lv) <= 0.5 * abs(obj - lv))), obj, lv))
-            break
-        if not found:
-            text_frames.append(n)
+            if not found:
+                text_frames.append(n)
     out = []
     what = "lines drawn frame by frame (a gate's bars, a readout's strokes)"
     if len(lines) >= DRAWN_MIN:
@@ -678,8 +789,8 @@ def t_appearance(o, masks, runs):
 
 
 def t_smear(o, runs):
-    rows = []
-    for n in sorted(o.trk):
+    rows, steady = [], []
+    for n in sorted(o.trk):                                # the frames its track moves steadily through: the track alone
         if not all(k in o.trk for k in (n - 1, n + 1)):
             continue
         s1 = np.array(o.trk[n]) - np.array(o.trk[n - 1])
@@ -688,7 +799,16 @@ def t_smear(o, runs):
         sp = float(np.hypot(*v))
         if sp < 1 or abs(np.hypot(*s1) - np.hypot(*s2)) > 0.35 * max(sp, 2.0):
             continue
-        c = o.cut(n, int(2 * o.size))
+        steady.append((n, v, sp))
+    with _cuts(o, [n for n, _, _ in steady], int(2 * o.size)) as cuts:
+        rows = _smears(o, steady, cuts)
+    return _smear_read(rows, runs)
+
+
+def _smears(o, steady, cuts):
+    rows = []
+    for n, v, sp in steady:
+        c = cuts.get(n)
         if c is None:
             continue
         sub, rr, dx, dy = c
@@ -704,6 +824,10 @@ def t_smear(o, runs):
         m = lab == L
         u = v / sp
         rows.append((n, sp, 4 * (dx[m] * u[0] + dy[m] * u[1]).std(), 4 * (-dx[m] * u[1] + dy[m] * u[0]).std()))
+    return rows
+
+
+def _smear_read(rows, runs):
     if len(rows) < 15:
         return NOP, f"{len(rows)} usable frames", {}, None
     a = np.array(rows)
@@ -726,6 +850,20 @@ def t_smear(o, runs):
     return INC, txt + ": no smear. A very short exposure does this too, and so does a pasted sprite", {"slope": float(p[0]), "r": r}, best
 
 
+def three_figures(x):
+    """`x` in words to three significant figures, never with an exponent: -646.25 -> "-646", 804.93 -> "805",
+    1234.5 -> "1230", 0.71234 -> "0.712", -3.5 -> "-3.50", 1.2345 -> "1.23" (from 1 to 10 the same as two decimals);
+    inf -> "inf". The shake test's inverse slope is printed so (the maintainer's decision 7 of 2026-11-19): one over a
+    fit near a zero correlation, given to five or six figures it differed in its last between the card and the CPU
+    (method section 74). Its field keeps it whole."""
+    x = float(x)
+    if not np.isfinite(x) or x == 0:
+        return f"{x:.2f}"
+    r = float(f"{x:.3g}")                               # the value to three figures, rounded once
+    places = 2 - int(np.floor(np.log10(abs(r))))
+    return f"{r:.{places}f}" if places > 0 else f"{r:.0f}"
+
+
 def t_shake(o, bg, reps, dbl):
     """Does the object's screen acceleration follow the background's, at unit slope? Each axis apart; the verdict is
     the stronger axis's (`best`, with its `r` and `sigma`, as before 2026-11-13). Every number the sentence prints is
@@ -733,7 +871,8 @@ def t_shake(o, bg, reps, dbl):
     background's), `slope_inverse_x` (one over the background's fitted on the object's; None where the sentence says
     inf: r within 0.05 of zero), the same four for y, and `frames`, the N. Until then the weaker axis's numbers and
     both axes' slopes were in the sentence alone, where a rerun on another computer could differ in a last digit
-    ("-646.24" against "-646.25", an inverse slope at r near zero) with no field to hold it to."""
+    ("-646.24" against "-646.25", an inverse slope at r near zero) with no field to hold it to. Since 2026-11-19 the
+    sentence gives the inverse slope to three significant figures (`three_figures`: "-646"), its field to the last bit."""
     rows = []
     for n in sorted(o.trk):
         if not all(k in o.trk for k in (n - 1, n + 1)) or not all(k in bg for k in (n - 1, n)):
@@ -756,7 +895,7 @@ def t_shake(o, bg, reps, dbl):
         out.append((comp, r, sig, s1, s2))
         if best is None or sig > best[2]:
             best = (comp, r, sig, s1, s2)
-    txt = "; ".join(f"{c}: r = {r:+.2f} ({sig:.1f} sigma), slopes {s1:.2f} and {s2:.2f}" for c, r, sig, s1, s2 in out)
+    txt = "; ".join(f"{c}: r = {r:+.2f} ({sig:.1f} sigma), slopes {s1:.2f} and {three_figures(s2)}" for c, r, sig, s1, s2 in out)
     txt += f" (N = {len(a)}). Unit slope with noise in both gives slopes of r and 1/r."
     if a[:, 5].mean() > 0.5:
         txt += " Over striated texture the component along the striations is poorly measured."
@@ -783,15 +922,16 @@ def t_halo(o):
     rows = []
     s = o.size
     lv = o.levels
-    for n in sorted(o.trk):
-        c = o.cut(n, int(2.5 * s), headroom=True)
-        if c is None:
-            continue
-        sub, rr = c[0], c[1]
-        bgl = np.median(sub[(rr >= 1.67 * s) & (rr <= 2.33 * s)])
-        ring = sub[(rr >= 0.67 * s) & (rr <= 1.06 * s)]
-        rows.append((n, vf.flat_top(sub[rr <= 0.28 * s], lv, level=bgl), sub[rr <= 0.22 * s].mean() - bgl, bgl - ring.mean(),
-                     ring.min() - lv.floor))
+    with _cuts(o, sorted(o.trk), int(2.5 * s), headroom=True) as cuts:
+        for n in sorted(o.trk):
+            c = cuts.get(n)
+            if c is None:
+                continue
+            sub, rr = c[0], c[1]
+            bgl = np.median(sub[(rr >= 1.67 * s) & (rr <= 2.33 * s)])
+            ring = sub[(rr >= 0.67 * s) & (rr <= 1.06 * s)]
+            rows.append((n, vf.flat_top(sub[rr <= 0.28 * s], lv, level=bgl), sub[rr <= 0.22 * s].mean() - bgl,
+                         bgl - ring.mean(), ring.min() - lv.floor))
     if not rows:
         return NOP, f"no frame where the object is {2.5:g} of its sizes from every edge of the picture", {}
     h = np.array(rows)
@@ -821,6 +961,7 @@ def t_pattern(o, pat, power, masks):
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
     rr = np.hypot(xx, yy)
     ring = rr <= 1.3 * s
+    at = {}
     for n in pat["frames"]:
         if n not in o.trk:
             continue
@@ -828,30 +969,10 @@ def t_pattern(o, pat, power, masks):
         xi, yi = int(round(x)), int(round(y))
         if not (90 < xi < o.clip.W - 90 and 90 < yi < o.clip.H - 90) or not np.isfinite(power[yi, xi]) or power[yi, xi] < 0.05:
             continue
-        P = pat["H2" if pat["half_of"][n] == 1 else "H1"]
-        g = o.clip.grey(n)
-        hp = g - ndimage.gaussian_filter(g, 2.0)
-
-        def cov(cx, cy):
-            if cy - r < 0 or cx - r < 0 or cy + r + 1 > o.clip.H or cx + r + 1 > o.clip.W:
-                return None                               # a window that runs off the picture is not read
-            sl = (slice(cy - r, cy + r + 1), slice(cx - r, cx + r + 1))
-            if bad[sl].any():
-                return None
-            gg, hh = g[sl], hp[sl].copy()
-            ok = ring & (gg > 8) & (gg < 247) & np.isfinite(P[sl])
-            if ok.sum() < 40:
-                return None
-            for k in range(int(1.3 * s) + 1):                   # take out the azimuthal mean: the object itself
-                m = ok & (np.round(rr) == k)
-                if m.any():
-                    hh[m] -= hh[m].mean()
-            return float((hh[ok] * P[sl][ok]).mean())
-        c = cov(xi, yi)
-        cs = [v for v in (cov(xi + dx, yi + dy) for dx, dy in offs) if v is not None]
-        if c is not None and cs:
-            obj.append(c)
-            ctl.append(float(np.mean(cs)))
+        at[n] = xi, yi
+    with Ahead(lambda n: _high_passed(o.clip, n, *at[n], 70 + r), list(at)) as frames:
+        for n, (xi, yi) in at.items():
+            obj, ctl = _pattern_frame(o, pat, n, xi, yi, frames.get(n), r, ring, rr, bad, offs, obj, ctl)
     if len(obj) < 20:
         return NOP, f"the object sits on a measurable static pattern in only {len(obj)} frames", {}
     mo, so = np.mean(obj), np.std(obj) / np.sqrt(len(obj))
@@ -862,6 +983,57 @@ def t_pattern(o, pat, power, masks):
         return NOP, txt + ": the pattern is too weak beside it as well", {}
     v = PASS if (mo > 0.5 * mc and mo > 3 * so) else FLAG if mo < 0.25 * mc else INC
     return v, txt, {"under": float(mo), "beside": float(mc)}
+
+
+HIGH_PASS_SIGMA = 2.0          # `t_pattern`'s high pass: the frame less its Gaussian of this many px
+HIGH_PASS_REACH = int(4.0 * HIGH_PASS_SIGMA + 0.5)    # ... whose taps reach this far (SciPy's truncate of 4 sigma)
+
+
+def _high_passed(clip, n, xi, yi, reach):
+    """Frame n's grey and its high pass (`g - gaussian_filter(g, HIGH_PASS_SIGMA)`), in the box `reach` px about (xi, yi)
+    and no further than the picture: (g, hp, top, left), the box's corner in the frame. The filter is made on the box and
+    HIGH_PASS_REACH px about it, not on the whole frame (2026-11-18: 3 s of PR144's case on the graphics card, for
+    windows of a few hundred px). SciPy's filter sums each pixel's own taps in their order whatever the array is, and
+    where the box meets the picture's edge it is the picture's edge, so every pixel of the box is the whole frame's to
+    the last bit (tests/test_measurement holds it)."""
+    g = clip.grey(n)
+    k = HIGH_PASS_REACH
+    y0, y1, x0, x1 = max(0, yi - reach), min(clip.H, yi + reach + 1), max(0, xi - reach), min(clip.W, xi + reach + 1)
+    fy0, fy1, fx0, fx1 = max(0, y0 - k), min(clip.H, y1 + k), max(0, x0 - k), min(clip.W, x1 + k)     # the filter's own reach
+    part = g[fy0:fy1, fx0:fx1]
+    hp = part - ndimage.gaussian_filter(part, HIGH_PASS_SIGMA)
+    box = (slice(y0 - fy0, y1 - fy0), slice(x0 - fx0, x1 - fx0))
+    return part[box].copy(), hp[box].copy(), y0, x0
+
+
+def _pattern_frame(o, pat, n, xi, yi, read, r, ring, rr, bad, offs, obj, ctl):
+    """One frame of `t_pattern`: the covariance under the object and beside it, appended to obj and ctl."""
+    s = o.size
+    g, hp, top, left = read
+    P = pat["H2" if pat["half_of"][n] == 1 else "H1"]
+
+    def cov(cx, cy):
+        if cy - r < 0 or cx - r < 0 or cy + r + 1 > o.clip.H or cx + r + 1 > o.clip.W:
+            return None                               # a window that runs off the picture is not read
+        sl = (slice(cy - r, cy + r + 1), slice(cx - r, cx + r + 1))
+        if bad[sl].any():
+            return None
+        here = (slice(cy - r - top, cy + r + 1 - top), slice(cx - r - left, cx + r + 1 - left))
+        gg, hh = g[here], hp[here].copy()
+        ok = ring & (gg > 8) & (gg < 247) & np.isfinite(P[sl])
+        if ok.sum() < 40:
+            return None
+        for k in range(int(1.3 * s) + 1):                   # take out the azimuthal mean: the object itself
+            m = ok & (np.round(rr) == k)
+            if m.any():
+                hh[m] -= hh[m].mean()
+        return float((hh[ok] * P[sl][ok]).mean())
+    c = cov(xi, yi)
+    cs = [v for v in (cov(xi + dx, yi + dy) for dx, dy in offs) if v is not None]
+    if c is not None and cs:
+        obj.append(c)
+        ctl.append(float(np.mean(cs)))
+    return obj, ctl
 
 
 # ---- a synthetic insert ------------------------------------------------------------------------
@@ -1038,7 +1210,8 @@ def examine(clip, rec=None, track=None, size=9.0, dark=False, rows=None, max_shi
         R_obj = dict(size_px=float(size), dark=bool(dark))
     video = clip.video
     R = {"video": str(video), "frames": [clip.n0, clip.n1], "size": [clip.W, clip.H], "fps": clip.fps}
-    R["record"], R["container"] = record_report(rec), container_report(clip)
+    frame_list(clip.video, stop=stop)                      # begun now, if a case has not begun it already; read at the end
+    R["record"], R["container"] = record_report(rec), None
     if track:
         R["object_described_as"] = R_obj
 
@@ -1104,6 +1277,7 @@ def examine(clip, rec=None, track=None, size=9.0, dark=False, rows=None, max_shi
                                                                        f"object {size:g} px wide 2.5 of its sizes from every edge"}}
 
     stage("Integrity report")
+    R["container"] = container_report(clip)              # the frame list begun at the start (`frame_list`)
     if out:
         json.dump(R, open(f"{out}_integrity_report.json", "w", encoding="utf-8"), indent=1, default=plain)
         figure(Path(f"{out}_integrity_report.png"), clip, series, reps, runs, power, trk, real, fake)

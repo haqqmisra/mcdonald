@@ -374,16 +374,21 @@ def zoom_curve(record):
 
 # ---- what the container says ---------------------------------------------------------------------
 def _when(text):
-    """An ISO time in the container's spellings, as UTC; None where it cannot be read."""
+    """An ISO time in the container's spellings, as UTC; None where it cannot be read. ffprobe 8 and later join a tag
+    the file holds twice with ";" -- a QuickTime file with its creation time both in its header and as a metadata
+    key reads "2026-01-02T17:00:00.000000Z;2026-01-02T17:00:00Z" (ffmpeg 9.0.2 on Cannon, 9.1 on GitHub's Windows
+    runner; 7.1 gives one) -- so the first value that reads is the time."""
     if not text:
         return None
-    s = str(text).strip().replace("Z", "+00:00")
-    s = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", s)
-    try:
-        t = datetime.fromisoformat(s)
-    except ValueError:
-        return None
-    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    for part in str(text).split(";"):
+        s = part.strip().replace("Z", "+00:00")
+        s = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", s)
+        try:
+            t = datetime.fromisoformat(s)
+        except ValueError:
+            continue
+        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    return None
 
 
 def _tags_of(path):
@@ -495,6 +500,150 @@ def _span(s):
     return f"{s / 3600:.1f} h" if s >= 3600 else f"{s / 60:.0f} min" if s >= 60 else f"{s:.0f} s"
 
 
+# ---- what a copy says of itself, with no record (IDEAS AM7, method section 107) -------------------------------------
+# Seven phone clips sent to the maintainer (2026-11-20) had no record, yet each container said how it was written: the
+# 720p ones by Apple's Core Media (handler "Core Media Video", brands mp42/isom) with none of the maker, model and creation
+# tags an iPhone's camera writes into its originals; the 1080p ones by an ffmpeg-based editing app (the video track's
+# vendor mark FFMP, an `encoder` tag, H.264's Baseline profile, and an iTunMOVI credits list filled with its own field
+# names); two had no sound track; and every `creation_time` was when the copy was made (clip F's copy 3 minutes after
+# its source). The one request that would change everything is the original.
+ASK = ("The one request that would change this most is the original file from the phone's photo library. Ask for it with "
+       "the date, time and place of filming, and the direction the camera faced. From an iPhone, it comes by AirDrop with "
+       "All Photos Data turned on (under Options), or by Export Unmodified Original in Photos on a Mac.")
+CAMERA_TAGS = ("com.apple.quicktime.make", "com.apple.quicktime.model", "com.apple.quicktime.creationdate", "com.android.version")
+
+
+def _placeholders(plist):
+    """The fields of an iTunMOVI credits list (a property list, as Apple's iTunes wrote) whose value is the field's own
+    name -- "studio" for the studio, "codirector" for the codirectors: an app's blank template, not a film's credits.
+    Sorted; [] where there is none or it does not read."""
+    import plistlib
+    try:
+        d = plistlib.loads(str(plist).encode("utf-8")) if plist else {}
+    except Exception:                                # noqa: BLE001 -- a list that does not read says nothing
+        return []
+    out = set()
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        names = [v] if isinstance(v, str) else [x.get("name") for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        if any(isinstance(x, str) and x.strip() and x.strip().lower() in (k.lower(), k.lower().rstrip("s")) for x in names):
+            out.add(k)
+    return sorted(out)
+
+
+def _utc(text):
+    """A container's time as "2026-06-01 16:54 UTC"; the text as given where it does not read."""
+    t = _when(text)
+    return t.strftime("%Y-%m-%d %H:%M UTC") if t else str(text)
+
+
+def history(path, info=None):
+    """What the container says of how the file was written, read with or without a camera's record (IDEAS AM7):
+    dict(writer, copy, created, sound, brand, handler, vendor, encoder, profile, placeholders, said, line, ask).
+
+    `writer`: "camera" where the file carries a camera's own tags (an iPhone's maker, model or creation date, Android's
+    version, or a timed-metadata track); else "apple" where Apple's Core Media wrote it (its handler) without them -- an
+    export, a share or an edit on an Apple device, since an iPhone's camera writes those tags into its originals; else
+    "ffmpeg" where a program built on ffmpeg did (the video track's vendor mark FFMP, or an encoder tag of its
+    libraries), as many editing apps are; else "encoder" where another encoder names itself; else None. `copy`: the
+    file shows it was written again (any writer but a camera), so its `created` time is the copy's, not the filming's.
+    `said` is the sentences `mcdonald phone` prints and the ingest step records, `line` the report's one line for a clip
+    with no record, and `ask` the one request that would change the most (ASK) where the file is a phone's or a copy an
+    app made, else None. `consumer`: the file was written by a phone or by consumer software -- a camera's own tags,
+    Apple's Core Media, or an ffmpeg-based app that left its blank credits list -- which `report.Case.consumer` asks of a
+    video with nothing drawn on it. A broadcaster's or a library's transcoder is not (every PURSUE video is DVIDS'
+    "Elemental H.264", and some have no display drawn on them), nor is ffmpeg alone (a pipeline's, as the Galileo
+    Project's cameras write)."""
+    if info is None:
+        from .clip import probe
+        info = probe(path)
+    fmt = (info.get("format") or {}).get("tags") or {}
+    video = info.get("stream") or {}
+    vtags = video.get("tags") or {}
+    streams = info.get("streams") or []
+    own = _tags_of(path)
+    camera = (any(own.get(k) or fmt.get(k) for k in CAMERA_TAGS)
+              or any((s.get("codec_tag_string") or "") == "mebx" for s in streams))
+    handler, vendor = vtags.get("handler_name"), vtags.get("vendor_id")
+    encoder = vtags.get("encoder") or fmt.get("encoder")
+    writer = ("camera" if camera else "apple" if str(handler or "").startswith("Core Media") else
+              "ffmpeg" if vendor == "FFMP" or re.match(r"Lav[fc]", str(encoder or "")) else "encoder" if encoder else None)
+    copy = writer not in ("camera", None)
+    holes = _placeholders(fmt.get("iTunMOVI"))
+    sound = any(s.get("codec_type") == "audio" for s in streams)
+    created = fmt.get("creation_time")
+    said = []
+    if writer == "apple":
+        said += ["Apple's own video software (Core Media) wrote this file, without the maker, model and creation tags an "
+                 "iPhone's camera writes into its originals.", "So it is an export, a share or an edit made on an Apple device."]
+    elif writer == "ffmpeg":
+        said.append("A program built on the ffmpeg libraries wrote this file, as many editing apps are: "
+                    + ("its video track carries ffmpeg's own maker mark, \"FFMP\"." if vendor == "FFMP" else f"its encoder tag is {encoder}."))
+        if video.get("profile"):
+            said.append(f"Its picture is coded in H.264's {video['profile']} profile." if video.get("codec_name") == "h264" else
+                        f"Its picture is coded in the {video['profile']} profile of {video.get('codec_name')}.")
+        if holes:
+            said.append(f"Its credits list is a blank template, with \"{holes[-1]}\" filled in by the field's own name, as an "
+                        "editing app writes.")
+    elif writer == "encoder":
+        said.append(f"An encoder that names itself {encoder} wrote this file.")
+    if not sound and writer in ("camera", "apple", "ffmpeg"):
+        said.append("It has no sound track, though a phone's camera records one: the sound was left out after filming.")
+    if created and copy:
+        said.append(f"Its creation time, {_utc(created)}, is when this copy was written, not when the video was filmed.")
+    elif created:
+        said.append(f"Its creation time is {_utc(created)}.")
+    short = {"apple": "Apple's own software wrote it without the camera's tags, as an export or a share does",
+             "ffmpeg": "a program built on ffmpeg wrote it, as many editing apps are",
+             "encoder": f"an encoder that names itself {encoder} wrote it"}.get(writer)
+    line = None
+    if short:
+        line = (f"This file is a copy, not the camera's original: {short}."
+                + (f" Its time, {_utc(created)} (universal time), is when the copy was made." if created else "")
+                + " The original from the phone's photo library, with the date, time, place and direction of filming, "
+                  "would let much more be measured.")
+    ask = ASK if writer in ("camera", "apple", "ffmpeg") else None
+    consumer = writer in ("camera", "apple") or (writer == "ffmpeg" and bool(holes))
+    return dict(writer=writer, copy=copy, consumer=consumer, created=created, sound=sound, brand=fmt.get("major_brand"),
+                handler=handler, vendor=vendor, encoder=encoder, profile=video.get("profile"), placeholders=holes, said=said,
+                line=line, ask=ask)
+
+
+def consumer_file(video, info=None):
+    """Whether a phone or consumer software wrote the file (`history`'s `consumer`, or a camera's record: `is_phones`):
+    the symbology step then holds a pointer it reads to a test of its own (the amateur handoff's decision 10; method
+    section 119). False where the file cannot be read: a help to the case, never a reason for it to stop."""
+    try:
+        if info is None:
+            from .clip import probe
+            info = probe(video)
+        return bool(is_phones(info) or history(video, info)["consumer"])
+    except Exception:
+        return False
+
+
+def history_into(case, video, info):
+    """The ingest step's history of a clip with no camera record (IDEAS AM7), set where `run` finds nothing drawn on its
+    frames (`stages`, after the symbology step), the phone step read no record, and the file was written by a phone or
+    consumer software (`history`'s `consumer`): the ingest's fields get `history` and its result the sentences. Returns
+    the history, or None where it is not kept: the case has a record, has one already, has no ingest step, or its file
+    was written by anything else (a broadcaster's transcoder: every PURSUE video). Every case with an overlay, and every
+    PURSUE video, is as it was. Since 2026-11-22 (decision 10) also where the symbology step found something drawn but no
+    display that holds across the clip (`symbology.display_holds`): clip D's colored things of the scene."""
+    ing = case.stages.get("ingest")
+    if not ing:
+        return None
+    phone = ing["fields"].get("phone") or {}
+    if phone.get("found") or phone.get("history") or ing["fields"].get("history"):
+        return None
+    h = history(video, info)
+    if not h["consumer"]:
+        return None
+    ing["fields"]["history"] = h
+    if h["said"]:
+        ing["result"]["history"] = " ".join(h["said"])
+    return h
+
+
 # ---- the angular scale ---------------------------------------------------------------------------
 def k_at(record, prov, width, height, frame):
     """k (px/rad) at `frame` from the phone's record: the 35-mm tag's focal length, read at the record's lowest
@@ -596,6 +745,11 @@ def measure(video, info=None, out=None, refused=False):
             fields["csv"] = files[-1]
     else:
         npw.append(("phone's record", why))
+        if not refused:                              # what the container says of its history all the same (AM7)
+            h = history(video, info)
+            fields["history"] = h
+            if h["said"]:
+                res["history"] = " ".join(h["said"])
     for label, key in (("device", None), ("lens", "lens"), ("35-mm tag", "focal_35mm"), ("software", "software")):
         v = who if key is None else prov.get(key)
         if v is not None and (key is not None or prov["make"] or prov["model"]):
@@ -624,6 +778,10 @@ def said(fields):
     else:
         L.append(f"no power: the phone's record: {fields.get('why')}")
     L += [f"to know: {f}" for f in p.get("flags") or []]
+    h = fields.get("history") or {}                  # with no record: what the file says of how it was written (AM7)
+    L += [f"the file's history: {s}" for s in h.get("said") or []]
+    if h.get("ask"):
+        L.append(f"to ask for: {h['ask']}")
     return L
 
 
@@ -634,8 +792,10 @@ def main():
         "What a phone wrote down about its own clip: an iPhone's frame-by-frame record (its LivePhotoInfo track: the "
         "zoom, the camera's shift and the exposure on every frame), read with ffmpeg alone into <tag>_phone.csv, and "
         "what the file says of the device, the lens, the software and its own history. A clip with no such record "
-        "(any other camera, or a copy made again) is no power, with why. `mcdonald run` reads it too, and takes the "
-        "angular scale and the zoom on every frame from it."))
+        "(any other camera, or a copy made again) is no power, with why (exit 5), and the file's history all the same: "
+        "which kind of program wrote it, whether its times are a copy's, whether its sound was dropped, and the one "
+        "request that would change the most. `mcdonald run` reads it too, and takes the angular scale and the zoom on "
+        "every frame from it."))
     ap.add_argument("video")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--json", action="store_true", help="print the record's summary and the provenance as JSON on stdout")

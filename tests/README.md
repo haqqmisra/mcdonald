@@ -209,6 +209,20 @@ long enough to read.
 python3 tests/test_streak.py
 ```
 
+## `test_stars.py` — a point of light against the stars, and no power without them (2026-11-20)
+
+Portable, a minute or two; drawn star fields (the method is `docs/method.md` §104-105). Forty stars on a noisy sky,
+filmed by a hand that shakes, zooms 3 % and turns 0.6 degrees, through a lens with a radial term, with a point crossing
+at 13 px a second: the point MOVES at its rate within twice its error, every star followed two seconds or more HOLDS
+STILL, and the lens's term, the zoom and the turn come back; no lens term is found where none was drawn. The point
+hidden twice and a star hidden for a second are each one track again. Noise alone and a lone light on noise have NO
+POWER; ten stars are too few to say a point moves at 1 in 20. The same through x264 at CRF 28, and the command on a
+drawn video file (`--at`, `--track`, `--fov`, `--json`, exit 5 on noise).
+
+```bash
+python3 tests/test_stars.py
+```
+
 ## `test_camera.py` — the camera's zoom, its events, a track let go; a readout's ticks; a field-rate MPEG (2026-10-20, merged from `flir1` 2026-10-21)
 
 Portable, seconds; synthetic scenes (the methods are `docs/method.md` §20-21). An MPEG-1 drawn at 30000/1001, whose
@@ -762,6 +776,12 @@ Portable, about half a minute; no video data. Three readings added to the kinema
 - **Which unknown to ask for.** The chance that the speed is under 30 m/s, with one unknown, against the formula under
   each of two ways of weighing what is not known; with two unknowns, the bits each would settle against an integral;
   an unknown is ranked first only where the two ways agree. The report's table under the four unknowns.
+- **The camera stood still, given** (`--still-camera`, § 131). The word weighed against what the layers step saw: no
+  layers step and a picture that held still take it; the background moving in most pairs, or by whole blocks of frames
+  under a fixed pattern, disagree, and that is said. On flyer 4's track: both readings speak where it holds, the
+  camera's speed is 0 among the four unknowns and in the table of what to ask for, the paragraph says the word first and
+  drops its hedges on the camera's motion; where the pixels disagree neither reading is made. Nothing given, nothing
+  of it is in the case.
 
 Checks on drawn data that count events state their rate and their draws (`traffic.py`).
 

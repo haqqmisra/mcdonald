@@ -51,7 +51,7 @@ from PIL import Image, ImageDraw
 from . import autolink
 from . import forensics as vf
 from .progress import PROCS_HELP
-from .clip import every_frame
+from .clip import every_frame, time_of
 from .figures import pil_font
 from .mark import CLASSES, COLOURS, MarkSet
 from .report import emit, envelope
@@ -80,21 +80,85 @@ def thumbnails(clip, frames, width):
         return {n: Image.open(p).convert("RGB").copy() for n, p in zip(frames, got)}
 
 
-def overview(clip, out, tiles=40, width=384, cols=8):
+# A dark clip's overview (IDEAS AM8, method section 107): shrunk by averaging, a 3-px star or a night point vanishes, and a
+# sky recorded at 2 of 255 shows black. A clip is dark where the median, over the frames shown, of each frame's median
+# level is under DARK_LEVEL: a level an sRGB screen draws at under 0.5 % of white's brightness, black to the eye beside
+# the sheet's own labels. Its sheet is then shrunk by each block's brightest pixel and stretched from each frame's median
+# to its STRETCH_TOP percentile (at least STRETCH_SPAN levels apart), and the sheet says so; --stretch / --no-stretch choose.
+DARK_LEVEL = 16
+STRETCH_TOP = 99.97
+STRETCH_SPAN = 8.0
+STRETCH_GAMMA = 0.6        # lifts what is faint above the floor, as a night sky's sheet needs (the uap prototype's)
+STRETCHED = ("A dark video: each tile is shrunk by the brightest pixel of each block, and stretched from its median level to "
+             "its brightest few. So faint points show, but these are not the levels as recorded (--no-stretch shows them).")
+
+
+def level(thumbs):
+    """The median, over the tiles, of each tile's median grey level (0-255): how dark the clip is (`DARK_LEVEL`). The
+    tiles are averaged down, which moves a median little."""
+    return float(np.median([np.median(np.asarray(im, np.float32).mean(axis=2)) for im in thumbs.values()]))
+
+
+def stretch_frame(rgb, width, h):
+    """One frame for a dark clip's sheet: stretched from its median grey to its STRETCH_TOP percentile, and shrunk to
+    width x h by the brightest pixel of each block, so that a point of a few pixels survives."""
+    rgb = np.asarray(rgb, np.float32)
+    g = rgb.mean(axis=2)
+    lo = float(np.median(g))
+    hi = max(float(np.percentile(g, STRETCH_TOP)), lo + STRETCH_SPAN)
+    st = np.clip((rgb - lo) / (hi - lo), 0.0, 1.0) ** STRETCH_GAMMA * 255.0
+    H, W = g.shape
+    b = max(1, int(np.ceil(W / width)))
+    Hp, Wp = -(-H // b) * b, -(-W // b) * b
+    pad = np.zeros((Hp, Wp, 3), np.float32)
+    pad[:H, :W] = st
+    small = pad.reshape(Hp // b, b, Wp // b, b, 3).max(axis=(1, 3))
+    return Image.fromarray(small.round().astype(np.uint8)).resize((width, h), Image.BILINEAR)
+
+
+def stretched(clip, frames, width):
+    """{frame: PIL image}: `stretch_frame` of each, from the extracted frames where they are all on disk, else from one
+    pass of ffmpeg selecting exactly these frames at their own size (the clip is not extracted)."""
+    h = int(round(width * clip.H / clip.W / 2)) * 2
+    if all(clip.path(n).exists() for n in frames):
+        return {n: stretch_frame(clip.rgb(n), width, h) for n in frames}
+    with tempfile.TemporaryDirectory(prefix="mcdonald-look-") as td:
+        sel = "+".join(f"eq(n,{n - 1})" for n in frames)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip.video), "-vf", f"select='{sel}'",
+                        *every_frame(), "-frames:v", str(len(frames)), f"{td}/%05d.png"], check=True)
+        got = sorted(Path(td).glob("*.png"))
+        return {n: stretch_frame(np.asarray(Image.open(p).convert("RGB")), width, h) for n, p in zip(frames, got)}
+
+
+def overview(clip, out, tiles=40, width=384, cols=8, stretch=None, said=None):
     """Evenly spaced frames of the clip's window as one sheet, each labelled with its
-    frame number and time. Returns the frames shown."""
+    frame number and time. Returns the frames shown. `stretch` None decides by the clip's own
+    levels (`level`, `DARK_LEVEL`), True or False chooses; a stretched sheet says so on a bar
+    above its tiles. `said`, a dict, is given the level and whether the sheet was stretched."""
     frames = overview_frames(clip.n0, clip.n1, tiles)
     thumbs = thumbnails(clip, frames, width)
     frames = [n for n in frames if n in thumbs]
+    dark = level(thumbs)
+    if stretch if stretch is not None else dark < DARK_LEVEL:
+        thumbs = stretched(clip, frames, width)
+        frames = [n for n in frames if n in thumbs]
+        stretch = True
+    if said is not None:
+        said.update(level=dark, stretched=bool(stretch))
     cols = min(cols, len(frames))
     rows = (len(frames) + cols - 1) // cols
     th, bar, font = next(iter(thumbs.values())).size[1], 26, pil_font(18)
-    sheet = Image.new("RGB", (cols * width, rows * (th + bar)), PAPER)
+    import textwrap
+    head = textwrap.wrap(f"{STRETCHED} The video's median level is {dark:.1f} of 255.", max(24, cols * width // 10)) if stretch else []
+    top = bar * len(head)
+    sheet = Image.new("RGB", (cols * width, top + rows * (th + bar)), PAPER)
     dr = ImageDraw.Draw(sheet)
+    for k, line in enumerate(head):
+        dr.text((6, k * bar + 3), line, fill=INK, font=font)
     for i, n in enumerate(frames):
-        x, y = i % cols * width, i // cols * (th + bar)
+        x, y = i % cols * width, top + i // cols * (th + bar)
         sheet.paste(thumbs[n], (x, y))
-        dr.text((x + 6, y + th + 3), f"frame {n}    {(n - 1) / clip.fps:.2f} s", fill=INK, font=font)
+        dr.text((x + 6, y + th + 3), f"frame {n}    {time_of(clip, n):.2f} s", fill=INK, font=font)     # its own time on an uneven clock
     sheet.save(out)
     return frames
 
@@ -234,7 +298,7 @@ def look_at_frame(clip, n, out_prefix, size=9.0, dark=False, at=None, masks=None
     if at:
         crop_view(clip, n, at[0], at[1], f"{out_prefix}_look_f{n:05d}_at_{at[0]:g}_{at[1]:g}.png", cands=cands, ms=ms)
         files.append(f"{out_prefix}_look_f{n:05d}_at_{at[0]:g}_{at[1]:g}.png")
-    results = {"frame": n, "t_s": round((n - 1) / clip.fps, 4),
+    results = {"frame": n, "t_s": round(time_of(clip, n), 4),
                "detector": {"size_px": float(size), "dark": bool(dark), "min_resp": autolink.MIN_RESP,
                             "static_masks_from_frames": [clip.n0, clip.n1]},
                "candidates": [{"rank": i, "x": round(x, 2), "y": round(y, 2), "response": round(v, 1),
@@ -297,6 +361,11 @@ def main():
     ap.add_argument("--n0", type=int, help="first frame: of the overview, or of the frames the static masks are made from")
     ap.add_argument("--n1", type=int)
     ap.add_argument("--tiles", type=int, default=40, help="how many frames the overview shows (default 40)")
+    ap.add_argument("--stretch", action=argparse.BooleanOptionalAction, default=None,
+                    help="the overview of a dark video: --stretch shrinks each frame by the brightest pixel of each block and "
+                         "stretches it from its median level to its brightest few, so that a star or a faint point shows; "
+                         f"--no-stretch shows the levels as recorded. Default: stretched where the video's median level is under "
+                         f"{DARK_LEVEL} of 255, and the sheet says so")
     ap.add_argument("--marks", metavar="JSON", help="draw these marks too (default: the case directory's, if there are any)")
     ap.add_argument("--mask-rows")
     ap.add_argument("--workdir")
@@ -319,6 +388,8 @@ def main():
         clip.extract()
         progress = to_stderr()
         props = propose.find(clip, vf.static_masks(clip, progress=progress), procs=args.procs, progress=progress, keep=30)
+        if propose.searched_on():
+            say(f"Find searched the frames {propose.searched_on()}.")
         kept, props = len(props), props if args.more else propose.shortlist(props)
         if not props:
             text = (f"nothing in frames {clip.n0}-{clip.n1} moves against the background in a line for three frames or more: "
@@ -354,13 +425,16 @@ def main():
     if args.frame is None:
         clip = vf.Clip(video, args.workdir, args.n0, args.n1, extract=False)
         path = f"{out}_look_overview_{clip.n0}_{clip.n1}.png"
-        frames = overview(clip, path, args.tiles)
+        got = {}
+        frames = overview(clip, path, args.tiles, stretch=args.stretch, said=got)
         say(f"{video.name}: {clip.W}x{clip.H}, {clip.info['fps']} fps, frames {clip.n0}-{clip.n1}")
+        if got["stretched"]:
+            say(f"{STRETCHED} The video's median level is {got['level']:.1f} of 255.")
         say(f"wrote {path}  -- {len(frames)} frames, {frames[0]} to {frames[-1]}. Narrow it with --n0/--n1; "
             "look at one frame with --frame N")
-        if args.json:
-            emit(envelope("look", inputs, clip, [path], {"frames_shown": frames,
-                                                         "frames_in_clip": clip.total}))
+        if args.json:                                   # the stretch's keys only where it was stretched: any other sheet's are as they were
+            emit(envelope("look", inputs, clip, [path], {"frames_shown": frames, "frames_in_clip": clip.total,
+                                                         **({"stretched": True, "level": got["level"]} if got["stretched"] else {})}))
         return 0
 
     # one frame. The static masks need the scene to move under the symbology, so they are

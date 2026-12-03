@@ -398,10 +398,12 @@ def _grad(a, sigma=0.8):
     return np.hypot(ndimage.sobel(a, 0), ndimage.sobel(a, 1))
 
 
-def make_glyph_template(grey, box):
-    """Gradient-magnitude template of the glyph in (x0, y0, x1, y1)."""
+def make_glyph_template(grey, box, grad=None):
+    """Gradient-magnitude template of the glyph in (x0, y0, x1, y1). `grad`, where given, is `_grad(grey)` made already
+    (`glyphs_to_try` has every frame's): the template is cut from it, the same numbers, rather than the whole frame's
+    gradients made again for each glyph tried (2026-11-18: 24 times on PR113, a second of its 41-s case on the card)."""
     x0, y0, x1, y1 = box
-    t = _grad(grey)[y0:y1, x0:x1]
+    t = (_grad(grey) if grad is None else grad)[y0:y1, x0:x1]
     return t - t.mean()
 
 
@@ -613,6 +615,46 @@ OVERLAY_MIN = 0.001   # share of the picture the survey's static mask holds as d
                       # frames at all (clip W, a phone: 0.00 %; a burned-in display is a few percent: PR44 3.1 %, PR113 3.5 %)
 
 
+# A pointer read on a phone's or a consumer program's video (the amateur handoff's decision 10, Jacob 2026-11-22; method
+# section 119): a display's pointer moves round a fixed center at a steady radius, is drawn on most frames, and turns as a
+# sensor's line of sight does -- steadily. Clip D (a phone's daytime clip from a car) "solved" a chroma pointer on 59 of
+# 175 frames, 377 px out, turning 13 deg/s: colored things of the scene, not a display. On a sensor's video the pointer
+# is read as before, whatever these say.
+POINTER_MOST = 0.5       # of the frames read, the share the pointer must be found on: "most frames" (HUE_FRAMES' rule)
+POINTER_RADIUS = 0.02    # its radius's scatter over its mean: the rule a drawn pointer's reading is held to (`radius_is_fixed`)
+POINTER_RESID = 5.0      # deg: the most its angle may scatter about a steady turn. The 13 reference displays read by chroma
+#                          scatter 0.02-0.74 deg; a tolerance of the drawing, not a level from a null (method section 119)
+
+
+def pointer_test(series, frames_read, whole):
+    """The test a pointer read on a phone's or a consumer program's video must pass to be a display's (POINTER_MOST,
+    POINTER_RADIUS, POINTER_RESID): dict(share, radius_sd_share, resid_deg, rate_deg_s, passed, why) -- `why` the parts
+    that failed, in plain words, or None."""
+    share = len(series) / max(frames_read, 1)
+    sd = whole["r_frac_sd"] if whole else None
+    resid = whole["resid_rms"] if whole else None
+    why = []
+    if share < POINTER_MOST:
+        why.append(f"it was found on {len(series)} of {frames_read} frames, not most of them")
+    if sd is None or sd > POINTER_RADIUS:
+        why.append("its distance from the center is not steady" if sd is not None else "too few frames to say how it turned")
+    if resid is not None and resid > POINTER_RESID:
+        why.append(f"its angle jumps by {resid:.0f} degrees about a steady turn")
+    return dict(share=share, radius_sd_share=sd, resid_deg=resid, rate_deg_s=whole["dtheta_dt"] if whole else None,
+                passed=not why, why="; ".join(why) or None)
+
+
+def display_holds(fields):
+    """Whether the symbology step found a display that holds across the clip: True for any case read as a sensor's
+    (no `display` field: every PURSUE video and reference case, as before), False where nothing is drawn (`method`
+    "none"); on a phone's or a consumer program's video (`display`, set only there), where something stays drawn across
+    the clip (OVERLAY_MIN of the picture) or a pointer passed its test (`pointer_test`). `report.Case.consumer` asks it."""
+    if not fields or fields.get("method") == "none":
+        return False
+    d = fields.get("display")
+    return True if d is None else bool(d.get("holds"))
+
+
 def overlay_share(masks):
     """How much of the picture stays drawn across the clip, from the survey's static masks (`forensics.static_masks`:
     `graphics`, the pixels that keep a colour cast or stay put and sharp while the scene changes); None without them."""
@@ -622,7 +664,7 @@ def overlay_share(masks):
 
 
 def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_ncc=0.7, windows=None,
-            out=None, say=print, progress=None, stop=None, procs=None, search=None, centre=None, masks=None):
+            out=None, say=print, progress=None, stop=None, procs=None, search=None, centre=None, masks=None, phone=False):
     """The overlay's own readings as a stage: the boresight, the north pointer's angle in
     every step-th frame and its rotation over `windows` ((t0, t1) in seconds; the whole
     clip if none), and the corner brackets. Writes <out>_north.csv. The pointer's angle and radius are
@@ -635,7 +677,12 @@ def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_
     read 270 frames and fit a "pointer" to whatever was warm-coloured, 646 px from the boresight (an agent's bug
     report, 2026-10-28). A method chosen automatically is then tried on TRIAL frames spread over the clip,
     and if it solves none of them the stage ends there: on PR135, whose pointer is a
-    white "N", `auto` fell to hue and read 600 frames for eight minutes to find nothing."""
+    white "N", `auto` fell to hue and read 600 frames for eight minutes to find nothing.
+
+    `phone`: the file was written by a phone or consumer software (`phone.history`'s `consumer`, or a camera's record;
+    `stages.run_case` says so). A pointer the automatic methods read there must pass a test of its own (`pointer_test`)
+    or it is not taken for a display's, and the fields say whether a display holds across the clip (`display`,
+    `display_holds`). Without it every field is as it was."""
     frames = list(range(clip.n0, clip.n1 + 1, step))
     first = clip.rgb(clip.n0)
     found_bore = None if bore else reticle_from_chroma(first)
@@ -643,6 +690,13 @@ def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_
     bore = tuple(bore) if bore else (found_bore or (clip.W / 2.0, clip.H / 2.0))
     auto = method == "auto"
     drawn = overlay_share(masks)
+
+    def with_display(fields, test=None):
+        """On a phone's or a consumer program's video: whether a display holds across the clip (`display_holds`)."""
+        if phone:
+            fields["display"] = dict(drawn_share=drawn, least=OVERLAY_MIN, pointer=test,
+                                     holds=bool((drawn is not None and drawn >= OVERLAY_MIN) or (test and test["passed"])))
+        return fields
     if auto and found_bore is None and not tpl_box and drawn is not None and drawn < OVERLAY_MIN:
         fields = dict(boresight=dict(x=float(bore[0]), y=float(bore[1]), how=how), method="none", method_chosen_automatically=True,
                       trial=None, frames_tried=0, frames_solved=0, radius=None, radius_is_fixed=None, rotation=[], glyphs_to_try=None,
@@ -713,12 +767,12 @@ def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_
                             + ",".join(map(str, g["tpl_box"])) for g in glyphs)
                 + ". Which is north is yours to say: look at them with `mcdonald look VIDEO --frame "
                 + f"{clip.n0} --size 5`." if glyphs else "")
-        return Found("symbology", result, fields,
+        return Found("symbology", result, with_display(fields),
                      no_power=[("north pointer", f"no coloured pointer on the first frame, and {method} found none on "
                                                  f"{trial['frames']} frames spread over the clip, so the rest were not "
                                                  "read. " + NOT_COLOURED + listed)])
     if not len(series):
-        return Found("symbology", result, fields,
+        return Found("symbology", result, with_display(fields),
                      no_power=[("north pointer", "the pointer was not found in any frame, so there is no rotation "
                                                  "to read; another method, a search box or a glyph template may find it")])
     fields["pointer_centre"] = None
@@ -755,6 +809,17 @@ def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_
 
     whole = rotation_rate(series)
     npw = []
+    test = pointer_test(series, len(frames), whole) if phone and auto and method in ("chroma", "hue") else None
+    if test and not test["passed"]:            # not a display's pointer: nothing of it is read as one (decision 10)
+        with_display(fields, test)
+        for k in ("north pointer", "pointer centre", "pointer colour"):
+            result.pop(k, None)
+        result["north pointer"] = (f"none: what the {method} method found on {len(series)} of {len(frames)} frames is not a "
+                                   f"display's pointer ({test['why']})")
+        return Found("symbology", result, fields, files=files,
+                     no_power=[("north pointer", f"no display's pointer: on a phone's or a consumer camera's video, what the {method} "
+                                                 f"method found is not one. {test['why'][0].upper()}{test['why'][1:]}. Things of "
+                                                 "that color in the scene pass for a pointer there")])
     step_px = POSITION_STEP_PX.get(method)
     fields["drawn_at_whole_pixels"] = None
     if method == "template":
@@ -806,7 +871,7 @@ def measure(clip, step=3, method="auto", bore=None, box=None, tpl_box=None, min_
     if fields["rotation"]:
         rr = fields["rotation"][0]
         result["pointer rotation"] = f"{rr['dtheta_dt']:+.3f} deg/s over t {rr['t0']:.2f}-{rr['t1']:.2f} s (residual {rr['resid_rms']:.2f} deg)"
-    return Found("symbology", result, fields, no_power=npw, files=files)
+    return Found("symbology", result, with_display(fields, test), no_power=npw, files=files)
 
 
 def glyphs_to_try(clip, frames, bore, most=6, procs=None):
@@ -849,7 +914,7 @@ def glyphs_to_try(clip, frames, bore, most=6, procs=None):
             continue
         if x0 < reach or y0 < reach or x1 + reach > clip.W or y1 + reach > clip.H:
             continue
-        tpl = make_glyph_template(first, b)
+        tpl = make_glyph_template(first, b, grad=grads[frames[0]])       # `first`'s own gradients, made above
         got, ox, oy = [], 0, 0
         for n in frames:                                  # north_from_template's match, at once over the search, which
             X0, Y0 = x0 + ox - reach, y0 + oy - reach     # follows the glyph from one of these frames to the next
@@ -1032,14 +1097,17 @@ def _main(args):
     masks = None
     if args.method == "auto" and not args.tpl_box:        # is anything drawn on the frames at all? a dozen frames say
         masks = vf.static_masks(clip, n_sample=12, progress=to_stderr())
+    from . import phone as ph                         # a phone's or a consumer program's file: its pointer is tested (decision 10)
+    consumer = ph.consumer_file(video, clip.info)
     found = measure(clip, args.step, args.method, tuple(float(v) for v in args.bore.split(",")) if args.bore else None,
                     ints(args.box), ints(args.tpl_box), args.min_ncc, windows, vf.out_prefix(args.out, tag, vf.named(args.n0, args.n1, clip)),
                     say=lambda line: None, progress=to_stderr(), procs=args.procs, search=ints(args.search),
-                    centre=tuple(float(v) for v in args.pointer_centre.split(",")) if args.pointer_centre else None, masks=masks)
+                    centre=tuple(float(v) for v in args.pointer_centre.split(",")) if args.pointer_centre else None, masks=masks,
+                    phone=consumer)
     f = found.fields
     print(f"boresight: ({f['boresight']['x']:.1f}, {f['boresight']['y']:.1f})  [{f['boresight']['how']}]")
-    if f["method"] == "none":
-        print(found.no_power[0][1])                   # "no overlay: ..."
+    if f["method"] == "none" or ((f.get("display") or {}).get("pointer") or {}).get("passed") is False:
+        print(found.no_power[0][1])                   # "no overlay: ...", or "no display's pointer: ..."
         return found, clip
     if found.result.get("pointer centre"):
         print(f"pointer centre: {found.result['pointer centre']}")

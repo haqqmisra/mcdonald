@@ -429,11 +429,15 @@ def test_the_zncc_window_variance_is_summed_in_float64():
     bad_b[150:190, 300:420] = True
     bad_b[:6], bad_b[:, -6:] = True, True                  # and the frame's edge in frame b
     same, rows = True, 0
-    for kw in (dict(reach=60), dict(reach=900, stride=144), dict(reach=40, tpl=64, stride=48)):
-        new = vf.shift_field(base, moved_, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
-        old = per_template(base, moved_, bad_a, bad_b, zs=(4, -1), **kw)
-        rows += sum(len(f) for f in old)
-        same = same and all(np.array_equal(x, y, equal_nan=True) for x, y in zip(new, old))
+    exact, vf.EXACT = vf.EXACT, False          # the tables' arrangement, held with the maps' own values (as `_peak` reads
+    try:                                       # them); with the peak's numbers exact (G9.2) the tables are the same ones
+        for kw in (dict(reach=60), dict(reach=900, stride=144), dict(reach=40, tpl=64, stride=48)):
+            new = vf.shift_field(base, moved_, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
+            old = per_template(base, moved_, bad_a, bad_b, zs=(4, -1), **kw)
+            rows += sum(len(f) for f in old)
+            same = same and all(np.array_equal(x, y, equal_nan=True) for x, y in zip(new, old))
+    finally:
+        vf.EXACT = exact
     check(same and rows > 40, "each placement's normalisation and mask read once a frame: the fields the same to the bit as "
                               "when each template read its own region's", f"{rows} rows over three searches")
 
@@ -1192,6 +1196,255 @@ def test_windowed_correlation_would_have_been_biased():
     con = vf.consensus(vf.good(f)[:, 3:5])
     err = abs(con[0][0] - dx) / dx if con else 1.0
     check(err < 0.01, "large shift recovered to better than 1 %", f"error {err:.3%}")
+
+
+# ---------------------------------------------------------------- the clock (docs/method.md sections 100-101)
+# Three clocks, each as ffmpeg's setpts on a 1/600 time base (frame N from 0) and the same times in seconds: an even
+# 30 a second; 25 frames a second laid on a 30-a-second clock (four steps of 1/30 s and one of 2/30 s, as four of the
+# seven phone clips sent to the maintainer on 2026-11-20 are); and a clock that slows from 30 a second to 20 after 5 s
+# (a phone in the dark), whose frames' own times are their pictures' times.
+CLOCKS = {"even": ("N*20", lambda k: k / 30.0),
+          "rounded": ("(N+floor(N/5))*20", lambda k: (k + k // 5) / 30.0),
+          "uneven": ("if(lt(N\\,150)\\,N*20\\,3000+(N-150)*30)", lambda k: k / 30.0 if k < 150 else 5.0 + (k - 150) / 20.0)}
+
+
+def _camera_24_on_25(n):
+    """Which picture frame k (from 0) shows where a camera took 24 a second and an editor made 25 by repeating one
+    picture in 25 (frames 13, 38, 63, ... from 1 repeat the one before), and when each picture was taken: (pic, times)."""
+    pic = [k - (k + 13) // 25 for k in range(n)]
+    return pic, [j / 24.0 for j in range(max(pic) + 1)]
+
+
+def _clocked(td, name, clock, n=300, W=160, H=120, v=(6.0, 2.0), hz=None, share=0.3, ramp=0.0, pic=None, times=None):
+    """A drawn clip of n frames written with the clock's own presentation times (`CLOCKS`), and the track drawn in it.
+    Frame k (from 0) shows picture pic[k] (k where not given), taken at times[pic] seconds (the clock's own where not
+    given): a dot moving v px/s, its brightness beating at `hz` by `share`, or rising by `ramp` of itself a second, on
+    a grain of its own per picture -- so that a repeated picture repeats to the bit. libx264 where this ffmpeg has it
+    (with B frames, whose order the packets' sorted times must undo), else mpeg4: every ffmpeg has that."""
+    import subprocess
+    from mcdonald import planted
+    expr, own = CLOCKS[clock]
+    pic = list(range(n)) if pic is None else pic
+    times = [own(k) for k in range(n)] if times is None else times
+    yy, xx = np.mgrid[0:H, 0:W]
+    frames, track, cache = [], {}, {}
+    for k in range(n):
+        j = pic[k]
+        if j not in cache:
+            t = times[j]
+            x, y = 40.0 + v[0] * t, 50.0 + v[1] * t
+            b = 120.0 * (1 + (share * math.sin(2 * math.pi * hz * t) if hz else 0.0) + ramp * t)
+            g = 40.0 + np.random.default_rng(1000 + j).normal(0, 2.0, (H, W)) + b * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.6 ** 2))
+            cache[j] = (np.clip(g, 0, 255).astype(np.uint8), (round(x, 3), round(y, 3)))
+        frames.append(cache[j][0])
+        track[k + 1] = cache[j][1]
+    video = Path(td) / f"{name}.mov"
+    codec = (["-c:v", "libx264", "-crf", "4", "-bf", "2", "-pix_fmt", "yuv420p"] if planted.has_x264() else
+             ["-c:v", "mpeg4", "-q:v", "1", "-pix_fmt", "yuv420p"])
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}",
+                    "-framerate", "30", "-i", "-", "-vf", f"settb=1/600,setpts={expr}", *clipmod.every_frame(), *codec,
+                    # the encoder's own time base, or ffmpeg 9 takes the input's 1/30 s and rounds the 1/20-s steps of
+                    # the uneven clock onto it (every other frame 1/60 s late: Windows run 135, Cannon's 9.0.2)
+                    "-enc_time_base", "1/600",
+                    "-video_track_timescale", "600", str(video)], input=b"".join(f.tobytes() for f in frames), check=True)
+    return video, track
+
+
+def test_the_clock_is_read_from_the_frames_own_times():
+    """The header's rate against the frames' own presentation times (`clip.read_clock`): an even clock is read exactly
+    as before; 25 frames a second on a 30-a-second clock is read at 25, with a note that says why; a clock that slows
+    half way is read at its mean rate, each frame keeping its own time (`clip.Rate`). Drawn clips, encoded here."""
+    print("\nthe clock: every frame's own time, and the rate the stages use")
+    import shutil
+    import tempfile
+    from fractions import Fraction
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        got = {}
+        for name in CLOCKS:
+            video, _ = _clocked(td, name, name, n=300)
+            info = clipmod.probe(video)
+            got[name] = (video, info, clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False))
+        video, info, c = got["even"]
+        header = clipmod.frame_rate(info["stream"])
+        check(info["clock"]["kind"] == "even" and info["fps"] == Fraction(30) and (info["fps"], info["fps_note"]) == header
+              and type(c.fps) is float and np.array_equal(c.t(np.arange(1, 301)), (np.arange(1, 301) - 1) / 30.0),
+              "an even clock: the header's rate and note, a plain number, and t = (n - 1) / fps to the bit",
+              f"{info['clock']['kind']}, {info['fps']}, {header}")
+        video, info, c = got["rounded"]
+        ck = info["clock"]
+        check(ck["kind"] == "rounded" and info["fps"] == Fraction(25) and ck["header"] == "30" and ck["period"] == 5
+              and type(c.fps) is float and c.fps == 25.0,
+              "25 frames a second on a 30-a-second clock: read at 25, the pattern's period 5 frames, the pictures evenly spaced",
+              f"{ck['kind']}, {info['fps']}, period {ck['period']}, mean {ck['mean']}")
+        check("four steps of 1/30 s and one of 2/30 s" in (ck["said"] or "") and info["fps_note"].startswith("the header says 30")
+              and "25 is the rate used" in info["fps_note"], "and the note says why, in words", info["fps_note"])
+        video, info, c = got["uneven"]
+        own = np.array([CLOCKS["uneven"][1](k) for k in range(300)])
+        check(info["clock"]["kind"] == "uneven" and isinstance(c.fps, clipmod.Rate)
+              and abs(float(c.fps) - 299 / own[-1]) < 1e-9 and np.allclose(c.t(np.arange(1, 301)), own, atol=1e-9),
+              "a clock that slows half way: the frames' mean rate, each frame at its own time", f"{info['fps']}, {info['fps_note']}")
+        check(np.isclose(float(c.t(0)), -1 / float(c.fps)) and np.isclose(float(c.t(301)), own[-1] + 1 / float(c.fps))
+              and np.allclose(clipmod.seconds(c.fps, [1, 151, 300]), own[[0, 150, 299]]) and clipmod.time_of(c, 151) == own[150],
+              "frames outside are placed at the mean rate from the nearer end; `seconds` and `time_of` give the own times")
+        import pickle
+        back = pickle.loads(pickle.dumps(c.fps))
+        check(isinstance(back, clipmod.Rate) and np.array_equal(back.times, c.fps.times), "a pool's worker gets the times with the rate")
+    # what cannot be read is left as it was: a stream whose packets name no frames keeps the header's rate and note
+    fake = dict(time_base="1/600", r_frame_rate="60000/1001", avg_frame_rate="30000/1001")
+    r = clipmod.read_clock("/nonexistent/clip.mov", fake, 100)
+    check(r["kind"] == "unread" and r["rate"] == "30000/1001" and r["note"] == clipmod.frame_rate(fake)[1],
+          "timestamps that cannot be read: the header's rate (the field-rate rule kept), as before", f"{r['kind']} {r['rate']}")
+
+
+def test_a_rate_on_the_clock_the_frames_keep():
+    """A dot moving 6 px/s across, 2 down, through `kinematics` on each clock: its speed comes out within the band's
+    error on an even clock, on 25 frames a second on a 30-a-second clock with one picture in 25 repeated (a camera at
+    24 made into 25), and on a clock that slows half way -- where the mean rate alone reads a speed that changes."""
+    print("\nthe clock: a track's rate on it")
+    import shutil
+    import tempfile
+    from mcdonald import kinematics as kin
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    v = math.hypot(6.0, 2.0)
+    rng = np.random.default_rng(2026_11_20)
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        for name in CLOCKS:
+            pic, times = _camera_24_on_25(300) if name == "rounded" else (None, None)
+            video, track = _clocked(td, name, name, n=300, pic=pic, times=times)
+            fps = clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False).fps
+            jit = {}                                  # a centroid's own scatter, the same on a picture shown twice
+            trk = {}
+            for k, (x, y) in track.items():
+                key = pic[k - 1] if pic else k
+                if key not in jit:
+                    jit[key] = rng.normal(0, 0.15, 2)
+                trk[k] = (x + jit[key][0], y + jit[key][1])
+            fit = kin.fit_v_px(trk, fps)
+            band, _ = kin.speed_band(trk, fps)
+            err = band["v_mean_err_px_per_s"]
+            check(abs(band["v_mean_px_per_s"] - v) <= 3 * err + 0.02 * v and abs(fit["v_px"] - v) < 0.03 * v,
+                  f"{name}: the speed is the dot's, {v:.2f} px/s, within the band's error",
+                  f"band {band['v_mean_px_per_s']:.2f} ± {err:.2f}, line {fit['v_px']:.2f} px/s at {float(fps):.3f} frames a second"
+                  + (f"; {band['repeats_dropped']} repeated pictures dropped" if name == "rounded" else ""))
+            if name == "rounded":
+                old = kin.fit_v_px(trk, 30.0)
+                check(old["v_px"] > 1.15 * v, "read at the header's 30, it was 20 % high", f"{old['v_px']:.2f} px/s")
+            if name == "uneven":
+                plain = kin.speed_band(trk, float(fps))[0]
+                s0, s1 = band["v_start"][1], band["v_end"][1]
+                p0, p1 = plain["v_start"][1], plain["v_end"][1]
+                check(abs(s1 - s0) < 0.1 * v and abs(p1 - p0) > 0.3 * v,
+                      "on its own times the speed holds from start to end; on the mean rate alone it would change by half",
+                      f"own times {s0:.1f} -> {s1:.1f}; mean rate {p0:.1f} -> {p1:.1f} px/s")
+
+
+def test_a_beat_on_the_clock_the_frames_keep():
+    """`flicker` on a dot beating 6 times a second in its pictures' own time. On 25 frames a second on a 30-a-second
+    clock, with one picture in 25 repeated, the beat is found at 6 Hz (at the header's 30 it would read 7.2), the clock's
+    own 5 and 10 Hz are named, the curves are read at the pictures' own times (24 a second), so a 9-Hz beat keeps its
+    amplitude, and a dot whose brightness only rises has no beat called, there or anywhere. On a clock that slows half
+    way the curves are read at even times between the frames' own, and the beat is found at 6 Hz."""
+    print("\nthe clock: a beat on it")
+    import shutil
+    import tempfile
+    from mcdonald import flicker
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    quiet = lambda *a: None
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        pic, times = _camera_24_on_25(300)
+        video, track = _clocked(td, "beat25", "rounded", hz=6.0, pic=pic, times=times)
+        c = clipmod.Clip(video, Path(td) / "frames-beat25")
+        f = flicker.measure(c, {"object": track}, say=quiet, procs=0)
+        b = (f.fields.get("beat") or {}).get("object") or {}
+        ck = f.fields.get("clock") or {}
+        check(f.fields.get("beats") is True and abs(b.get("hz", 0) - 6.0) <= max(3 * (b.get("hz_err") or 0), 0.1),
+              "25 on a 30-a-second clock: the dot's beat at 6 Hz, the object's own",
+              f"{b.get('hz')} ± {b.get('hz_err')} Hz; {f.fields.get('finding', '')[:120]}")
+        check(ck.get("kind") == "rounded" and ck.get("lines_hz") == [5.0, 10.0] and any("evenly spaced" in m for m in f.notes),
+              "the clock's own rhythms named, 5 and 10 Hz, and the pictures evenly spaced", f"{ck}")
+        check(abs((ck.get("pictures") or {}).get("pictures", 0) - 24.0) < 0.05 and any("pictures' own times" in m for m in f.notes),
+              "one picture in 25 repeated, in a rhythm: the curves read at the pictures' own times, 24 a second",
+              next((m for m in f.notes if "repeats the picture" in m), ""))
+        amp = {}                                 # what that is worth: a 9-Hz beat, drawn evenly at 25 and at 24 made into 25
+        for label, (p_, t_) in (("even", (None, [k / 25.0 for k in range(300)])), ("24", (pic, times))):
+            v_, tr_ = _clocked(td, f"nine{label}", "rounded", hz=9.0, pic=p_, times=t_)
+            g = flicker.measure(clipmod.Clip(v_, Path(td) / f"frames-nine{label}"), {"object": tr_}, say=quiet, procs=0)
+            gb = (g.fields.get("beat") or {}).get("object") or {}
+            amp[label] = (gb.get("amplitude") or 0.0, gb.get("hz"), g.fields.get("beats"))
+        check(amp["24"][2] is True and abs((amp["24"][1] or 0) - 9.0) < 0.1 and amp["24"][0] >= 0.92 * amp["even"][0],
+              "a 9-Hz beat on a camera at 24 made into 25 keeps its amplitude (read on the 25 as the frames come, a 7.8-Hz "
+              "beat kept 0.84 of it and a 10-Hz one 0.72)",
+              f"{amp['24'][0]:.3f} against {amp['even'][0]:.3f} drawn evenly")
+        video, track = _clocked(td, "ramp25", "rounded", ramp=0.08, pic=pic, times=times)
+        r = flicker.measure(clipmod.Clip(video, Path(td) / "frames-ramp25"), {"object": track}, say=quiet, procs=0)
+        rb = (r.fields.get("beat") or {}).get("object") or {}
+        check(r.fields.get("beats") is not True,
+              "a dot whose brightness only rises: no beat called, at the clock's rhythms or anywhere",
+              f"beats {r.fields.get('beats')}, strongest {rb.get('hz')} Hz")
+        video, track = _clocked(td, "beat_uneven", "uneven", hz=6.0)
+        u = flicker.measure(clipmod.Clip(video, Path(td) / "frames-beat_uneven"), {"object": track}, say=quiet, procs=0)
+        ub = (u.fields.get("beat") or {}).get("object") or {}
+        check(u.fields.get("beats") is True and abs(ub.get("hz", 0) - 6.0) <= max(3 * (ub.get("hz_err") or 0), 0.1)
+              and (u.fields.get("clock") or {}).get("kind") == "uneven" and (ub.get("amplitude") or 0) >= 0.9 * (b.get("amplitude") or 1),
+              "a clock that slows half way: the curves read on even times between the frames' own, the beat at 6 Hz, as strong",
+              f"{ub.get('hz')} ± {ub.get('hz_err')} Hz, {ub.get('amplitude', 0):.3f} against {b.get('amplitude', 0):.3f}; "
+              f"{u.fields.get('finding', '')[:120]}")
+
+
+def test_the_pictures_own_rate_from_their_repeats():
+    """One frame in 25 repeating the one before, in a rhythm (`clip.picture_rate`): 24 different pictures a second on
+    25, with five of the rhythm's repeats missed and one frame misread as a repeat; none from repeats at random at the
+    same share; none from holds of a third of the frames, which `flicker.cadence` reads."""
+    print("\nthe clock: the pictures' own rate from their repeats")
+    reps = [r for r in range(13, 471, 25)]
+    seen = [r for i, r in enumerate(reps) if i not in (2, 6, 9, 13, 17)] + [3]
+    p = clipmod.picture_rate(seen, 1, 470, 25.0)
+    check(p is not None and abs(p["every"] - 25) < 0.05 and abs(p["pictures"] - 24.0) < 0.05 and p["on"] == len(reps) - 5,
+          "one in 25 repeated, five missed and one misread: about 24 different pictures a second", f"{p}")
+    check(p is not None and p["said"].startswith("one frame in 25 repeats the picture before it"), "said in words",
+          (p or {}).get("said", ""))
+    rng = np.random.default_rng(7)
+    fired = sum(clipmod.picture_rate(list(np.flatnonzero(rng.random(470) < 1 / 25) + 1), 1, 470, 25.0) is not None
+                for _ in range(300))
+    check(fired <= 3, "repeats at random at the same share: no rhythm, 1 time in 100 at most", f"{fired} of 300")
+    check(clipmod.picture_rate([n for n in range(2, 301) if n % 3], 1, 300, 30.0) is None and
+          clipmod.picture_rate([], 1, 300, 30.0) is None,
+          "holds of two frames in three, and none: not read here")
+
+
+def test_the_report_says_the_clock_in_one_line():
+    """The case report's header says the clock in one line where it is not the header's or the frames hold fewer
+    pictures than frames, and nothing anywhere else: the clip's block has no clock on an even clip."""
+    print("\nthe clock: the report's line")
+    import shutil
+    import tempfile
+    from mcdonald.report import Case, clip_block
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory(prefix="mcdonald-clock-") as td:
+        clips = {}
+        for name in ("even", "rounded"):
+            video, _ = _clocked(td, name, name, n=60)
+            clips[name] = clipmod.Clip(video, Path(td) / f"frames-{name}", extract=False)
+        even = Case("even", clips["even"].video, clips["even"])
+        check("clock" not in clip_block(clips["even"]) and even.clock_said() is None and not any(
+              ln.startswith("The header says") for ln in even.markdown().splitlines()), "an even clip: no clock, no line")
+        case = Case("rounded", clips["rounded"].video, clips["rounded"])
+        check(case.clip.get("clock", {}).get("rate") == "25" and case.clock_said()
+              == "The header says 30 frames a second, but the frames come 25 times a second.", "25 on 30: the line", case.clock_said())
+        case.add("survey", {}, fields=dict(repeated_frames=3, pictures=clipmod.picture_rate(list(range(13, 471, 25)), 1, 470, 25.0)))
+        line = case.clock_said()
+        check(line == ("The header says 30 frames a second, but the frames come 25 times a second. They hold about 24 "
+                       "different pictures a second: one frame in 25 repeats the one before.") and line in case.markdown(),
+              "with the repeats' rhythm: the pictures' own rate too, under the file's line", line)
 
 
 # ---------------------------------------------------------------- cadence
@@ -3643,6 +3896,43 @@ class TurningClip:
         return np.repeat(self.grey(n)[..., None], 3, axis=2)
 
 
+class BodyClip:
+    """A helicopter drawn (the Find benchmark's development part, 2026-11-28: ten helicopters and an airplane listed
+    as several rows at once): a dark body 18 px across and a dark spot 7 px across, 34 px behind it, joined by a dark
+    boom 3 px wide, all of it crossing a textured sky at (3, 0.5) px a frame. With `apart` the boom is left out: two
+    dark spots that fly together with sky between them, two birds side by side. `truth(n)` is the body's centre,
+    `tail(n)` the spot's."""
+    W, H, n0, fps = 540, 300, 1, 30000 / 1001
+    CONTRAST, V, TAIL = -110.0, (3.0, 0.5), (-34.0, -4.0)
+
+    def __init__(self, n1=60, apart=False):
+        from scipy import ndimage
+        self.n1, self.apart = n1, apart
+        rng = np.random.default_rng(5)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 6.0) * 60 + 150
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def truth(self, n):
+        return 120.0 + self.V[0] * (n - 1), 140.0 + self.V[1] * (n - 1)
+
+    def tail(self, n):
+        x, y = self.truth(n)
+        return x + self.TAIL[0], y + self.TAIL[1]
+
+    def grey(self, n):
+        from scipy import ndimage
+        yy, xx = self._yx
+        (x, y), (tx, ty) = self.truth(n), self.tail(n)
+        on = (np.hypot(xx - x, yy - y) <= 9.0) | (np.hypot(xx - tx, yy - ty) <= 3.5)
+        if not self.apart:                          # the boom: within 1.5 px of the segment from the body to the spot
+            u = np.clip(((xx - x) * (tx - x) + (yy - y) * (ty - y)) / ((tx - x) ** 2 + (ty - y) ** 2), 0.0, 1.0)
+            on |= np.hypot(xx - (x + u * (tx - x)), yy - (y + u * (ty - y))) <= 1.5
+        return (self._sky + self.CONTRAST * ndimage.gaussian_filter(on.astype(float), 0.7)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
 class StreakClip(PlantedClip):
     """PR43 drawn (2026-09-27): a small bright thing crossing 20 px a frame over textured ground with bright
     specks, smeared into a dash 16 px long and 3 px across along its motion. No spot size holds it; its
@@ -4736,6 +5026,15 @@ def test_the_object_is_proposed_with_no_marks_to_go_on():
     check(all(np.hypot(t[0] - 150, t[1] - 150) <= 4.0 and 0.7 * d <= t[2] <= 1.4 * d for d, t in sized.items()),
           "asked at the rim of a disc 8 to 72 px across, it answers with the centre and the width",
           ", ".join(f"{d}: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for d, t in sized.items()))
+    # A small faint spot 25-35 px above a large bright field (an airplane over an airfield, IR_AIRPLANE_044 of the Find
+    # benchmark): within reach of the largest rungs, whose response is the field's. Until 2026-11-18 the thing it
+    # "belonged to" was the field, 104 px across and 44 px off, and Find's row went there (method section 72).
+    beside = {(amp, gap): propose.thing_at(60.0 + 100.0 * (yy >= 150 + gap)
+                                           + amp * np.exp(-((xx - 150) ** 2 + (yy - 150) ** 2) / (2 * 1.2 ** 2)), 150.0, 150.0, 1)
+              for amp in (10.0, 20.0) for gap in (25, 35)}
+    check(all(np.hypot(t[0] - 150, t[1] - 150) <= 2.0 and t[2] <= 12.0 for t in beside.values()),
+          "asked at a faint spot beside a large bright field, it answers with the spot, not the field",
+          ", ".join(f"{a:g} grey {g} px: {t[2]:.0f} px, {np.hypot(t[0] - 150, t[1] - 150):.0f} off" for (a, g), t in beside.items()))
 
     # ... and where it ends. PR055's disc drifts into a dark gap between clouds and cannot be seen in it. The chain
     # ran on into the gap, and a later "piece" -- the gap itself, 104 px and still -- was joined on where the disc
@@ -4886,6 +5185,52 @@ def test_the_object_is_proposed_with_no_marks_to_go_on():
     check(inspect.signature(propose.search).parameters["join"].default is True and "join=False" in inspect.getsource(batch),
           "the window's Find and `look --propose` ask the link; `mcdonald batch`, whose rule for one object is its own, does not")
 
+    # One thing found as several parts at once (the benchmark's ten helicopters and an airplane, 2026-11-28): two rows
+    # seen at the same time are parts of one object where each lies inside the other's outline in the picture
+    for apart in (False, True):
+        clip = BodyClip(apart=apart)
+        body = P({n: clip.truth(n) for n in range(5, 46)}, True, 17.0, clip.V, 3.0, 4.0, 120.0, 0.5, 0, score=9.0, seen=41,
+                 frame_size=(clip.W, clip.H))
+        tail = P({n: clip.tail(n) for n in range(12, 56)}, True, 7.0, clip.V, 3.0, 3.0, 130.0, 0.5, 0, score=6.0, seen=44,
+                 frame_size=(clip.W, clip.H))
+        other = P({n: (400.0, 60.0 + n) for n in range(5, 46)}, True, 7.0, (0.0, 1.0), 1.0, 3.0, 40.0, 0.5, 0, score=5.0, seen=41)
+        said = propose.one_outline(clip, body, tail, propose.at_once(body, tail))
+        rows = propose.bodies(clip, [body, tail, other])
+        if not apart:
+            check(said["one"] and said["outlines"] == said["one_patch"] == len(said["frames"]) == propose.BODY_FRAMES
+                  and [r is body for r in rows] == [True, False] and rows[1] is other and body.body == [(5, 45), (12, 55)]
+                  and body.track == {n: clip.truth(n) for n in range(5, 46)} and body.score == 9.0
+                  and "seen as 2 spots at once (frames 5–45, 12–55) inside one outline" in body.describe()
+                  and body.to_dict()["body"] == [[5, 45], [12, 55]] and other.to_dict()["body"] == [[5, 45]],
+                  "a body and a spot joined to it by a boom, seen at the same time: their outlines are one patch on every "
+                  "frame read, so the better row lists both as parts of one object, keeps its own track and score, and the "
+                  "other leaves the list", f"{said}; {[(r.frames[0], r.frames[-1], r.body) for r in rows]}")
+        else:
+            check(not said["one"] and said["outlines"] == len(said["frames"]) and said["one_patch"] == 0 and len(rows) == 3
+                  and body.body is None,
+                  "two dark spots flying together with sky between them stay two rows: each has an outline of its own, and "
+                  "neither holds the other",
+                  f"{said}")
+    found = {}
+    for apart in (False, True):                     # and Find itself, which lists the drawn helicopter's body and tail
+        clip = BodyClip(apart=apart)
+        found[apart] = propose.find(clip, vf.static_masks(clip), procs=0)
+    near = lambda p, f: float(np.median([np.hypot(p.track[n][0] - f(n)[0], p.track[n][1] - f(n)[1]) for n in p.frames]))
+    whole, pair = found[False], found[True]
+    check(len(whole) >= 1 and near(whole[0], clip.truth) < 2.0 and whole[0].body is not None and len(whole[0].body) == 2
+          and not [p for p in whole[1:] if near(p, clip.tail) < 2.0]
+          and len([p for p in pair[:2] if min(near(p, clip.truth), near(p, clip.tail)) < 2.0]) == 2 and all(p.body is None for p in pair),
+          "Find lists the drawn helicopter once, its body's row with the tail as a part, and the two spots with sky between "
+          "them as two rows", f"{[(p.frames[0], p.frames[-1], p.body) for p in whole[:3]]}; {[(p.frames[0], p.frames[-1]) for p in pair[:3]]}")
+    check(propose.at_once(body, P({n: (1.0, 1.0) for n in range(46, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is None
+          and propose.at_once(body, P({n: (1.0, 1.0) for n in range(44, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is None
+          and propose.at_once(body, P({n: (1.0, 1.0) for n in range(43, 60)}, True, 7.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0)) is not None
+          and "seen as 5 spots at once inside one outline in the picture (frames 3–312 in all)" in P(
+              {3: (1.0, 1.0), 312: (2.0, 2.0)}, True, 74.0, (0.0, 0.0), 1.0, 3.0, 1.0, 0.5, 0,
+              body=[(3, 312), (5, 13), (15, 21), (33, 39), (98, 291)]).describe(),
+          f"only rows seen together on {propose.BODY_SHARED} frames or more are asked about; a row of many parts says how "
+          "many, and the frames of all of them")
+
 
 
 def test_a_crawler_in_a_still_scene_is_proposed():
@@ -4953,6 +5298,304 @@ def test_a_crawler_in_a_still_scene_is_proposed():
     check(abs(p.path_px - 89.7) < 0.1 and p.strength() == "strong",
           "scored, a row's path is end to end of all it was lent, and a third of a pixel a frame for 300 frames is motion against the background",
           f"{p.path_px:.1f} px, {p.score:.1f}")
+    # A list made once (`find`) asks what the frame says of a peak -- background all round, the thing it belongs to -- only
+    # of the peaks its things are made of, after the search (method section 73); a list made as it goes asks so too, as
+    # each list is made (section 93; held against every peak asked as its frame is searched in the test that sorts last).
+    # The same list to the bit; and the second crawler, 18 px from the top, is believed there only because the
+    # still pass looked at those frames (EDGE_STILL, where the k pass's border is 30 px), which the asking must know.
+    going = list(propose.search(clip, masks, procs=0, show=True))[-1][2]
+    check(bool(props) and props == going, "the list made once is the list made as it goes, to the bit",
+          f"{len(props)} rows and {len(going)}")
+    bad_still = propose.not_scene(clip, masks, propose.EDGE_STILL)
+    propose._init(clip, bad, propose.K, bad_still, later=True)
+    _, unasked, _, looked = propose._frame(n)
+    propose._init(clip, bad, propose.K, bad_still)
+    _, said, _, _ = propose._frame(n)
+    _, _, asked = propose._in_frame((n, tuple(unasked), looked))
+    check(looked and all(q[5] is None for q in unasked) and asked == said and any(q[11] for q in said),
+          "a frame's peaks asked afterwards are what the frame said of them as it was searched, the still pass's too",
+          f"{len(said)} peaks")
+
+
+class SlowPan:
+    """A camera that follows its target pans under a coarse pixel a second (Svanstrom's, the Find benchmark: over 4 s the
+    pan shows on 337 of 441 development clips): a textured shore with sharp lights on it -- houses, a mast's tip --
+    carried 0.1 px a frame to the right, 30 frames a second, 320 x 256, on a sensor's faint pattern and new noise every
+    frame; and a bird that crosses it at 0.6 px a frame. `lights(n)` are where the lights are, `truth(n)` the bird."""
+    W, H, n0, n1, fps = 320, 256, 1, 240, 30.0
+    PAN = (0.1, 0.0)
+    LIGHTS = ((70.0, 70.0), (110.0, 180.0), (170.0, 125.0), (230.0, 60.0), (240.0, 200.0))
+    BIRD0, BIRDV = (60.0, 140.0), (0.6, -0.15)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(23)
+        H, W = self.H, self.W + 60
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 3.0) * 120 + 90
+        yy, xx = np.mgrid[0:H, 0:W]
+        for x, y in self.LIGHTS:
+            scene = scene + 200 * np.exp(-0.5 * ((xx - x - 30) ** 2 + (yy - y) ** 2) / 1.2 ** 2)
+        self._scene = scene
+        self._pattern = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 1.0) * 3
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def lights(self, n):
+        return [(x + self.PAN[0] * (n - 1), y + self.PAN[1] * (n - 1)) for x, y in self.LIGHTS]
+
+    def truth(self, n):
+        return self.BIRD0[0] + self.BIRDV[0] * (n - 1), self.BIRD0[1] + self.BIRDV[1] * (n - 1)
+
+    def grey(self, n):
+        from scipy import ndimage
+        moved = ndimage.shift(self._scene, (self.PAN[1] * (n - 1), self.PAN[0] * (n - 1)), order=3, mode="nearest")[:, 30:30 + self.W]
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = moved + self._pattern + np.random.default_rng(1000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 60 * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def test_scenery_a_slow_pan_carries_makes_no_row():
+    """A pan of a tenth of a pixel a frame is lost at k (`onto` leaves the neighbours where they were) and in the peak at
+    zero over a second (`still_again`), so the scene was taken as still, and the still pass compared each frame with the
+    frames half a second either side as they were: every sharp thing the pan carries had moved 1.5 px, and made a row
+    that moved against a background held still (the Find benchmark: a shore's houses, a mast's tip, things on the
+    ground that move only with the camera). Over the long reach, 4 s, the pan is 24 px and is measured (`long_again`);
+    the still pass's frames are brought onto the frame's background by it, and it is the background's motion there
+    (method section 95)."""
+    print("\npropose: scenery a slow pan carries makes no row")
+    from mcdonald import propose
+    clip = SlowPan()
+    masks = vf.static_masks(clip)
+    bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+    n = 120
+    check(propose.still_again(clip, n, bad, propose.K) is None, "over a second the pan is not found")
+    v = propose.long_again(clip, n, propose.K, bad)
+    check(v is not None and abs(v[0] - clip.PAN[0]) < 0.015 and abs(v[1] - clip.PAN[1]) < 0.015,
+          "over the long reach it is measured, at its speed",
+          f"({v[0]:+.3f}, {v[1]:+.3f}) px a frame for ({clip.PAN[0]:+.3f}, {clip.PAN[1]:+.3f})" if v else "nothing clear")
+    check(propose.long_again(clip, 10, propose.K, bad) is None, "and not where the clip is too short for the reach before it")
+
+    def on_lights(frames):
+        """Of `frames`, how many have a still-pass peak within 3 px of a light, and the background's speed said on those
+        the still pass looked at."""
+        propose._init(clip, bad, propose.K, bad_still)
+        hit, vbg = 0, []
+        for m in frames:
+            _, pk, vm, looked = propose._frame(m)
+            hit += any(p[11] == 1 and min(np.hypot(p[0] - x, p[1] - y) for x, y in clip.lights(m)) <= 3.0 for p in pk)
+            vbg += [vm] if looked else []
+        return hit, vbg
+
+    frames = list(range(40, 201, 10))
+    hit, vbg = on_lights(frames)
+    check(hit == 0, "the still pass, its frames brought onto the frame's background, has no peak on the lights",
+          f"on {hit} of {len(frames)} frames")
+    check(len(vbg) >= len(frames) // 2 and all(abs(w[0] - clip.PAN[0]) < 0.015 and abs(w[1]) < 0.015 for w in vbg),
+          "and on the frames it looked at, the background moves at the pan's speed",
+          f"{len(vbg)} of {len(frames)} frames, {min(w[0] for w in vbg):+.3f} to {max(w[0] for w in vbg):+.3f} px a frame" if vbg else "none")
+    near = lambda p, where: float(np.median([min(np.hypot(p.track[m][0] - x, p.track[m][1] - y) for x, y in where(m))
+                                             for m in p.frames])) < 3.0
+    props = propose.find(clip, masks, procs=0)
+    lit = [p for p in props if near(p, clip.lights)]
+    check(not lit, "no row is on a light", f"{len(props)} rows, {len(lit)} on a light")
+    check(bool(props) and near(props[0], lambda m: [clip.truth(m)]), "the bird is the first row",
+          f"first row frames {props[0].frames[0]}-{props[0].frames[-1]}" if props else "no rows")
+    # Taken back out (no pan measured: the still pass's frames as they were, and the background said still): the lights
+    # make rows. On the CPU (`ON_CARD`): the card's search measures the pan with its own code, which this does not reach.
+    long0, card0 = propose.long_again, propose.ON_CARD
+    propose.long_again, propose.ON_CARD = (lambda *a: None), False
+    try:
+        hit0, vbg0 = on_lights(frames)
+        lit0 = [p for p in propose.find(clip, masks, procs=0) if near(p, clip.lights)]
+    finally:
+        propose.long_again, propose.ON_CARD = long0, card0
+    check(hit0 >= len(frames) // 2 and lit0, "without it the still pass has peaks on the lights, and they make rows",
+          f"peaks on {hit0} of {len(frames)} frames, {len(lit0)} rows on a light")
+
+
+class LoneTarget(SlowPan):
+    """A bare infrared sky held still, a sensor's pattern and new noise every frame, and one bright target that the camera
+    does not quite hold: it drifts 0.17 px a frame (Svanstrom's IR_HELICOPTER_039). Over 4 s it is the sharpest thing
+    that moved, 20 px."""
+    V = (0.17, 0.03)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(29)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 30.0) * 600 + 60
+        self._pattern = (rng.normal(0, 3.0, (self.H, self.W)) + ndimage.gaussian_filter(rng.normal(0, 1.0, (self.H, self.W)), 2.0) * 12.0
+                         + np.tile(rng.normal(0, 2.0, self.W), (self.H, 1)))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def truth(self, n):
+        return 120.0 + self.V[0] * (n - 1), 110.0 + self.V[1] * (n - 1)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = self._sky + self._pattern + np.random.default_rng(2000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 120 * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+
+def test_a_lone_target_is_not_the_background():
+    """Over 4 s the registration has no `below` (a scene's own texture, panning, peaks above the sensor's pattern), so in
+    a bare sky it can take the one bright thing that moved for the background: on the Find benchmark it read
+    IR_HELICOPTER_039's helicopter (0.171 px a frame) as a background moving 0.175, and the helicopter, measured against
+    itself and cancelled out of the still pass, went from first to eleventh. A pan is the background's only where it
+    moves the reach's first frame onto its last better than leaving it (`onto`'s test): the target moved 20 px moves the
+    whole frame's pattern with it, and fits no better (method section 95)."""
+    print("\npropose: a lone target is not the background")
+    from scipy import ndimage
+
+    from mcdonald import propose
+    clip = LoneTarget()
+    masks = vf.static_masks(clip)
+    bad = propose.not_scene(clip, masks)
+    n = 120
+    a, b = propose._long_frames(clip, n, propose.K)
+    dx, dy, clear, below, own = propose.background_shift(clip.grey(a), clip.grey(b), ~bad, down=2, zero=1, peak=True)
+    v = propose._long_speed((dx, dy, clear, below, own), a, b)
+    check(v is not None and abs(v[0] - clip.V[0]) < 0.03 and abs(v[1] - clip.V[1]) < 0.03,
+          "over 4 s the registration alone finds the target's motion, standing clear",
+          f"({v[0]:+.3f}, {v[1]:+.3f}) px a frame, clear {clear:.1f}" if v else f"nothing (clear {clear:.1f})")
+    moved = ndimage.shift(clip.grey(a), (dy, dx), order=1, mode="nearest")
+    check(not propose._fits(clip.grey(b), moved, clip.grey(a), ~bad), "the frame moved by it fits the other no better")
+    check(propose.long_again(clip, n, propose.K, bad) is None, "so it is not the background's motion")
+    props = propose.find(clip, masks, procs=0)
+    near = lambda p: float(np.median([np.hypot(p.track[m][0] - clip.truth(m)[0], p.track[m][1] - clip.truth(m)[1]) for m in p.frames])) < 3.0
+    check(bool(props) and near(props[0]) and props[0].against_background > 0.1,
+          "and the target is the first row, moving against a background held still",
+          f"{len(props)} rows; first moves {props[0].against_background:.2f} px a frame against it" if props else "no rows")
+    fits0 = propose._fits
+    propose._fits = lambda *a: True                     # the test taken out
+    try:
+        v0 = propose.long_again(clip, n, propose.K, bad)
+    finally:
+        propose._fits = fits0
+    check(v0 is not None, "without the test the target's motion is taken for the background's",
+          f"({v0[0]:+.3f}, {v0[1]:+.3f})" if v0 else "nothing")
+
+
+class Hoverer(PlantedClip):
+    """Svanström's situation (the Find benchmark, 2026-11-19): a camera that follows its target holds a distant aircraft
+    near still on the image, in a featureless sky. 30 frames a second, 320 x 256, a spot 5 px across, 80 grey levels at its peak, that moves
+    0.04 px a frame (1.2 px a second) for the whole clip, on a sensor's pattern and noise (as `Crawler`'s). Over 2k
+    frames and over half a second it has not moved clear of itself; over 2 s it has. `truth(n)` is its centre."""
+    W, H, n0, fps = 320, 256, 1, 30.0
+    P0, CONTRAST = (150.0, 110.0), 80
+
+    def __init__(self, v=(0.04, 0.015), n1=240):
+        super().__init__(v=v, n1=n1, seen=range(1, n1 + 1))
+        from scipy import ndimage
+        rng = np.random.default_rng(11)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 30.0) * 600 + 60       # a smooth gradient
+        self._pattern = (rng.normal(0, 3.0, (self.H, self.W)) + ndimage.gaussian_filter(rng.normal(0, 1.0, (self.H, self.W)), 2.0) * 12.0
+                         + np.tile(rng.normal(0, 2.0, self.W), (self.H, 1)))
+        self._noise = rng.normal(0, 2.0, (n1 + 1, self.H, self.W)).astype(np.float32)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = self._sky + self._pattern + self._noise[n] + self.CONTRAST * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2)
+        return g.astype(np.float32)
+
+
+def test_a_spot_the_camera_holds_still_is_proposed():
+    """The Find benchmark's largest class of misses (method sections 72 and 90): a distant airplane or a hovering
+    helicopter that a following camera holds still in a bare sky moves 0.03 to 0.1 px a frame. Neither the double
+    difference at k nor the still pass over half a second sees it; a third residual over 2 s (`long_peaks`) does, where
+    the scene holds still, and its rows are kept only where they are a spot with background all round them."""
+    print("\npropose: a spot a following camera holds still, seen over 2 s")
+    from mcdonald import propose
+    clip = Hoverer()
+    masks = vf.static_masks(clip)
+    near = {n: [p for p in propose._frame_peaks(clip, masks, n) if np.hypot(p[0] - clip.truth(n)[0], p[1] - clip.truth(n)[1]) <= 3.0]
+            for n in range(70, 171, 10)}
+    check(not any(p[11] < 2 for pk in near.values() for p in pk), "over 2 frames and over half a second either side, it leaves nothing above the floor",
+          f"on none of {len(near)} frames")
+    got = [max(p[2] for p in pk if p[11] == 2) for pk in near.values() if any(p[11] == 2 for p in pk)]
+    check(len(got) >= 0.7 * len(near) and min(got) > 6, "over 2 s either side, the long pass has it, and marks the peak as its own (2)",
+          f"on {len(got)} of {len(near)} frames, {min(got):.0f} to {max(got):.0f} grey levels" if got else "on none")
+    on = lambda p: p is not None and float(np.median([np.hypot(p.track[m][0] - clip.truth(m)[0], p.track[m][1] - clip.truth(m)[1])
+                                                      for m in p.frames])) < 2.0
+    props = propose.find(clip, masks, procs=0)
+    first = props[0] if props else None
+    if check(on(first), "it is the first row, on its path", f"{len(props)} rows"):
+        check(first.residual == 2 and first.frames[-1] - first.frames[0] >= 120 and first.all_round >= (propose.LONG_SPOT or 0.0),
+              "a row of the long pass, for most of the clip, and a spot with background all round it",
+              f"residual {first.residual}, frames {first.frames[0]}-{first.frames[-1]}, all round {first.all_round:.2f}")
+        check(abs(first.velocity[0] - clip.V[0]) < 0.03 and abs(first.velocity[1] - clip.V[1]) < 0.03, "at its velocity",
+              f"({first.velocity[0]:+.3f}, {first.velocity[1]:+.3f}) for ({clip.V[0]:+.3f}, {clip.V[1]:+.3f})")
+    long0, card0 = propose.long_peaks, propose.ON_CARD
+    # the long pass taken out (in this process, procs=0, on the CPU: the card's search has its own long pass)
+    propose.long_peaks, propose.ON_CARD = (lambda *a: []), False
+    try:
+        without = propose.find(clip, masks, procs=0)
+    finally:
+        propose.long_peaks, propose.ON_CARD = long0, card0
+    check(not any(on(p) for p in without), "without the long pass it is on no row", f"{len(without)} rows")
+    # The long pass's rows are held to what it is for: a spot. Its residual over 2 s has a peak on every edge that drifts
+    # or flickers (a treeline, waves, a roofline under a slow pan); there all round is near 0 (method section 90).
+    kept = lambda all_round, residual: propose.order([[list(range(10, 140)), [
+        (100.0 + 0.02 * m, 80.0, 20.0, 5.0, 1, all_round, 100.0 + 0.02 * m, 80.0, 7.4, all_round, 9.0, residual) for m in range(10, 140)],
+        (0.02, 0.0), 1]], {m: [] for m in range(150)}, {m: (0.0, 0.0) for m in range(150)}, {}, {})
+    check(len(kept(0.6, 2)) == 1 and not kept(0.1, 2) and len(kept(0.1, 1)) == 1,
+          "a row of the long pass is listed when it is a spot, and not when it is an edge; a row of the still pass either way")
+
+
+def test_a_drift_read_off_the_slope_of_the_peak_at_zero_is_no_drift():
+    """`still_again` leaves out the shifts within a coarse pixel of none, where what stays on the sensor peaks, and
+    reads the background's drift from the highest of what is left. Where the peak at zero spreads past that pixel (a
+    real drift of a coarse pixel or less merged with the sensor's peak), the highest of what is left is its slope, not a
+    peak: on seven of the Find benchmark's infrared videos it was read as a drift of 2 coarse px a second on every frame
+    (IR_HELICOPTER_010: 1.0 at zero, 0.88 one row down, 0.25 two), the scene was called drifting, and the still passes
+    never ran. A shift is now a peak only where it is a local maximum of the correlation surface (method sections 72 and
+    95)."""
+    print("\npropose: the slope of the peak at zero is not a drift")
+    from scipy import ndimage
+
+    from mcdonald import propose
+    rng = np.random.default_rng(5)
+    H, W = 256, 320
+    scene = ndimage.gaussian_filter(rng.normal(0, 1, (H + 8, W + 8)), 2.0) * 40
+    pattern = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 1.0) * 60
+    a = scene[4:4 + H, 4:4 + W] + pattern + rng.normal(0, 1.0, (H, W))
+    b = scene[2:2 + H, 4:4 + W] + pattern + rng.normal(0, 1.0, (H, W))           # the scene 2 px down: one coarse pixel
+    ok = np.ones((H, W), bool)
+    found = propose.background_shift(a, b, ok, down=2, zero=1)
+    dx0, dy0, clear0, below0 = found
+    check(clear0 >= propose.CLEAR and abs(dy0) >= 3.0,
+          "the highest shift left is two coarse pixels down, on the slope of the peak at zero, and stands clear",
+          f"({dx0:+.1f}, {dy0:+.1f}) px, clear {clear0:.1f}")
+    found1 = propose.background_shift(a, b, ok, down=2, zero=1, peak=True)
+    check(found1[:4] == found and found1[4] is False, "asked whether it is a peak of its own: the same reading, and no",
+          f"{found1[4]}")
+    v0 = propose._still_speed(found, 0, 30)
+    again, sloped = propose._still_reading(found1, 0, 30)
+    check(v0 is not None and again is None and sloped,
+          "a drift the second would have read from it (over 30 frames) is no drift, and said to be the slope",
+          f"read as ({v0[0]:+.3f}, {v0[1]:+.3f}) px a frame" if v0 else "no drift read")
+
+    # Where that is so, the long pass looks and the still pass does not (method section 95): on frames M4 alone opened,
+    # the still pass's rows were scenery and raised the visible clips' output on nothing by a sixth.
+    clip = Hoverer()
+    masks = vf.static_masks(clip)
+    reading0, still0, called = propose._still_again2, propose.still_peaks, []
+    propose.still_peaks = lambda *args: called.append(args[1]) or still0(*args)
+    try:
+        for sloped in (True, False):
+            propose._still_again2 = lambda *args, s=sloped: (None, s)
+            called.clear()
+            pk = propose._frame_peaks(clip, masks, 120)
+            check(bool(called) is not sloped and any(p[11] == 2 for p in pk),
+                  "a frame whose drift was the slope: the long pass looks, the still pass does not" if sloped else
+                  "a frame held still: both slow passes look", f"still pass called {len(called)}, long-pass peaks {sum(p[11] == 2 for p in pk)}")
+    finally:
+        propose._still_again2, propose.still_peaks = reading0, still0
+
 
 def _pid(x):
     import os
@@ -6017,8 +6660,11 @@ def test_zz_integrity_near_the_picture_edge_reads_no_window_off_it():
 
 def numbers_no_field_holds(finding, fields, fixed=("Unit slope with noise in both gives slopes of r and 1/r.",)):
     """The numbers a test's sentence prints that none of its fields is, at the digits printed: [] where every one is
-    held. `fixed` are the sentence's own words with a digit in them."""
+    held. `fixed` are the sentence's own words with a digit in them. A number given to three significant figures
+    (`integrity.three_figures`, the shake test's inverse slope since 2026-11-19) is held by a field so rounded: "1230"
+    by 1234.5."""
     import re
+    from mcdonald.integrity import three_figures
     text = finding
     for words in fixed:
         text = text.replace(words, "")
@@ -6026,7 +6672,7 @@ def numbers_no_field_holds(finding, fields, fixed=("Unit slope with noise in bot
     missing = []
     for tok in re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?", text):
         places = len(tok.split(".")[1]) if "." in tok else 0
-        if not any(f"{v:.{places}f}" == tok.lstrip("+") for v in values):
+        if not any(f"{v:.{places}f}" == tok.lstrip("+") or three_figures(v) == tok.lstrip("+") for v in values):
             missing.append(tok)
     return missing
 
@@ -6095,6 +6741,22 @@ def test_with_both_axes_the_shake_test_keeps_every_number_it_prints():
     v, txt, d, _ = integrity.t_shake(o, bg, set(), set())
     check(v == integrity.NOP and d == {"frames": 28} and numbers_no_field_holds(txt, d) == [],
           "under 40 usable frames: no power, and the count it prints is a field", txt)
+    # 4. the inverse slope in words to three significant figures (the maintainer's decision 7, 2026-11-19): one over a fit
+    # near a zero correlation, it differed between the card and the CPU in its fifth or sixth figure (method section 74);
+    # the pairs below are the card's and the CPU's on PR135 objects 1 and 5 and PR49 (2026-11-18), each now one word
+    o, bg = drawn(n, acc, seen)
+    v, txt, d, _ = integrity.t_shake(o, bg, set(), set())
+    s2 = d["slope_inverse_y"]
+    words = integrity.three_figures
+    check(f"slopes {d['slope_y']:.2f} and {words(s2)} (N = " in txt and len(words(s2).lstrip("-").replace(".", "").lstrip("0")) == 3
+          and f"{s2:.2f}" not in txt,
+          "the shake test's sentence gives the inverse slope to three significant figures, its field to the last bit",
+          f"{s2!r} -> {words(s2)}")
+    pairs = ((-646.25, -646.23, "-646"), (-780.73, -780.71, "-781"), (804.93, 804.94, "805"), (448.65, 448.63, "449"))
+    rest = ((1234.5, "1230"), (0.71234, "0.712"), (-3.5, "-3.50"), (1.2345, "1.23"), (99.96, "100"), (math.inf, "inf"))
+    check(all(words(a) == words(b) == w for a, b, w in pairs) and all(words(x) == w for x, w in rest),
+          "three figures: the card's and the CPU's numbers of 2026-11-18 print the same word; no exponent, trailing zeros kept",
+          ", ".join(words(a) for a, _, _ in pairs) + "; " + ", ".join(words(x) for x, _ in rest))
 
 
 # IR_DRONE_059 of the labelled infrared set (Svanström et al. 2021), its 316 pairs of frames as `flicker.pictures` read
@@ -6606,6 +7268,906 @@ def test_zzz_flicker_says_the_band_it_listened_in():
           and flicker.listened_why(b, who="the test", plain=True).endswith("The test cannot tell which, so a rhythm faster than "
                                                                            "4.0 times a second may have gone unseen."),
           "a band that is not cut short has no why; the report's words for one that is speak of a rhythm, times a second")
+
+
+
+def _gs_drawn_video(path, frames=90, size="320x240", seed=1, bframes=2):
+    """A drawn H.264 video with B frames (reordered: the order shown is not the order decoded), noise in every frame so
+    that no two frames are alike: for the checks that decoding fewer frames, or on threads, gives the same bytes."""
+    import subprocess
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    f"testsrc2=size={size}:rate=30,noise=alls=20:allf=t+u:all_seed={seed}", "-frames:v", str(frames),
+                    "-c:v", "libx264", "-g", "12", "-bf", str(bframes), "-pix_fmt", "yuv420p", str(path)], check=True)
+
+
+def test_decoding_stops_at_the_windows_last_frame():
+    """2026-11-18 (gpu-speed): a window's frames, and its luma planes, are extracted with ffmpeg told how many to write
+    (`-frames:v`), so that it stops at the window's last frame instead of decoding the rest of the video and dropping
+    it (PR113's frames 380-440: 4,851 frames after the window, 3.7 s of a 41-s case on the graphics card). The files
+    are the same, byte for byte, as the extraction without it writes; a window that runs past the clip's end still ends
+    where the clip does."""
+    print("\ndecoding: the extraction stops at the window's last frame")
+    import subprocess
+    import tempfile
+    from mcdonald.clip import Clip, every_frame
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = td / "drawn.mp4"
+        _gs_drawn_video(v)
+        c = Clip(v, td / "frames", 20, 41)
+        old = td / "old"
+        old.mkdir()
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-vf", "select='between(n,19,40)'", *every_frame(),
+                        "-start_number", "20", str(old / c.pat)], check=True)
+        made = sorted(p.name for p in (td / "frames").glob("f*.png"))
+        same = made == sorted(p.name for p in old.glob("f*.png")) and all(
+            (td / "frames" / m).read_bytes() == (old / m).read_bytes() for m in made)
+        check(same and len(made) == 22, "the window's frames are the ones the whole decode wrote, byte for byte",
+              f"{len(made)} frames, {made[0]} to {made[-1]}")
+        c.extract_luma()
+        lold = td / "lold"
+        lold.mkdir()
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(v), "-vf", "select='between(n,19,40)',extractplanes=y",
+                        *every_frame(), "-pix_fmt", "gray", "-start_number", "20", str(lold / c.pat)], check=True)
+        lmade = sorted(p.name for p in (td / "frames" / c.LUMA).glob("f*.png"))
+        check(lmade == made and all((td / "frames" / c.LUMA / m).read_bytes() == (lold / m).read_bytes() for m in lmade),
+              "and so are its luma planes")
+        asked = []
+        real = subprocess.run
+        try:
+            subprocess.run = lambda cmd, *a, **k: (asked.append(list(cmd)), real(cmd, *a, **k))[1]
+            Clip(v, td / "again", 30, 35)
+        finally:
+            subprocess.run = real
+        ext = [a for a in asked if a[:1] == ["ffmpeg"]]
+        check(ext and "-frames:v" in ext[-1] and ext[-1][ext[-1].index("-frames:v") + 1] == "6",
+              "ffmpeg is told to stop after the window's 6 frames", " ".join(ext[-1][-6:]) if ext else "no ffmpeg run")
+        tail = Clip(v, td / "tail", 80, 120)
+        check(tail.n1 == 90 and tail.extracted() and len(list((td / "tail").glob("f*.png"))) == 11,
+              "a window past the clip's end still ends at its last frame", f"n1 {tail.n1}")
+
+
+def _sk_clip(path, kind):
+    """A drawn H.264 clip for the seek's checks (method section 86), noise in every frame so that no two are alike:
+    "closed" (B frames, a key frame where x264 chooses), "open" (open GOPs: the key frames are I frames that are not IDR,
+    with B frames shown before them that refer to the GOP before), "vfr" (B frames, the time between frames uneven: three
+    gaps of 0.4 to 1.4 s), "cut" (the closed clip copied from 1.1 s on, so that its edit list discards the frames before
+    that which its first key frame's GOP holds), "mpeg4" (MPEG-4 part 2 in AVI: a kind a seek was not held on)."""
+    import subprocess
+    src = f"testsrc2=size=320x240:rate=30,noise=alls=20:allf=t+u:all_seed={2 if kind == 'vfr' else 1}"
+    base = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-frames:v", "150"]
+    if kind == "open":
+        cmd = base + ["-c:v", "libx264", "-g", "24", "-bf", "3", "-x264-params", "open-gop=1:keyint=24:min-keyint=24:scenecut=0",
+                      "-pix_fmt", "yuv420p", str(path)]
+    elif kind == "vfr":
+        cmd = base + ["-vf", "settb=1/90000,setpts='N*3003+if(gte(N,40),40000,0)+if(gte(N,80),123457,0)+if(gte(N,81),77,0)'",
+                      "-fps_mode", "passthrough", "-c:v", "libx264", "-g", "12", "-bf", "2", "-pix_fmt", "yuv420p", str(path)]
+    elif kind == "mpeg4":
+        cmd = base + ["-c:v", "mpeg4", "-g", "12", "-bf", "2", "-q:v", "4", str(path)]
+    else:
+        whole = path.with_name(path.stem + "_whole.mp4") if kind == "cut" else path
+        subprocess.run(base + ["-c:v", "libx264", "-g", "12", "-bf", "2", "-pix_fmt", "yuv420p", str(whole)], check=True)
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "1.1", "-i", str(whole), "-c", "copy", str(path)] if kind == "cut" else None
+    if cmd:
+        subprocess.run(cmd, check=True)
+    return path
+
+
+def _sk_select(v, a, b, out, luma=False, pat="f%05d.png"):
+    """Frames a..b as dev-0.6 e05b870's `Clip.extract` (or `extract_luma`) wrote them, its command verbatim: selected by
+    their count from the video's first frame."""
+    import subprocess
+    from mcdonald.clip import every_frame
+    out.mkdir(parents=True, exist_ok=True)
+    if luma:
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(v), "-vf", f"select='between(n,{a - 1},{b - 1})',extractplanes=y",
+                        *every_frame(), "-pix_fmt", "gray", "-frames:v", str(b - a + 1), "-start_number", str(a), str(out / pat)], check=True)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-vf", f"select='between(n,{a - 1},{b - 1})'", *every_frame(),
+                        "-frames:v", str(b - a + 1), "-start_number", str(a), str(out / pat)], check=True)
+    return out
+
+
+def _sk_same(x, ref, a, b, pat="f%05d.png"):
+    """Whether folder x holds frames a..b under the names folder `ref` holds them (and `ref` nothing else), byte for byte;
+    x may hold other frames as well."""
+    want = {pat % n for n in range(a, b + 1)}
+    have = {p.name for p in Path(ref).glob("*.png")}
+    return have == want and all((Path(x) / m).is_file() and (Path(x) / m).read_bytes() == (Path(ref) / m).read_bytes() for m in want)
+
+
+def _sk_keys(v):
+    """The decoded frames' numbers (from 1) that are key frames, as ffprobe gives them, and how many frames there are."""
+    import subprocess
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=key_frame", "-of", "csv=p=0", str(v)],
+                         capture_output=True, encoding="utf-8").stdout.split()
+    return [i + 1 for i, f in enumerate(out) if f.startswith("1")], len(out)
+
+
+def test_a_window_far_in_is_decoded_from_the_key_frame_before_it():
+    """2026-11-19 (seek, method section 86): a window is extracted by a seek -- decoded from a key frame before it whose
+    number is known, its frames chosen by their own timestamps -- once the video's frames are numbered, and the files are
+    the ones selecting the frames by their count from the first frame writes (dev-0.6 e05b870's command), byte for byte
+    and by name: on B frames, an uneven time between frames, and an edit list that discards frames; windows on a key
+    frame, just before and just after one, one frame long, over several GOPs, past the end of what is numbered, and the
+    last frames; and the luma planes. On open GOPs the seek does not hold, and select extracts the same files."""
+    print("\nclip: a window far into its video, decoded from the key frame before it")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        for kind in ("closed", "open", "vfr", "cut"):
+            v = _sk_clip(td / f"{kind}.mp4", kind)
+            keys, F = _sk_keys(v)
+            cm._numberings.clear()
+            first = cm.Clip(v, td / kind / "first", 60, 70)
+            got = cm.numbering(v)
+            check(first.how.startswith("select") and got is not None and len(got) >= 70 and _sk_same(first.dir, _sk_select(v, 60, 70, td / kind / "r"), 60, 70),
+                  f"{kind}: the first window is selected by its count, the same files, and numbers the frames to its end",
+                  f"{first.how}; {len(got or ())} numbered")
+            inside = [k for k in keys if 12 <= k <= 60][-1]
+            past = [k for k in keys if k > 75][0]
+            wins = [(inside, inside), (inside - 1, inside - 1), (inside + 1, inside + 1), (inside, inside + 5), (inside - 1, inside + 5),
+                    (inside + 1, inside + 9), (inside - 3, min(F, inside + 40)), (past, past + 6), (past + 1, past + 1), (F - 4, F), (F, F)]
+            # An open GOP's key frame is an I frame that is not IDR: decoded from it, the decoder says it cannot find the
+            # frames before it that the GOP's first B frames refer to ("mmco: unref short failure"), and a seek that ffmpeg
+            # said anything on is not used. The first window falls back to select, and the video's later ones are selected.
+            want = "select" if kind == "open" else "seek"
+            fails, hows = [], []
+            for i, (a, b) in enumerate(wins):
+                c = cm.Clip(v, td / kind / f"w{i}", a, b)
+                hows.append(c.how)
+                if not c.how.startswith(want) or not _sk_same(c.dir, _sk_select(v, a, b, td / kind / f"r{i}"), a, b):
+                    fails.append(f"{a}-{b} {c.how}")
+            check(not fails, f"{kind}: {len(wins)} windows " + ("selected" if kind == "open" else "sought")
+                  + ", each the files select writes, byte for byte and by name", "; ".join(fails) or f"key frames {keys[:6]}..., {F} frames")
+            if kind == "open":
+                check(hows[0] == "select (the seek did not give exactly these frames)"
+                      and all(h == "select (a seek did not hold on this video earlier in this process)" for h in hows[1:]),
+                      "open: the first seek did not hold, and the video's later windows were not tried", hows[0])
+            c = cm.Clip(v, td / kind / "lw", inside + 1, inside + 9)
+            c.extract_luma()
+            check(c.how.startswith(want) and _sk_same(c.dir / c.LUMA, _sk_select(v, inside + 1, inside + 9, td / kind / "lr", luma=True),
+                                                      inside + 1, inside + 9),
+                  f"{kind}: and so are a window's luma planes", c.how)
+
+
+def test_a_seek_that_cannot_be_held_is_left_to_select():
+    """2026-11-19 (seek, method section 86): where a seek is not held -- a kind of video it was not checked on, an ffmpeg
+    that cannot print the frames it decodes, a numbering the frames decoded do not bear out, another file at the same
+    path -- the window is extracted by select as before, the same files; a seek asked to stop leaves nothing behind."""
+    print("\nclip: a seek that cannot be held is left to select")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = _sk_clip(td / "drawn.avi", "mpeg4")
+        cm._numberings.clear()
+        cm.Clip(v, td / "a", 60, 70)
+        c = cm.Clip(v, td / "b", 100, 110)
+        check("a seek was not held on" in c.how and cm.numbering(v) is None and _sk_same(c.dir, _sk_select(v, 100, 110, td / "br"), 100, 110),
+              "MPEG-4 part 2 in AVI is selected, and numbered by nothing", c.how)
+        v = _sk_clip(td / "drawn.mp4", "closed")
+        keep = cm._printing
+        try:
+            cm._printing = lambda: False
+            cm.Clip(v, td / "c", 60, 70)
+            c = cm.Clip(v, td / "d", 100, 110)
+            check(c.how.startswith("select") and cm.numbering(v) is None and _sk_same(c.dir, _sk_select(v, 100, 110, td / "dr"), 100, 110),
+                  "an ffmpeg that cannot print what it decodes numbers nothing, and selects", c.how)
+        finally:
+            cm._printing = keep
+        cm.Clip(v, td / "e", 60, 120)
+        key = cm._identity(v)
+        good = cm._numberings[key]
+        cm._numberings[key] = good[:99] + (good[99] + 1,) + good[100:]          # frame 100's timestamp off by one tick
+        c = cm.Clip(v, td / "f", 95, 105)
+        check(c.how == "select (the seek did not give exactly these frames)" and _sk_same(c.dir, _sk_select(v, 95, 105, td / "fr"), 95, 105),
+              "a numbering the decoded frames do not bear out is not used: the window is selected", c.how)
+        c = cm.Clip(v, td / "f2", 112, 114)
+        check(c.how == "select (a seek did not hold on this video earlier in this process)" and _sk_same(c.dir, _sk_select(v, 112, 114, td / "f2r"), 112, 114),
+              "and the video's later windows are selected without trying again", c.how)
+        cm._numberings[key] = good
+        cm._unheld.discard(key)
+        c = cm.Clip(v, td / "g", 100, 110, extract=False)
+        check(c.extract(stop=lambda: True) is False and not c.extracted() and not list(c.dir.glob(".seek-*")),
+              "a seek asked to stop returns False and leaves nothing behind", c.how)
+        check(c.extract() is True and c.how == "seek" and _sk_same(c.dir, _sk_select(v, 100, 110, td / "gr"), 100, 110),
+              "and done again, it is the select's files", c.how)
+        _sk_clip(td / "other.mp4", "vfr").replace(v)                           # another video at the same path
+        check(cm.numbering(v) is None and cm.numbering(v, td / "e") is None,
+              "another file at the same path has no numbering, in the process or in the frames folder")
+        c = cm.Clip(v, td / "h", 100, 110)
+        check(c.how.startswith("select") and _sk_same(c.dir, _sk_select(v, 100, 110, td / "hr"), 100, 110),
+              "and its window is selected", c.how)
+
+
+def test_the_numbering_is_kept_beside_the_frames_for_the_next_process():
+    """2026-11-19 (seek, method section 86): the numbering of a video's frames -- each frame's timestamp, as select decoded
+    them from the first -- is kept in the frames folder, so that a later process seeks: read back it is the same,
+    timestamp for timestamp, also where the time between frames is uneven; it is not another file's."""
+    print("\nclip: the numbering kept beside the frames")
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = _sk_clip(td / "vfr.mp4", "vfr")
+        cm._numberings.clear()
+        cm.Clip(v, td / "frames", 60, 120)
+        mine = cm.numbering(v)
+        key = cm._identity(v)
+        check(cm._numbering_file(td / "frames", key[0]).is_file() and cm._read_numbering(td / "frames", key) == mine and len(mine) >= 120,
+              "kept in the frames folder, and read back the same, timestamp for timestamp", f"{len(mine or ())} frames")
+        steps = (0, 3003, 6006, 46009, 49012, 172469, 172546, 175549, 175550, 178553)
+        cm._write_numbering(td / "x", key, steps)
+        check(cm._read_numbering(td / "x", key) == steps, "uneven steps are read back as written", str(cm._read_numbering(td / "x", key)))
+        check(cm._read_numbering(td / "x", (key[0], key[1] + 1, key[2])) is None, "a file's numbering is not another's")
+        cm._numberings.clear()
+        c = cm.Clip(v, td / "frames", 130, 140)
+        check(c.how == "seek" and _sk_same(c.dir, _sk_select(v, 130, 140, td / "r"), 130, 140),
+              "a later process seeks by it, and writes the select's files", c.how)
+
+
+def test_the_frame_list_is_read_once_beside_the_case_and_is_the_plain_list():
+    """2026-11-18 (gpu-speed): `integrity.frame_list`, every frame's key flag, picture type and packet size (what the
+    container report reads), decodes the whole video. It is now begun as a case starts, read on the CPUs this process may
+    use without the inverse transform and loop filter, and kept for the process: the same list, byte for byte, as one
+    thread decoding everything gives (every PURSUE video and the data folder's other footage, H.264, HEVC, FFV1 and
+    MPEG-1, were checked; here a drawn one with B frames). A file changed at the same path is read again."""
+    print("\nintegrity: the frame list read once, beside the case")
+    import subprocess
+    import tempfile
+    from mcdonald import integrity
+    from mcdonald.clip import Clip
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        v = td / "drawn.mp4"
+        _gs_drawn_video(v, frames=150, bframes=3)
+        plain = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0", str(v)],
+                               capture_output=True, encoding="utf-8").stdout
+        f1 = integrity.frame_list(v)
+        f2 = integrity.frame_list(str(v))
+        got = f1.result()
+        check(got == plain and plain.count("\n") == 150 and "B" in plain,
+              "the list read on threads, the decoder's inverse transform and loop filter skipped, is the plain list byte for byte",
+              f"{got.count(chr(10))} frames")
+        check(f2 is f1, "asked again, it is the one reading: a batch's objects of one video share it")
+        ct = integrity.container_report(Clip(v, td / "frames", 1, 10))
+        types = [ln.split(",") for ln in plain.split()]
+        check(ct["keyframes"] == [i + 1 for i, t in enumerate(types) if t[0] == "1"][:40] and set(ct["mean_bytes"]) == {"I", "P", "B"},
+              "the container report reads its key frames and sizes from it", f"key frames {ct['keyframes'][:5]}")
+        _gs_drawn_video(v, frames=60, seed=2, bframes=0)
+        again = integrity.frame_list(v)
+        check(again is not f1 and again.result().count("\n") == 60, "another file at the same path is read again")
+
+
+def test_gop_is_read_once_a_process_on_threads():
+    """2026-11-18 (gpu-speed): `clip.gop`, the first frames' picture types, is decoded on the CPUs this process may use
+    and kept for the process (`flicker` asks it for every object of a video): the same answer as one thread gives, and
+    each caller has its own copy to keep."""
+    print("\nclip: the GOP read once a process")
+    import subprocess
+    import tempfile
+    from mcdonald import clip as cm
+    with tempfile.TemporaryDirectory() as td:
+        v = Path(td) / "drawn.mp4"
+        _gs_drawn_video(v, frames=120, bframes=2)
+        one = subprocess.run(["ffprobe", "-v", "error", "-skip_loop_filter", "all", "-skip_idct", "all", "-select_streams", "v:0",
+                              "-read_intervals", "%+#600", "-show_frames", "-show_entries", "frame=pict_type", "-of", "csv=p=0", str(v)],
+                             capture_output=True, encoding="utf-8").stdout
+        types = "".join(ln[0] for ln in one.splitlines() if ln[:1] in ("I", "P", "B") and ln[1:2] in ("", ","))
+        calls = []
+        real = subprocess.run
+        try:
+            subprocess.run = lambda cmd, *a, **k: (calls.append(cmd[0]), real(cmd, *a, **k))[1]
+            g1 = cm.gop(v, 30.0)
+            g1["lines_hz"].append(-1.0)
+            g2 = cm.gop(v, 30.0)
+        finally:
+            subprocess.run = real
+        check(g2["types"] == types[:60] and g2["frames_read"] == len(types) == 120 and calls.count("ffprobe") == 1,
+              "the types are one thread's, and the video is read once", f"{calls.count('ffprobe')} readings, {g2['types'][:16]}")
+        check(-1.0 not in g2["lines_hz"], "a caller's changes to its answer are its own")
+
+
+def test_the_high_pass_in_a_box_is_the_whole_frames():
+    """2026-11-18 (gpu-speed): `integrity.t_pattern` high-passes each frame only in a box about the object
+    (`_high_passed`), not the whole frame: SciPy's filter sums each pixel's own taps in their order whatever the array
+    is, and a box that meets the picture's edge is cut there, so every pixel of the box is the whole frame's to the
+    last bit -- in the middle, at every edge and in the corners."""
+    print("\nintegrity: the high pass in a box")
+    from scipy import ndimage
+    from mcdonald import integrity
+    rng = np.random.default_rng(20261118)
+
+    class Frames:
+        H, W = 300, 420
+
+        def __init__(self):
+            self.g = {n: (rng.normal(128, 40, (self.H, self.W))).astype(np.float32) for n in range(3)}
+
+        def grey(self, n):
+            return self.g[n]
+    c = Frames()
+    whole = {n: g - ndimage.gaussian_filter(g, integrity.HIGH_PASS_SIGMA) for n, g in c.g.items()}
+    places = [(210, 150, 80), (5, 5, 30), (414, 295, 30), (100, 3, 90), (3, 200, 120), (419, 0, 40), (200, 150, 400), (60, 250, 64)]
+    apart, n_px = [], 0
+    for k, (x, y, reach) in enumerate(places):
+        n = k % 3
+        g, hp, top, left = integrity._high_passed(c, n, x, y, reach)
+        sl = (slice(top, top + hp.shape[0]), slice(left, left + hp.shape[1]))
+        n_px += hp.size
+        want = (slice(max(0, y - reach), min(c.H, y + reach + 1)), slice(max(0, x - reach), min(c.W, x + reach + 1)))
+        if not (np.array_equal(hp, whole[n][sl]) and np.array_equal(g, c.g[n][sl]) and sl == want):
+            apart.append((x, y, reach))
+    check(not apart, f"every pixel of every box is the whole frame's to the last bit ({len(places)} boxes, {n_px} pixels)", str(apart))
+
+
+def _gs2_beating_video(path, n_fr=170, W=480, H=320, seed=7, beat=0.3, hz=10.0):
+    """A drawn H.264 video of one bright point crossing a smooth sky, its brightness beating `beat` of itself at `hz`, coded
+    with B frames as a sensor's clip is: for the encoding control's dots, which need a real video to repeat the coding of.
+    Returns the point's track."""
+    import subprocess
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:H, 0:W]
+    pos = {n: (120.0 + 0.6 * n, 140.0 + 0.25 * n) for n in range(1, n_fr + 1)}
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}", "-framerate",
+           "30000/1001", "-i", "-", "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "60", "-bf", "3",
+           "-b_strategy", "0", "-x264-params", "b-adapt=0:scenecut=0", "-b:v", "1500k", str(path)]
+    pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    base = 70 + 6 * np.sin(xx / 37.0) * np.cos(yy / 53.0)
+    for n in range(1, n_fr + 1):
+        x, y = pos[n]
+        a = 110 * (1 + beat * np.sin(2 * np.pi * hz * (n - 1) * 1001 / 30000))
+        img = base + rng.normal(0, 2.0, (H, W)) + a * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.3 ** 2))
+        pr.stdin.write(np.clip(np.round(img), 0, 255).astype(np.uint8).tobytes())
+    pr.stdin.close()
+    pr.wait()
+    return pos
+
+
+def test_the_encoding_dots_begun_ahead_are_the_dots_made_in_line():
+    """2026-11-18 (gpu-speed2, method section 79): the encoding control's dots (`planted.dots`, libx264 on one thread,
+    7-10 s of a bird object under the paper's rule) are begun in a thread of their own where the flicker stage will ask
+    for them: at the case's start (`flicker.ahead`) or at the stage's, beside its curves (`planted.begin`). The stage
+    takes them only where it asks with exactly the arguments they were begun with (`planted.taken`): the same dots to the
+    last digit as made in line, and the same line said, where it was said. Asked with anything else -- another
+    aperture, a position moved by a hair, another opening of the clip -- it makes its own in line, as before. Dots nobody
+    will read are ended (`planted.drop`). And the stage itself, under the paper's rule, says and finds the same whether
+    the dots were made in line, begun beside its curves, or begun before it."""
+    print("\nflicker: the encoding control's dots begun ahead")
+    import json
+    import tempfile
+    import threading
+    from mcdonald import flicker, planted, forensics as vf
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    ran = []
+    real_dots = planted.dots
+
+    def dots(*a, **k):                                     # which thread made each set of dots
+        ran.append(threading.current_thread().name)
+        return real_dots(*a, **k)
+    with tempfile.TemporaryDirectory(prefix="mcdonald-gs2-") as td:
+        td = Path(td)
+        video = td / "drawn.mp4"
+        pos = _gs2_beating_video(video)
+        clip = vf.Clip(video, td / "frames", 1, 170)
+        ap = flicker.fixed("4,7,10")
+        said0, said1 = [], []
+        D0 = planted.dots(clip, pos, dark=False, ap=ap, say=said0.append)
+        planted.dots = dots
+        try:
+            planted.begin(clip, pos, dark=False, ap=ap)
+            other = vf.Clip(video, td / "frames", 1, 170)
+            moved = dict(pos)
+            moved[90] = (moved[90][0] + 1e-9, moved[90][1])
+            check(planted.taken(clip, pos, dark=False, ap=flicker.fixed("4,7,11")) is None
+                  and planted.taken(clip, moved, dark=False, ap=ap) is None and planted.taken(other, pos, dark=False, ap=ap) is None
+                  and planted.taken(clip, pos, dark=True, ap=ap) is None,
+                  "asked with another ring, a position moved by 1e-9 px, another opening of the clip or the other polarity, "
+                  "nothing begun is given")
+            b = planted.taken(clip, pos, dark=False, ap=ap)
+            D1 = b.take(said1.append) if b is not None else {}
+            check(b is not None and ran == ["mcdonald-planted"] and planted.taken(clip, pos, dark=False, ap=ap) is None,
+                  "asked with the arguments they were begun with, the dots made in their own thread are given, once", str(ran))
+            check(json.dumps(D1, sort_keys=True) == json.dumps(D0, sort_keys=True) and said1 == said0 and len(said0) == 1,
+                  "they are the dots made in line to the last digit, and what was said is said when they are taken",
+                  f"{len(D1.get('before', []))} dots; said {said1}")
+            planted.begin(clip, pos, dark=False, ap=ap)
+            begun = planted._begun[0]
+            planted.drop(clip)
+            gone = begun.done.result(timeout=60)
+            check(begun.cancel.is_set() and not planted._begun and planted.taken(clip, pos, dark=False, ap=ap) is None
+                  and (gone.get("skipped") or "").startswith("cancelled"),
+                  "dropped, the begun dots are ended before they are done and are never given", str(gone.get("skipped")))
+            # the stage itself: in line, begun beside its curves, begun before it
+            got = {}
+            for how in ("in line", "beside", "ahead"):
+                ran.clear()
+                said = []
+                real_begin = planted.begin
+                if how == "in line":
+                    planted.begin = lambda *a, **k: None
+                try:
+                    c = vf.Clip(video, td / "frames", 1, 170)
+                    if how == "ahead":
+                        flicker.ahead(c, pos, dark=False, aperture="4,7,10", rule="paper")
+                    f = flicker.measure(c, {"object": pos}, say=said.append, aperture="4,7,10", rule="paper")
+                finally:
+                    planted.begin = real_begin
+                got[how] = (json.dumps(f.fields, sort_keys=True, default=str), said, list(ran), f.fields.get("encoding"))
+            line, beside, ahead = got["in line"], got["beside"], got["ahead"]
+            check(line[3] is not None and line[2] == ["MainThread"] and beside[2] == ["mcdonald-planted"]
+                  and ahead[2] == ["mcdonald-planted"],
+                  "under the paper's rule the stage asks for the control; made in line, or once in a thread of their own "
+                  "whether begun beside the curves or before the stage", f"{line[2]} / {beside[2]} / {ahead[2]}")
+            check(line[0] == beside[0] == ahead[0] and line[1] == beside[1] == ahead[1],
+                  "and the stage finds and says the same, field for field and line for line, all three ways",
+                  f"{len(line[1])} lines said")
+            try:
+                bad = flicker.ahead(clip, pos, aperture="four", rule="paper")
+            except Exception as e:                          # an aperture the stage cannot read is the stage's to report
+                bad = e
+            check(bad is False and not planted._begun and flicker.ahead(clip, pos, aperture="4,7,10", rule="stage") is False,
+                  "nothing is begun for an aperture that cannot be read (the stage says so, as ever) or under the stage's "
+                  "own rule, and the case is not stopped by it", repr(bad))
+        finally:
+            planted.dots = real_dots
+            planted.drop()
+
+
+def test_a_stopped_run_ends_its_frame_list():
+    """2026-11-18 (gpu-speed2, method section 80): the frame list (`integrity.frame_list`, the whole video decoded by
+    ffprobe, begun as a case starts) asks the run's `stop` while it reads. Stopped, ffprobe is ended at once rather than
+    left to decode to the video's end, the reading says it was stopped, and it is forgotten, so that the next run to
+    ask reads the whole list again -- the plain list, as ever. One still reading as the process exits is ended then,
+    and what it had read is not taken for the list."""
+    print("\nintegrity: a stopped run ends its frame list")
+    import subprocess
+    import tempfile
+    import threading
+    import time
+    from mcdonald import integrity
+    from mcdonald.progress import Stopped
+    with tempfile.TemporaryDirectory() as td:
+        v = Path(td) / "long.mp4"
+        _gs_drawn_video(v, frames=1500, size="640x360", seed=3, bframes=2)
+        plain = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "frame=key_frame,pict_type,pkt_size", "-of", "csv=p=0", str(v)], capture_output=True, encoding="utf-8").stdout
+        poll, integrity.LISTING_POLL = integrity.LISTING_POLL, 0.01
+        try:
+            t0 = time.time()
+            f = integrity.frame_list(v, stop=lambda: True)
+            try:
+                f.result(timeout=60)
+                stopped = False
+            except Stopped:
+                stopped = True
+            took = time.time() - t0
+            check(stopped and not integrity._listing, "stopped, the reading ends at once and says so; no ffprobe is left running",
+                  f"{took:.2f} s")
+            again = integrity.frame_list(v, stop=lambda: False)
+            check(again is not f and again.result(timeout=120) == plain and plain.count("\n") == 1500,
+                  "asked again, the list is read anew, the whole plain list")
+            # as the process exits: ended, and what it had read is not the list
+            got = {}
+            th = threading.Thread(target=lambda: got.update(out=integrity._listed(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=key_frame,pict_type,pkt_size",
+                 "-of", "csv=p=0", str(v)])))
+            th.start()
+            while th.is_alive() and not integrity._listing:
+                time.sleep(0.001)
+            integrity._end_listing()
+            th.join(60)
+            check("out" in got and got["out"] is None and not integrity._listing,
+                  "ended as the process exits, the reading gives nothing rather than the part it had read",
+                  str(None if got.get("out") is None else len(got["out"])))
+        finally:
+            integrity.LISTING_POLL = poll
+
+
+def test_each_candidate_read_beside_the_tether_pass_is_as_before():
+    """2026-11-18 (gpu-speed2, method section 79): `tether.examine` looks at every candidate at its own offset on every
+    frame (a DoG of its window, against the frame's noise). That is one frame's work alone, and it is done now in the
+    thread that read the frame (`tether._seen_at`), the counts and places summed in the frames' order by the pass: held
+    here to the loop it replaced, copied as it was, on drawn frames with spots of both signs, windows cut by the
+    frame's edge and by masks, and a frame with no noise -- the same counts, the same hits, the same places, and the
+    frame itself left untouched (it is shared with the pass)."""
+    print("\ntether: each candidate read beside the pass")
+    from mcdonald import tether
+    rng = np.random.default_rng(20261119)
+    H, W = 220, 300
+    w = int(4 * tether.SIGMA_OUT)
+    cands = [dict(dx_px=dx, dy_px=dy, sign=s) for dx, dy, s in
+             ((30.0, 0.0, "bright"), (-40.0, 25.0, "dark"), (0.0, 60.0, "bright"), (-100.0, -70.0, "dark"),
+              (90.0, -20.0, "bright"), (5.4, -33.6, "dark"), (130.2, 0.4, "bright"))]
+
+    def old(g, bad, noise, ox, oy, seen, hits, where):        # tether.examine's loop before 2026-11-18, as it was
+        for k, c in enumerate(cands):
+            if noise > 0:
+                x, y = int(round(ox + c["dx_px"])), int(round(oy + c["dy_px"]))
+                if w <= x < W - w and w <= y < H - w:
+                    sub = g[y - w:y + w + 1, x - w:x + w + 1].copy()
+                    sub[bad[y - w:y + w + 1, x - w:x + w + 1]] = np.nan
+                    if np.isfinite(sub).sum() > 0.8 * sub.size:
+                        d = tether._dog(sub)
+                        core = d[w - 2:w + 3, w - 2:w + 3]
+                        v = core.min() if c["sign"] == "dark" else core.max()
+                        seen[k] += 1
+                        hit = (abs(v) / noise >= tether.FRAME_Z) and ((v < 0) == (c["sign"] == "dark"))
+                        hits[k] += hit
+                        if hit:
+                            dd = np.where(np.isfinite(d), d, 0.0)
+                            iy, ix = np.unravel_index(int(np.argmin(dd) if c["sign"] == "dark" else np.argmax(dd)), dd.shape)
+                            where[k].append((ix - w, iy - w))
+    yy, xx = np.mgrid[0:H, 0:W]
+    a = (np.zeros(len(cands)), np.zeros(len(cands)), [[] for _ in cands])
+    b = (np.zeros(len(cands)), np.zeros(len(cands)), [[] for _ in cands])
+    touched = 0
+    for f in range(60):
+        ox, oy = rng.uniform(10, W - 10), rng.uniform(10, H - 10)
+        g = rng.normal(100, 6, (H, W))
+        for c in cands:                                     # a spot at most offsets, of the candidate's sign, often faint
+            if rng.random() < 0.7:
+                s = (1 if c["sign"] == "bright" else -1) * rng.uniform(5, 60)
+                g += s * np.exp(-((xx - ox - c["dx_px"] - rng.normal(0, 1.5)) ** 2 + (yy - oy - c["dy_px"] - rng.normal(0, 1.5)) ** 2) / 4.0)
+        bad = np.zeros((H, W), bool)
+        for _ in range(rng.integers(0, 4)):                 # masks: blocks of every size, some covering a window
+            y0, x0 = rng.integers(0, H), rng.integers(0, W)
+            bad[y0:y0 + rng.integers(5, 60), x0:x0 + rng.integers(5, 60)] = True
+        noise = (0.0, 3.0, 6.0, 12.0)[f % 4]
+        before = g.copy()
+        old(g, bad, noise, ox, oy, *a)
+        for k, hit, at in tether._seen_at(g, bad, noise, ox, oy, cands, w, W, H):
+            b[0][k] += 1
+            b[1][k] += hit
+            if at is not None:
+                b[2][k].append(at)
+        touched += not np.array_equal(g, before)
+    check(np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]) and a[2] == b[2] and touched == 0
+          and a[0].sum() > 100 and 0 < a[1].sum() < a[0].sum(),
+          "every candidate's count, hits and places on 60 drawn frames are the old loop's, and no frame is changed",
+          f"seen {a[0].astype(int).tolist()} / {b[0].astype(int).tolist()}, hits {a[1].astype(int).tolist()} / {b[1].astype(int).tolist()}")
+
+
+def test_the_glyphs_tried_cut_their_templates_from_the_first_frames_gradients():
+    """2026-11-18 (gpu-speed2, method section 79): `symbology.glyphs_to_try` makes every frame's gradients once, and cuts
+    each glyph's template from the first frame's (`make_glyph_template(..., grad=)`), where it made the whole first
+    frame's gradients again for each glyph it tried (24 times on PR113). Held to the old way on a drawn overlay whose
+    glyphs turn about the boresight from frame to frame: the same glyphs, radii, angles and frames solved."""
+    print("\nsymbology: the glyphs' templates from the first frame's gradients")
+    from mcdonald import symbology
+    rng = np.random.default_rng(20261120)
+    H, W, bore = 360, 480, (240.0, 180.0)
+    yy, xx = np.mgrid[0:H, 0:W]
+    shape = np.zeros((11, 9))
+    shape[:, 1:3] = 1
+    shape[8:11, 1:8] = 1                                    # an "L", a glyph with corners
+    sky = 60 + 20 * np.sin(xx / 41.0) * np.cos(yy / 29.0)
+
+    class Drawn:
+        def __init__(self):
+            self.W, self.H, self.g = W, H, {}
+            for n in range(1, 13):
+                g = sky + rng.normal(0, 2.0, (H, W))
+                for r, th0 in ((95.0, 20.0), (120.0, 140.0), (70.0, 250.0)):
+                    th = np.radians(th0 + 1.5 * n)            # each glyph turns 1.5 deg a frame at its own radius
+                    cx, cy = bore[0] + r * np.sin(th), bore[1] - r * np.cos(th)
+                    x0, y0 = int(round(cx)) - 4, int(round(cy)) - 5
+                    g[y0:y0 + 11, x0:x0 + 9] += 140 * shape
+                self.g[n] = g
+
+        def grey(self, n):
+            return self.g[n]
+    clip = Drawn()
+    frames = list(range(1, 13))
+    new = symbology.glyphs_to_try(clip, frames, bore, procs=2)
+    real = symbology.make_glyph_template
+    symbology.make_glyph_template = lambda grey, box, grad=None: real(grey, box)    # the whole frame's gradients each time
+    try:
+        old = symbology.glyphs_to_try(clip, frames, bore, procs=2)
+    finally:
+        symbology.make_glyph_template = real
+    check(new == old and len(new) >= 2, "the glyphs found, their radii, angles and frames solved are the old way's",
+          f"{len(new)} glyphs: " + "; ".join(f"r {g['r_px']} th {g['theta_deg']} solved {g['solved']}" for g in new))
+
+
+def _slow_job(x):
+    import time
+    time.sleep(0.02 + 0.015 * ((7 * x) % 5))                # 0.02-0.08 s: the jobs finish out of order
+    return x, time.time()
+
+
+def test_zzzz_find_s_lists_as_it_goes_ask_only_of_the_peaks_listed():
+    """The window's Find (`propose.search` with `show`) makes its list as it goes. Until 2026-11-19, on the CPUs' pool, it
+    asked what the frame says of every peak -- background all round, the thing it belongs to -- as each frame was
+    searched, where `find` asks only of the peaks its things are made of (method section 73). Now every list asks so,
+    each of the peaks no list before it asked, on the pool while the pool still searches: the frames are given out a run
+    or two a worker ahead (`progress.fed`), so what a list asks is not queued behind every frame still to search. Every
+    list the same to the bit as the lists asked of every peak (ASK_LATER False), in this process and on a pool, and the
+    list at Stop too (method section 93). Named to sort last, so that `--part K/N` deals no other test elsewhere; it
+    draws nothing from the module's RNG."""
+    print("\npropose: the window's lists ask only of the peaks a thing is made of, the same lists to the bit")
+    from mcdonald import progress as pg
+    from mcdonald import propose
+    pool = pg.pool_of(2)
+    try:
+        out, other = [], None
+        for x in pg.fed(pool, _slow_job, range(24)):
+            out.append(x)
+            if len(out) == 4:                                 # asked of the pool while it works through the list
+                other = pool.apply_async(_slow_job, (99,))
+        _, at = other.get(timeout=60)
+        last = max(t for _, t in out)
+        check([x for x, _ in out] == list(range(24)) and at < last - 0.2,
+              "a pool fed a run or two ahead gives every result in order, and begins what else it is asked within a run "
+              "or two, not after the whole list", f"the other job done {last - at:.2f} s before the list's last")
+        heard, ended = [], False
+        try:
+            for _ in pg.fed(pool, _slow_job, range(24), progress=lambda *a: heard.append(a), stop=lambda: len(heard) > 5):
+                pass
+        except pg.Stopped:
+            ended = True
+        try:
+            after = pool.apply_async(_slow_job, (7,)).get(timeout=60)[0]
+        except ValueError:                                    # "Pool not running"
+            after = None
+        check(ended and after == 7, "stopped, it gives no more out and leaves the pool running, for what is asked of it next")
+    finally:
+        pool.terminate()
+        pool.join()
+    clip = Crawler(n1=100)
+    masks = vf.static_masks(clip)
+    used, real = [], propose.fed
+
+    def lists(procs, eager=False, stop_at=None, show=True):
+        """Every list a search with a list after every block yields (`show` True; 1e9: only the last, each block before
+        it asking ahead): (frames looked at, every field of every row). With `stop_at`, Stop is pressed as that many
+        frames have come back."""
+        heard, got, keep = [], [], propose.ASK_LATER
+        enough = None if stop_at is None else (lambda: sum(a[0] == "Motion search" for a in heard) > stop_at)
+        propose.ASK_LATER = not eager
+        try:
+            for d, _, props in propose.search(clip, masks, procs=procs, block=30, show=show, enough=enough,
+                                              progress=lambda *a: heard.append(a)):
+                got.append((d, [_fields(p) for p in props]))
+        except pg.Stopped:
+            pass
+        finally:
+            propose.ASK_LATER = keep
+        return got
+    propose.fed = lambda *a, **kw: (used.append(1), real(*a, **kw))[1]
+    on_card, propose.ON_CARD = propose.ON_CARD, False        # the CPUs' pool, where a card is in use too
+    try:
+        every = lists(0, eager=True)
+        here, pooled_ = lists(0), lists(2)
+        fed_once = bool(used)
+        once = [_fields(p) for p in propose.find(clip, masks, procs=2, block=30)]
+        fed_find = len(used) > 1
+        stops = lists(0, eager=True, stop_at=45), lists(2, stop_at=45)
+        made, real_things = [], propose.things
+        propose.things = lambda raw: (made.append(1), real_things(raw))[1]
+        rare, rare_stop = lists(2, show=1e9), lists(2, stop_at=45, show=1e9)
+    finally:
+        propose.fed, propose.ON_CARD = real, on_card
+        propose.things = real_things
+    check(len(every) >= 4 and every[-1][1] and here == every and pooled_ == every,
+          "every list made as it goes is the list asked of every peak as its frame was searched, to the bit, in this "
+          "process and on a pool", f"lists at {[d for d, _ in every]} frames, {len(every[-1][1])} rows at the last")
+    check(once == every[-1][1], "and the last is `find`'s list, to the bit")
+    check(fed_once and not fed_find, "on a pool, a list made as it goes has the frames given out a run or two ahead; a "
+          "list made once, every frame at once")
+    check([d for d, _ in stops[0]] == [30, 44] and stops[1] == stops[0],
+          "the list at Stop, of every frame looked at, is the one asked of every peak too",
+          f"lists at {[d for d, _ in stops[1]]} frames")
+    check(rare == every[-1:] and rare_stop == stops[0][-1:] and len(made) >= 4 + 2,
+          "with a list only at the end (or at Stop), each block before it asks ahead on the pool what the next list "
+          "would ask, and the list is the same to the bit", f"things made {len(made)} times over two searches")
+
+
+
+class HeldLens:
+    """clip D drawn (one of seven phone clips sent to the maintainer, 2026-11-20; IDEAS AM14): a dark lens-shaped
+    object with soft edges, 60 by 16 px where its shading is half gone, that a phone in a moving car holds near the
+    middle of an overcast sky. The sky's texture moves with it, so nothing moves against the background; the camera
+    zooms in slowly (1.5 times over the clip); bright bars (lamp poles) sweep across in front of it, and a bright wall
+    rises over it, hides it on frames 61-73 and falls away. `truth(n)` is the drawn shape's centre, `zoom(n)` its scale,
+    `covered(n)` the share of its outline behind something. Module level: pools take it by pickle. Its own generator:
+    the module's is left as the other tests drew it."""
+    W, H, n0, n1, fps = 320, 240, 1, 90, 30.0
+    A, B, DEPTH, ZOOM = 30.0, 8.0, 60.0, 1.5
+    BARS, BAR_V, BAR_W = (16, 44), 36.0, 10
+    WALL = (58, 76)
+
+    def __init__(self, n1=90, seed=1120):
+        from scipy import ndimage
+        self.n1, self._seed = n1, seed
+        rng = np.random.default_rng(seed)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (720, 960)), 9.0) * 260 + 150
+        self._yx = np.mgrid[0:self.H, 0:self.W].astype(float)
+
+    def zoom(self, n):
+        return self.ZOOM ** ((n - 1) / 89.0)
+
+    def truth(self, n):
+        return 160.0 + 7.0 * np.sin(0.21 * n) + 0.25 * n, 118.0 + 5.0 * np.cos(0.17 * n)
+
+    def wall_top(self, n):
+        a, b = self.WALL
+        return self.H if not a <= n <= b else max(40.0, self.H - 50.0 * (n - a), self.H - 50.0 * (b - n))
+
+    def _front(self, n):
+        yy, xx = self._yx
+        m = yy >= self.wall_top(n)
+        for f in self.BARS:
+            x = -20 + self.BAR_V * (n - f)
+            m |= (xx >= x) & (xx < x + self.BAR_W)
+        return m
+
+    def covered(self, n, grow=1.0):
+        """The share of the object's outline (its drawn ellipse, grown `grow` times) behind a pole or the wall."""
+        yy, xx = self._yx
+        (cx, cy), z = self.truth(n), self.zoom(n) * grow
+        inside = ((xx - cx) / (self.A * z)) ** 2 + ((yy - cy) / (self.B * z)) ** 2 <= 1
+        return float((self._front(n) & inside).sum() / inside.sum())
+
+    def grey(self, n):
+        from scipy import ndimage
+        yy, xx = self._yx
+        (cx, cy), z = self.truth(n), self.zoom(n)
+        u, v = (xx - cx) / z, (yy - cy) / z
+        g = ndimage.map_coordinates(self._sky, [v + 360, u + 480], order=1, mode="reflect")
+        r = np.sqrt((u / self.A) ** 2 + (v / self.B) ** 2)
+        g = g - self.DEPTH / (1.0 + np.exp((r - 1.0) / 0.12)) * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))
+        g = np.where(yy >= self.wall_top(n), 205.0, g)
+        for f in self.BARS:
+            x = -20 + self.BAR_V * (n - f)
+            g = np.where((xx >= x) & (xx < x + self.BAR_W), 235.0, g)
+        g = g + np.random.default_rng(self._seed * 1000 + n).normal(0, 2.0, g.shape)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+    def write(self, td, n1=None):
+        """The clip as a lossless video in `td`, and a Clip of it: for what needs frames on disk."""
+        import subprocess
+        from PIL import Image
+        src = Path(td) / "src-lens"
+        src.mkdir()
+        for k in range(1, (n1 or self.n1) + 1):
+            Image.fromarray(np.clip(self.grey(k), 0, 255).astype(np.uint8)).save(src / f"f{k:05d}.png")
+        video = Path(td) / "lens.mkv"
+        subprocess.run(["ffmpeg", "-v", "error", "-framerate", "30", "-i", str(src / "f%05d.png"), "-c:v", "ffv1", "-pix_fmt", "gray",
+                        str(video)], check=True)
+        return video, clipmod.Clip(video, Path(td) / "frames-lens")
+
+
+def _lens_marks(clip):
+    """Three marks as a person would click them: on the object's dark body, a few pixels off its centre."""
+    t = clip.truth
+    return {10: (t(10)[0] + 3, t(10)[1] - 1), 40: (t(40)[0] - 4, t(40)[1] + 2), 85: (t(85)[0] + 2, t(85)[1] + 1)}
+
+
+def test_an_object_the_camera_holds_is_followed_by_its_own_picture():
+    """clip D (2026-11-20; IDEAS AM14, S2 begun; method section 108): a lens-shaped object the phone keeps in the middle
+    of the sky while poles and a wall pass in front, the sky moving with it and the camera zooming. The spot link has no
+    spot to hold, and nothing moves against the background. `follow="template"` follows the object's own picture: the
+    track within a quarter of the object's height of the drawn shape, frame by frame, its box growing with the zoom; the
+    frames where something hides it are lost, not wandered off to something else; and it is taken up again after the
+    wall. The ordinary link is as it was, and never says "template"."""
+    print("\nautolink: an object the camera holds, followed by its own picture")
+    from mcdonald import autolink
+    clip = HeldLens()
+    masks = vf.static_masks(clip)
+    marks = _lens_marks(clip)
+    steps = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="template"))
+    L = steps[-1]
+    check(L.done and L.follow == "template" and "template" in [s.stage for s in steps] and set(L.source.values()) == {"template"},
+          "followed by its own picture: every frame's source says template, none disputed", L.say[:160])
+    t = clip.truth
+    err = {n: float(np.hypot(L.track[n][0] - t(n)[0], L.track[n][1] - t(n)[1])) for n in L.track}
+    h = {n: L.boxes[n][1] for n in L.track}
+    check(all(err[n] <= 0.25 * h[n] for n in L.track),
+          "on every frame it holds, within a quarter of the object's height of the drawn shape's centre (the outline "
+          "where it is half as dark as at its darkest is not centred on the shape: its lower half is drawn darker)",
+          f"worst {max(err.values()):.2f} px, the object {min(h.values()):.0f}-{max(h.values()):.0f} px tall")
+    off = np.array([[(L.track[n][0] - t(n)[0]) / clip.zoom(n), (L.track[n][1] - t(n)[1]) / clip.zoom(n)] for n in L.track])
+    spread = off.max(0) - off.min(0)
+    check(float(spread.max()) <= 1.0, "and that offset is the object's own: steady on the object as it grows, to a pixel",
+          f"spread {spread[0]:.2f}, {spread[1]:.2f} px (in the first frame's pixels)")
+    hidden = [n for n in range(1, 91) if clip.covered(n) >= 0.15]
+    wall = list(range(61, 74))
+    check(set(wall) <= set(hidden) and not any(n in L.track for n in hidden),
+          "every frame where a pole or the wall hides a sixth of it or more is lost, none taken up as somewhere else",
+          f"hidden {hidden}; linked of those {[n for n in hidden if n in L.track]}")
+    lost = sorted(set(range(1, 91)) - set(L.track))
+    check(all(clip.covered(n, grow=1.5) > 0 for n in lost) and len(L.track) >= 70,
+          "and nothing else is: every other frame it lost has a pole on the sky right by it", f"{len(L.track)} of 90 linked; lost {lost}")
+    check(all(n in L.track for n in range(74, 91)) and L.lost_at is None,
+          "taken up again after the wall falls away, as well as before, and followed to the clip's end",
+          f"after the wall {[n for n in range(74, 91) if n in L.track][:3]}...")
+    w0, z0 = L.boxes[10][0], clip.zoom(10)
+    grow = {n: abs(L.boxes[n][0] / w0 / (clip.zoom(n) / z0) - 1) for n in L.track}
+    clear = [n for n in L.track if clip.covered(n, grow=1.6) == 0]
+    near = [n for n in L.track if n not in clear]
+    check(max(grow[n] for n in clear) <= 0.03 and max(grow.values()) <= 0.08,
+          "its box grows with the zoom: to 3 % where nothing is near it, and to 8 % where a pole or the wall's edge comes "
+          "into the sky round it (the template's own margin)",
+          f"worst {100 * max(grow[n] for n in clear):.1f} % clear, {100 * max((grow[n] for n in near), default=0):.1f} % on {near}")
+    T = L.template
+    check(T["null_windows"] > 0 and 0 < T["floor"] < T["level"] and L.floor == T["floor"],
+          "a frame is held only over the floor, the best the template does on the background beside the object, and that is "
+          "below how well it matches the object", f"floor {T['floor']:.3f} from {T['null_windows']} windows; the object {T['level']:.3f}")
+    check(all(v is not None and v <= 6.0 for v in L.residuals.values()) and max(L.arrivals.values()) <= 1.5,
+          "each mark is a seed, and the pass from one mark reaches the next",
+          f"marks {', '.join(f'{d:.1f}' for d in L.residuals.values())} px from the track; arrivals {max(L.arrivals.values()):.2f} px")
+    check(set(T["tied"]) == {40, 85} and all(k >= 10 for k in T["tied"].values()),
+          "each later mark's centre and box are put in the first mark's terms, from the frames the passes on either side of "
+          "it share", f"{T['tied']}")
+    check(L.concerns() == [L.concerns()[0]] and "have no link" in L.concerns()[0],
+          "its only concern is the frames it lost; a mark anywhere on the object's box is on it", "; ".join(L.concerns()))
+    A = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="auto", sizes=()))[-1]
+    check(A.follow == "template" and A.track == L.track,
+          "with follow='auto' it is tried where the spot and the motion links decline, and gives the same track",
+          f"{len(A.track)} frames")
+    D = list(autolink.link_from_marks(clip, marks, masks=masks, procs=0))[-1]
+    check(D.follow is None and "template" not in set(D.source.values()) and "own picture" not in D.say,
+          "the ordinary link is as it was, and does not follow its picture", D.say[:120])
+    try:
+        list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, follow="picture"))
+        refused = False
+    except ValueError:
+        refused = True
+    check(refused, "a way of following that does not exist is refused")
+    sky = list(autolink.link_from_marks(clip, {10: (40.0, 40.0), 40: (40.0, 40.0)}, masks=masks, procs=0, follow="template"))[-1]
+    check(not sky.track and "stands out of the sky" in sky.say and "Nothing was linked" in sky.say,
+          "marks on the sky itself: nothing stands out there, so nothing is linked, and it says why", sky.say[:160])
+
+
+def test_a_template_track_says_its_box_to_the_sheet():
+    """The template link's track file carries each frame's box (w_px, h_px), its scale and its score, and says in its head
+    how it was followed; `detector_of` reads its size and shade back, and the track sheet draws the box, with an inset of
+    the square round it and the contrast measured inside the box, not in a circle 9 px across."""
+    print("\nautolink: a template track's box, in its file and on the track sheet")
+    import shutil
+    from mcdonald import autolink, tracksheet
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        lens = HeldLens()
+        video, clip = lens.write(td, n1=30)
+        L = list(autolink.link_from_marks(clip, {10: lens.truth(10), 25: lens.truth(25)}, procs=0, follow="template"))[-1]
+        path, strip = autolink.save_track(clip, L, f"{td}/lens")
+        head = [ln for ln in open(path, encoding="utf-8") if ln.startswith("#")]
+        boxes = autolink.boxes_of(path)
+        trk = vf.read_track(path)
+        check(any("followed by its own picture" in ln for ln in head) and trk == {n: (round(x, 2), round(y, 2)) for n, (x, y) in L.track.items()}
+              and boxes is not None and set(boxes) == set(L.track) and Path(strip).exists(),
+              "the file says how it was followed and gives the box on every frame it holds; the other commands read its "
+              "positions as any track's", f"{len(trk)} frames, box {boxes.get(10) if boxes else None} on frame 10")
+        check(autolink.detector_of(path) == (L.size, True) and autolink.boxes_of(f"{td}/nothing.csv") is None,
+              "its size and shade are read back from it as a spot link's are", f"{autolink.detector_of(path)}")
+        f = tracksheet.sheet(clip, [trk], f"{td}/lens", dark=True, boxes=boxes, say=lambda *_: None, procs=2, cols=10)
+        plain = tracksheet.sheet(clip, [trk], f"{td}/plain", dark=True, say=lambda *_: None, procs=2, cols=10)
+        from PIL import Image
+        im = np.asarray(Image.open(f.files[0]).convert("RGB")).astype(int)
+        tw, s = 384, 384 / clip.W
+        th = int(round(tw * clip.H / clip.W))
+        n = 10
+        (x, y), (w, h) = L.track[n], boxes[n]
+        X0, Y0 = ((n - 1) % 10) * tw, 150 + ((n - 1) // 10) * th
+        edge = im[int(Y0 + y * s) - 2:int(Y0 + y * s) + 3, int(X0 + (x - w / 2) * s) - 2:int(X0 + (x - w / 2) * s) + 3]
+        green = (edge[..., 1] > 170) & (edge[..., 0] < 150) & (edge[..., 2] < 150)
+        check(bool(green.any()), "the sheet draws the box, at the object's edge", f"frame {n}: box {w:.0f} by {h:.0f} px")
+        c, c0 = f.fields["contrast_dn"]["median"], plain.fields["contrast_dn"]["median"]
+        check(c > 25 and not [k for k in f.fields["weak_frames"] if lens.covered(k) == 0],
+              "its contrast is the object's against the sky round its box: no frame where it is in plain view is weak",
+              f"median {c:.0f} DN (a circle's: {c0:.0f})")
 
 
 def main(argv=None):

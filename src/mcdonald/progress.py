@@ -24,8 +24,10 @@ this process, which is how a test holds the pooled result against the plain one.
 """
 import contextlib
 import multiprocessing
+import multiprocessing.pool
 import os
 import sys
+import threading
 import time
 from collections import deque
 
@@ -299,6 +301,11 @@ def size_of(pool):
     return 0 if pool is None else getattr(pool, "_processes", None) or 1
 
 
+def running(pool):
+    """Whether `pool` is a pool that still takes jobs: not None, and not ended (`streamed` ends one it is stopped in)."""
+    return pool is not None and getattr(pool, "_state", multiprocessing.pool.RUN) == multiprocessing.pool.RUN
+
+
 def streamed(pool, fn, jobs, chunksize=1, progress=None, stop=None, what="", ahead=None):
     """fn of each job, in order, as each comes back from `pool` (None: in this process), saying how
     far it has got after every item and asking `stop` whether to go on -- when it says yes the pool
@@ -341,6 +348,80 @@ def _ahead(pool, fn, jobs, ahead):
         if job is not _END:
             out.append(pool.apply_async(fn, (job,)))
         yield r
+
+
+def _each(fn, part):
+    """fn of each job of a part, in a worker (`fed`)."""
+    return [fn(job) for job in part]
+
+
+class _Fed:
+    """The parts of a job list given out to a pool no more than `most` at a time, the next as each comes back. The pool
+    gives the next itself (in its own thread, the one that takes results back), so it is kept busy whatever this process
+    does meanwhile; and anything else asked of the same pool waits behind `most` parts at most, not the whole list."""
+
+    def __init__(self, pool, fn, jobs, size, most):
+        self.pool, self.fn = pool, fn
+        self.parts = [jobs[i:i + size] for i in range(0, len(jobs), size)]
+        self.given = []                                  # each part's AsyncResult, in order, as it is given out
+        self.ended = False
+        self.lock = threading.Condition()
+        for _ in range(min(max(int(most), 1), len(self.parts))):
+            self._give()
+
+    def _give(self, _=None):
+        with self.lock:
+            if not self.ended and len(self.given) < len(self.parts):
+                try:
+                    self.given.append(self.pool.apply_async(_each, (self.fn, self.parts[len(self.given)]),
+                                                            callback=self._give, error_callback=self._failed))
+                except ValueError:                       # the pool was ended
+                    self.ended = True
+            self.lock.notify_all()
+
+    def _failed(self, _):
+        """A part raised: no more are given out, and the caller hears it when it reaches that part."""
+        self.close()
+
+    def close(self):
+        """No more parts given out; those given out already finish in the pool."""
+        with self.lock:
+            self.ended = True
+            self.lock.notify_all()
+
+    def __iter__(self):
+        for i in range(len(self.parts)):
+            with self.lock:
+                while len(self.given) <= i and not self.ended:
+                    self.lock.wait()
+                if len(self.given) <= i:
+                    raise Stopped("the pool was ended before every job was given out")
+                r = self.given[i]
+            yield from r.get()
+
+
+def fed(pool, fn, jobs, chunksize=1, progress=None, stop=None, what="", most=None):
+    """`streamed`, for a pool that is asked other things while it works through `jobs`: no more than `most` runs of
+    `chunksize` jobs given out at a time (twice its workers unless said), the next given by the pool itself as each
+    comes back, so its workers are kept busy whatever this process does meanwhile, and what else is asked of the pool
+    is begun within a run or two of each worker's. The results come in order, as `streamed` gives them, saying how far
+    it has got after each and asking `stop` whether to go on. When `stop` says yes no more are given out and `Stopped`
+    is raised, but the pool is NOT ended: what was given out finishes, and the pool is left to the caller, for what it
+    asks of it next, and to end."""
+    jobs = list(jobs)
+    total = len(jobs)
+    if progress:
+        progress(what, 0, total)
+    feed = _Fed(pool, fn, jobs, chunk(total, size_of(pool), chunksize), most or 2 * size_of(pool))
+    try:
+        for i, r in enumerate(feed, 1):
+            if progress:
+                progress(what, i, total)
+            if stop is not None and stop():
+                raise Stopped(what)
+            yield r
+    finally:
+        feed.close()
 
 
 def pooled(procs, fn, jobs, init=None, initargs=(), chunksize=1, progress=None, stop=None, what="", pool=None,

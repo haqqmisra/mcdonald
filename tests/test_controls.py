@@ -23,6 +23,22 @@ is, and what it must give, is `tests/golden/controls.csv`:
   jitter's share taken out 27 % of the beat is left, and with the brightness read again on the track smoothed over a third
   of a second, 27 %, the stage finding no beat there). It is held here as a non-bird too;
 - **NO POWER stays NO POWER** where the stage could not decide.
+- **the Find benchmark's rule** (`tools/find_bench.py`, method section 78), on a drawn object: a row on it, a row off it,
+  the shortlist, the output on nothing (both ways: all of it, and less what is on a listed mover), and the held-out
+  third refused without its second flag; the list of judged rows (`tools/find_bench_movers.tsv`, method section 83)
+  holds development clips only;
+- **Find's list made again** (`tools/find_replay.py`, method section 83): Find run on a drawn clip and kept, its list
+  made again from what was kept is the list Find gave, every field of every row to the bit, and a change to the order
+  gives another;
+- **the standing test of known answers** (`tools/known_answers.py`, method sections 97-98), on a drawn kit: two cameras
+  on the ground, a drifter and a flier run through `drift --rays` by the runner's own command line, made-up outputs of
+  `flicker` and `run` for another object, and the scorecard's counts, bounds and guard of the score part; its measure G
+  (`rank`) on drawn batch objects against drawn classes, by the real `rank` command and the runner's own matching. The
+  real sample is private (the Galileo Project's data) and is never read here;
+- **the route in for sets of known objects** (`tools/known_set.py`, method section 123), on a drawn table: a table that
+  is not whole refused, the seal's draw the same for the same seed with no group split, a held part refused without its
+  flag and read once, the rule and the numbers scored on drawn reports, the one press's commands, and AARO's rule the
+  `verdict` of record on every label.
 
 Each is held, rule by rule, to the outcome the manifest records (its `<rule>_beats`, `_named`, `_hz`, `_train` columns,
 written by `save_controls.py --record` from the saved curves): a change to the judging that moves any of them fails here,
@@ -372,6 +388,8 @@ GOLDEN_KINDS = {
     "test_nothing_tied_leaves_nothing_in_the_record": ("regression", "the record's fields and words as 0.5.2 writes them"),
     "test_audio_cases": ("control", "aircraft of known type in known phases of flight (DVIDS)"),
     "test_flyover_cases": ("control", "known aircraft over a camera, and ADS-B for the approaches"),
+    "test_channels_cases": ("regression", "the two-channel reading's development tracks as 432fc5d reads them; how each "
+                                          "was made is AARO's word, but the rules were set on these tracks (Ac30)"),
     "test_pr051_zoom_with_no_blank": ("control", "the data bar's FVW and SLR, read by eye"),
     "test_pr051_scene_path_against_the_data_bar": ("control", "the data bar's target motion"),
     "test_pr051_released_track_against_the_scene": ("regression", "the released-track null on the tool's own scene path "
@@ -502,6 +520,966 @@ def test_holdout_ledger():
           f"{100 * A['held']['share']:.1f} % against {100 * A['tuning']['share']:.1f} %, {100 * d['lo']:+.1f} to {100 * d['hi']:+.1f} points")
 
 
+def test_find_bench():
+    """The Find benchmark's rule (tools/find_bench.py, method section 78), on a drawn object and rows drawn on it and off
+    it: on is 3 frames shared or more and more than 70 % of them in the box grown by 4 px; a point track is held within
+    10 px; the place on the list, the shortlist the package's own; output on nothing counted per position, the frames
+    of a short untracked object left out; and the held-out third refused without its second flag."""
+    print("\nthe Find benchmark's rule (tools/find_bench.py), on a drawn object")
+    from types import SimpleNamespace as Row
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    # a box 10 x 6 px (half 5 x 3) moving 1 px a frame right, frames 1-20; a short untracked object on frames 30-35
+    obj = dict(id="drawn_o0", distance="CLOSE", track={f: (100.0 + f, 50.0, 5.0, 3.0) for f in range(1, 21)}, w=10.0, h=6.0,
+               bright_share="1.00", dark="0")
+    clip = dict(set="infrared", clip="drawn", cls="BIRD", part="dev", frames=40, fps=30.0, objects=[obj], unscored=set(range(30, 36)))
+    along = lambda dx, dy, frames: {f: (100.0 + f + dx, 50.0 + dy) for f in frames}
+    timing = dict(wall=1.0, cpu=0.9, rss_mb=100.0, exit=0)
+    edge = Row(rank=1, score=9.0, strength="fair", track=along(9.0, 7.0, range(1, 11)))          # 5 + 4 px and 3 + 4 px out
+    check(fb.on(obj, edge) is not None, "a row on the grown box's edge (4 px beyond the label, each way) is on the object")
+    out = Row(rank=1, score=9.0, strength="fair", track=along(9.01, 0.0, range(1, 11)))
+    check(fb.on(obj, out) is None, "a row a hundredth of a pixel beyond it is not")
+    seven = Row(rank=1, score=9.0, strength="fair", track={**along(0, 0, range(1, 8)), **along(0, 40, range(8, 11))})
+    eight = Row(rank=1, score=9.0, strength="fair", track={**along(0, 0, range(1, 9)), **along(0, 40, range(9, 11))})
+    check(fb.on(obj, seven) is None and fb.on(obj, eight) == list(range(1, 9)),
+          "7 of 10 shared frames on the object is not more than 70 %; 8 of 10 is, and those 8 are its frames on it")
+    two = Row(rank=1, score=9.0, strength="fair", track=along(0, 0, range(19, 31)))
+    check(fb.on(obj, two) is None, "a row sharing only 2 frames with the track is not on it, whatever else it does")
+    point = dict(obj, track={f: (100.0 + f, 50.0, None, None) for f in range(1, 21)})
+    check(fb.on(point, Row(rank=1, score=1.0, strength="weak", track=along(6.0, 8.0, range(1, 6)))) is not None
+          and fb.on(point, Row(rank=1, score=1.0, strength="weak", track=along(6.0, 8.01, range(1, 6)))) is None,
+          "a point track (a Galileo flyer) is held within 10 px")
+
+    # four rows: the first on nothing, the second weaker than a quarter of the best, the third and fourth on the object
+    nothing = Row(rank=1, score=8.0, strength="fair", track={f: (10.0, 10.0) for f in range(1, 41)})
+    dim = Row(rank=2, score=1.0, strength="weak", track={f: (200.0, 200.0) for f in range(1, 4)})
+    onit = Row(rank=3, score=1.5, strength="weak", track=along(0.5, -0.5, range(1, 21)))
+    late = Row(rank=4, score=1.2, strength="weak", track=along(0, 0, range(1, 21)))
+    objs, c = fb.score_clip(clip, [nothing, dim, onit, late], timing)
+    o = objs[0]
+    check(o["place"] == "shortlist" and o["first_rank"] == 3 and o["top"] == 0 and o["in_shortlist"] == 1 and o["shortlist"] == 3,
+          "an object on the third row of a list whose first three are shown is in the shortlist, not first",
+          f"{o['place']}, rank {o['first_rank']}, shortlist {o['shortlist']}")
+    check(o["top_is"] == "nothing" and o["first_score"] == 1.5 and o["top_score"] == 8.0 and o["cover"] == 1.0,
+          "and the first row is said to be on nothing, both scores kept, the object's 20 frames covered")
+    check(c["top_off_marks"] == 34 and c["top_off_per_frame"] == 1.0,
+          "the first row's positions on nothing are counted, the 6 frames of the short untracked object left out",
+          f"{c['top_off_marks']} positions, {c['top_off_per_frame']} a frame")
+    check(c["short_off_marks"] == 34 + 3 and c["rows_off"] == 2 and c["short_rows_off"] == 2,
+          "the shortlist's positions on nothing add the second row's 3; two rows of the shortlist are on nothing")
+    far = lambda rank, score: Row(rank=rank, score=score, strength="fair", track={f: (10.0, 10.0) for f in range(1, 41)})
+    objs, c = fb.score_clip(clip, [far(1, 8.0), far(2, 7.0), far(3, 6.0), late], timing)
+    check(objs[0]["place"] == "below" and objs[0]["shortlist"] == 3, "on the fourth row, under a quarter of the best: below the shortlist")
+    objs, c = fb.score_clip(clip, [Row(rank=1, score=2.0, strength="weak", track=along(0, 0, range(1, 21)))], timing)
+    check(objs[0]["place"] == "top" and objs[0]["top_err_px"] == 0.0 and c["top_off_marks"] == 0 and c["top_is"] == "drawn_o0",
+          "a first row on the object: first, no position on nothing")
+    objs, c = fb.score_clip(clip, [Row(rank=1, score=2.0, strength="weak", track=along(30, 0, range(5, 15)))], timing)
+    check(objs[0]["place"] == "none" and objs[0]["near_rank"] == 1 and objs[0]["near_px"] == 30.0 and objs[0]["rows_in_time"] == 1,
+          "on no row: how near the nearest row came is said", f"{objs[0]['near_px']} px")
+    try:
+        fb.guard("holdout", False)
+        refused = False
+    except SystemExit:
+        refused = True
+    check(refused and fb.guard("dev", False) is None and fb.guard("holdout", True) is None,
+          "the held-out third is refused without --holdout-once-at-release; the dev part needs nothing")
+
+    # a listed mover (a real moving thing the labels leave out, judged by looking: tools/find_movers.py) where the first
+    # row is: output on nothing is said both ways, and a first row on it is counted apart from one on nothing
+    judged = dict(set="infrared", clip="drawn", cls="BIRD", judged_on="drawn", rank=1, first=1, last=40, seen_in=36, size_px=4.0,
+                  verdict="mover", what="a drawn second bird", labelled=0, by="test", date="2026-11-18",
+                  track={f: (10.0, 10.0) for f in range(1, 41) if f not in (10, 20, 30)})     # 10, 20, 30 not seen: filled in
+    mover = fb.as_object(judged, "drawn_m0")
+    check(sorted(mover["track"]) == list(range(1, 41)) and mover["track"][20] == (10.0, 10.0, 3.0, 3.0),
+          "a judged row held as an object: its gaps filled along a line, a box of at least 3 px either side")
+    listed = dict(clip, movers=[mover])
+    objs, c = fb.score_clip(listed, [nothing, dim, onit, late], timing)
+    check(c["top_is"] == "nothing" and c["top_mover"] == "drawn_m0" and objs[0]["top_is_mover"] == "drawn_m0"
+          and c["top_off_marks"] == 34 and c["top_mover_marks"] == 34 and c["top_off_less_movers_per_frame"] == 0.0,
+          "a first row on a listed mover is still on no labelled object, and its 34 positions are on the mover",
+          f"{c['top_off_marks']} on nothing, {c['top_mover_marks']} of them on the mover")
+    check(c["short_off_marks"] == 37 and c["short_mover_marks"] == 34 and c["rows_off"] == 2 and c["rows_on_movers"] == 1
+          and c["short_rows_on_movers"] == 1,
+          "the shortlist's second row, elsewhere, stays output on nothing: 3 positions, one row")
+    beside = Row(rank=1, score=8.0, strength="fair", track={f: (17.01, 10.0) for f in range(1, 41)})
+    edge = Row(rank=1, score=8.0, strength="fair", track={f: (17.0, 10.0) for f in range(1, 41)})
+    _, cb = fb.score_clip(listed, [beside], timing)
+    _, ce = fb.score_clip(listed, [edge], timing)
+    check(cb["top_mover"] == "" and cb["top_mover_marks"] == 0 and ce["top_mover"] == "drawn_m0" and ce["top_mover_marks"] == 34,
+          "on the mover's box grown by 4 px (3 + 4 px off) a row is on it; a hundredth of a pixel further it is not")
+    _, c0 = fb.score_clip(clip, [nothing, dim, onit, late], timing)
+    check(c0["top_mover"] == "" and c0["top_mover_marks"] == 0 and c0["top_off_marks"] == 34,
+          "with no list, all output on no labelled object is output on nothing, as before")
+
+
+def test_find_movers_list():
+    """The judged rows of tools/find_bench_movers.tsv (tools/find_movers.py, method section 83): development clips only,
+    each with a verdict of the rule, who judged it, and a track the benchmark can hold."""
+    print("\nthe judged rows of Find's list on no labelled object (tools/find_bench_movers.tsv)")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    if not fb.MOVERS.exists():
+        check(False, "tools/find_bench_movers.tsv is there")
+        return
+    rows = fb.judged()
+    parts = fb.split()
+    off = [f"{r['set']} {r['clip']}" for r in rows if parts.get((r["set"], r["clip"])) != "dev"]
+    check(rows and not off, "every judged row is of a development clip: none of the held-out third was looked at",
+          f"{len(rows)} rows, {len({r['clip'] for r in rows})} clips" + (f"; NOT dev: {', '.join(off[:5])}" if off else ""))
+    bad = [f"{r['clip']} {r['rank']}" for r in rows
+           if r["verdict"] not in ("mover", "scenery", "cant_tell") or r["set"] not in fb.COMPLETE or r["labelled"] not in (0, 1)
+           or not r["by"].strip() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["date"]) or len(r["track"]) != r["seen_in"]
+           or min(r["track"]) != r["first"] or max(r["track"]) != r["last"] or (r["verdict"] == "mover" and not r["what"].strip())]
+    check(not bad, "each has a verdict of the rule (mover, scenery, cant_tell), who judged it and when, its track whole, and a "
+                   "mover says what it is", ", ".join(bad[:5]))
+    m = fb.movers()
+    check(sum(len(v) for v in m.values()) == sum(r["verdict"] == "mover" for r in rows),
+          "the movers are what the benchmark holds besides the labels", f"{sum(len(v) for v in m.values())} movers")
+
+
+class _Movers:
+    """A drawn clip for Find: two bright spots crossing a textured, noisy scene in straight lines, one slower and fainter,
+    and one that stands still. What `propose.find` asks of a clip: n0, n1, W, H, fps, grey(n), rgb(n)."""
+    W, H, n0, n1, fps = 192, 144, 1, 48, 30.0
+
+    def __init__(self):
+        import numpy as np
+        from scipy import ndimage
+        rng = np.random.default_rng(83)
+        self._scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 3.0) * 40 + 90
+        self._noise = rng.normal(0, 2.0, (self.n1 + 1, self.H, self.W)).astype(np.float32)
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def spots(self, n):
+        return [(40 + 2.0 * n, 50 + 0.5 * n, 60.0), (150 - 1.5 * n, 100 - 0.4 * n, 35.0), (100.0, 45.0, 50.0)]
+
+    def grey(self, n):
+        import numpy as np
+        yy, xx = self._yx
+        g = self._scene + self._noise[n]
+        for x, y, c in self.spots(n):
+            g = g + c * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 1.5 ** 2)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        import numpy as np
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def test_find_replay():
+    """Find's list made again from what it was made of (tools/find_replay.py, method section 83), on a drawn clip: the
+    capture keeps every raw chain with its peaks asked what their frame says of them, and the list made again is the
+    list Find gave, every field of every row to the bit, written as look's JSON and read by the benchmark; a change to
+    the order gives another list, and the check says so."""
+    print("\nFind's list made again from a capture (tools/find_replay.py), on a drawn clip")
+    import gzip
+    import json
+    import pickle
+    import tempfile
+    sys.path.insert(0, str(ROOT / "tools"))
+    import find_bench as fb
+    import find_replay as fr
+    from mcdonald import propose
+    clip = _Movers()
+    k = fr.capture(clip, procs=0, video="drawn.mkv")
+    rows = k["rows"]
+    check(len(rows) >= 2 and any(abs(r["velocity"][0] - 2.0) < 0.1 for r in rows) and any(abs(r["velocity"][0] + 1.5) < 0.1 for r in rows),
+          "Find lists both drawn movers", f"{len(rows)} rows")
+    asked = [p for _, pts in k["chains"] for p in pts]
+    check(len(k["chains"]) >= len(rows) and asked and all(p[5] is not None and p[8] is not None for p in asked),
+          "the capture keeps every raw chain, each peak asked what its frame says of it (none left unasked)",
+          f"{len(k['chains'])} chains, {len(asked)} peaks")
+    props, unknown = fr.remake(k)
+    check(fr.same_rows([dict(vars(p)) for p in props], rows) and unknown == 0,
+          "the list made again is Find's, every field of every row to the bit, its points borrowed from the capture",
+          f"{len(props)} rows")
+    k2 = fr.capture(clip, procs=2, video="drawn.mkv")
+    check(fr.same_rows(k2["rows"], rows) and fr.same_rows([dict(vars(p)) for p in fr.remake(k2)[0]], rows),
+          "with a pool of two the capture and the list made again are the same, to the bit")
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "drawn.pkl.gz"
+        with gzip.open(path, "wb") as f:
+            pickle.dump(dict(k, set="infrared", clip="drawn", wall_s=1.0, cpu_main_s=1.0, cpu_s=2.0, cpu_how="cgroup", peak_mb=100.0), f)
+        got = fr.replay_one((str(path), td, True, None))
+        d = json.loads((Path(td) / "find" / "drawn.json").read_text())
+        back = fb.read_find(Path(td) / "find" / "drawn.json")
+        check(got[4] is False and [r.track for r in back] == [{n: (round(x, 1), round(y, 1)) for n, (x, y) in sorted(r["track"].items())} for r in rows]
+              and d["results"]["proposals"][0]["to_accept"].startswith("mcdonald mark drawn.mkv --no-window --link --set object@"),
+              "written from a file as look's JSON, with what to type to take a row, and read back by the benchmark")
+        t = fb.read_time(Path(td) / "find" / "drawn.json.time")
+        check(t["cpu"] == 2.0 and t["cpu_how"] == "cgroup" and t["peak_mb"] == 100.0, "beside it the capture's Find time")
+    describe0 = propose.describe
+
+    def brighter(joined, found, vbg, still=None, slow=None):   # a change to the order: the slower spot made to stand out
+        out = describe0(joined, found, vbg, still, slow)
+        for p in out:
+            if p.velocity[0] < 0:
+                p.stands_out *= 4
+        return out
+    propose.describe = brighter
+    try:
+        changed, _ = fr.remake(k)
+    finally:
+        propose.describe = describe0
+    check(not fr.same_rows([dict(vars(p)) for p in changed], rows), "a change to the order gives another list, and the check says so",
+          f"first row's velocity {rows[0]['velocity'][0]:+.1f} -> {changed[0].velocity[0]:+.1f} px a frame" if changed else "no rows")
+
+
+def _drawn_rays(path, v, sites, h=3600.0, at=(6000.0, 5000.0), seconds=60.0, every=1.0, epoch=1779917405.0, seed=3):
+    """A drawn object on a straight path seen by cameras standing at `sites` (east, north, alt; m about 36.1 N 115.1 W),
+    written as tools/known_answers.py's rays file (unix time, camera, azimuth, elevation, place)."""
+    import math
+    import numpy as np
+    from mcdonald import drift
+    rng = np.random.default_rng(seed)
+    plane = drift.Plane(36.1, -115.1)
+    lines = ["# a drawn object", "t_unix_s,camera,az_deg,el_deg,lat,lon,alt_m"]
+    for t in np.arange(0.0, seconds + 1e-9, every):
+        ola, olo = plane.latlon(at[0] + v[0] * (t - seconds / 2), at[1] + v[1] * (t - seconds / 2))
+        X = drift.ecef(float(ola), float(olo), h)
+        for i, (e, n, alt) in enumerate(sites):
+            la, lo = plane.latlon(e, n)
+            d = drift.enu_rows(float(la), float(lo)) @ (X - drift.ecef(float(la), float(lo), alt))
+            el = math.degrees(math.atan2(d[2], math.hypot(d[0], d[1])))
+            az = (math.degrees(math.atan2(d[0], d[1])) + rng.normal(0, 0.03)) % 360
+            lines.append(f"{epoch + t:.6f},site{i}-cam-1,{az:.7f},{el + rng.normal(0, 0.03):.7f},{float(la):.8f},{float(lo):.8f},{alt:.3f}")
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
+def test_known_answers():
+    """The standing test of known answers (tools/known_answers.py, method sections 97-98), on a drawn kit: a drifter, a
+    flier and an unknown seen by two cameras on the ground run through `mcdonald drift --rays` by the runner itself (the
+    real command line), and made-up outputs of `flicker` and `run` for a fourth object; the scorecard counts each kind's
+    answers as they are, one camera is "cannot say", the score part is refused without --release, and the comparison of
+    a run with itself finds nothing."""
+    print("\nthe standing test of known answers (tools/known_answers.py), on a drawn kit")
+    import io
+    import json
+    import math
+    import tempfile
+    from contextlib import redirect_stdout
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    sites = [(0.0, 0.0, 600.0), (9000.0, 2500.0, 650.0)]
+    w = (8.0, 3.0)                                        # the wind at 3.6 km, m/s east and north
+    with tempfile.TemporaryDirectory() as td:
+        kit, run = Path(td) / "kit", Path(td) / "run"
+        (kit / "rays").mkdir(parents=True)
+        _drawn_rays(kit / "rays" / "drifter.csv", w, sites)
+        _drawn_rays(kit / "rays" / "flier.csv", (60.0, -20.0), sites, seed=4)
+        _drawn_rays(kit / "rays" / "unknown.csv", w, sites, seed=5)
+        kn = math.hypot(*w) / 0.514444
+        frm = (math.degrees(math.atan2(w[0], w[1])) + 180) % 360
+        hours = ["2026-05-27T20:00", "2026-05-27T21:00", "2026-05-27T22:00"]
+        (kit / "winds.json").write_text(json.dumps({"elevation": 600.0, "hourly": {
+            "time": hours, "wind_speed_700hPa": [kn] * 3, "wind_direction_700hPa": [frm] * 3, "geopotential_height_700hPa": [3100.0] * 3,
+            "wind_speed_600hPa": [kn] * 3, "wind_direction_600hPa": [frm] * 3, "geopotential_height_600hPa": [4300.0] * 3}}))
+        (kit / "kit.json").write_text(json.dumps(dict(winds=["winds.json"], ground_m=600.0, pointing_err="0.3,0.1")))
+        head = "id\tgroup\tkind\tpart\tsession\th_true_m\tvE_m_s\tvN_m_s\tvU_m_s\tspeed_true_m_s\n"
+        rows = [("drifter", "clouds", "drifter", "set", 3600, w[0], w[1]), ("flier", "aircraft", "flier", "set", 3600, 60.0, -20.0),
+                ("unknown", "low", "unknown", "set", 3600, w[0], w[1]), ("clipped", "aircraft", "flier", "set", 3600, 60.0, -20.0),
+                ("held", "clouds", "drifter", "score", 3600, w[0], w[1])]
+        (kit / "objects.tsv").write_text(head + "".join(f"{i}\t{g}\t{k}\t{p}\t2026-05-27\t{h}\t{e}\t{n}\t0\t1\n" for i, g, k, p, h, e, n in rows))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\tfov_deg\trange_m\trange_steady\tvperp_true_m_s\tsize_true_m\n"
+                                       "clipped\tcam-1_0.mp4\tclips/a.mp4\ttracks/a.csv\t600\t48.0\t8000\t1\t100.0\t36.0\n"
+                                       "clipped\tcam-2_0.mp4\tclips/b.mp4\ttracks/b.csv\t600\t48.0\t8000\t0\t50.0\t30.0\n"
+                                       "clipped\tcam-8_0.mp4\tclips/c.mp4\ttracks/c.csv\t600\t\t\t\t\t\n")
+        K = ka.kit(kit)
+        check(sorted(K[1]) == ["clipped", "drifter", "flier", "held", "unknown"] and [c["clip"] for c in K[2]["clipped"]] ==
+              ["cam-1_0.mp4", "cam-2_0.mp4", "cam-8_0.mp4"], "the kit is read: five objects, one object's three clips in order")
+        cam, text = ka.one_camera((kit / "rays" / "drifter.csv").read_text())
+        body = [ln for ln in text.splitlines() if not ln.startswith("#")]
+        check(cam == "site0-cam-1" and len(body) == 62 and all(",site0-cam-1," in ln for ln in body[1:]),
+              "one camera alone: the camera that read most (ties: the first by name), all of its readings and no other's")
+        try:
+            ka.main([str(kit), str(run), "--score", "--part", "score"])
+            refused = False
+        except SystemExit as ex:
+            refused = "score part" in str(ex)
+        check(refused, "the score part is refused without --release")
+        try:
+            with redirect_stdout(io.StringIO()):
+                ka.main([str(kit), str(run), "--check", "--part", "score", "--only", "held"])
+            one = True
+        except SystemExit:
+            one = False
+        check(one, "one object of the score part may be checked, to see the runner work on it (no outcome is read)")
+        # the runner's own command line, on three objects: drift from both cameras and from one
+        with redirect_stdout(io.StringIO()):
+            ka.main([str(kit), str(run), "--run", "--steps", "drift,one", "--only", "drifter", "flier", "unknown", "--parallel", "3",
+                     "--cpus", "1", "--src", str(ROOT / "src"), "--work", td])
+        # made-up outputs of flicker and run for the fourth: a beat on one clip of three, a speed 4 % high on one clip
+        # (range steady) and 30 % low on the other, a size 1.29 times the aircraft's, the other clip's size the default
+        b = run / "obj" / "clipped"
+        for s, beats in (("cam-1_0", True), ("cam-2_0", False), ("cam-8_0", False)):
+            (b / "flicker" / s).mkdir(parents=True)
+            (b / "flicker" / s / "flicker.json").write_text(json.dumps(dict(results=dict(beats=beats), no_power=[])))
+            (b / "flicker" / s / "flicker.rc").write_text("0 1.0 1.0\n")
+        for s, speed, size, how in (("cam-1_0", 104.0, 1.29 * 36.0, "measured: its length"), ("cam-2_0", 35.0, None, "default")):
+            (b / "run" / s / "case").mkdir(parents=True)
+            (b / "run" / s / "case" / f"{s}_case.json").write_text(json.dumps(dict(stages=dict(kinematics=dict(fields=dict(lower_bound_m_per_s=speed))))))
+            (b / "run" / s / "size.json").write_text(json.dumps(dict(size_m=size, how=how)))
+            (b / "run" / s / "run.rc").write_text("0 1.0 1.0\n")
+        with redirect_stdout(io.StringIO()):
+            md, sc = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"], r["value"]) for r in sc}
+        d, f = ka.read_object(run, "drifter", K[2]), ka.read_object(run, "flier", K[2])
+        check(d["verdict"] == "drifting" and d["tests"]["T1"] == "passes" and d["tests"]["T2"] == "passes",
+              "the runner's drift: the drawn drifter, two cameras 9 km apart, passes T1 and T2 and is called drifting",
+              f"{d['verdict']}, T2 {d['tests']['T2']}")
+        check(f["verdict"] == "not drifting" and f["tests"]["T2"] == "fails", "the drawn flier at 63 m/s fails T2: not drifting",
+              f"{f['verdict']}, T2 {f['tests']['T2']}")
+        check(d["one"] == "cannot say" and f["one"] == "cannot say" and d["one_gate"] is False,
+              "one camera alone, standing still: the path gate refuses it and drift cannot say")
+        dh, dv = ka.geometry(K[1]["drifter"], d)
+        check(dh is not None and dh < 0.02 and dv is not None and dv < 1.0, "the fitted height and velocity against the truth given",
+              f"height off by {100 * dh:.2f} %, velocity by {dv:.2f} m/s" if dh is not None and dv is not None else "none")
+        check(got[("A key", "flier", "drifting said (false alarm)")][:2] == (0, 2) and got[("A key", "drifter", "drifting said")][:2] == (1, 1)
+              and got[("A drift", "low", "verdict drifting")][:2] == (1, 1) and ("A key", "unknown", "drifting said") not in got,
+              "the scorecard counts the fliers' and the drifter's verdicts; the unknown is shown and never scored",
+              str(got[("A key", "flier", "drifting said (false alarm)")]))
+        check(got[("A drift", "aircraft", "verdict no run")][:2] == (1, 2), "an object with no rays has no verdict, and is counted as such")
+        check(got[("B one camera", "flier+drifter", "not cannot say")][:2] == (0, 2) and not (run / "obj" / "unknown" / "one").exists(),
+              "one camera: nothing but cannot say, of the two fliers and drifters run; the unknown is not asked")
+        check(got[("C beat", "aircraft", "beat called (false alarm)")][:2] == (1, 3) and
+              got[("C beat", "aircraft", "objects with a beat on any clip")][:2] == (1, 1),
+              "the beat: one clip of three called, so the object has a beat on a clip")
+        check(got[("D two cameras", "flier+drifter", "beat on the longest track's camera")][:2] == (1, 1),
+              "two cameras at once: the first clip (the longest track) is the one-camera answer")
+        check(got[("E speed", "fliers", "clips with a speed")][:2] == (2, 2) and got[("E speed", "fliers", "within 5 %")][:2] == (1, 2)
+              and got[("E speed", "fliers", "within 20 %")][:2] == (1, 2) and got[("E speed", "fliers", "range steady: ratio median")][2] == 1.04
+              and abs(got[("E speed", "fliers", "ratio median")][2] - 0.87) < 1e-9
+              and got[("E speed", "fliers", "above the truth by more than 5 %")][:2] == (0, 2),
+              "the speed: 1.04 and 0.70 of the truth, one within 5 %, the steady range's alone 1.04, the fisheye clip left out")
+        check(got[("F size", "fliers", "a size printed")][:2] == (1, 2) and abs(got[("F size", "fliers", "ratio median")][2] - 1.29) < 1e-9
+              and got[("F size", "fliers", "within a factor of 1.5")][:2] == (1, 1),
+              "the size: one clip of two with a size printed (the other the default spot), 1.29 times the aircraft's")
+        lo, hi = ka.exact(0, 70)
+        check(lo == 0.0 and abs(hi - 0.0513) < 5e-4, "none of 70: under 5.1 % at 95 % (exact)", f"{100 * hi:.2f} %")
+        with redirect_stdout(io.StringIO()):
+            moved = ka.compare(K, run, run, ka.chosen(K[1], "set"))
+        check(moved == 0, "a run compared with itself: nothing moved")
+        dealt = [ka.deal(["a", "b", "c", "d"], {"a": [dict(frames="9000")]}, k, 2) for k in range(2)]
+        check(dealt == [["a"], ["b", "c", "d"]], "objects dealt to tasks costliest first", str(dealt))
+
+
+def _drawn_class_axes(rng, mid, size, contrast, fps):
+    """A drawn object's axes for `rank` (rank.AXES): the scored ones about `mid`, its quality given."""
+    import math
+    from mcdonald import rank
+    ax = dict.fromkeys(rank.AXIS)
+    for k, v in mid.items():
+        ax[k] = float(v * math.exp(rng.normal(0, 0.3))) if rank.AXIS[k][4] == "log" else float(v + rng.normal(0, 0.1))
+    ax.update(size_px=size, contrast=contrast, fps=fps, frames=300.0, held=0.0)
+    return ax
+
+
+def _drawn_batch_record(folder, unit, k, ax, track, **kw):
+    """A batch record as `rank.extract` leaves it, whose axes are `ax`, with its case and followed track on disk (what
+    `rank.match` reads)."""
+    d = Path(folder) / unit / f"object-{k}"
+    d.mkdir(parents=True)
+    (d / f"{unit}_case.json").write_text("{}")
+    (d / f"{unit}_autotrack.csv").write_text("frame,x,y\n" + "".join(f"{n},{x},{y}\n" for n, (x, y) in track.items()))
+    row = dict(id=unit, unit=unit, folder=unit, file=f"{unit}.mp4", object=k, object_state="measured", release="", fps=str(ax["fps"]),
+               followed_frames=len(track), size_px=ax["size_px"], same_as=None, several="no", label="", grade="Low",
+               rate_is="against the background", rate_px_per_s=ax["rate_scene_w"] * ax["size_px"], checklist=dict(camera="No"))
+    r = dict(row=row, case=str(d / f"{unit}_case.json"), folder=str(d), video=f"{unit}.mp4", no_power={}, clip=dict(fps=ax["fps"]),
+             integrity={"cadence": "PASS"}, verify=dict(frames=len(track), detected=len(track), weak=0, contrast=ax["contrast"]),
+             layers=dict(all=dict(median=ax["rate_scene_w"] * ax["size_px"], p16=ax["rate_scene_w"] * ax["size_px"] * 0.8,
+                                  p84=ax["rate_scene_w"] * ax["size_px"] * 1.2)),
+             kinematics=dict(v=30.0, width=ax["size_px"], sagitta=1.0, length=100.0, resid_frac=0.05),
+             camera=dict(size_ratio=1.0), groups=dict(several=False), track=dict(n=len(track), fixed_share=0.0),
+             flicker=dict(extent=ax["size_px"], held=0.0, amp=ax["beat_amp"], hz=None, stands=1.0, cont_p=0.5, blend=False),
+             curves=dict(light_var=ax["light_var"], light_over_bg=ax["light_over_bg"], light_fast=0.01))
+    r.update(kw)
+    return r
+
+
+def test_known_answers_rank():
+    """Measure G of the standing test (tools/known_answers.py, method section 98): `rank` held against drawn classes at 30
+    frames a second, on drawn batch objects of three known objects (an aircraft seen by two cameras at 60 frames a second,
+    an aircraft at 30 drawn far from every class, a cloud at 30 drawn like the birds), each clip's known object matched
+    on its boxes by the runner's own snippet, the real `rank` command between; the scorecard counts what `rank` says,
+    NO POWER with its reason, and the frame rate let go apart."""
+    print("\nthe standing test's measure G: rank on the known objects (tools/known_answers.py), drawn")
+    import io
+    import json
+    import os
+    import subprocess
+    import tempfile
+    from contextlib import redirect_stdout
+    import numpy as np
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    from mcdonald import rank
+    rng = np.random.default_rng(20261120)
+    mids = {"airplane": dict(beat_amp=0.02, light_var=0.05, light_over_bg=2.0, rate_scene_w=5.0),
+            "bird": dict(beat_amp=0.10, light_var=0.30, light_over_bg=8.0, rate_scene_w=20.0)}
+    ctl = [dict(source="drawn", **{"class": c}, scored=True, video=f"{c}-v{i // 3}", key=f"{c}#{i}", truth="", on=0, shared=0,
+                defect="", axes=_drawn_class_axes(rng, m, float(rng.uniform(3, 9)), (40.0, 160.0)[i % 2], 30.0))
+           for c, m in mids.items() for i in range(80)]
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        rank.write_controls(td / "ctl.tsv", ctl)
+        kit, run = td / "kit", td / "run"
+        (kit / "clips").mkdir(parents=True)
+        (kit / "kit.json").write_text(json.dumps(dict(winds=[], ground_m=600.0)))
+        (kit / "objects.tsv").write_text("id\tgroup\tkind\tpart\tsession\n" + "".join(
+            f"{i}\t{g}\t{k}\tset\t2026-05-2{n}\n" for n, (i, g, k) in enumerate((("seen", "air", "flier"), ("far", "air", "flier"),
+                                                                                  ("cloud", "clouds", "drifter")))))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\n" + "".join(
+            f"{i}\t{c}.mp4\tclips/{i}/{c}.mp4\ttracks/{c}.csv\t300\n"
+            for i, c in (("seen", "cam-1_10"), ("seen", "cam-2_20"), ("far", "cam-3_30"), ("cloud", "cam-4_40"))))
+        path = {n: (100.0 + n, 200.0) for n in range(1, 301)}
+        beside = {n: (100.0 + n, 260.0) for n in range(1, 301)}
+        for i, c in (("seen", "cam-1_10"), ("seen", "cam-2_20"), ("far", "cam-3_30"), ("cloud", "cam-4_40")):
+            (kit / "clips" / i).mkdir(exist_ok=True)
+            (kit / "clips" / i / f"{c}_track.csv").write_text("frame,x,y,w,h,conf\n" + "".join(
+                f"{n},{x + 0.7},{y - 0.4},6.0,5.0,0.9\n" for n, (x, y) in path.items()))
+        on_air = _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 60.0)
+        far_out = _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 30.0)
+        far_out.update(light_over_bg=900.0, beat_amp=0.9)
+        recs = {"seen": [_drawn_batch_record(td / "b1", "cam-1_10", 1, on_air, path),
+                         _drawn_batch_record(td / "b1", "cam-1_10", 2, _drawn_class_axes(rng, mids["bird"], 5.0, 40.0, 60.0), beside),
+                         _drawn_batch_record(td / "b1", "cam-2_20", 1, _drawn_class_axes(rng, mids["airplane"], 6.0, 40.0, 60.0), path,
+                                             integrity={"cadence": "PASS", "transient": "FLAG"})],
+                "far": [_drawn_batch_record(td / "b2", "cam-3_30", 1, far_out, path)],
+                "cloud": [_drawn_batch_record(td / "b3", "cam-4_40", 1, _drawn_class_axes(rng, mids["bird"], 6.0, 40.0, 30.0), path)]}
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), MCDONALD_GPU="none")
+        steps = []
+        for oid, rs in recs.items():
+            g = run / "obj" / oid / "g"
+            (g / "rank").mkdir(parents=True)
+            rank.write_json(g / "rank" / "rank_records.json.gz", dict(head={}, records=rs))
+            with redirect_stdout(io.StringIO()):
+                rc = rank.main(["--records", str(g / "rank" / "rank_records.json.gz"), "--controls", str(td / "ctl.tsv"),
+                                "--out", str(g / "rank")])
+            truths = [dict(clip=Path(c["video"]).stem, kind="x", half=ka.G_HALF,
+                           track=str(kit / Path(c["video"]).with_name(f"{Path(c['video']).stem}_track.csv")))
+                      for c in ka.kit(kit)[2][oid]]
+            (g / "truths.json").write_text(json.dumps(truths))
+            p = subprocess.run([sys.executable, "-c", ka.MATCH_SNIPPET, str(g / "rank"), str(g / "truths.json"), str(td / "ctl.tsv")],
+                               capture_output=True, text=True, env=env)
+            (g / "known.json").write_text(p.stdout)
+            steps.append((rc, p.returncode, p.stderr[-300:]))
+        check(all(s[:2] == (0, 0) for s in steps), "rank and the runner's matching snippet run on each object's drawn batch",
+              str([s for s in steps if s[:2] != (0, 0)]))
+        K = ka.kit(kit)
+        with redirect_stdout(io.StringIO()):
+            md, sc = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"], r["value"]) for r in sc}
+        seen = json.loads((run / "obj" / "seen" / "g" / "known.json").read_text())
+        a = seen["clips"][0]
+        check(a["matched"] == "cam-1_10#1" and a["on"] == 300 and len(a["others"]) == 1 and seen["clips"][1]["matched"] == "cam-2_20#1",
+              "each clip's known object is the batch object on the detector's boxes; the one beside it is another object",
+              f"{a['matched']}, on {a['on']}, others {len(a['others'])}")
+        why = [x["why"] for x in a["object"]["ps"].values()]
+        check(a["object"]["p_max"] is None and all("fps 60" in w for w in why),
+              "at 60 frames a second against classes filmed at 30, every class has NO POWER, for the frame rate", why[0])
+        check(a["letgo"]["classes_with_power"] == 2 and a["letgo"]["nearest"] == "airplane" and a["letgo"]["p_max"] > 0.05,
+              "with the frame rate let go (a reading, not rank's), the drawn aircraft is least unlike the airplanes", str(a["letgo"]["p_max"]))
+        check(got[("G rank", "air", "known object found and followed")][:2] == (3, 3) and got[("G rank", "air", "defect added")][:2] == (1, 3)
+              and got[("G rank", "air", "no power")][:2] == (1, 3) and got[("G rank", "air", "with power")][:2] == (1, 3),
+              "the aircraft's clips: three found, one a defect (added), one with no power, one with power")
+        check(got[("G rank", "air", "unlike every class at 0.05")][:2] == (1, 1) and got[("G rank", "air", "unlike airplanes at 0.05")][:2] == (1, 1),
+              "the aircraft drawn far out: unlike every class, and unlike the airplanes")
+        check(got[("G no power", "fliers", "airplane: frame rate")][:2] == (1, 2) and got[("G no power", "fliers", "bird: frame rate")][:2] == (1, 2)
+              and got[("G no power", "fliers", "airplane: power")][:2] == (1, 2) and got[("G no power", "fliers", "airplane: width")][:2] == (0, 2),
+              "NO POWER counted class by class with its reason: the 60-fps clip refused by each class for the frame rate, the 30-fps one not",
+              str(got[("G no power", "fliers", "airplane: frame rate")]))
+        check(got[("G let go", "fliers", "clips with power")][:2] == (2, 2) and got[("G let go", "fliers", "unlike every class at 0.05")][:2] == (1, 2),
+              "the frame rate let go: both aircraft clips with no defect have power, one unlike every class")
+        check(got[("G rank", "clouds", "with power")][:2] == (1, 1) and got[("G rank", "clouds", "unlike every class at 0.05")][:2] == (0, 1)
+              and got[("G let go", "drifters", "least unlike bird")][:2] == (1, 1),
+              "the cloud drawn like the birds: power, not unlike every class, least unlike the birds")
+        check("NOT what `rank` says" in md and "## G." in md, "the scorecard says the frame rate's reading is not rank's answer")
+        with redirect_stdout(io.StringIO()):
+            same = ka.compare(K, run, run, ka.chosen(K[1], "set"))
+        other = td / "other"
+        import shutil
+        shutil.copytree(run, other)
+        k2 = json.loads((other / "obj" / "far" / "g" / "known.json").read_text())
+        k2["clips"][0]["object"]["p_max"] = 0.5
+        (other / "obj" / "far" / "g" / "known.json").write_text(json.dumps(k2))
+        with redirect_stdout(io.StringIO()):
+            moved = ka.compare(K, run, other, ka.chosen(K[1], "set"))
+        check(same == 0 and moved == 1, "a run compared with itself moves nothing; a p-value changed is found", f"{same}, {moved}")
+        with redirect_stdout(io.StringIO()):
+            missing = ka.check(K, run, ka.chosen(K[1], "set"), {"batch", "rank"})
+        check(missing == [], "--check finds G's file for every object with a clip", str(missing))
+        (td / "empty.rc").write_text("")
+        (td / "cut.json").write_text('{"clips": [')
+        (td / "full.rc").write_text("0 1.0 nan\n")
+        check([ka.there(td / f) for f in ("empty.rc", "cut.json", "full.rc", "nowhere.json")] == [False, False, True, False]
+              and ka.there(run / "obj" / "seen" / "g" / "known.json"),
+              "a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)")
+
+
+def _aaro_verdict_of_record(label, aaro_class):
+    """tools/aaro_blind.py's `verdict` as written on 2026-11-07 (method section 46), before it became a table's rule."""
+    bird = aaro_class.strip().lower() in ("bird", "birds", "migratory birds")
+    if label == "Beats like a bird":
+        return "agree, informative" if bird else "disagree"
+    if label == "Subsonic motion":
+        return "agree, consistent"
+    if label == "Supersonic motion":
+        return "disagree"
+    return "no power"
+
+
+DRAWN_HEAD = """# A drawn set for test_controls (tools/known_set.py)
+# set: drawn
+# about: a drawn set
+# skip: layers,integrity
+# rule: Beats like a bird | bird, birds | agree, informative | disagree
+# rule: Subsonic motion | * | agree, consistent | agree, consistent
+# rule: Supersonic motion | balloon | disagree | disagree
+# rule: * | * | no power | no power
+# order: disagree; agree, informative; agree, consistent; no power
+# tolerance: range 0.2, speed 0.2, size x1.5
+"""
+
+
+def _drawn_table(path, extra_rows=(), head=DRAWN_HEAD, drop=None):
+    """A drawn table of truth: 12 objects of three classes (two clips of one object; a group of two objects), the
+    numbers known on two, marks on one, inputs on one."""
+    import hashlib
+    cols = ("set object clip video sha256 n0 n1 count truth confidence answer source use group range_m range_err_m "
+            "range_source size_m size_err_m size_source speed_m_s speed_err_m_s speed_source marks inputs").split()
+    rows = []
+    for i in range(12):
+        cls = ("bird", "balloon", "aircraft")[i % 3]
+        r = dict(set="drawn", object=f"obj{i:02d}", clip=f"c{i:02d}", video=f"drawn/c{i:02d}.mp4",
+                 sha256=hashlib.sha256(f"c{i}".encode()).hexdigest(), truth=cls, confidence="high", answer=f"a {cls}",
+                 source="drawn", use="weak" if i == 11 else "known", count="1" if i == 4 else "")
+        if i in (6, 7):
+            r["group"] = "g67"
+        if i == 0:
+            r.update(n0="10", n1="99", marks="12=100.5,200 20=110,205")
+        if i == 3:
+            r.update(speed_m_s="50", speed_err_m_s="2", speed_source="ADS-B", size_m="30", size_source="type", range_m="9000",
+                     range_source="ADS-B", inputs="--fov 2.5")
+        if i == 9:
+            r.update(range_m="4000", range_err_m="100", range_source="laser", speed_m_s="10", speed_source="drawn",
+                     inputs="--range 4000")
+        rows.append(r)
+    rows.insert(2, dict(rows[1], clip="c01b", video="drawn/c01b.mp4"))
+    rows += list(extra_rows)
+    for r in rows:
+        if drop:
+            r.pop(drop, None)
+    lines = [head + "\t".join(cols)] + ["\t".join(r.get(c, "") for c in cols) for r in rows]
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return rows
+
+
+def test_known_set():
+    """The route in for sets of known objects (tools/known_set.py, method section 123), on a drawn table and with no
+    footage: a table that is not whole is refused (no sha256, no rule, no rule for the other labels, a known number with
+    no source or no tolerance); the seal's draw is the same for the same seed, holds a share of each class's blocks and
+    never splits a group, is made once, and refuses a table changed after it; a held clip is not pressed without --held
+    and the held part is scored only with --read-held-once, once, the reading recorded; the scorecard counts drawn
+    labels by the table's rule, refuses an object not judged, and scores the numbers within the tolerance; the one
+    press's commands are the protocol's (method section 46); and AARO's table's rule is the `verdict` of record on every
+    label and class."""
+    print("\nthe route in for sets of known objects (tools/known_set.py), on a drawn table")
+    import contextlib
+    import io
+    import json
+    import tempfile
+    import zipfile
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_set as K
+    refused = lambda f: _refused(f, K.Refused)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        _drawn_table(td / "t.tsv")
+        T = K.read_table(td / "t.tsv")
+        check(len(T["rows"]) == 13 and len(T["objects"]) == 12 and T["skip"] == "layers,integrity"
+              and T["rows"][0]["segment"] == (10, 99) and T["rows"][0]["mark_set"] == ["object@12=100.5,200", "object@20=110,205"]
+              and T["rows"][4 + 1]["n_objects"] == 1 and T["rows"][3 + 1]["run_inputs"] == ["--fov", "2.5"],
+              "a drawn table read whole: 13 clips of 12 objects, its segment, count, marks and inputs",
+              f"{len(T['rows'])} clips, {len(T['objects'])} objects")
+        bad = {}
+        _drawn_table(td / "b1.tsv", extra_rows=[dict(set="drawn", object="x", clip="x", video="v", sha256="", truth="bird",
+                                                     source="s", use="known")])
+        bad["a row with no sha256"] = refused(lambda: K.read_table(td / "b1.tsv"))
+        _drawn_table(td / "b2.tsv", head="".join(ln + "\n" for ln in DRAWN_HEAD.splitlines() if "# rule:" not in ln))
+        bad["no rule"] = refused(lambda: K.read_table(td / "b2.tsv"))
+        _drawn_table(td / "b3.tsv", head=DRAWN_HEAD.replace("# rule: * | * | no power | no power\n", ""))
+        bad["no rule for the labels it does not name"] = refused(lambda: K.read_table(td / "b3.tsv"))
+        _drawn_table(td / "b4.tsv", extra_rows=[dict(set="drawn", object="y", clip="y", video="v", sha256="0" * 64,
+                                                     truth="bird", source="s", use="known", size_m="3")])
+        bad["a known size with no source"] = refused(lambda: K.read_table(td / "b4.tsv"))
+        _drawn_table(td / "b5.tsv", head=DRAWN_HEAD.replace("# tolerance: range 0.2, speed 0.2, size x1.5\n", ""))
+        bad["a known number with no tolerance"] = refused(lambda: K.read_table(td / "b5.tsv"))
+        _drawn_table(td / "b6.tsv", head=DRAWN_HEAD.replace("# order: disagree;", "# order:"))
+        bad["an order without disagree"] = refused(lambda: K.read_table(td / "b6.tsv"))
+        _drawn_table(td / "b7.tsv", drop="sha256")
+        bad["no sha256 column"] = refused(lambda: K.read_table(td / "b7.tsv"))
+        check(all(bad.values()), f"a table that is not whole is refused: {', '.join(bad)}",
+              ", ".join(k for k, v in bad.items() if not v))
+
+        # the seal: the same draw for the same seed, a share of each class, groups whole, once, the table fixed
+        draws = {seed: K.draw(T, seed, K.SHARE) for seed in (1, 1, 2, 3)}
+        a1 = [(b["block"], b["part"]) for b in K.draw(T, 1, K.SHARE)]
+        held_by = {}
+        for b in K.draw(T, 1, K.SHARE):
+            held_by.setdefault(b["truth"], []).append(b["part"] == "held")
+        g = [b for b in K.draw(T, 1, K.SHARE) if b["block"] == "g67"]
+        check(a1 == [(b["block"], b["part"]) for b in draws[1]] and len({str(v) for v in draws.values()}) > 1
+              and all(sum(v) == round(len(v) / 3) for v in held_by.values()) and len(g) == 1 and g[0]["objects"] == ["obj06", "obj07"],
+              "the seal's draw: the same for the same seed, another for another; a third of each class's blocks held; "
+              "a group held or open whole", str(held_by))
+        s = K.seal(T, by="test", seed=1, when="2026-11-28")
+        again = refused(lambda: K.seal(T, by="test", seed=1))
+        check(s["table_sha256"] == T["sha256"] and s["seed"] == 1 and sorted(s["held"] + s["open"]) == sorted(T["objects"])
+              and s["held"] and again and json.loads(K.seal_path(T).read_text())["reading"] is None,
+              f"the seal file: the table's sha256, the seed, the draw ({len(s['held'])} held, {len(s['open'])} open); a "
+              "second seal refused")
+        held_row = next(r for r in T["rows"] if r["object"] in s["held"])
+        open_row = next(r for r in T["rows"] if r["object"] in s["open"])
+        no_press = refused(lambda: K.press_clip(T, held_row, td / "out"))
+        video_missing = refused(lambda: K.press_clip(T, open_row, td / "out"))
+        check(no_press and "held part" in no_press and video_missing and "is not here" in video_missing,
+              "a clip of the held part is not pressed without --held; an open one goes on to its video", no_press)
+        changed = td / "t.tsv"
+        changed.write_text(changed.read_text() + "\n", encoding="utf-8")
+        moved = refused(lambda: K.read_seal(K.read_table(changed)))
+        check(moved and "changed since it was sealed" in moved, "a table changed after its seal is refused", moved)
+        changed.write_text(changed.read_text()[:-1], encoding="utf-8")
+
+        # the scorecard on drawn reports (read_case stood in for: nothing here has footage)
+        blind = td / "blind"
+        blind.mkdir()
+        label = {"c00": "Beats like a bird", "c01": "Subsonic motion", "c01b": "Supersonic motion", "c02": "No physical conclusion",
+                 "c03": "Subsonic motion", "c04": "Beats like a bird", "c05": "Subsonic motion", "c06": "No physical conclusion",
+                 "c07": "Subsonic motion", "c08": "Subsonic motion", "c09": "Subsonic motion", "c10": "Beats like a bird",
+                 "c11": "Beats like a bird"}
+        nums = {"c03": dict(range=9000.0, size=40.0, speed=59.0), "c09": dict(range=4000.0, size=None, speed=None)}
+        cases = {}
+        judged = ["clip\trun\tobject\ton_object\twhy"]
+        for r in T["rows"]:
+            c = r["clip"]
+            (blind / f"{c}_first.mcdonald").write_bytes(b"")
+            two = c == "c02"                                 # object-2 beside the object: not counted
+            objs = {"object-1": dict(label=label[c], head="", checklist={}, numbers=nums.get(c, dict(range=None, size=None, speed=None)))}
+            if two:
+                objs["object-2"] = dict(label="Beats like a bird", head="", checklist={}, numbers={})
+            cases[f"{c}_first.mcdonald"] = (objs, 5)
+            judged += [f"{c}\tfirst\tobject-1\t{'no' if c == 'c08' else 'yes'}\tdrawn"] + ([f"{c}\tfirst\tobject-2\tno\tbeside"] if two else [])
+        (td / "t_followed.tsv").write_text("\n".join(judged) + "\n", encoding="utf-8")
+        real = K.read_case
+        K.read_case = lambda path, numbers=False: cases[Path(path).name]
+        try:
+            rows, summary, card = K.scorecard(T, blind, part="all")
+            by = {r["object"]: r for r in rows}
+            want = {"obj00": "agree, informative", "obj01": "disagree", "obj02": "no power", "obj03": "agree, consistent",
+                    "obj04": "disagree", "obj05": "agree, consistent", "obj06": "no power", "obj07": "agree, consistent",
+                    "obj08": "Find failed", "obj09": "agree, consistent", "obj10": "disagree"}
+            got = {o: by[o]["scored"] for o in want}
+            check(got == want and by["obj11"]["scored"] is None and summary["known"] == 11 and summary["tally"]["disagree"] == 3
+                  and summary["answered"] == 8 and summary["agree"] == 5 and summary["informative"] == 1
+                  and summary["tally"]["no power"] == 2 and summary["tally"]["Find failed"] == 1
+                  and card["objects"][1]["rows"] == "1 of 5; 1 of 5" and card["objects"][4]["rows"] == "1 of 5 (count 1)",
+                  "the scorecard by the table's rule: a bird's beat on a bird agrees, on a balloon disagrees; a run's "
+                  "disagreement wins; an object beside the described one does not count; none on it is Find failed; a "
+                  "weak object is not scored", str({o: v for o, v in got.items() if v != want[o]}))
+            n3 = card["objects"][3]["runs"]["first"]["files"]["c03_first.mcdonald"]["object-1"]["numbers"]
+            n9 = card["objects"][9]["runs"]["first"]["files"]["c09_first.mcdonald"]["object-1"]["numbers"]
+            check({q: x["outcome"] for q, x in n3.items()} == dict(range="within", size="within", speed="within")
+                  and {q: x["outcome"] for q, x in n9.items()} == dict(range="given", speed="no number")
+                  and summary["numbers"]["speed"]["within"] == 1 and summary["numbers"]["speed"]["no number"] == 1
+                  and not K.within(61.0, 50.0, 0.0, ("rel", 0.2)) and K.within(61.0, 50.0, 2.0, ("rel", 0.2))
+                  and K.within(44.0, 30.0, 0.0, ("factor", 1.5)) and not K.within(19.0, 30.0, 0.0, ("factor", 1.5)),
+                  "the numbers: within the tolerance plus the truth's error (59 m/s on 50 +- 2 within 20 %; 40 m on 30 "
+                  "within a factor of 1.5); a range given is not scored; no number is said", str(n3) + " " + str(n9))
+            cases["c05_first.mcdonald"][0]["object-2"] = dict(label="Subsonic motion", head="", checklist={}, numbers={})
+            unjudged = refused(lambda: K.scorecard(T, blind, part="all"))
+            del cases["c05_first.mcdonald"][0]["object-2"]
+            check(unjudged and "not judged" in unjudged, "an object folder not judged is not scored", unjudged)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                rc_open = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--json"])
+                open_card = json.loads(out.getvalue())
+                rc_no_flag = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "all"])
+                rc_read = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "all", "--read-held-once", "--by", "test"])
+                rc_again = K.main(["score", str(td / "t.tsv"), "--blind", str(blind), "--part", "held", "--read-held-once"])
+            reading = json.loads(K.seal_path(T).read_text())["reading"]
+            check(rc_open == 0 and {c["object"] for c in open_card["objects"]} == set(s["open"]) and rc_no_flag == 2
+                  and rc_read == 0 and reading and reading["part"] == "all" and reading["by"] == "test"
+                  and len(reading["scorecard_sha256"]) == 64 and rc_again == 2,
+                  "the held part: left out of a score of the open part, refused without --read-held-once, read once with "
+                  "it (the reading recorded in the seal file), a second reading refused",
+                  f"exits {rc_open}, {rc_no_flag}, {rc_read}, {rc_again}; reading {reading}")
+        finally:
+            K.read_case = real
+
+        # judge: the object folders still to judge, with Find's row, from a case file (nothing of the truth or the label)
+        blind2 = td / "blind2"
+        blind2.mkdir()
+        with zipfile.ZipFile(blind2 / "c00_marked.mcdonald", "w") as zf:
+            zf.writestr("case/object-1/x_case.json", "{}")
+            zf.writestr("case/mark-1.json", json.dumps({"inputs": {"why": "row 2 of 5 of look --propose (fair, ...)"}}))
+        left = K.to_judge(T, blind2)
+        check(left == [("c00", "marked", "object-1", "row 2 of 5")],
+              "judge lists the object folders still to judge, with the row of Find's list each came from", str(left))
+
+        # the one press's commands (method section 46), with the commands stood in for
+        calls = []
+
+        class P:
+            def __init__(self, out):
+                self.stdout, self.returncode = out, 0
+
+        look = {"results": {"proposals": [dict(strength="strong", says="a spot", to_accept="mark --set object@5=1,2 --set object@9=3,4"),
+                                          dict(strength="weak", says="weak", to_accept="mark --set object@6=1,1"),
+                                          dict(strength="fair", says="fair", to_accept="mark --set object@7=2,2")]}}
+        real_call = K._call
+        K._call = lambda cmd, log, out_json=None: calls.append([str(c) for c in cmd]) or P(json.dumps(look) if "look" in cmd else "")
+        try:
+            taken = K.press("v.mp4", td / "p", (10, 99), None, "layers,integrity", ["--fov", "2.5"])
+            first = [c[3:] for c in calls]
+            calls.clear()
+            K.marked("v.mp4", td / "m", T["rows"][0]["mark_set"], (10, 99), "layers,integrity", why="the table's marks")
+            second = [c[3:] for c in calls]
+        finally:
+            K._call = real_call
+        p = str(td / "p")                         # paths as the tool writes them: Windows spells them with "\\"
+        check(taken == [1, 3] and first[0] == ["look", "v.mp4", "--propose", "--n0", "10", "--n1", "99", "--out", str(td / "p" / "find"), "--json"]
+              and first[1][:11] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99", "--set", "object@5=1,2", "--set", "object@9=3,4"]
+              and first[1][-3:] == ["--out", str(td / "p" / "object-1"), "--json"] and "row 1 of 3 of look --propose (strong, a spot)" in first[1][-4]
+              and first[2][-3:] == ["--out", str(td / "p" / "object-2"), "--json"] and "row 3 of 3" in first[2][-4]
+              and first[3] == ["run", "v.mp4", "--each", p, "--n0", "10", "--n1", "99", "--skip", "layers,integrity", "--fov", "2.5", "--json"]
+              and second[0][:7] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99"]
+              and second[0][7:11] == ["--set", "object@12=100.5,200", "--set", "object@20=110,205"]
+              and second[1][:3] == ["run", "v.mp4", "--each"] and "--skip" in second[1],
+              "the one press's commands (method section 46): look over the segment, a mark for row 1 and each row not weak, "
+              "run --each with the skip and the inputs; a second run marks the table's marks", str(first[-1]))
+
+    # AARO's table: its rule is the verdict of record on every label and class
+    A = K.read_table(ROOT / "tools" / "known_sets" / "aaro.tsv")
+    labels = ("Beats like a bird", "Subsonic motion", "Supersonic motion", "No physical conclusion", "Indeterminate, range needed",
+              "Indeterminate, angle needed", "No conclusion", "No conclusion yet", "Tentative conclusion", "Conclusion", None)
+    classes = sorted({r["truth"] for r in A["rows"]} | {"bird", " Birds ", "Bird"})
+    differ = [(lab, c) for lab in labels for c in classes if K.outcome(lab, c, A["rules"]) != _aaro_verdict_of_record(lab or "", c)]
+    seal = json.loads(K.seal_path(A).read_text())
+    check(not differ and A["order"] == ["disagree", "agree, informative", "agree, consistent", "no power"]
+          and len(A["rows"]) == 17 and len(A["objects"]) == 16 and seal["table_sha256"] == A["sha256"] and not seal["held"],
+          f"AARO's table: its rule gives tools/aaro_blind.py's verdict of record on {len(labels)} labels and {len(classes)} "
+          f"classes, and its seal fixes the table ({len(A['rows'])} videos of {len(A['objects'])} cases) and holds nothing "
+          "back (every case was read on 2026-11-07)", str(differ[:3]))
+
+
+def _refused(f, exc):
+    """The message where f() is refused (exc), else ''."""
+    try:
+        f()
+    except exc as ex:
+        return str(ex.code if isinstance(ex.code, str) else ex) or "refused"
+    return ""
+def test_known_answers_class():
+    """KA7 (method section 126): the standing test's own class of aircraft at 60 frames a second, on a drawn kit. The set
+    part's matched aircraft (12 nights, 4 cameras a night) are made a controls table by `--make-class` (clouds as checks,
+    a defect kept and marked; the score part refused); the runner's class step holds G's records against it with the real
+    `rank` command, and its held-out reading leaves an object's own night out of the class. On the score part (a night
+    the class does not hold) the two readings are the same; an aircraft drawn far out is unlike the class, one at 30
+    frames a second has NO POWER for the frame rate, and the clouds drawn apart are unlike it. A drawn kit only: the
+    real class is private (the Galileo Project's data) and is never read here."""
+    print("\nthe standing test's own class of aircraft (KA7, tools/known_answers.py --make-class, --class), drawn")
+    import argparse
+    import contextlib
+    import io
+    import json
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from contextlib import redirect_stdout
+    import numpy as np
+    sys.path.insert(0, str(ROOT / "tools"))
+    import known_answers as ka
+    from mcdonald import rank
+    rng = np.random.default_rng(20261128)
+    air = dict(beat_amp=0.02, light_var=0.05, light_over_bg=2.0, rate_scene_w=5.0)
+    ref = [dict(source="drawn", **{"class": "airplane"}, scored=True, video=f"v{i // 3}", key=f"airplane#{i}", truth="", on=0,
+                shared=0, defect="", axes=_drawn_class_axes(rng, air, float(rng.uniform(3, 9)), (40.0, 160.0)[i % 2], 30.0))
+           for i in range(80)]
+    path = {n: (100.0 + n, 200.0) for n in range(1, 301)}
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        objs, clips, recs = [], [], {}
+        for n in range(12):                                     # the set part: 12 nights, one aircraft on 4 cameras a night
+            oid = f"air{n:02d}"
+            objs.append((oid, "air", "flier", "set", f"2026-05-{n + 1:02d}"))
+            for c in range(4):
+                unit = f"cam-{c}_{n}{c}"
+                clips.append((oid, unit))
+                recs.setdefault(oid, []).append(_drawn_batch_record(
+                    td / "B" / oid, unit, 1, _drawn_class_axes(rng, air, float(rng.uniform(3, 9)), (40.0, 160.0)[c % 2], 60.0), path,
+                    **({"integrity": {"cadence": "PASS", "transient": "FLAG"}} if (n, c) == (0, 3) else {})))
+        cloud = dict(air, light_var=3.0, light_over_bg=40.0)
+        for n in range(2):                                      # two clouds of the set part, drawn far from the aircraft
+            oid = f"cloud{n}"
+            objs.append((oid, "clouds", "drifter", "set", f"2026-05-{n + 1:02d}"))
+            clips.append((oid, f"cam-9_{n}"))
+            recs[oid] = [_drawn_batch_record(td / "B" / oid, f"cam-9_{n}", 1, _drawn_class_axes(rng, cloud, 6.0, 40.0, 60.0), path)]
+        far = _drawn_class_axes(rng, air, 6.0, 160.0, 60.0)
+        far.update(light_over_bg=900.0)
+        for oid, ax in (("like", _drawn_class_axes(rng, air, 6.0, 160.0, 60.0)), ("far", far),
+                        ("slow", _drawn_class_axes(rng, air, 6.0, 160.0, 30.0))):
+            objs.append((oid, "air", "flier", "score", "2026-06-20"))     # the score part: a night the class does not hold
+            clips.append((oid, f"cam-5_{oid}"))
+            recs[oid] = [_drawn_batch_record(td / "B" / oid, f"cam-5_{oid}", 1, ax, path)]
+        rank.write_controls(td / "ref.tsv", ref)
+        kit, run = td / "kit", td / "run"
+        (kit / "clips").mkdir(parents=True)
+        (kit / "kit.json").write_text(json.dumps(dict(winds=[], ground_m=600.0)))
+        (kit / "objects.tsv").write_text("id\tgroup\tkind\tpart\tsession\n" + "".join("\t".join(o) + "\n" for o in objs))
+        (kit / "clips.tsv").write_text("id\tclip\tvideo\ttrack\tframes\n" + "".join(
+            f"{i}\t{c}.mp4\tclips/{i}/{c}.mp4\ttracks/{c}.csv\t300\n" for i, c in clips))
+        for i, c in clips:
+            (kit / "clips" / i).mkdir(exist_ok=True)
+            (kit / "clips" / i / f"{c}_track.csv").write_text("frame,x,y,w,h,conf\n" + "".join(
+                f"{n},{x + 0.5},{y - 0.3},6.0,5.0,0.9\n" for n, (x, y) in path.items()))
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), MCDONALD_GPU="none")
+        K = ka.kit(kit)
+        bad = []
+        for oid, rs in recs.items():                            # G as the runner leaves it: rank's records and known.json
+            g = run / "obj" / oid / "g"
+            (g / "rank").mkdir(parents=True)
+            rank.write_json(g / "rank" / "rank_records.json.gz", dict(head={}, records=rs))
+            with redirect_stdout(io.StringIO()):
+                rc = rank.main(["--records", str(g / "rank" / "rank_records.json.gz"), "--controls", str(td / "ref.tsv"),
+                                "--out", str(g / "rank")])
+            truths = [dict(clip=Path(c["video"]).stem, kind="x", half=ka.G_HALF,
+                           track=str(kit / Path(c["video"]).with_name(f"{Path(c['video']).stem}_track.csv"))) for c in K[2][oid]]
+            (g / "truths.json").write_text(json.dumps(truths))
+            p = subprocess.run([sys.executable, "-c", ka.MATCH_SNIPPET, str(g / "rank"), str(g / "truths.json"), str(td / "ref.tsv")],
+                               capture_output=True, text=True, env=env)
+            (g / "known.json").write_text(p.stdout)
+            if rc or p.returncode:
+                bad.append((oid, rc, p.returncode, p.stderr[-200:]))
+        check(not bad, "G's records and matches made for every drawn object (the real rank command and the runner's snippet)", str(bad))
+        table = td / "private" / "standing_aircraft.tsv"
+        table.parent.mkdir()
+        with redirect_stdout(io.StringIO()):
+            summ = ka.make_class(K, run, ka.chosen(K[1], "set"), table)
+        ctl = rank.read_controls(table)
+        good = rank.usable(ctl)
+        sc = [c for c in good if c["scored"]]
+        check(summ["usable"] == 47 and summ["nights"] == 12 and summ["checks"] == 2 and summ["marked"] == 1
+              and {c["class"] for c in sc} == {"aircraft"} and {c["class"] for c in good if not c["scored"]} == {"cloud"}
+              and {c["video"] for c in sc} == {f"2026-05-{n + 1:02d}" for n in range(12)},
+              "--make-class: the set part's 47 single aircraft clips with no defect are the class, by night; the two clouds are "
+              "checks; the defect is kept and marked", str(summ))
+        x = next(c for c in ctl if c["key"] == "cam-0_00#1")
+        y = next(r for r in recs["air00"] if r["row"]["unit"] == "cam-0_00")
+        head = table.read_text().split("source\t")[0]
+        check(x["axes"] == rank.axes_of(y) and head.startswith("# The Galileo Project's standing test") and "PRIVATE" in head,
+              "the table keeps every axis exactly as G measured it, under a header that says it is private")
+        refused = []
+        for argv in ([str(kit), str(run), "--make-class", str(td / "x.tsv"), "--part", "score"],
+                     [str(kit), str(run), "--make-class", str(td / "x.tsv"), "--only", "far"]):
+            try:
+                with redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    ka.main(argv)
+                refused.append(False)
+            except SystemExit as e:
+                refused.append(e.code not in (0, None))
+        try:
+            ka.make_class(K, run, ["far"], td / "x.tsv")
+            refused.append(False)
+        except SystemExit:
+            refused.append(True)
+        check(refused == [True, True, True] and not (td / "x.tsv").exists(),
+              "the class is never made from the score part: --part score, an --only of it and the function itself refuse", str(refused))
+        args = argparse.Namespace(kit=str(kit), run=str(run.resolve()), python=sys.executable, src=str(ROOT / "src"), parallel=4,
+                                  cpus=1, work=str(td), steps={"class"}, again=False, cls=str(table), controls=str(td / "ref.tsv"),
+                                  task=0, of=1)
+        with redirect_stdout(io.StringIO()):
+            ka.run_all(args, K, sorted(recs))
+        made = {oid: json.loads((run / "obj" / oid / "g" / "known_class.json").read_text())
+                for oid in recs if ka.there(run / "obj" / oid / "g" / "known_class.json")}
+        rcs = {oid: (run / "obj" / oid / "g" / "class.rc").read_text().split()[0]
+               for oid in recs if (run / "obj" / oid / "g" / "class.rc").exists()}
+        check(len(made) == len(recs) and set(rcs.values()) == {"0"},
+              "the class step ran `rank --records` against the table and the held-out reading on every object", f"{len(made)}, {rcs}")
+        c0 = made["air05"]["clips"][0]
+        own_n, held_n = c0["object"]["ps"]["aircraft"].get("n"), c0["held"]["ps"]["aircraft"].get("n")
+        check(made["air05"]["shares_night"] and made["air05"]["n_held"]["aircraft"] == 43 and own_n is not None
+              and held_n is not None and held_n < own_n,
+              "on the set part the held-out reading leaves the object's own night (its 4 clips) out of the class", f"{own_n} -> {held_n}")
+        sp = [(c["object"]["ps"]["aircraft"].get("p"), c["held"]["ps"]["aircraft"].get("p"))
+              for oid in ("like", "far", "slow") for c in made[oid]["clips"]]
+        check(not any(made[o]["shares_night"] for o in ("like", "far", "slow")) and all(p == q for p, q in sp),
+              "on a night the class does not hold (the score part) rank's own answer and the held-out reading are the same", str(sp))
+        lk, fr, sl = (made[o]["clips"][0]["held"]["ps"]["aircraft"] for o in ("like", "far", "slow"))
+        check(lk.get("p") is not None and lk["p"] > 0.05 and fr.get("p") is not None and fr["p"] <= 0.05
+              and fr.get("axis") == "light_over_bg" and sl.get("p") is None and "fps 30" in sl.get("why", ""),
+              "an aircraft drawn like the class is not unlike it; one drawn far out is, by the measure planted; one at 30 frames a "
+              "second has NO POWER for the frame rate", f"{lk.get('p')}, {fr.get('p')} ({fr.get('axis')}), {sl.get('why', '')[:50]}")
+        cl = [made[f"cloud{n}"]["clips"][0]["held"]["ps"]["aircraft"].get("p") for n in range(2)]
+        check(all(p is not None and p <= 0.05 for p in cl), "the clouds drawn apart are unlike the aircraft, held out by night", str(cl))
+        page = (run / "obj" / "cloud0" / "g" / "rank_class" / "rank.md").read_text()
+        check("the clouds of the Galileo Project's standing test" in page and "| aircraft |" in page,
+              "rank's page names the class and its checks in words")
+        with redirect_stdout(io.StringIO()):
+            md, rows = ka.score(K, run, ka.chosen(K[1], "set"))
+        got = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"]) for r in rows}
+        check("## G with the standing test's own class" in md and got.get(("G class", "all fliers", "single, no defect")) == (47, 48)
+              and got.get(("G class", "all fliers", "with power"), (0, 0))[1] == 47
+              and got.get(("G class", "all drifters", "unlike the aircraft at 0.05")) == (2, 2),
+              "the scorecard counts the set part's held-out reading: 47 single aircraft clips, both clouds unlike the class",
+              str(got.get(("G class", "all fliers", "unlike the aircraft at 0.05"))))
+        with redirect_stdout(io.StringIO()):
+            md2, rows2 = ka.score(K, run, ka.chosen(K[1], "score"))
+        got2 = {(r["measure"], r["who"], r["what"]): (r["k"], r["n"]) for r in rows2}
+        check(got2.get(("G class", "all fliers", "unlike the aircraft at 0.05")) == (1, 2)
+              and got2.get(("G class", "air", "single, no defect")) == (3, 3)
+              and got2.get(("G class", "objects of nights not in the class", "rank's answer = the held-out reading")) == (2, 2),
+              "on the score part: the far one unlike the class, the 30-frame one with no power, rank's answer the held-out one",
+              str(got2.get(("G class", "all fliers", "unlike the aircraft at 0.05"))))
+        moved_run, cut_run = td / "moved", td / "cut"
+        shutil.copytree(run, moved_run)
+        shutil.copytree(run, cut_run)
+        k2 = json.loads((moved_run / "obj" / "like" / "g" / "known_class.json").read_text())
+        k2["clips"][0]["held"]["p_max"] = 0.001
+        (moved_run / "obj" / "like" / "g" / "known_class.json").write_text(json.dumps(k2))
+        (cut_run / "obj" / "like" / "g" / "known_class.json").unlink()
+        ids = ka.chosen(K[1], "all")
+        with redirect_stdout(io.StringIO()):
+            full = ka.check(K, run, ids, {"class"}, str(table))
+            miss = ka.check(K, cut_run, ids, {"class"}, str(table))
+            none = ka.check(K, cut_run, ids, {"class"}, None)
+            same = ka.compare(K, run, run, ids)
+            moved = ka.compare(K, run, moved_run, ids)
+        check(full == [] and len(miss) == 1 and none == [] and same == 0 and moved == 1,
+              "--check asks for the class step's file only with --class; --compare finds a moved class p-value",
+              f"{full}, {miss}, {none}, {same}, {moved}")
+def test_rotor_record():
+    """The report's rotor sentence (`report.Case.rotor_said`) quotes `report.ROTOR_RECORD`: among the labelled set's
+    helicopters and birds whose beat would have named a bird, how many carry a rotor's look. It is held here to the
+    count `tools/controls/rotor_count.py` makes from the table of record -- the calls in svanstrom_tracks.csv, the marks
+    in set/<track>/stage.json.gz (IDEAS N26; method section 130). Until 0.6.0 the sentence said "6 of 8 helicopters ...
+    against 1 of 50 birds", a count of 2026-10-25 that the record of 2026-11-07 had left behind."""
+    print("\nthe rotor sentence's count: the table of record's")
+    from mcdonald import report
+    from rotor_count import count
+    root = reference_data.controls()
+    if not (root / "svanstrom_tracks.csv").exists() or not (root / "set").exists():
+        print(f"  SKIP  {root}'s table and set are not on this computer")
+        SKIP.append("the rotor sentence's count")
+        return
+    got = count(root / "set", root / "svanstrom_tracks.csv")
+    want = report.ROTOR_RECORD
+    check(all((got[k]["marked"], got[k]["of"]) == tuple(want[k]) for k in ("helicopters", "birds")),
+          f"the rotor sentence's counts are the table's: helicopters {got['helicopters']['marked']} of {got['helicopters']['of']}, "
+          f"birds {got['birds']['marked']} of {got['birds']['of']}",
+          "; ".join(got["helicopters"]["tracks"]) + f" (the report says {want['helicopters']}, {want['birds']})")
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -514,6 +1492,14 @@ def main():
     test_golden_classified()
     test_exotica()
     test_holdout_ledger()
+    test_find_bench()
+    test_find_movers_list()
+    test_find_replay()
+    test_known_answers()
+    test_known_answers_rank()
+    test_known_set()
+    test_known_answers_class()
+    test_rotor_record()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")

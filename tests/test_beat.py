@@ -681,6 +681,54 @@ def test_the_jitter_reading_on_drawn_curves():
           f"{got['blocks']} blocks, kept {got['kept']:.2f}")
 
 
+# ---- a beat against the PURSUE videos' backgrounds (S3, C4; method section 132) --------------------------------------
+def test_a_beat_against_the_pursue_videos_backgrounds():
+    """Through `flicker.judge`, with the package's own catalog and table: the same drawn curves, given as a PURSUE video's
+    (PR077's file name), as another video and as none. As PR077's, each beat of the object's own is read against the
+    other PURSUE videos' backgrounds, PR077's own left out, and one sentence is added to the notes; the call, every other
+    field, every other note and the result are as they were with no video. As another video, nothing changes at all.
+    A curve with no beat of its own says nothing."""
+    print("\na beat against the PURSUE videos' backgrounds, through the stage")
+    from mcdonald import catalog, noisemodel
+    fps, n = 30.0, 300
+    t = np.arange(n) / fps
+
+    def judged(video, amp=300.0, seed=4):
+        rng = np.random.default_rng(seed)
+        raw = {"object": list(1000 + rng.normal(0, 20, n) + amp * np.sin(2 * np.pi * 6.3 * t))}
+        for dx, dy in flicker.BACKGROUND:
+            raw[f"background {dx:+d},{dy:+d}"] = list(rng.normal(0, 40, n))
+        fields = dict(frames=n, first=1, last=n, codec=None, aperture_px=4.0, tracks=["object"], spans={"object": (1, n)})
+        return flicker.judge(raw, list(range(1, n + 1)), fps, [], fields, "object", say=lambda *a: None, video=video)
+    keep = catalog.active()
+    try:
+        catalog.use(catalog.ShippedCatalog())
+        none, pr077, other = judged(None), judged("/not/here/DOD_111720884.mp4"), judged("/not/here/someone_else.mp4")
+        quiet = judged("/not/here/DOD_111720884.mp4", amp=0.0)
+    finally:
+        catalog.use(keep)
+    cp = pr077.fields.get("corpus") or {}
+    c = (cp.get("beats") or {}).get("object") or {}
+    rest = lambda f: {k: repr(v) for k, v in f.fields.items() if k != "corpus"}
+    added = [s for s in pr077.notes if s not in none.notes]
+    check(none.fields["beats"] is True and pr077.fields["beats"] is True and rest(pr077) == rest(none)
+          and pr077.result == none.result and pr077.no_power == none.no_power and all(s in pr077.notes for s in none.notes),
+          "as a PURSUE video's: the call, every other field, every note and the result are as with no video",
+          f"beats {pr077.fields['beats']}, {pr077.fields['beat']['object']['hz']:.2f} Hz")
+    check(cp.get("video") == "DOW-UAP-PR077" and cp.get("left_out") == "pr077" and c.get("centile") is not None
+          and c.get("videos", 0) >= noisemodel.STRATUM_MIN_VIDEOS and added == [noisemodel.corpus_said("object", c)]
+          and added[0].startswith("Its beat is stronger than"),
+          "its beat is read against the other PURSUE videos' backgrounds, its own left out, and one sentence says so",
+          f"{c.get('centile')} ({c.get('lo')}-{c.get('hi')}), {c.get('videos')} videos, {c.get('stratum')}: {added}")
+    check(any("against the PURSUE videos' backgrounds (DOW-UAP-PR077's own left out)" in L for L in flicker.said(pr077.fields)),
+          "and `mcdonald flicker` prints the reading", next((L for L in flicker.said(pr077.fields) if "PURSUE" in L), "")[:200])
+    check({k: repr(v) for k, v in other.fields.items()} == {k: repr(v) for k, v in none.fields.items()} and other.notes == none.notes
+          and "corpus" not in other.fields,
+          "as another video's: nothing changes, and nothing is said")
+    check(quiet.fields["beats"] is not True and not any(s.startswith("Its beat is stronger") for s in quiet.notes),
+          "a curve with no beat of its own, as a PURSUE video's: nothing said", f"beats {quiet.fields['beats']}")
+
+
 def main():
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

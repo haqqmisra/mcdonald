@@ -50,6 +50,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
+from . import forensics as vf
 from . import kinematics as kin
 from .report import Found
 
@@ -119,7 +120,9 @@ def shape(grey, x, y, size=9.0, dark=False, mask=None):
     ax = evec[:, 1]
     return dict(cx=float(cx), cy=float(cy), length_px=float(fwhm * math.sqrt(ev[1])),
                 width_px=float(fwhm * math.sqrt(ev[0])), angle_deg=float(math.degrees(math.atan2(ax[1], ax[0])) % 180),
-                peak=float(pk), pixels=int(blob.sum()))
+                peak=float(pk), pixels=int(blob.sum()),
+                flat=float((w >= 0.9 * np.percentile(w, 95)).sum() / w.size))   # a disc's top (`focus.hunting`): its share above
+                                                                                  # 90 % of its top, the 95th percentile (noise lifts a max)
 
 
 def shapes(clip, track, size=9.0, dark=False, mask=None):
@@ -611,6 +614,312 @@ def record_steps(curve, track, check=None):
     return out
 
 
+# ---- the object's own picture: a template link's scale, checked on the scene round it (method section 120) ----------------
+# A template link (`autolink.follow_by_template`, section 108) follows an object wider than a spot by its own picture and
+# writes its scale on every frame: how many times larger than at the first mark the object is drawn. That is the camera's
+# zoom times the object's own approach (or growth), and only the scene round the object tells them apart: a zoom magnifies
+# the scene with the object, an approach does not (IDEAS AM23; Jacob's decision 11 (b), 2026-11-22).
+SCENE_PAIR_MOST = 15     # frames: a pair the scene's scale is read over spans at most this many ...
+SCENE_PAIR_RATIO = 1.10  # ... and at most this change of the object's scale: the field's templates are matched by shift
+                         # alone, and a template 128 px across magnified by a tenth moves its edges 6 px, which its peak
+                         # stands through (the drawn zoom of 4 times in section 120: every pair read, at x1.098 a pair)
+SCENE_PAIRS = 60         # pairs read at most, spread evenly over the track
+SCENE_TEMPLATES = ((128, 96), (64, 48))   # the field's templates, px and stride: `layers`' own, and its smaller ones where
+SCENE_FEW = 16                            # under this many of the larger fit clear of the masks and the object with texture
+SCENE_REACH = 2.5        # the scene round the object: templates whose centres are within this many of its box's larger side
+                         # of its centre, or this many templates' widths, whichever is more
+SCENE_TOL = 2.0          # px: a template agrees with a similarity where it lands within this of where the similarity puts it
+SCENE_MIN = 6            # templates that agree, at least, for a pair to have a reading
+SCALE_MOVE = math.log(1.10)   # the object's scale must range over x1.10 along the track, or there is nothing to tell apart
+SCALE_MIN_PAIRS = 4      # pairs with a reading of the scene's scale, at least, for the check to decide
+HELD_STILL, TOO_LITTLE = "held still on screen", "too little texture"     # why a pair has no reading (`scene_scale`)
+
+
+def similarity(f, huber=2.5):
+    """The similarity a field's templates agree on (rows of `forensics.SHIFT_COLS`): each template's centre p in the first
+    frame lands at q = p + its shift, and q - p_mean = (1 + a)(p - p_mean) + b J (p - p_mean) + t, J the quarter turn --
+    generalised least squares with each template's own information (wxx, wyy, wxy), scaled down where they scatter more
+    than it says and a template further out than `huber` sigma weighed down to there, as `forensics.weighted_shift` does
+    for a shift alone. dict(ratio (the scale, sqrt((1+a)^2 + b^2)), err (of its log), roll_deg, shift, used, scale) or
+    None where the templates do not fix it."""
+    x, y, d = f[:, 1], f[:, 2], f[:, 3:5]
+    Ws = [np.array([[r[10], r[12]], [r[12], r[11]]]) for r in f]
+    xm, ym = x.mean(), y.mean()
+    M = [np.array([[1.0, 0.0, xi - xm, -(yi - ym)], [0.0, 1.0, yi - ym, xi - xm]]) for xi, yi in zip(x, y)]
+
+    def solve(ws):
+        S = sum(m.T @ w @ m for m, w in zip(M, ws))
+        if np.linalg.eigvalsh(S).min() <= 1e-12:
+            return None, None
+        return np.linalg.solve(S, sum(m.T @ w @ di for m, w, di in zip(M, ws, d))), np.linalg.inv(S)
+
+    th, C = solve(Ws)
+    if th is None:
+        return None
+    worst, pulls = np.zeros(len(f)), []
+    for i, (m, w, di) in enumerate(zip(M, Ws, d)):
+        ev, vec = np.linalg.eigh(w)
+        p = [abs(u @ (di - m @ th)) * math.sqrt(e) for e, u in zip(ev, vec.T) if e > 1e-9]
+        pulls += p
+        worst[i] = max(p) if p else 0.0
+    scale = 1.0
+    if len(pulls) > 4:                               # the fit took four degrees of freedom
+        scale = max(1.0, 1.4826 * float(np.median(pulls)) * math.sqrt(len(pulls) / (len(pulls) - 4)))
+    wt = np.minimum(1.0, huber * scale / np.maximum(worst, 1e-12)) / scale ** 2
+    th, C = solve([w * k for w, k in zip(Ws, wt)])
+    if th is None:
+        return None
+    a, b = float(th[2]), float(th[3])
+    r = math.hypot(1.0 + a, b)
+    J = np.array([(1.0 + a) / r, b / r])
+    return dict(ratio=r, err=float(math.sqrt(max(float(J @ C[2:, 2:] @ J), 0.0)) / r),
+                roll_deg=math.degrees(math.atan2(b, 1.0 + a)), shift=[float(th[0]), float(th[1])],
+                used=int((wt * scale ** 2 > 0.5).sum()), scale=float(scale))
+
+
+def scene_similarity(f, tol=SCENE_TOL, apart=96.0):
+    """The similarity most of a field's templates agree on, where some of them are on another surface (a road wall, a
+    lorry, a pole passing in front): every two templates at least `apart` px apart give one exactly (as complex numbers,
+    q = c p + t), the one the most templates land within `tol` px of is kept (the fewest px left over between equals),
+    and `similarity` is fitted on those. Every pair is tried, so the answer does not depend on a draw. None where no two
+    templates are far enough apart; else `similarity`'s dict with `agree`, how many templates it was fitted on."""
+    P = f[:, 1] + 1j * f[:, 2]
+    Q = P + f[:, 3] + 1j * f[:, 4]
+    i, j = np.triu_indices(len(P), 1)
+    far = np.abs(P[i] - P[j]) >= apart
+    i, j = i[far], j[far]
+    if not len(i):
+        return None
+    c = (Q[i] - Q[j]) / (P[i] - P[j])
+    t = Q[i] - c * P[i]
+    R = np.abs(Q[None, :] - c[:, None] * P[None, :] - t[:, None])
+    near = R <= tol
+    k = int(np.lexsort((np.where(near, R, 0.0).sum(1), -near.sum(1)))[0])
+    got = similarity(f[near[k]])
+    if got:
+        got["agree"] = int(near[k].sum())
+    return got
+
+
+def scene_scale(ga, gb, bad_a, bad_b, centre, within, tpl=SCENE_TEMPLATES[0]):
+    """How many times larger frame b draws the scene round the object than frame a: `forensics.shift_field_auto` (the
+    templates `layers` matches) on the two frames, the object and the overlay masked (`bad_a`, `bad_b`), its sure
+    templates within `within` px of the object's centre, read as one similarity (`scene_similarity`). dict(ratio, err of
+    its log, roll_deg, agree, sure, placed, still) with `why` in place of a ratio where there is no reading: the scene
+    held still on screen (a still picture's templates match at no shift whatever the optics did, as a pattern fixed on
+    the sensor does: `layers`' own no-power), or too few templates with texture agree."""
+    px, stride = tpl
+    f, still = vf.shift_field_auto(ga, gb, bad_a, bad_b, tpl=px, stride=stride, reach=2 * px)
+    g = vf.good(f)
+    if len(g):
+        g = g[np.hypot(g[:, 1] - centre[0], g[:, 2] - centre[1]) <= within]
+    out = dict(still=bool(still), placed=int(len(f)), sure=int(len(g)))
+    if len(g) < SCENE_MIN:
+        out["why"] = TOO_LITTLE
+        return out
+    if still:
+        out["why"] = HELD_STILL
+        return out
+    got = scene_similarity(g, apart=0.75 * px)
+    if not got or got["agree"] < SCENE_MIN:
+        out["why"] = TOO_LITTLE
+        return out
+    out.update(got)
+    return out
+
+
+def scale_pairs(scales, most=SCENE_PAIR_MOST, ratio=SCENE_PAIR_RATIO, at_most=SCENE_PAIRS):
+    """The frame pairs (a, b) the scene's scale is read over, along the held frames of `scales` ({frame: scale}): each
+    from where the last ended, as far on as `most` frames and a change of the object's scale of `ratio` allow, at least to
+    the next held frame; never across a gap of more than `most` frames (where an object hidden longer may be a piece in
+    its own mark's terms). At most `at_most`, spread evenly."""
+    fr = sorted(scales)
+    out, i = [], 0
+    while i < len(fr) - 1:
+        a, j = fr[i], i + 1
+        if fr[j] - a > most:
+            i = j
+            continue
+        while j + 1 < len(fr) and fr[j + 1] - a <= most and abs(math.log(scales[fr[j + 1]] / scales[a])) <= math.log(ratio):
+            j += 1
+        out.append((a, fr[j]))
+        i = j
+    if len(out) > at_most:
+        out = [out[k] for k in np.unique(np.round(np.linspace(0, len(out) - 1, at_most)).astype(int))]
+    return out
+
+
+def _box_mask(shape, cx, cy, w, h):
+    """The object's box grown by the template's own margin (`autolink.TEMPLATE_PAD`) and 4 px, as a mask."""
+    from .autolink import TEMPLATE_PAD
+    H, W = shape
+    m = np.zeros(shape, bool)
+    hw, hh = w * (0.5 + TEMPLATE_PAD) + 4, h * (0.5 + TEMPLATE_PAD) + 4
+    m[max(int(cy - hh), 0):min(int(cy + hh) + 1, H), max(int(cx - hw), 0):min(int(cx + hw) + 1, W)] = True
+    return m
+
+
+def _scene_bad(clip, n, track, tpl, masks, rows, grow=1.0):
+    """What a frame's field leaves out: the overlay (`forensics.frame_mask`, or the frame's 6-px rim where there are no
+    masks) and the object's box, `grow` times as large."""
+    if masks is not None:
+        bad = vf.frame_mask(clip.rgb(n), masks, rows, n)
+    else:
+        bad = np.zeros((clip.H, clip.W), bool)
+        bad[:6, :] = bad[-6:, :] = True
+        bad[:, :6] = bad[:, -6:] = True
+    return bad | _box_mask(bad.shape, track[n][0], track[n][1], tpl[n][0] * grow, tpl[n][1] * grow)
+
+
+def _scene_templates(clip, track, tpl, frames, masks, rows):
+    """The field's templates for this clip (SCENE_TEMPLATES): the larger, unless on the median of up to five of `frames`
+    under SCENE_FEW of them fit clear of the masks and the object's box with texture, as `layers.template_size` chooses
+    (its TEXTURE_DN, 1 grey level of band-passed spread)."""
+    px, stride = SCENE_TEMPLATES[0]
+    counts = []
+    for n in frames[:: max(1, len(frames) // 5)][:5]:
+        bad = _scene_bad(clip, n, track, tpl, masks, rows)
+        h = vf.bandpass(clip.grey(n).astype(np.float32))
+        counts.append(sum(1 for y0 in vf.template_rows(clip.H, px, stride) for x0 in range(16, clip.W - px - 16, stride)
+                          if not bad[y0:y0 + px, x0:x0 + px].any() and h[y0:y0 + px, x0:x0 + px].std() >= 1.0))
+    return SCENE_TEMPLATES[0] if counts and float(np.median(counts)) >= SCENE_FEW else SCENE_TEMPLATES[1]
+
+
+def _slope(x, y, ex, ey):
+    """(b, its error, rho): the line y = b x through the origin, both readings with errors (`ex`, `ey`): b minimises
+    chi2(b) = sum (y - b x)^2 / (ey^2 + b^2 ex^2), the least squares of errors in both variables, which a fit of y on x
+    alone would pull toward 0 where x's own scatter is the larger (the object's scale wanders a few hundredths about a held
+    zoom; the scene's reads to a thousandth). Its error from chi2's curvature, sqrt(2 / chi2''), widened by the pairs'
+    scatter where chi2 per degree of freedom is over 1, and by their memory as `record_check` counts it (rho, the
+    normalised residuals' lag-one correlation, 0 to 0.95: the variance times (1 + rho) / (1 - rho))."""
+    from scipy.optimize import minimize_scalar
+
+    def chi(b):
+        return float(((y - b * x) ** 2 / np.maximum(ey ** 2 + (b * ex) ** 2, 1e-12)).sum())
+    grid = np.linspace(-1.0, 3.0, 401)
+    i = int(np.argmin([chi(v) for v in grid]))
+    b = float(minimize_scalar(chi, bounds=(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)]), method="bounded").x)
+    h = 1e-3
+    d2 = (chi(b + h) - 2.0 * chi(b) + chi(b - h)) / h ** 2
+    r = (y - b * x) / np.sqrt(np.maximum(ey ** 2 + (b * ex) ** 2, 1e-12))
+    rho = float(np.corrcoef(r[:-1], r[1:])[0, 1]) if len(r) > 3 and r[:-1].std() > 0 and r[1:].std() > 0 else 0.0
+    rho = min(max(rho if np.isfinite(rho) else 0.0, 0.0), 0.95)
+    wide = max(chi(b) / max(len(x) - 1, 1), 1.0) * (1 + rho) / (1 - rho)
+    err = float(math.sqrt(2.0 / d2 * wide)) if d2 > 0 else float("inf")
+    return b, err, rho
+
+
+def template_check(clip, track, tpl, masks=None, rows=None):
+    """Is a template link's scale the camera's zoom, the object's own approach, or not known (method section 120)?
+
+    `tpl` is `autolink.template_of`'s {frame: (w, h, scale, scale_err)}. Over frame pairs along the track (`scale_pairs`)
+    the scene round the object is read for its own scale (`scene_scale`) and set against the object's: the slope of the
+    scene's log ratio on the object's, through the origin, both with their errors (the scene's from its fit, the object's
+    from scale_err; `_slope`). A zoom draws a slope of 1, an approach (or growth) of the object 0. As `record_check` reads
+    its slope:
+
+    - "zoom": the slope within SLOPE_TOL of 1 and known to better than that (RECORD_Z errors inside the margin): the scene
+      grew as the object's picture did, so the object's scale is the picture's zoom on every frame, and its size, with
+      that taken out, held;
+    - "own": the slope within SLOPE_TOL of 0, so known: the scene held its scale while the object's picture grew -- the
+      object came nearer, or grew;
+    - "partly": known, and neither: both grew by different amounts (a zoom and an approach together, or a scene that is
+      not one surface), not separated here;
+    - "not measured": the scene was read on fewer than SCALE_MIN_PAIRS pairs (a blank sky; a picture held still on
+      screen), or too unsteadily to tell;
+    - "held": the object's scale ranged under x1.10 along the track, so there is nothing to tell apart.
+
+    Returns dict(verdict, why, evidence (the slope in a sentence, where there is one), lo, hi (the object's scale's least
+    and most), frames, n, pairs (each pair's readings), read, tried, slope, err, rho, scene (the scene's total ratio over
+    the pairs read), object (the object's over the same pairs), agree (pairs where the two are within two errors),
+    templates (px), size_px (the box's median size; for "zoom" with the zoom taken out, in the track's first frame's
+    pixels)); for "zoom" also `zoom` {frame: the zoom over the track's first frame} and own_within (how many times its own
+    size can have changed and still give this slope: (|1 - slope| + RECORD_Z errors) of the scale's range, as a ratio),
+    for "own" `tau` (`kinematics.tau_of` on the box's size). None where fewer than two tracked frames have a box."""
+    from .clip import seconds
+    fr = sorted(n for n in tpl if n in track and clip.n0 <= n <= clip.n1)
+    if len(fr) < 2:
+        return None
+    s = {n: tpl[n][2] for n in fr}
+    lo, hi = min(s.values()), max(s.values())
+    box = {n: math.sqrt(tpl[n][0] * tpl[n][1]) for n in fr}
+    out = dict(verdict=None, why=None, lo=float(lo), hi=float(hi), frames=[fr[0], fr[-1]], n=len(fr), pairs=[], read=0,
+               tried=0, slope=None, err=None, rho=None, scene=None, object=None, agree=None, templates=None,
+               size_px=float(np.median(list(box.values()))))
+    if math.log(hi / lo) < SCALE_MOVE:
+        out.update(verdict="held", why=f"its picture held its size along the track, within {hi / lo:.2f} times, so there is no "
+                                       "growth to tell a zoom from an approach by")
+        return out
+    pairs = scale_pairs(s)
+    px = _scene_templates(clip, track, tpl, [a for a, _ in pairs], masks, rows)
+    out.update(tried=len(pairs), templates=px[0])
+    for a, b in pairs:
+        g = max(1.0, s[b] / s[a])                     # the object's box at a, as large as it will be at b
+        bad_a, bad_b = _scene_bad(clip, a, track, tpl, masks, rows, grow=g), _scene_bad(clip, b, track, tpl, masks, rows)
+        within = max(SCENE_REACH * g * max(tpl[a][0], tpl[a][1]), SCENE_REACH * px[0])
+        got = scene_scale(clip.grey(a).astype(np.float32), clip.grey(b).astype(np.float32), bad_a, bad_b, track[a], within, px)
+        e = [tpl[n][3] / tpl[n][2] if tpl[n][3] is not None else 0.0 for n in (a, b)]
+        out["pairs"].append(dict(frames=[int(a), int(b)], object=float(s[b] / s[a]), object_err=float(math.hypot(*e)),
+                                 scene=got.get("ratio"), scene_err=got.get("err"), agree=got.get("agree"), sure=got["sure"],
+                                 why=got.get("why")))
+    use = [p for p in out["pairs"] if p["scene"] is not None]
+    out["read"] = len(use)
+    if len(use) < SCALE_MIN_PAIRS:
+        still = sum(1 for p in out["pairs"] if p["why"] == HELD_STILL)
+        bare = len(pairs) - len(use) - still
+        reasons = ([f"it held still on screen on {still}, where a still picture's texture matches at no shift whatever the "
+                    "camera's zoom did"] if still else []) + ([f"it had too little texture on {bare}"] if bare else [])
+        out.update(verdict="not measured", why=f"the scene round it was read on {len(use)} of {len(pairs)} frame pairs"
+                                               + (f" ({'; '.join(reasons)})" if reasons else ""))
+        return out
+    x = np.log([p["object"] for p in use])
+    y = np.log([p["scene"] for p in use])
+    ey, ex = np.array([p["scene_err"] for p in use]), np.array([p["object_err"] for p in use])
+    b, err, rho = _slope(x, y, ex, ey)
+    agree = int(sum(abs(yi - xi) <= 2.0 * math.hypot(e1, e2) for xi, yi, e1, e2 in zip(x, y, ey, ex)))
+    out.update(slope=b, err=err, rho=rho, scene=float(math.exp(y.sum())), object=float(math.exp(x.sum())), agree=agree)
+    out["evidence"] = (f"Over the {len(use)} of {len(pairs)} frame pairs where the scene round it was read, the scene grew "
+                       f"{out['scene']:.2f} times and the object's picture {out['object']:.2f} times. That is a slope of "
+                       f"{b:.2f} ± {err:.2f}, where a zoom gives 1 and the object's own growth 0")
+    if RECORD_Z * err > SLOPE_TOL:
+        out.update(verdict="not measured", why="the scene round it was read too unsteadily to tell")
+    elif abs(b - 1.0) <= SLOPE_TOL:
+        first = s[fr[0]]
+        out.update(verdict="zoom", why="the scene round it grew as its picture did", zoom={n: float(s[n] / first) for n in fr})
+        out["size_px"] = float(np.median([box[n] / out["zoom"][n] for n in fr]))
+        out["own_within"] = float(math.exp((abs(1.0 - b) + RECORD_Z * err) * math.log(hi / lo)))
+    elif abs(b) <= SLOPE_TOL:
+        out.update(verdict="own", why="the scene round it held its scale while its picture grew")
+        out["tau"] = kin.tau_of(list(seconds(clip.fps, fr)), [box[n] / 2.0 for n in fr])
+    else:
+        out.update(verdict="partly", why="the scene round it and its picture both grew, by different amounts")
+    return out
+
+
+def zoomed_out(track, zoom, frame_w, frame_h):
+    """The track in the pixels of its first frame's zoom, where `zoom` ({frame: the zoom over the first frame's}, a
+    template link's scale that the scene round the object confirms: `template_check`) gives it on every frame: each position
+    taken back about the frame's centre, as a phone's zoom crops about the middle of its sensor (`record_steps`)."""
+    c = np.array([frame_w / 2.0, frame_h / 2.0])
+    return {n: tuple(float(v) for v in c + (np.array(p, float) - c) / zoom.get(n, 1.0)) for n, p in track.items()}
+
+
+def template_said(c):
+    """A `template_check` in a sentence, for the camera stage and its command."""
+    if c["verdict"] == "held":
+        return c["why"]
+    grew = (f"the object's own picture grew {c['hi'] / c['lo']:.1f} times along the track, its scale going from {c['lo']:.2f} to "
+            f"{c['hi']:.2f} times its size at the first mark.")
+    why = c["why"][0].upper() + c["why"][1:]
+    more = f" {c['evidence']}." if c.get("evidence") else ""
+    if c["verdict"] == "zoom":
+        return (f"{grew} {why}, so the camera zoomed" + (", and the zoom is taken out of the track." if c.get("taken_out", True)
+                                                       else ".") + more)
+    if c["verdict"] == "own":
+        return f"{grew} {why}, so it is not a zoom: the object came nearer, or grew.{more}"
+    return f"{grew} Whether the camera zoomed or the object came nearer is not measured. {why}.{more}"
+
+
 def scale_at(n, steps):
     """How many times the picture at frame n is magnified over the track's first frame."""
     use = zooms(steps)
@@ -936,7 +1245,8 @@ def camera_before(scene, n0, n1, fps, stretch=None):
 # ---- the stage -------------------------------------------------------------------------------
 def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None, graticule=None, los_rate=None,
             los_err=0.0, events=(), after=None, out=None, tag="", ratios=None, scale_err=None, fields=None,
-            blur_px=None, centre=None, zoom=None, scene=None, pixel_aspect=1.0, record=None, checked=None, k_record=None):
+            blur_px=None, centre=None, zoom=None, scene=None, pixel_aspect=1.0, record=None, checked=None, k_record=None,
+            template=None, masks=None, rows=None, template_checked=None):
     """The camera stage: zoom steps, the track in one scale, its rate steps against the camera's events, and
     -- with an angular scale and the camera's rate before -- the released-track null. A Found.
 
@@ -958,7 +1268,16 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
     no `fields` are given: checked first on the object's size (`record_check`, or `checked` where the caller has done
     it), and taken out of the track (`record_steps`) unless the pictures disagree with it; the stretches where it moves
     are the camera's events. The angular scale is then `k_record` ((k px/rad at the track's first frame, how, the share
-    it may be off by): `phone.k_at`'s) where no field of view or graticule is given."""
+    it may be off by): `phone.k_at`'s) where no field of view or graticule is given.
+
+    `template` (`autolink.template_of`'s, a template link's box and scale on every frame) is checked on the scene round
+    the object (`template_check`, with the clip's `masks` and caption `rows` left out of the scene, or `template_checked`
+    where the caller has done it; method section 120):
+    where the scene grew as the object's picture did, its scale is the picture's zoom on every frame and is taken out of
+    the track, as a record's is, where neither `fields` nor a record gives the scale (`zoom`'s steps then are not read);
+    where the scene held its scale, no
+    size step of the object's is taken as a zoom; otherwise the stage is as without it. Its reading is the fields'
+    `template`, which the report's size and approach read."""
     W, H = clip.W, clip.H
     if not track:
         return Found("camera", no_power=[("camera", "no track, so nothing to measure the camera against")])
@@ -971,6 +1290,12 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
     usable = rcheck is not None and rcheck["verdict"] != "disagrees"   # the record says the zoom on every tracked frame
     used = usable and bool(rsteps)                                       # and it moves: taken out of the track
     imaged = imaged_steps(zoom, track, shp, W, H, blur_px, centre) if zoom and not fields and not usable else []
+    tcheck = template_checked if template_checked is not None else template_check(clip, track, template, masks, rows) if template else None
+    tzoom = tcheck.pop("zoom", None) if tcheck else None    # the object's scale, the picture's zoom: only where the scene agrees
+    tzoom = tzoom if tzoom and not fields and not usable else None
+    imaged = [] if tzoom else imaged               # the zoom on every frame, as `run` gives the kinematics stage its track
+    if tcheck and tcheck["verdict"] == "zoom":
+        tcheck["taken_out"] = bool(tzoom)          # not where the display's fields or a record give the scale
     if fields:
         fields = sorted((int(a), int(b), float(d)) for a, b, d in fields)
         fsteps = field_steps(fields, track, shp, W, H, blur_px=blur_px, centre=centre)
@@ -986,8 +1311,14 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
         own = [z for z in zoom_steps(track, shp, W, H)
                if not any(abs(z["frame"] - f["frame"]) <= EVENT_NEAR for f in fsteps)]
         steps = sorted(fsteps + own, key=lambda z: z["frame"])
+    elif tzoom:                                    # the zoom on every frame is the object's scale: its size steps are the zoom's
+        steps = []
     else:
         steps = zoom_steps(track, shp, W, H, ratios=ratios)
+        if tcheck and tcheck["verdict"] == "own":  # the scene round it held its scale: no size step of the object's is a zoom
+            for s in steps:
+                if s["applied"] and s["ratio_from"] == "size":
+                    s.update(applied=False, why_not="the scene round the object held its scale while the object's picture grew")
     if zoom and not usable:
         events = list(events or ()) + burst_events(zoom, min(track), max(track))
     if record and not fields:                      # where the record's zoom moves, its start and its end: the camera's events
@@ -999,10 +1330,18 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
                 events = list(events or ()) + [(a + 1, f"zoom moves from {record[a + 1]:.3g}x"),
                                                (b, f"zoom at {record[b]:.3g}x")]
     one = to_one_scale(track, steps, W, H)
+    if tzoom:                                      # the object's scale taken out, as `run` gives the kinematics stage its track
+        one = zoomed_out(one, tzoom, W, H)
+        shp = {n: dict(v, length_px=v["length_px"] / tzoom.get(n, 1.0), width_px=v["width_px"] / tzoom.get(n, 1.0))
+               for n, v in shp.items()}            # its size in the first frame's pixels, as the steps' are taken out below
     a = float(pixel_aspect or 1.0)
     if a != 1.0:
         one = {n: (x / a, y) for n, (x, y) in one.items()}
     zs = zooms(steps)
+    from . import focus as fc                      # the camera's focus changing on the object (AM6): a lens's disc that
+    hunt = fc.hunting(shp, W, H, [z["frame"] for z in zs])       # swells and shrinks back, kept out of its size
+    blurred = fc.hunting_frames(hunt)
+    in_hunt = lambda n: any(e["frames"][0] <= n <= e["frames"][1] + 1 for e in hunt)    # a step at its start or just after it
     evs = sorted([(s["frame"], f"the field {s['deg_before']:g} -> {s['deg_after']:g} deg" if s["ratio_from"] == "field"
                    else f"the picture zooms x{s['ratio']:.2f}") for s in zs if s["ratio_from"] != "record"] + list(events or ()))
     k, k_from, err = angular(W / a, fov, fov_px / a if fov_px else None, graticule, bool(fields))
@@ -1109,17 +1448,28 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
                                                                      for s in zs_own)
                      + "): a rate in pixels across a zoom mixes two scales. The camera stage's rates are in the "
                        "first frame's scale.")
-    elif not fsteps and not isteps and not used:
+    elif not fsteps and not isteps and not used and not tzoom:
         res["zoom steps"] = "none: no step in the object's size" if not steps else "none that its position confirms"
-    trend = size_trend(shp, steps)
+    if tcheck:                                     # a template link's scale, checked on the scene round it (section 120)
+        res["object's picture"] = template_said(tcheck)
+        if tzoom:
+            notes.append(f"The camera zoomed {tcheck['hi'] / tcheck['lo']:.1f} times inside the track, as the object's own picture "
+                         "and the scene round it both show. The camera stage's rates are in the first frame's scale.")
+        elif tcheck["verdict"] in ("not measured", "partly"):
+            npw.append(("zoom or approach", f"the object's picture grew {tcheck['hi'] / tcheck['lo']:.1f} times, and whether the "
+                                            f"camera zoomed or the object came nearer is not measured: {tcheck['why']}"))
+    trend = size_trend({n: v for n, v in shp.items() if n not in blurred} if hunt else shp, steps)
     if trend:
         res["size trend"] = size_said(trend)
     own = [s for s in steps if not s["applied"] and s["ratio_from"] != "record"]
     if own:
         res["size steps"] = (f"{len(own)}, not taken as zooms: " + "; ".join(
-            f"frame {s['frame']} x{s['ratio_from_size']:.2f} ({s['why_not']})" for s in own[:4])
+            f"frame {s['frame']} x{s['ratio_from_size']:.2f} ("
+            + ("the camera's focus: see below" if in_hunt(s["frame"]) else s["why_not"]) + ")" for s in own[:4])
             + (f"; and {len(own) - 4} more" if len(own) > 4 else "")
             + ". Where the sensor says it zoomed there, give the ratio (--zoom-ratio)")
+    if hunt:
+        res["focus"] = fc.hunting_said(hunt)
     where = "first-frame scale" + (", relative to the scene" if scene else "") + (", square px" if a != 1.0 else "")
     if stretches:
         jumps = [b for b in breaks if b["jump"]]
@@ -1191,6 +1541,10 @@ def measure(clip, track, size=9.0, dark=False, mask=None, fov=None, fov_px=None,
                   k_px_per_deg=k, k_from=k_from if k else None, released=rel, frames_measured=len(shp),
                   fields_given=[list(f) for f in given] if given else None, pixel_aspect=a,
                   scene=scene_said, picture_stretches=picture if scene else None, size_trend=trend)
+    if hunt:                                       # only where the focus changed on it: any other case's fields are as they were
+        fields["focus"] = hunt
+    if tcheck:                                     # only where the track is a template link's: any other case's are as they were
+        fields["template"] = tcheck
     if rcheck is not None:                         # only where a record was given: any other case's fields are as they were
         fields["record"] = dict(check=rcheck, used=bool(used), steps=len(rsteps),
                                 zoom=[float(min(record[n] for n in track if n in record)),
@@ -1376,6 +1730,8 @@ def said(fields, brief=False):
                                                         + ("taken out of it" if rec["used"] else "holding" if not rec["steps"]
                                                            else "NOT used")) if rec["zoom"] else "none on the tracked frames")
                  + f"; checked on the object's size: {rec['check']['verdict']}, {rec['check']['why']}")
+    if fields.get("template"):
+        L.append(template_said(fields["template"]))
     for s in [z for z in zooms(fields["zoom_steps"]) if z["ratio_from"] not in ("field", "imagery", "record")]:
         L.append(f"the picture zooms x{s['ratio']:.2f} at frame {s['frame']} ({s['ratio_from']}; the object "
                  f"{s['size_before_px']:.1f} -> {s['size_after_px']:.1f} px long, x{s['ratio_from_size']:.2f}"
@@ -1383,7 +1739,7 @@ def said(fields, brief=False):
                  + ")"
                  + (f", about ({s['centre'][0]:.1f}, {s['centre'][1]:.1f}), solved from its {s['jump_px']:.1f} px jump"
                     if s["centre"] else "; the object sits at its centre, so its position cannot place it"))
-    if not zooms(fields["zoom_steps"]):
+    if not zooms(fields["zoom_steps"]) and not (fields.get("template") or {}).get("taken_out"):
         L.append("no zoom step inside the track")
     elif not any(z["ratio_from"] != "field" for z in zooms(fields["zoom_steps"])) and not fields.get("fields_given"):
         L.append("no zoom step inside the track")
@@ -1534,6 +1890,9 @@ def main():
                 record = phone.zoom_curve(rec)
                 k_record = phone.k_at(rec, phone.provenance(video, clip.info, rec), clip.W, clip.H, min(track))
                 print(f"the phone's record: {rec['records']} frames, zoom {rec['zoom']['least']:.3g} to {rec['zoom']['most']:.3g}")
+        from .autolink import template_of
+        template = template_of(args.track)          # a template link's track: its scale, checked on the scene round it
+        masks = vf.static_masks(clip) if template else None
         scene = None
         if args.scene:
             scene = read_scene(args.scene)
@@ -1546,7 +1905,8 @@ def main():
                         ratios=[float(v) for v in args.zoom_ratio.split(",")] if args.zoom_ratio else None,
                         fields=given if args.fields else None, blur_px=args.blur,
                         centre=[float(v) for v in args.centre.split(",")] if args.centre else None, zoom=zoom,
-                        scene=scene, pixel_aspect=args.pixel_aspect, record=record, k_record=k_record)
+                        scene=scene, pixel_aspect=args.pixel_aspect, record=record, k_record=k_record, template=template,
+                        masks=masks)
         print("\n".join(said(found.fields)) if found.fields else "")
         for w in found.no_power:
             print(f"no power: {w[1]}")

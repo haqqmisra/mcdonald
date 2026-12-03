@@ -604,6 +604,100 @@ def test_pr135s_pairs_of_birds_do_not_hang():
           f"the nearest, {near[0]}: {near[2]:.0f} deg off (the gate {tether.VERTICAL:g}); spreads {min(g[3] for g in got):.0f} to {max(g[3] for g in got):.0f} deg")
 
 
+class DrawnColour(Drawn):
+    """`Drawn`'s frames as a colour video's: three 8-bit channels that differ by a level or two about the grey, read
+    as float32 as `clip._load` reads a frame, so that their mean (`clip.grey_of`) is a third of a level off a whole
+    number on most pixels, as on PR088's and PR097's frames (method section 84). With `slow`, every third frame
+    takes 20 ms longer to read, so that threads finish the frames out of their order."""
+    slow = False
+
+    def rgb(self, n):
+        if self.slow and n % 3 == 1:
+            import time
+            time.sleep(0.02)
+        g = self.frames[n].astype(np.int16)
+        d = np.random.default_rng(1000 + n).integers(-2, 3, (2,) + g.shape)
+        return np.clip(np.dstack([g + d[0], g, g - d[1]]), 0, 255).astype(np.float32)
+
+
+def _same_bits(a, b):
+    return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
+
+
+def test_every_pass_sees_the_same_pixels_kept_or_not():
+    """Section 84 (tether-cache, 2026-11-19). `Frames` keeps the frames its first pass read for the passes after, in a
+    budget of bytes. Until then it kept the grey rounded to whole levels, and only where the whole window fitted 600 MB:
+    on a colour video (the grey a mean of three channels, thirds of a level) a later pass saw the rounded grey where the
+    window fitted and the grey as read where it did not, so its numbers hung on the window's length. Now every frame is
+    kept to the bit (`kept`), in a budget that may be any size: kept whole, kept in part or not kept, every pass sees
+    what was read, and the stage's record is the same to the last bit. 0.5.8's one rule more (ROUNDED: a window that fits
+    CACHE_BYTES at 1.125 bytes a pixel kept rounded) was dropped on the maintainer's word on 2026-11-19 (method section 84),
+    and with it the check that a later pass saw the rounded grey there: every pass now sees the grey as read, the window
+    short or long."""
+    import json
+    print("every pass sees the same pixels, whether the frames were kept or not")
+    rng = np.random.default_rng(84)                     # the grey kept in the fewest bytes that give it back to the bit
+    sums = rng.integers(0, 766, (40, 50)).astype(np.float32)
+    whole = np.rint(rng.uniform(0, 255, (40, 50)))
+    cases = (("a video's luma (whole levels)", whole, np.uint8),
+             ("a colour video's grey (thirds of a level)", (sums / 3).astype(np.float64), np.uint16),
+             ("a grey that float32 holds", rng.uniform(0, 255, (40, 50)).astype(np.float32).astype(np.float64), np.float32),
+             ("any other grey", rng.uniform(-5, 300, (40, 50)), np.float64),
+             ("whole levels with a -0.0 among them", np.where(np.arange(2000).reshape(40, 50) == 7, -0.0, whole), np.float32))
+    for name, g, dt in cases:
+        k = tether.kept(g)
+        check(k.dtype == dt and _same_bits(tether.unkept(k), g), f"kept and given back to the bit: {name}", f"kept as {k.dtype}")
+
+    clip, track = drawn(n=60, W=320, H=240)
+    clip = DrawnColour(clip.frames)
+    clip.slow = True
+    ns, masks = sorted(track), clip.masks()
+    read = {n: tether._read(clip, masks, None, track, 60, True, n) for n in ns}
+    frac = np.mean([np.mean(read[n][0] != np.rint(read[n][0])) for n in ns])
+    each_bytes = tether.kept(read[ns[0]][0].astype(np.float64)).nbytes + np.packbits(read[ns[0]][1]).nbytes
+    saved = tether.CACHE_BYTES, tether.ROUNDED, tether.cache_budget
+    try:
+        tether.CACHE_BYTES = 1000                         # the window past the old rule's size: kept to the bit
+        for budget, name, want in ((True, "all kept", 60), (each_bytes * 20 + 10, "a third kept", 20), (False, "none kept", 0)):
+            for procs in (0, 3):
+                fr = tether.Frames(clip, masks, track, 60, cache=budget, procs=procs)
+                ok = True
+                for way in (ns, ns[::-1], ns):
+                    for n, g, bad in fr.each(way):
+                        ok &= _same_bits(g, read[n][0].astype(np.float64)) and np.array_equal(bad, read[n][1])
+                got = sorted(fr.cache or {})
+                check(ok and got == ns[:want], f"three passes over a colour clip, {name}, on {procs or 'no'} threads: each "
+                      "sees the grey as read; the frames kept are the first in the pass's order, whichever thread read them",
+                      f"{100 * frac:.0f}% of its pixels not whole; {len(got)} frames kept")
+        tether.CACHE_BYTES = saved[0]                     # a window that fits 0.5.8's 600 MB: since 2026-11-19 kept to the bit too
+        fr = tether.Frames(clip, masks, track, 60, procs=3)
+        first = {n: g for n, g, _ in fr.each(ns)}
+        later = {n: g for n, g, _ in fr.each(ns)}
+        check(not fr.rounded and all(_same_bits(first[n], read[n][0].astype(np.float64)) for n in ns)
+              and all(_same_bits(later[n], read[n][0].astype(np.float64)) for n in ns),
+              "where the window fits CACHE_BYTES at 1.125 bytes a pixel, a later pass sees the grey as read too (0.5.8 "
+              "rounded it there; dropped on the maintainer's word, 2026-11-19)", f"ROUNDED {tether.ROUNDED}")
+
+        clip, track = drawn(n=90, swing_deg=8.0)          # the stage: its record the same, kept whole, in part or not
+        clip = DrawnColour(clip.frames)
+        size = 2.2 * clip.W * clip.H
+        for rounded in (True, False):
+            tether.ROUNDED = rounded
+            tether.CACHE_BYTES = 1000 if rounded else saved[0]      # with ROUNDED, the window past the old rule's size
+            got = {}
+            for name, budget in (("all kept", 10 ** 10), ("a third kept", 30 * size), ("none kept", 1)):
+                tether.cache_budget = lambda b=budget: int(b)
+                got[name] = json.dumps(tether.measure(clip, track, masks=clip.masks(), say=lambda line: None, procs=2).fields,
+                                       sort_keys=True, default=repr)
+            followed = json.loads(got["none kept"]).get("companion") or {}
+            check(len(set(got.values())) == 1 and followed.get("followed_on", 0) > 0.9,
+                  "the stage on a colour clip: the same record to the last bit with its frames kept whole, in part or not "
+                  + ("(a window past the old rule's size)" if rounded else "(without 0.5.8's rule, whatever the window's size)"),
+                  f"the companion re-found on {100 * followed.get('followed_on', 0):.0f}% of the frames")
+    finally:
+        tether.CACHE_BYTES, tether.ROUNDED, tether.cache_budget = saved
+
+
 def main():
     for t in (test_a_swinging_point_gives_its_line, test_a_steady_line_gives_no_length,
               test_too_few_cycles_are_not_a_period, test_repeated_frames_are_left_out,
@@ -615,7 +709,8 @@ def main():
               test_a_spot_passing_by_does_not_take_the_follower, test_a_drawn_pendulum_is_followed_and_read,
               test_nothing_tied_leaves_no_swing_and_says_where_it_looked, test_does_something_hang_under_it,
               test_the_companion_is_read_against_the_objects_own_picture, test_a_line_that_starts_at_the_object,
-              test_the_scenes_own_turn_is_read_beside_the_line, test_pr135s_pairs_of_birds_do_not_hang):
+              test_the_scenes_own_turn_is_read_beside_the_line, test_pr135s_pairs_of_birds_do_not_hang,
+              test_every_pass_sees_the_same_pixels_kept_or_not):
         t()
     print(f"\n{'OK' if not FAIL else 'FAILED'}: {len(FAIL)} failing check(s)" + ("" if not FAIL else "\n  " + "\n  ".join(FAIL)))
     return 1 if FAIL else 0

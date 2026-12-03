@@ -515,8 +515,8 @@ def one_body(ids, frames, x, y, rng=None, draws=DRAWS):
     out.update(rank=r, off_rank_px=rms, jitter_px=jit, ratio=ratio, floor_px=floor, kpss=stat, p=p,
                ratio_line=RANK_LINE[r])
     body = "one rigid body" if r == 3 else "one flat rigid body"
-    left = (f"What is left after the best {body[4:]} is taken out is {rms:.2f} pixels, {ratio:.1f} times their jitter "
-            f"(the scatter of a position from frame to frame, {jit:.2f} pixels)")
+    left = (f"What is left after the best {body[4:]} is taken out is {rms:.2f} pixels. It is {ratio:.1f} times their "
+            f"jitter, the scatter of a position from frame to frame ({jit:.2f} pixels)")
     large = ratio > RANK_LINE[r] and rms > floor
     if large and p < ALPHA:
         grows = f"It keeps growing, which a rigid body with that jitter does {_odds(p, draws)}"
@@ -527,7 +527,7 @@ def one_body(ids, frames, x, y, rng=None, draws=DRAWS):
                                  "objects, or one solid body turning: four points cannot tell these apart")
     if large:
         return dict(out, finding=f"the {P} members move against one another by more than their jitter, and come back. "
-                                 f"{left}. That is one body that flexes, or several objects holding station")
+                                 f"{left}. That is one body that bends, or several objects holding station")
     return dict(out, outcome=ONE_BODY, finding=f"the {P} members move as the parts of {body} would. {left}. That is "
                 "no more than the detector's own errors can make it. A formation that holds its shape reads the same")
 
@@ -591,7 +591,8 @@ def places(ids, frames, x, y, rng=None, draws=DRAWS):
     top = max(out["pairs"], key=lambda q: q["wander_px"])
     w = [q for q in out["pairs"] if q["outcome"] == WANDER]
     if w:
-        said = (f"{len(w)} of the {n} distances between members wander and do not come back, by up to" if P >= 3 else
+        said = (f"{len(w)} of the {n} distances between members {'wanders and does' if len(w) == 1 else 'wander and do'} not "
+                "come back, by up to" if P >= 3 else
                 "The distance between the two members wanders and does not come back, by")
         return dict(out, outcome=WANDER, finding=f"the members do not keep their places. {said} "
                     f"{top['wander_px']:.1f} pixels about a steady change. That is "
@@ -605,9 +606,11 @@ def places(ids, frames, x, y, rng=None, draws=DRAWS):
                                                f"own errors can make it. It is {most}")
     close = sum(not q["large"] for q in out["pairs"]) - sum(c == KEEP for c in calls)
     large = sum(q["large"] for q in out["pairs"])
-    why = (f"{large} of the {n} distances between members wander by more than the detector's own errors can make "
-           "them, but they come back or stop" if large else
-           f"{close} of the {n} pairs are closer together than the detector's own errors can move them")
+    why = (f"{large} of the {n} distances between members {'wanders' if large == 1 else 'wander'} by more than the "
+           f"detector's own errors can make {'it' if large == 1 else 'them'}, but "
+           f"{'it comes back or stops' if large == 1 else 'they come back or stop'}" if large else
+           f"{close} of the {n} pairs {'is' if close == 1 else 'are'} closer together than the detector's own errors can "
+           f"move {'it' if close == 1 else 'them'}")
     return dict(out, finding=f"whether the members keep their places cannot be said. {why}. The wander is {most}")
 
 

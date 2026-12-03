@@ -3923,7 +3923,9 @@ class QtMarker(QtWidgets.QMainWindow):
           later", and "only show devices with real GPU features"): the cards found that mcdonald can compute on
           (`gpu.found`, `gpu.usable`), remembered (`use_remembered_gpu`) and, since 2026-11-12, used: the steps with a
           card version of their arithmetic run on it (`gpu.card`) from the next one that starts. Where a card waits
-          for CuPy, the row has a button that installs it (2026-11-13: `install_addon`, `AddOn`).
+          for CuPy, the row has a button that installs it (2026-11-13: `install_addon`, `AddOn`). Under it, where Find
+          searches (decision 12, 2026-11-19: `_say_find_card`): on the card where it was measured faster, always on
+          the card, or always on the CPU, remembered (`use_remembered_gpu`).
         The outputs and the cards are looked for in a thread each time the page opens, and filled in when found."""
         if getattr(self, "prefs_page", None) is not None:
             self.prefs_page.close()
@@ -4019,6 +4021,19 @@ class QtMarker(QtWidgets.QMainWindow):
         d.gpu_said.setMaximumWidth(760)
         d.gpu_said.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)     # a command in it can be copied
         d.body.addWidget(d.gpu_said)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(QtWidgets.QLabel("Find searches the frames:"))
+        box = d.find_card = QtWidgets.QComboBox()
+        for words, value in FIND_CARD_CHOICES:
+            box.addItem(words, value)
+        box.setToolTip("the list Find gives is the same on the card and on the CPU")     # one short sentence (the rule of TU7)
+        box.activated.connect(self.choose_find_card)
+        row.addWidget(box)
+        row.addStretch(1)
+        d.body.addLayout(row)
+        d.find_card_said = muted()
+        d.find_card_said.setMaximumWidth(760)
+        d.body.addWidget(d.find_card_said)
         d.body.addStretch(1)
         self._say_sound(d)
         self._say_gpu(d)
@@ -4165,6 +4180,35 @@ class QtMarker(QtWidgets.QMainWindow):
             f"The graphics card here, {others[0]}, {why[0]}, so there is none to choose." if len(others) == 1 else
             f"The graphics cards here ({', '.join(others)}) {why[1]}, so there is none to choose." if others else
             "No graphics card (GPU) was found on this computer.")
+        self._say_find_card(d, bool(offered) and ready)
+
+    def _say_find_card(self, d, usable):
+        """Preferences' row for where Find searches (`propose.search_on`; the maintainer's decision 12, 2026-11-19): on the
+        card where it was measured to be faster (the default), always on the card, or always on the CPU. Its list is the
+        same either way, so the line says that only the time differs, and what the default means on this computer: the
+        frame size from which the card is used, with the CPU cores the measuring may use here. Greyed out with no card
+        to use, with None chosen above, and where MCDONALD_FIND_CARD was set before the window opened."""
+        from . import propose
+        box, chosen = d.find_card, find_card_setting()
+        fixed, none = os.environ.get(FIND_CARD_FROM_OUTSIDE, ""), gpu_setting() == GPU_NONE
+        box.blockSignals(True)
+        box.setCurrentIndex(max(0, box.findData(propose.find_card_asked() if fixed else chosen)))
+        box.blockSignals(False)
+        box.setEnabled(usable and not none and not fixed)
+        cores = progress.default_workers()
+        d.find_card_said.setText(
+            "" if self._cards is None else
+            f"This was set to {fixed} before the window opened ({propose.FIND_CARD_VAR}), and cannot be changed here."
+            if fixed and usable else
+            FIND_CARD_NONE if usable and none else
+            FIND_CARD_NO_CARD if not usable else
+            FIND_CARD_SAID[chosen].format(cores=cores, frames=find_card_frames(cores)))
+
+    def choose_find_card(self, i):
+        d = getattr(self, "prefs_page", None)
+        if d is not None:
+            choose_find_card(d.find_card.itemData(i) or "auto")
+            self._say_find_card(d, d.find_card.isEnabled())
 
     def choose_gpu(self, i):
         d = getattr(self, "prefs_page", None)
@@ -4173,6 +4217,9 @@ class QtMarker(QtWidgets.QMainWindow):
             if self._addon_said:                      # "Choose the card in Preferences to use it": chosen
                 self._addon_said = ""
                 self._say_gpu(d)
+            else:                                     # where Find searches follows: greyed out with None
+                from . import gpu
+                self._say_find_card(d, bool(gpu.usable(self._cards or [])) and gpu.installed())
 
     def install_addon(self):
         """Preferences' Install the add-on: pip in a thread, behind a wait's card at the top of the right column
@@ -4248,6 +4295,14 @@ class QtMarker(QtWidgets.QMainWindow):
         if not (self._closing or self.settle_unsaved()):
             e.ignore()
             return
+        # A video still on its way in goes with the window, as it does when another is opened (`stop_opening`). Its
+        # segment chooser waits in a loop of its own until it is answered, and a page is not closed with its window:
+        # a long video opened from the file manager, its window then closed while it asked which part, left the
+        # program running with no window for days (two such, found 2026-11-28).
+        if self._opening is not None:
+            self._opening.cancel(None)
+        elif self.chooser is not None:
+            self.chooser.reject()
         if self.clip is not None:
             self._stop_all()
         if self._addon is not None:
@@ -4475,6 +4530,55 @@ ADDON_FAILED = ("The add-on was not installed. {why}\n\nWhat pip, the program th
                 "To install it by hand, close mcDonald and type in a terminal:\n{command}")
 
 
+# Preferences' row for where Find searches (`propose.search_on`), its choices and the line under it
+FIND_CARD_CHOICES = (("On the card where that is faster", "auto"), ("Always on the card", "yes"), ("Always on the CPU", "no"))
+FIND_CARD_FROM_OUTSIDE = "_MCDONALD_FIND_CARD_FROM_OUTSIDE"   # MCDONALD_FIND_CARD came from outside, and what it was
+FIND_CARD_SAID = {
+    "auto": ("Find makes the same list on the card and on the CPU, to the last digit. So this changes only how long it "
+             "takes. In tests the card was faster on large frames, and on small ones when few CPU cores did the work. "
+             "With the {cores} CPU cores the measuring uses here, Find uses the card for frames of {frames}. "
+             "It uses the CPU for smaller ones."),
+    "yes": ("Find searches every video on the card, even where the CPU cores would be faster. "
+            "Its list is the same either way, to the last digit."),
+    "no": ("Find searches every video on the CPU cores, even where the card would be faster. "
+           "Its list is the same either way, to the last digit.")}
+FIND_CARD_NONE = "With None chosen above, Find searches on the CPU, as every step does."
+FIND_CARD_NO_CARD = "Without a graphics card in use, Find searches on the CPU."
+# frame sizes a person knows, smallest first, for the line under the choice
+FIND_CARD_SIZES = ((320, 256), (640, 480), (640, 512), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160))
+
+
+def find_card_frames(cores):
+    """The frames Find searches on the card with `cores` CPU cores, in words: the least size it takes, in pixels, with
+    the smallest common frame size at least that large (`propose.card_faster`). With 32: "800,000 pixels or more, such
+    as 1280 by 720"."""
+    from . import propose
+    lo, hi = 0, 10 ** 9                       # the rule only grows with the frame: the least size it takes, by halving
+    if not propose.card_faster(hi, cores):
+        return "no size"
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        lo, hi = (lo, mid) if propose.card_faster(mid, cores) else (mid, hi)
+    least = hi
+    common = next(((w, h) for w, h in FIND_CARD_SIZES if w * h >= least), None)
+    return f"{round(least, -3):,} pixels or more" + (f", such as {common[0]} by {common[1]}" if common else "")
+
+
+def find_card_setting():
+    """Preferences' choice of where Find searches: "auto" (the default), "yes" or "no"."""
+    v = str(settings().value("gpu/find", "auto") or "auto")
+    return v if v in ("auto", "yes", "no") else "auto"
+
+
+def choose_find_card(value):
+    """Preferences' choice of where Find searches, from the next search on, remembered; one set before the window
+    opened (MCDONALD_FIND_CARD) wins."""
+    from . import propose
+    settings().setValue("gpu/find", value or "auto")
+    if not os.environ.get(FIND_CARD_FROM_OUTSIDE, ""):
+        propose.choose_find_card(value)
+
+
 def gpu_setting():
     """Preferences' graphics card: its name, GPU_NONE, or "" before one is chosen (and then it is the first found).
     `use_remembered_gpu` puts it where the measuring reads it (`gpu.card`)."""
@@ -4485,7 +4589,12 @@ def use_remembered_gpu():
     """The graphics card the measuring computes on (`gpu.card`) is MCDONALD_GPU, which a person at a window cannot
     set: theirs is remembered from Preferences, and put where this process and every one it starts will see it. One
     set before the window started wins, and Preferences says so."""
-    from . import gpu
+    from . import gpu, propose
+    outside = os.environ.get(propose.FIND_CARD_VAR, "").strip()      # where Find searches: the same, apart
+    if outside:
+        os.environ[FIND_CARD_FROM_OUTSIDE] = outside
+    else:
+        propose.choose_find_card(find_card_setting())
     outside = os.environ.get(gpu.GPU_VAR, "").strip()
     if outside:
         os.environ[GPU_FROM_OUTSIDE] = outside

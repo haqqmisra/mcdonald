@@ -1,0 +1,458 @@
+"""Does `mcdonald stars` measure a point against the stars, and say NO POWER where there are no stars?
+
+Drawn star fields (method sections 104 and 105): forty stars, 2.2 px across at half their peak, on a noisy sky, filmed by
+a hand that shakes (a few pixels to 15 px at 1-2 Hz, and a slow walk), zooms 3 % and turns 0.6 degrees over five
+seconds, through a lens with a radial term (k1 0.03), with a point that crosses the sky at 13 px a second. The point's
+rate comes back within twice its stated error, it MOVES, and every star followed two seconds or more HOLDS STILL; the
+lens's term, the zoom and the turn come back; a field drawn with no lens term is not given one. The point hidden twice
+and a star hidden for a second are taken up again: one track each. Noise alone, and a lone light on noise (a phone's
+picture of one bright point with nothing else in the sky), have NO POWER: too few stars. Ten stars are too few to
+say a point moves at 1 in 20, and the stage says so. Through x264 at CRF 28 the same, and the command on a drawn
+video file, with --at, --track, --fov and --json. A bright sky is said not to be a night sky.
+
+    python3 tests/test_stars.py        # or: pytest tests/
+
+No video data needed; the codec checks need an ffmpeg with libx264 and say so where there is none.
+"""
+import csv
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from mcdonald import stars  # noqa: E402
+
+FAIL = []
+W, H, FPS = 480, 272, 25.0
+MOVER = (12.0, -5.0)                     # px/s across the sky: 13 px/s
+
+
+def check(cond, label, detail=""):
+    print(f"  {'PASS' if cond else 'FAIL'}  {label}{'  ' + detail if detail else ''}", flush=True)
+    if not cond:
+        FAIL.append(label)
+    return cond
+
+
+class Frames:
+    """A drawn clip as the stage reads one: grey(n), the frames' numbers, their size and rate."""
+
+    def __init__(self, frames, fps=FPS):
+        self._f = frames
+        self.n0, self.n1 = min(frames), max(frames)
+        self.H, self.W = next(iter(frames.values())).shape
+        self.fps = fps
+
+    def grey(self, n):
+        return self._f[n]
+
+
+def distort(u, k1):
+    """The lens's radial term put in: the z that `stars.undistort` takes to u."""
+    o, rho2 = complex(W / 2, H / 2), (W * W + H * H) / 4.0
+    u = np.asarray(u, complex)
+    z = u.copy()
+    for _ in range(25):
+        z = o + (u - o) / (1 + k1 * np.abs(z - o) ** 2 / rho2)
+    return z
+
+
+def draw(n=125, nstars=40, mover=MOVER, shake=15.0, zoom=0.03, turn_deg=0.6, k1=0.03, noise=2.0, seed=1, sky=20.0,
+         mover_amp=60.0, hide=(), hide_star=None, lone=None, inside=False):
+    """(clip, the mover's picture place per frame, each star's picture places {star: {frame: (x, y)}}). The sky is the
+    first frame's undistorted pixels; frame k shows it zoomed by 1 + zoom t/T and turned by turn_deg t/T about the
+    picture's centre, shifted by the hand, then through the lens. `hide`: frames the mover is not drawn on; `hide_star`
+    (star, frames); `lone`: a single bright point that only the hand moves, and no stars (nstars=0); `inside`: the
+    stars drawn where the hand keeps them in the picture."""
+    rng = np.random.default_rng(seed)
+    s = (rng.uniform(-50, W + 50, nstars) + 1j * rng.uniform(-30, H + 30, nstars) if not inside else
+         rng.uniform(60, W - 60, nstars) + 1j * rng.uniform(50, H - 50, nstars))
+    amp = rng.uniform(25, 140, nstars)
+    m0 = complex(W * 0.3, H * 0.6)
+    t = np.arange(n) / FPS
+    walk = np.cumsum(rng.normal(0, 0.6, (n, 2)), 0)
+    sx = shake * np.sin(2 * math.pi * 1.3 * t) + 2 * walk[:, 0]
+    sy = 0.6 * shake * np.sin(2 * math.pi * 2.1 * t + 1) + 2 * walk[:, 1]
+    yy, xx = np.mgrid[:H, :W]
+    sig = 2.2 / 2.3548
+    cen = complex(W / 2, H / 2)
+    frames, truth, seen = {}, {}, {}
+    for k in range(n):
+        q = (1 + zoom * t[k] / t[-1]) * np.exp(1j * math.radians(turn_deg) * t[k] / t[-1])
+        c = complex(sx[k], sy[k])
+        g = sky + rng.normal(0, noise, (H, W))
+        pos = distort(q * (s - cen) + cen + c, k1)
+        draw_ = [(z, a, j) for j, (z, a) in enumerate(zip(pos, amp)) if not (hide_star and j == hide_star[0] and k + 1 in hide_star[1])]
+        if mover is not None:
+            mp = distort(q * (m0 + complex(*mover) * t[k] - cen) + cen + c, k1)
+            truth[k + 1] = (float(mp.real), float(mp.imag))
+            if k + 1 not in hide:
+                draw_.append((mp, mover_amp, -1))
+        if lone is not None:
+            lp = complex(*lone) + c
+            truth[k + 1] = (float(lp.real), float(lp.imag))
+            draw_.append((lp, 220.0, -1))
+        for z, a, j in draw_:
+            if -8 < z.real < W + 8 and -8 < z.imag < H + 8:
+                x0, y0 = int(z.real), int(z.imag)
+                ys, xs = slice(max(0, y0 - 6), min(H, y0 + 7)), slice(max(0, x0 - 6), min(W, x0 + 7))
+                g[ys, xs] += a * np.exp(-0.5 * ((xx[ys, xs] - z.real) ** 2 + (yy[ys, xs] - z.imag) ** 2) / sig ** 2)
+                if j >= 0:
+                    seen.setdefault(j, {})[k + 1] = (float(z.real), float(z.imag))
+        frames[k + 1] = g.astype(np.float32)
+    return Frames(frames), truth, seen
+
+
+def coded(clip, crf=28):
+    """The clip's frames through libx264 (`planted.encoded`) and back, or None with no libx264."""
+    from mcdonald import planted
+    fr = sorted(clip._f)
+    out = planted.encoded(np.stack([np.clip(np.round(clip._f[n]), 0, 255).astype(np.uint8) for n in fr]),
+                          dict(rate="25", gop=50, bframes=2, crf=crf))
+    return None if out is None else Frames({n: out[i].astype(np.float32) for i, n in enumerate(fr)})
+
+
+def verdicts(F, skip=()):
+    """Each track followed CONTROL_S or longer, judged against the others: {verdict: count}."""
+    got = {}
+    for T in F.tracks:
+        if T.id in skip or not stars.followed(F, T):
+            continue
+        v = stars.judge(F, T, {T.id})["verdict"]
+        got[v] = got.get(v, 0) + 1
+    return got
+
+
+def mover_track(F, truth, n=10):
+    i = F.ns.index(n)
+    x, y = truth[n]
+    return stars._object(F, at=(x, y, n))[0]
+
+
+# ---------------------------------------------------------------- the points on a frame
+def test_points_and_their_centres():
+    """Thirty stars at known places to a fraction of a pixel are found, each to within a tenth of a pixel or so; a
+    defocused disc 20 px across is one point, not a dozen; noise alone gives none."""
+    print("\nstars: the points on one frame, their centres")
+    rng = np.random.default_rng(3)
+    yy, xx = np.mgrid[:H, :W]
+    g = 20 + rng.normal(0, 2.0, (H, W))
+    true = rng.uniform(20, W - 20, 30) + 1j * rng.uniform(20, H - 20, 30)
+    sig = 2.2 / 2.3548
+    for z, a in zip(true, rng.uniform(30, 150, 30)):
+        g += a * np.exp(-0.5 * ((xx - z.real) ** 2 + (yy - z.imag) ** 2) / sig ** 2)
+    P = stars.points(g)
+    found = P[:, 0] + 1j * P[:, 1]
+    miss = np.array([np.abs(found - z).min() for z in true])
+    check(len(P) == 30 and (miss < 0.5).all(), "every star is found, and nothing else", f"{len(P)} points for 30 stars")
+    rms = float(np.sqrt(np.mean(miss ** 2)))
+    check(rms < 0.12, "their centres to about a tenth of a pixel", f"{rms:.3f} px rms")
+    disc = 20 + rng.normal(0, 2.0, (H, W)) + 120.0 * (np.hypot(xx - 200.3, yy - 130.7) < 10)
+    D = stars.points(disc)
+    check(len(D) == 1 and abs(D[0, 0] - 200.3) < 0.5 and abs(D[0, 1] - 130.7) < 0.5,
+          "a defocused disc 20 px across is one point, at its centre", f"{len(D)} points" + (f" at ({D[0, 0]:.2f}, {D[0, 1]:.2f})" if len(D) else ""))
+    N = stars.points(20 + rng.normal(0, 2.0, (H, W)))
+    check(len(N) == 0, f"noise alone gives no point above {stars.K_POINT:g} times its own floor", f"{len(N)} points")
+
+
+# ---------------------------------------------------------------- a mover on a shaken field
+def test_a_mover_against_a_shaken_zooming_field():
+    """The point crossing at 13 px a second, named by a place on frame 10: its rate within twice its error, toward the
+    right direction, MOVES; every star HOLDS STILL; the lens's term, the zoom and the turn as drawn."""
+    print("\nstars: a point crossing a shaken, zooming, turning field through a lens")
+    clip, truth, _ = draw()
+    F = stars.field(clip, procs=0)
+    x, y = truth[10]
+    f = stars.measure(clip, at=(x, y, 10), procs=0)
+    o = f.fields["object"]
+    want = math.hypot(*MOVER)
+    check(f.fields["verdict"] == "MOVES", "the point MOVES against the stars", f"{f.fields['verdict']}: {f.fields['finding']}")
+    check(abs(o["rate_px_s"] - want) <= 2 * o["err_px_s"], "its rate within twice its stated error",
+          f"{o['rate_px_s']:.3f} ± {o['err_px_s']:.3f} px/s, drawn {want:.3f}")
+    d = math.degrees(math.atan2(MOVER[0], -MOVER[1])) % 360
+    check(abs((o["direction_deg"] - d + 180) % 360 - 180) < 1.0, "toward the direction drawn", f"{o['direction_deg']:.2f} deg, drawn {d:.2f}")
+    T = mover_track(F, truth)
+    got = verdicts(F, skip={T.id})
+    check(got and set(got) == {"HOLDS STILL"}, "every star followed two seconds or more holds still with the others", str(got))
+    lt = F.k1_test
+    check(lt.get("kept") and abs(F.k1 - 0.03) < 0.003, "the lens's radial term, as drawn", f"k1 {F.k1:.4f} (drawn 0.03): {lt}")
+    z0, z1 = f.fields["zoom_range"]
+    t0, t1 = f.fields["turn_range_deg"]
+    check(abs(z0 - 1.0) < 0.002 and abs(z1 - 1.03) < 0.003, "the picture's zoom, 1 to 1.03", f"{z0:.4f} to {z1:.4f}")
+    check(abs(t0) < 0.05 and abs(t1 - 0.6) < 0.05, "and its turn, 0 to 0.6 degrees", f"{t0:+.3f} to {t1:+.3f}")
+    r = [stars.rate_of(F, S) for S in F.tracks if S.id != T.id and stars.followed(F, S)]
+    ratio = float(np.median([x["rate_px_s"] / x["err_px_s"] for x in r]))
+    check(0.6 < ratio < 2.0, "the stars' rates are as large as their stated errors make them (a 2-D rate over its error: "
+          "1.18 at the median)", f"{ratio:.2f} at the median, over {len(r)} stars")
+
+
+def test_no_lens_term_where_none_was_drawn():
+    """The same field drawn with no radial term: none is found, or one too small to matter."""
+    print("\nstars: no lens term where none was drawn")
+    clip, truth, _ = draw(k1=0.0, seed=6)
+    F = stars.field(clip, procs=0)
+    check(abs(F.k1) < 0.003, "the radial term is none, or under a tenth of the one drawn before", f"k1 {F.k1:+.4f}: {F.k1_test}")
+
+
+def test_gaps_are_bridged():
+    """The point hidden on frames 40-54 and 80-90, a star hidden for a second: each is one track again, and the point's
+    rate is right."""
+    print("\nstars: tracks carried across gaps")
+    hide = set(range(40, 55)) | set(range(80, 91))
+    clip, truth, seen = draw(hide=hide, seed=2)
+    inner = [j for j, at in seen.items() if len(at) == 125 and all(20 < x < W - 20 and 20 < y < H - 20 for x, y in at.values())]
+    j = max(inner, key=lambda j: abs(complex(*seen[j][1]) - complex(*truth[1])))     # in the picture throughout, away from the point
+    gone = set(range(50, 75))
+    clip2, truth2, seen2 = draw(hide=hide, seed=2, hide_star=(j, gone))
+    F = stars.field(clip2, procs=0)
+    T = mover_track(F, truth2)
+    r = stars.rate_of(F, T)
+    want = math.hypot(*MOVER)
+    check(len(T.pieces) >= 3 and min(T.z) <= 3 and max(T.z) >= len(F.ns) - 3,
+          "the point, hidden twice, is one track from the first frames to the last", f"{len(T.pieces)} pieces, frames {F.ns[min(T.z)]}-{F.ns[max(T.z)]}")
+    check(r is not None and abs(r["rate_px_s"] - want) <= 2 * r["err_px_s"], "and its rate is right",
+          r and f"{r['rate_px_s']:.3f} ± {r['err_px_s']:.3f} px/s")
+    n = 20
+    S = stars._object(F, at=(*seen2[j][n], n))[0]
+    check(S is not None and len(S.pieces) >= 2 and any(F.ns[i] < 50 for i in S.z) and any(F.ns[i] > 74 for i in S.z),
+          "a star hidden for a second is taken up again", S and f"{len(S.pieces)} pieces, frames {F.ns[min(S.z)]}-{F.ns[max(S.z)]}")
+
+
+# ---------------------------------------------------------------- no power
+def test_no_stars_no_power():
+    """Noise alone under the same hand; and one bright point the hand moves, with nothing else in the sky (a phone held
+    at a lone light), named by its track: NO POWER, too few stars."""
+    print("\nstars: no stars, no power")
+    clip, _, _ = draw(nstars=0, mover=None)
+    f = stars.measure(clip, procs=0)
+    check(f.no_power and "too few stars" in f.no_power[0][1] and f.fields["at_once"] < stars.MIN_CONTROLS + 1,
+          "noise alone: no power, too few stars", f"{f.no_power}; {f.fields['at_once']} followed at once")
+    clip, truth, _ = draw(nstars=0, mover=None, lone=(240.0, 130.0), seed=4)
+    f = stars.measure(clip, track=truth, procs=0)
+    check(f.fields["verdict"] == "NO POWER" and f.no_power and "too few stars" in f.fields["finding"],
+          "a lone light, named by its track: no power, too few stars", f"{f.fields['verdict']}: {f.fields['finding']}")
+
+
+def test_few_stars_cannot_say_it_moves():
+    """Ten stars: the point is faster than all of them but, with ten, a star is fastest one time in eleven, so the
+    stage cannot say it moves at 1 in 20, and says why."""
+    print("\nstars: too few stars to say it moves at 1 in 20")
+    clip, truth, _ = draw(nstars=10, seed=5, shake=6.0, inside=True)
+    F = stars.field(clip, procs=0)
+    T = mover_track(F, truth)
+    j = stars.judge(F, T, {T.id})
+    check(j["verdict"] == "CANNOT TELL" and "19 stars are needed" in (j["why"] or ""),
+          "CANNOT TELL: 19 stars are needed to say it at 1 in 20", f"{j['verdict']}: {j['why']} ({j['controls']} controls)")
+
+
+# ---------------------------------------------------------------- through a codec
+def test_through_a_codec():
+    """The shaken field and the noise through x264 at CRF 28: the point still MOVES at its rate, every star holds still,
+    and the noise has no power."""
+    print("\nstars: through x264 at CRF 28")
+    from mcdonald import planted
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    clip, truth, _ = draw(seed=7)
+    enc = coded(clip)
+    if not check(enc is not None, "the frames went through libx264"):
+        return
+    F = stars.field(enc, procs=0)
+    T = mover_track(F, truth)
+    j = stars.judge(F, T, {T.id})
+    r = j["rate"]
+    want = math.hypot(*MOVER)
+    check(j["verdict"] == "MOVES" and abs(r["rate_px_s"] - want) <= 2 * r["err_px_s"],
+          "the point MOVES, its rate within twice its error", f"{j['verdict']}: {r['rate_px_s']:.3f} ± {r['err_px_s']:.3f} px/s, drawn {want:.3f}")
+    got = verdicts(F, skip={T.id})
+    check(got and set(got) == {"HOLDS STILL"}, "every star holds still", str(got))
+    noise, _, _ = draw(nstars=0, mover=None, seed=8)
+    enc = coded(noise)
+    f = stars.measure(enc, procs=0)
+    check(f.no_power and "too few stars" in f.no_power[0][1], "noise through the codec: no power", str(f.no_power))
+
+
+def test_a_bright_picture_is_said():
+    """The same stars on a sky of 120 grey levels (a daytime or thermal picture, whose points are seldom stars): the
+    case says the picture is not a night sky, and on the dark sky it does not."""
+    print("\nstars: a picture that is not a night sky is said to be one")
+    note = "not a night sky"
+    clip, _, _ = draw(n=60, sky=120.0, seed=11)
+    f = stars.measure(clip, procs=0)
+    check(any(note in n for n in f.notes) and f.fields["median_grey"] > stars.NIGHT,
+          "a sky of 120 grey levels: the note", f"median grey {f.fields['median_grey']:.0f}; {f.notes}")
+    clip, _, _ = draw(n=60, seed=11)
+    f = stars.measure(clip, procs=0)
+    check(not any(note in n for n in f.notes), "a sky of 20: no note", f"median grey {f.fields['median_grey']:.0f}")
+
+
+# ---------------------------------------------------------------- the plate solve's hook
+def test_the_plate_solve_is_a_hook():
+    """No solver here: `plate` gives None, and a solver given is handed the map and the frame's size."""
+    print("\nstars: the plate solve is a hook (IDEAS F53)")
+    m = [(10.0, 20.0, 300.0), (100.0, 50.0, 200.0)]
+    check(stars.plate(m, W, H) is None, "with no solver, no plate solve")
+    got = stars.plate(m, W, H, solver=lambda a, w, h: dict(k_px_per_rad=float(w), n=len(a)))
+    check(got == {"k_px_per_rad": float(W), "n": 2}, "a solver given is called with the map and the frame's size", str(got))
+
+
+# ---------------------------------------------------------------- the command
+def _video(clip, path):
+    raw = np.stack([np.clip(np.round(clip._f[n]), 0, 255).astype(np.uint8) for n in sorted(clip._f)])
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}",
+                    "-framerate", "25", "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(path)],
+                   input=raw.tobytes(), check=True)
+
+
+def test_the_command():
+    """`mcdonald stars` on a drawn video file: --at and --json give the verdict and the files; --track gives the same;
+    --fov gives degrees a second at k = (W / 2) / tan(fov / 2); a clip of noise exits with no power."""
+    print("\nstars: the command")
+    from mcdonald import planted
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        clip, truth, _ = draw(seed=9)
+        video = Path(td) / "drawn.mp4"
+        _video(clip, video)
+        env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parent.parent / "src"), MCDONALD_HOME=td, TMPDIR=td)
+        env.pop("MCDONALD_CATALOG", None)
+        env.pop("MCDONALD_CASES", None)
+
+        def run(*args):
+            p = subprocess.run([sys.executable, "-m", "mcdonald.cli", "stars", str(video), *args, "--json"], capture_output=True,
+                               env=env, encoding="utf-8", errors="replace")
+            try:
+                return p.returncode, json.loads(p.stdout), p.stderr
+            except ValueError:
+                return p.returncode, None, p.stderr
+        x, y = truth[10]
+        rc, d, err = run("--at", f"{x:.1f},{y:.1f}@10", "--out", str(Path(td) / "at"), "--fov", "40")
+        if not check(d is not None, "--json gives one object on stdout", err[-300:]):
+            return
+        res = d["results"]
+        o = res.get("object") or {}
+        check(rc == 0 and res.get("verdict") == "MOVES", "the point MOVES", f"exit {rc}, {res.get('verdict')}: {res.get('finding')}")
+        k = (W / 2.0) / math.tan(math.radians(20.0))
+        check(o.get("rate_deg_s") is not None and abs(o["rate_deg_s"] - math.degrees(o["rate_px_s"] / k)) < 1e-9,
+              "--fov 40: degrees a second at k = (W / 2) / tan(20 deg)", f"{o.get('rate_deg_s')} deg/s")
+        names = {Path(f).name for f in d["files"]}
+        want = {"drawn_stars_field.csv", "drawn_stars_tracks.csv", "drawn_stars_map.csv", "drawn_stars_object.csv", "drawn_stars.png"}
+        check(want <= names and all(Path(f).exists() for f in d["files"]), "the field, the tracks, the map, the object's path and "
+              "the figure are written", ", ".join(sorted(names)))
+        with open(Path(td) / "at" / "drawn_stars_object.csv", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        check(len(rows) >= 100 and {"frame", "t_s", "x_px", "y_px", "sky_x_px", "sky_y_px"} <= set(rows[0]),
+              "the object's path: its place in the picture and against the stars, frame by frame", f"{len(rows)} rows")
+        trk = Path(td) / "track.csv"
+        with open(trk, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(["frame", "x", "y"])
+            for n, (a, b) in truth.items():
+                w.writerow([n, f"{a:.2f}", f"{b:.2f}"])
+        rc2, d2, err2 = run("--track", str(trk), "--out", str(Path(td) / "track"))
+        o2 = (d2 or {}).get("results", {}).get("object") or {}
+        check(d2 is not None and d2["results"]["verdict"] == "MOVES" and abs(o2.get("rate_px_s", 0) - o["rate_px_s"]) < 3 * o["err_px_s"],
+              "the same point named by its track: the same verdict and rate", f"{o2.get('rate_px_s')} against {o.get('rate_px_s')}")
+        noise, _, _ = draw(nstars=0, mover=None, seed=10)
+        video = Path(td) / "noise.mp4"
+        _video(noise, video)
+        rc3, d3, _ = run("--out", str(Path(td) / "noise"))
+        from mcdonald.clip import EXIT_NOTHING
+        check(rc3 == EXIT_NOTHING and d3 is not None and d3["no_power"] and "too few stars" in d3["error"],
+              "noise: exit code 5, no power, too few stars", f"exit {rc3}: {d3 and d3['error']}")
+
+
+def test_run_asks_the_stars_on_a_dark_sky():
+    """`stars` as a stage of `run` (the amateur handoff's decision 7, Jacob 2026-11-22; method section 118): on a drawn
+    dark star field with a point crossing it, in a file Apple's software wrote (a phone's copy), given with the point's
+    track, `run` asks the stars where the layers step gave the object no rate against the background and the picture's
+    grey level is under NIGHT. The stage is recorded with its own command, the point MOVES against the stars, and the
+    report's row of the object's motion answers Yes from them. The same field drawn bright (a picture over NIGHT), the
+    same dark field in a file no phone or consumer program wrote (a sensor's), and the stage skipped give no stars stage."""
+    print("\nstars: a stage of run, on a dark sky")
+    from mcdonald import planted
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    only = ["ingest", "symbology", "track", "layers", "stars", "kinematics", "report"]
+    home = os.environ.get("MCDONALD_HOME")
+    with tempfile.TemporaryDirectory() as td:
+        os.environ["MCDONALD_HOME"] = td
+        try:
+            _run_asks(td, only)
+        finally:
+            if home is None:
+                os.environ.pop("MCDONALD_HOME", None)
+            else:
+                os.environ["MCDONALD_HOME"] = home
+
+
+def _run_asks(td, only):
+    """The test above, in a folder of its own as MCDONALD_HOME."""
+    from mcdonald import stages
+    clip, truth, _ = draw(seed=9, shake=30.0)          # a hand that shakes 30 px: the layers step finds no consensus a second
+    plain = Path(td) / "plain.mp4"
+    _video(clip, plain)
+    video = Path(td) / "night.mov"                     # as Apple's software writes a phone's copy: a consumer camera's video
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0",
+                    "handler_name=Core Media Video", str(video)], check=True)
+    trk = Path(td) / "track.csv"
+    trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.2f},{y:.2f}\n" for n, (x, y) in truth.items()))
+    case, _, files = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"), out=str(Path(td) / "case"),
+                                     only=only, say=lambda *a: None, procs=0)
+    lay = case.stages.get("layers") or {}
+    st = case.stages.get("stars")
+    check(lay and case.rate()[1] != "against the background" and st is not None,
+          "the layers step gave no rate against the background on a dark sky, and run asked the stars",
+          f"layers rate {case.rate()}; stages {list(case.stages)}")
+    if st is None:
+        return
+    f = st["fields"]
+    check(f["verdict"] == "MOVES" and f["median_grey"] < stars.NIGHT and abs(f["object"]["rate_px_s"] - 13.0) < 3 * f["object"]["err_px_s"] + 0.5
+          and any(c.startswith("mcdonald stars ") and "--track" in c for c in case.commands) and not st["needs"],
+          "the point MOVES against the stars at about its drawn 13 pixels a second; the stage's own command is recorded, and its "
+          "need of a scale is left to the scale step", f"{f['verdict']}, {f['object'].get('rate_px_s')}, grey {f['median_grey']:.1f}")
+    rows = {r["key"]: r for r in case.checklist()}
+    check(rows["moves"]["answer"] == "Yes" and rows["moves"]["stage"] == "stars" and "against the stars" in rows["moves"]["said"]
+          and "Against the stars, which show the camera's own motion" in case.bottom_line()
+          and any(str(x).endswith("night_stars_object.csv") for x in files),
+          "the report's row of the object's motion answers from the stars, and the bottom line says what they found",
+          rows["moves"]["said"])
+    skipped, _, _ = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"), out=str(Path(td) / "skip"),
+                                    only=[s for s in only if s != "stars"], say=lambda *a: None, procs=0)
+    bright = {n: g + 70.0 for n, g in clip._f.items()}
+    lit0, lit = Path(td) / "lit.mp4", Path(td) / "lit.mov"
+    _video(Frames(bright), lit0)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(lit0), "-c", "copy", "-metadata:s:v:0",
+                    "handler_name=Core Media Video", str(lit)], check=True)
+    day, _, _ = stages.run_case(str(lit), track=str(trk), workdir=str(Path(td) / "frames_lit"), out=str(Path(td) / "lit"),
+                                only=only, say=lambda *a: None, procs=0)
+    sensor, _, _ = stages.run_case(str(plain), track=str(trk), workdir=str(Path(td) / "frames_plain"), out=str(Path(td) / "plain"),
+                                   only=only, say=lambda *a: None, procs=0)
+    check("stars" not in skipped.stages and "stars" not in day.stages and "layers" in day.stages and "stars" not in sensor.stages
+          and not sensor.consumer() and case.consumer(),
+          "with the stage left out, on the same field drawn bright (grey over NIGHT), and on the same dark field in a file that "
+          "no phone or consumer program wrote (a sensor's: ffmpeg alone), run asks no stars",
+          f"{list(skipped.stages)}; {list(day.stages)}; {list(sensor.stages)}")
+
+
+def main():
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
+    return 1 if FAIL else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

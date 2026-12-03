@@ -187,11 +187,21 @@ def verdict(rel_D, rel_D_per_s, flow_sd_D=None):
 
 
 # ---- the stage ------------------------------------------------------------------------
+def csv_name(segment=None, baseline=5, step=1, r_in=None, r_out=None):
+    """The part of the CSV's name after `<tag>_comotion` (IDEAS AM9): "" for the default call -- the whole clip or the
+    window `run` measures, at the default baseline and every pair -- so every case's link is as it was; else what made
+    the series different, so that two calls into one folder keep both: the frames (`segment`, as `forensics.named`
+    gives them), `_b` the baseline, `_s` the step, `_r` the annulus. "_256-556_b30" for --n0 256 --n1 556 --baseline 30."""
+    parts = ([f"{segment[0]}-{segment[1]}"] if segment else []) + ([f"b{baseline}"] if baseline != 5 else []) \
+        + ([f"s{step}"] if step != 1 else []) + ([f"r{r_in or 0:g}-{r_out or 0:g}"] if r_in or r_out else [])
+    return "".join(f"_{p}" for p in parts)
+
+
 def measure(clip, track, diameter_px, masks=None, rows=None, baseline=5, step=1, r_in=None, r_out=None,
-            legs=None, sweep=False, out=None, say=print, progress=None, stop=None):
+            legs=None, sweep=False, out=None, say=print, progress=None, stop=None, name=""):
     """The co-motion measurement as a stage: the series, its total in object diameters,
     the verdict in words, and -- asked for -- the same over `legs` ((a, b) frame intervals)
-    and across annulus radii. Writes <out>_comotion.csv."""
+    and across annulus radii. Writes <out>_comotion<name>.csv (`csv_name`; "" for the default call)."""
     D = float(diameter_px)
     fields = dict(diameter_px=D, annulus_px=[r_in or 2.8 * D, r_out or 6 * D], baseline_frames=baseline, step=step,
                   pairs=0, verdict="NO POWER", finding=None, whole=None, legs=[], sweep=None,
@@ -207,13 +217,14 @@ def measure(clip, track, diameter_px, masks=None, rows=None, baseline=5, step=1,
     files = []
     if out:
         import csv
-        with open(f"{out}_comotion.csv", "w", newline="", encoding="utf-8") as f:
+        path = f"{out}_comotion{name}.csv"
+        with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(COLS)
             for r in s:
                 w.writerow([int(r[0]), int(r[1])] + [round(v, 4) for v in r[2:9]] + [int(r[9]), round(r[10], 3)])
-        files.append(f"{out}_comotion.csv")
-        say(f"wrote {out}_comotion.csv: {len(s)} pairs")
+        files.append(path)
+        say(f"wrote {path}: {len(s)} pairs")
 
     flow_px = float(np.median(np.hypot(s[:, 5], s[:, 6])))
     v, why = verdict(whole["rel_D"], whole["rel_D_per_s"])
@@ -280,7 +291,10 @@ def main():
     ap.add_argument("--sweep", action="store_true", help="repeat at several annulus radii")
     ap.add_argument("--mask-rows")
     ap.add_argument("--out", metavar="DIR", help="case directory for results "
-                    "(default: ./<tag>, or $MCDONALD_CASES/<tag>; with --n0/--n1, the segment's own folder in it, <tag>/segment-<n0>-<n1>)")
+                    "(default: ./<tag>, or $MCDONALD_CASES/<tag>; with --n0/--n1, the segment's own folder in it, <tag>/segment-<n0>-<n1>). "
+                    "The table is <tag>_comotion.csv for the whole clip at the default baseline and step; other frames, a "
+                    "baseline, a step or an annulus are named in it, as <tag>_comotion_256-556_b30.csv, so that two calls "
+                    "into one folder keep both")
     ap.add_argument("--json", action="store_true",
                     help="print the measurement as JSON on stdout, its numbers as fields (the envelope every command "
                          "prints); everything else goes to stderr")
@@ -309,7 +323,8 @@ def _main(args):
     if args.legs:
         legs = [tuple(float(x) if x else None for x in p.split(":")) for p in args.legs.split(",")]
     found = measure(clip, track, D, masks, rows, args.baseline, args.step, args.r_in, args.r_out, legs, args.sweep, out,
-                    progress=to_stderr())
+                    progress=to_stderr(), name=csv_name(vf.named(args.n0, args.n1, clip), args.baseline, args.step,
+                                                        args.r_in, args.r_out))
     if not found.fields["pairs"]:
         print("no pair yielded both an object position and a local flow: NO POWER")
     else:

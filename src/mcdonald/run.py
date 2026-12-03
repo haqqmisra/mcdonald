@@ -48,6 +48,12 @@ def main():
     ap.add_argument("--marks", metavar="JSON",
                     help="a _marks.json from `mcdonald mark`, instead of --track: the track is linked from the "
                          "hand marks first, and written to the case directory as <tag>_autotrack.csv")
+    ap.add_argument("--follow", choices=("spot", "template", "auto"),
+                    help="How the track is linked from the marks (with --marks or --each). The default, spot, looks for a "
+                         "spot of the size the marks choose, or else follows the object's motion. With template it follows the "
+                         "object's own picture. That is for an object wider than a spot that the camera keeps in view while "
+                         "the scene moves past it. With auto it tries the object's own picture only where the other two link "
+                         "nothing.")
     ap.add_argument("--workdir")
     ap.add_argument("--n0", type=int)
     ap.add_argument("--n1", type=int)
@@ -89,7 +95,10 @@ def main():
                     help="the clip is a black-hot thermal display (hot is dark): the flicker stage looks for a light, which is "
                          "hot, in the darkest pixels")
     for k in KNOWN:                                   # what a person may know: the window's Measure form is made of the same rows
-        ap.add_argument(k.flag, dest=k.name, type=k.kind, help=k.help)
+        if k.kind is bool:                            # a yes said by the flag alone (--still-camera)
+            ap.add_argument(k.flag, dest=k.name, action="store_true", default=None, help=k.help)
+        else:
+            ap.add_argument(k.flag, dest=k.name, type=k.kind, help=k.help)
     ap.add_argument("--no-phone", action="store_true",
                     help="do not read a phone's own record of its clip (an iPhone's LivePhotoInfo track: `mcdonald phone`): "
                          "no k and no zoom from it, and the case says it was refused")
@@ -108,6 +117,8 @@ def main():
         check_known(**vars(args))
     except ValueError as e:
         ap.error(str(e))
+    if args.follow and not (args.marks or args.each):
+        ap.error("--follow goes with --marks or --each: it says how the track is linked from the marks")
     if args.aperture:
         from .flicker import fixed
         try:

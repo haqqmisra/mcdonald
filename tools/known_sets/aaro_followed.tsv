@@ -1,0 +1,60 @@
+# Which object each run of AARO's set followed (tools/known_set.py's judgement file; docs/method.md sections 46 and 123).
+# One row an object folder of a case file in the data folder's aaro/blind: on the object the public description is about
+# (yes) or beside it (no), and why. Judged on 2026-11-07 from Find's strips, before AARO's answers were read, by the one
+# agent that ran every step (method section 46, "Blind in its inputs, not in its operator"). The scorecard of record,
+# tests/golden/aaro_blind.json, carries the same judgements.
+clip	run	object	on_object	why
+pr-016	first	object-1	yes	row 1 of 8 (all weak): one of the line of bright points the video shows, the description's objects
+pr-002	first	object-1	yes	row 1 of 8 (all weak): a faint bright point where the line of points flies after the gain change, seen on 219 frames
+pr-004	first	object-1	yes	row 1: the bright point the camera follows, in one stretch of it
+pr-004	first	object-2	yes	row 2: the bright point the camera follows, in one stretch of it
+pr-004	first	object-3	yes	row 3: the bright point the camera follows, in one stretch of it
+pr-004	first	object-4	yes	row 4: the bright point the camera follows, in one stretch of it
+pr-004	first	object-5	yes	row 5: the bright point the camera follows, in one stretch of it
+pr-004	first	object-6	yes	row 6: the bright point the camera follows, in one stretch of it
+pr-004	first	object-7	no	row 7: a faint spot just above the bright point, moving with it: a feature beside the object
+pr-004	first	object-8	no	row 8: a faint spot just above the bright point, moving with it: a feature beside the object
+pr-005	first	object-1	yes	row 1: the bright point the camera follows, in one stretch of it
+pr-005	first	object-2	yes	row 2: the bright point the camera follows, in one stretch of it
+pr-005	first	object-3	yes	row 3: the bright point the camera follows, in one stretch of it
+pr-005	first	object-4	yes	row 4: the bright point the camera follows, in one stretch of it
+pr-005	first	object-5	yes	row 5: the bright point the camera follows, in one stretch of it
+pr-005	first	object-6	yes	row 6: the bright point the camera follows, in one stretch of it
+pr-006	first	object-1	yes	row 1: the bright point over the clouds, in one stretch of it
+pr-006	first	object-2	yes	row 2: the bright point over the clouds, in one stretch of it
+pr-006	first	object-3	yes	row 3: the bright point over the clouds, in one stretch of it
+pr-006	first	object-4	yes	row 4: the bright point over the clouds, in one stretch of it
+pr-006	first	object-5	yes	row 5: the bright point over the clouds, in one stretch of it
+pr-009	first	object-1	yes	row 1: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-2	yes	row 2: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-3	yes	row 3: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-4	yes	row 4: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-5	yes	row 5: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-6	yes	row 6: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-7	yes	row 7: the one bright point the camera follows, in one stretch of it
+pr-009	first	object-8	yes	row 8: the one bright point the camera follows, in one stretch of it
+pr-010	first	object-1	yes	row 1 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-2	yes	row 2 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-3	yes	row 3 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-4	yes	row 4 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-5	yes	row 5 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-6	yes	row 6 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-7	yes	row 7 of 8: the bright elongated object, in one stretch of it
+pr-010	first	object-8	yes	row 8 of 8: the bright elongated object, in one stretch of it
+merb	first	object-1	yes	row 1 of 8: the dark side of the round object the camera holds
+altaqaddum	first	object-1	yes	row 1 of 5: the dark body with something hanging under it, beside the boresight
+mtetna	first	object-1	yes	row 1 of 5: the compact dark object in the plume, held by the camera while the plume streams past
+puertorico	first	object-1	yes	row 1 of 8: one of the two dark spots inside the tracking box
+puertorico	first	object-2	yes	row 2 of 8: the other dark spot inside the tracking box
+gofast	first	object-1	yes	row 1 of 4 (count 1): the small bright streak over the sea that the sensor's track gate closes on at frame 95
+westernus	first	object-1	yes	row 1 of 8: one of the small bright points on the plain sky round the boresight
+westernus	first	object-2	yes	row 2 of 8: one of the small bright points on the plain sky round the boresight
+westernus	first	object-3	yes	row 3 of 8: one of the small bright points on the plain sky round the boresight
+wakes-s1	first	object-1	yes	sensor 1, row 1 of 3: the small dark dash that crosses the picture behind the MQ-9 being recorded
+wakes-s2	first	object-1	yes	sensor 2, row 1 of 3: the dark body with a short trail
+wakes-s2	first	object-2	yes	sensor 2, row 2 of 3: the same dark body earlier
+pr-007	first	object-1	yes	row 1 of 2: the bright spot with a faint trail
+meo	first	object-1	yes	row 1 of 4: the dark round object with a bright patch at its upper left
+meo	first	object-2	yes	row 2 of 4: the dark round object with a bright patch at its upper left
+meo	first	object-3	yes	row 3 of 4: the dark round object with a bright patch at its upper left
+meo	first	object-4	no	row 4 of 4: a bright point among the overlay's cyan marks, not the dark object

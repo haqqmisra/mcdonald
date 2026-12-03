@@ -98,6 +98,15 @@ def on(card):
         gpu.forget()
 
 
+@contextlib.contextmanager
+def find_on(card):
+    """`on(card)` with Find asked to search on the card whatever the frame's size (MCDONALD_FIND_CARD=yes): the drawn
+    clips are small enough that the rule (`propose.card_faster`) would search them on the CPUs' pool."""
+    from mcdonald import propose
+    with environment(**{propose.FIND_CARD_VAR: "yes"}), on(card):
+        yield card
+
+
 def cards():
     """The cards the comparisons are made on: the stand-in always, and this process's own card where it has a real one."""
     out = [gpu.stand_in()]
@@ -133,6 +142,20 @@ def fields_agree(ref, got):
     d = np.abs(ref[:, 3:5] - got[:, 3:5])
     sigma = 1 / np.sqrt(np.maximum(ref[:, 10:12], 1e-12))
     return True, float(d.max()), float((d / sigma).max()), float(np.abs(ref[:, 5:7] - got[:, 5:7]).max())
+
+
+def bits_equal(a, b):
+    """Two results the same to the bit: dicts, lists and tuples item by item, arrays and floats exactly (NaN as NaN)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(bits_equal(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(bits_equal(x, y) for x, y in zip(a, b))
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        a, b = np.asarray(a), np.asarray(b)
+        return a.shape == b.shape and np.array_equal(a, b, equal_nan=a.dtype.kind == "f")
+    if isinstance(a, float) and isinstance(b, float):
+        return a == b or (a != a and b != b)
+    return type(a) is type(b) and a == b
 
 
 def agreed(f):
@@ -610,7 +633,11 @@ def test_a_card_computes_only_where_a_stage_says_so():
                 cpu_inside = gpu.active()
             back = gpu.active() is c
             on_card = vf.shift_field(ga, gb, none, none, reach=60)
+            with setting(EXACT=False):
+                on_card_maps = vf.shift_field(ga, gb, none, none, reach=60)
         after = gpu.active()
+        with setting(EXACT=False):
+            ref_maps = vf.shift_field(ga, gb, none, none, reach=60)
     finally:
         gpu.forget()
     check(outside == (True, None) and all(np.array_equal(r, g) for r, g in zip(ref, got)) and isinstance(kept, np.ndarray),
@@ -618,8 +645,10 @@ def test_a_card_computes_only_where_a_stage_says_so():
           "CPU's, to the bit")
     check(inside and cpu_inside is None and back and after is None,
           "inside `gpu.on(card)` the card is the one computing; `gpu.on(None)` inside it is the CPU again; after it, the CPU")
-    check(not np.array_equal(on_card, ref[0]) and fields_agree(ref[0], on_card)[1] <= SHIFT_PX,
-          "and inside it the field is the card's: the CPU's within the tolerance, by other arithmetic")
+    check(not np.array_equal(on_card_maps, ref_maps) and fields_agree(ref_maps, on_card_maps)[1] <= SHIFT_PX
+          and np.array_equal(on_card, ref[0]),
+          "and inside it the field is the card's: with the maps' own values the CPU's within the tolerance, by other "
+          "arithmetic; with the peak's numbers exact (G9.2), the CPU's to the bit")
     gpu.begin()
     before = gpu.computed_on()
     gpu.use(c)
@@ -638,7 +667,9 @@ def test_a_card_computes_only_where_a_stage_says_so():
 
 def test_the_cards_band_pass_is_the_cpus():
     """The band-pass on a card is SciPy's own arithmetic there: along each axis the sums in double, the result kept in
-    the frame's precision. So it is the CPU's to the last bit, and everything read from a filtered frame starts equal."""
+    the frame's precision. So it is the CPU's to the last bit, and everything read from a filtered frame starts equal.
+    Until G9.2 (0.6.0) a few pixels of a million were a last bit apart (CuPy's filter in double, its sums in another
+    order); now a real card filters by Find's code for it (`propose._gaussian_on`), and every pixel is the CPU's."""
     print("\nthe band-pass")
     g = isotropic(360, 480) + RNG.normal(0, 3, (360, 480)).astype(np.float32)
     with on(None):
@@ -649,9 +680,9 @@ def test_the_cards_band_pass_is_the_cpus():
             kept = vf.bandpass_kept(g)
             back = c.run(c.down, kept)
         differ = int((h != ref).sum())
-        check(h.dtype == ref.dtype and differ <= max(2, ref.size // 100000) and float(np.abs(h - ref).max()) < 1e-4,
-              f"{c.name}: the CPU's, to the last bit in all but a few pixels of a million",
-              f"{differ} of {ref.size} pixels differ, by at most {np.abs(h - ref).max():.1e}")
+        check(h.dtype == ref.dtype and differ == 0,
+              f"{c.name}: the CPU's, to the last bit, every pixel (since G9.2 a real card filters by Find's code for it, "
+              "SciPy's sums step for step)", f"{differ} of {ref.size} pixels differ, by at most {np.abs(h - ref).max():.1e}")
         check(np.array_equal(back, h) and (c.holds(kept) or not c.real),
               f"{c.name}: `bandpass_kept` is the same frame, left on the card for `shift_field`")
 
@@ -677,18 +708,27 @@ def test_the_cards_shift_field_is_the_cpus():
              ("a scene held still", dict(reach=60), (0, 0))]
     for c in the_cards():
         worst = dict(px=0.0, sigma=0.0, pk=0.0, agreed=0.0)
-        lost, rows, truths = [], 0, 0
+        lost, rows, truths, apart, maps_apart, moved = [], 0, 0, 0, 0, 0.0
         for name, scene in scenes.items():
             for what, kw, (dx, dy) in cases:
                 ga = scene[40:40 + h, 40:40 + w] + RNG.normal(0, 2, (h, w)).astype(np.float32)
                 gb = scene[40 - dy:40 - dy + h, 40 - dx:40 - dx + w] + RNG.normal(0, 2, (h, w)).astype(np.float32)
-                with on(None):
+                with on(None), setting(EXACT=False):
                     ref = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
-                with on(c):
+                with on(None):
+                    exact = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
+                with on(c), setting(EXACT=False):
                     got = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
                     one = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zero=4, **kw)
-                if not np.array_equal(one, got[0]):
+                with on(c):
+                    got_exact = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
+                    one_exact = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zero=4, **kw)
+                if not np.array_equal(one, got[0]) or not np.array_equal(one_exact, got_exact[0]):
                     lost.append(f"{name}, {what}: one zone is not the first of two")
+                apart += sum(not np.array_equal(r, g) for r, g in zip(exact, got_exact))
+                maps_apart += sum(not np.array_equal(r, g) for r, g in zip(ref, got))
+                moved = max([moved] + [float(np.abs(r[:, 3:5] - g[:, 3:5]).max()) for r, g in zip(ref, exact)
+                                       if r.shape == g.shape and len(r) and np.array_equal(r[:, :3], g[:, :3])])
                 for r, g in zip(ref, got):
                     same, px, sigma, pk = fields_agree(r, g)
                     rows += len(r)
@@ -709,14 +749,250 @@ def test_the_cards_shift_field_is_the_cpus():
               f"worst {worst['px']:.1e} px, {worst['sigma']:.1e} of its error; peaks within {worst['pk']:.1e}")
         check(worst["agreed"] <= AGREED_PX, f"{c.name}: a pair's agreed shift within {AGREED_PX} px", f"worst {worst['agreed']:.1e} px")
         check(truths >= 3, f"{c.name}: and it is the drawn shift", f"{truths} of the cases with one")
+        check(apart == 0 and maps_apart > 0,
+              f"{c.name}: with the peak's numbers exact (G9.2) every field is the CPU's to the bit; with the maps' own "
+              "values, not", f"fields apart: {apart} exact, {maps_apart} of {2 * len(scenes) * len(cases)} by the maps; "
+              f"exact against the maps' values on the CPU, shifts within {moved:.1e} px")
+
+
+@contextlib.contextmanager
+def setting(**values):
+    """forensics' constants set for the block (FLAT, EXACT, ROUNDING), and put back after."""
+    old = {k: getattr(vf, k) for k in values}
+    try:
+        for k, v in values.items():
+            setattr(vf, k, v)
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(vf, k, v)
+
+
+def test_a_box_with_no_picture_is_no_place_to_look():
+    """IDEAS.md G9 (2026-11-18): where a box of the second frame has no picture in it -- a constant sky, a black border,
+    a picture clipped at 255 -- its correlation is the transforms' rounding over next to nothing, anything from 0.1 to
+    1.0, and a card and a CPU round differently (PR49: a template's best match was such a place in 6 % of the templates,
+    and the two found different ones). Such a box is left out of the search as a masked one is (`forensics.FLAT`), and
+    a template with no picture is not placed. A pair whose second frame is half a constant, and whose templates have no
+    true match anywhere (every peak a weak one): no template is found on the constant, the templates on it are not
+    placed, and the card keeps the CPU's templates. Without the floor the CPU finds templates' best matches on it."""
+    print("\na box with no picture in it")
+    h, w = 300, 640
+    rng = np.random.default_rng(20261118)
+    ga = isotropic(h, w, rng=rng)                                    # two textures: no template has a true match ...
+    gb = (isotropic(h, w, rng=rng) - 128) * 10 + 128                 # ... and the second's contrast high, as beside sky
+    ga[:, 340:], gb[:, 300:] = 200.0, 200.0                          # a constant: flat templates in a, flat boxes in b
+    none = np.zeros((h, w), bool)
+    with on(None):
+        ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+    norm, _ = vf.placed(vf.integral(hb), vf.integral(hb.astype(np.float64) ** 2), vf.integral(none), h, w, 128)
+
+    def on_flat(f):
+        """The rows whose best match is a box with no picture (its band-passed spread under FLAT's floor)."""
+        at = [(int(round(r[2] - 64 + r[4])), int(round(r[1] - 64 + r[3]))) for r in f]
+        return sum(norm[y, x] / 128 < 1e-3 for y, x in at)
+    with on(None):
+        got = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)
+        with setting(FLAT=0.0, EXACT=False):            # the maps as they were read before the floor: every flat box
+            before = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)   # would be a candidate
+    flat_tpl = [x for x in range(16, w - 128 - 16, 96) if x >= 340 + 48]     # the band-pass reaches 48 px
+    with on(None):
+        still = np.full((300, 300), 100.0, np.float32)
+        speck = still.copy()
+        speck[150, 150] += 1.0
+        hs, h0 = vf.bandpass(speck), vf.bandpass(still)
+    check(vf.flat(h0[86:214, 86:214]) and not vf.flat(hs[86:214, 86:214]) and not vf.flat(hs[150:278, 150:278]),
+          "a constant has no picture; a box with one grey level more in one pixel, in its middle or at its corner, has",
+          f"spreads {hs[86:214, 86:214].std():.1e}, {hs[150:278, 150:278].std():.1e} against FLAT {vf.FLAT:g}")
+    check(sum(on_flat(f) for f in before) > 0, "without the floor the CPU finds some templates' best matches on the constant",
+          f"{[on_flat(f) for f in before]} of {[len(f) for f in before]} rows")
+    check(all(on_flat(f) == 0 for f in got) and not any(r[1] - 64 in flat_tpl for f in got for r in f) and len(got[1]) >= 4,
+          "with it, no template is found on a box with no picture, and a template with none is not placed",
+          f"{[len(f) for f in got]} rows; templates on the constant: {flat_tpl}")
+    for c in the_cards():
+        with on(c):
+            card = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb)
+        agree = [fields_agree(r, g) for r, g in zip(got, card)]
+        check(all(a[0] for a in agree) and max(a[1] for a in agree) <= SHIFT_PX,
+              f"{c.name}: the card keeps the CPU's templates, each where the CPU finds it",
+              f"worst {max(a[1] for a in agree):.1e} px")
+
+
+def _five_templates(alpha, rng=np.random.default_rng(5)):
+    """A pair whose scene moved 10 px, matched on one row of five templates (`only`) over a search as tall as the
+    usual (700 x 600: the usual reach's transforms, whose rounding is the usual): the middle template's match carries
+    noise of `alpha` grey levels, the other four's so much that none is sure. So the middle template alone decides
+    whether the scene moved (`moved`: a fifth of five)."""
+    if not hasattr(_five_templates, "drawn"):
+        base = isotropic(700, 640, rng=rng)
+        _five_templates.drawn = (base[:, 20:620].copy(), base[:, 10:610].copy(), rng.normal(0, 1, (700, 600)).astype(np.float32))
+    ga, shifted, noise = _five_templates.drawn
+    loud = np.full(600, 400.0, np.float32)
+    loud[200:360] = alpha                                                # the middle template's match, and around it
+    return ga, (shifted + noise * loud[None, :]).astype(np.float32)
+
+
+def test_the_card_decides_as_the_cpu_where_a_number_sits_at_its_threshold():
+    """IDEAS.md G9 and G9.2: a number the card reads from its map of matches agrees with the CPU's to about 1e-7, so a
+    decision taken on it can fall the other way where the number sits within that of its threshold (PR49 2680-2930: a
+    pair held still on the CPU and moved on the card, and the report said 22 pixels a second on one and 15 on the
+    other). Drawn: a pair whose verdict -- held still or moved -- turns on one template's peak, the peak placed by
+    bisection so that, read from the maps (EXACT off), the CPU's lies on one side of PK_MIN and the card's on the other.
+    Then the two verdicts differ. With the peak's numbers exact (G9.2) the card reads the CPU's numbers for that
+    template, to the bit, and so decides as it does, with no template matched again."""
+    print("\na number at its threshold")
+    none = np.zeros((700, 600), bool)
+    for c in the_cards():
+        def read(alpha, card, exact=False):
+            ga, gb = _five_templates(alpha)
+            with on(None):
+                ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+            with on(card), setting(EXACT=exact):
+                fields = vf.shift_field(ga, gb, none, none, reach=245, zeros=(4, -1), ha=ha, hb=hb, only=[16])
+            mid = [f[f[:, 1] == 208 + 64] for f in fields]
+            return fields, float(mid[0][0, 5]) if len(mid[0]) else np.nan, mid
+        lo, hi = 0.0, 2000.0                                             # the middle peak falls from 1 as the noise grows
+        for _ in range(80):
+            m = (lo + hi) / 2
+            s = np.nan_to_num(read(m, None)[1]) + np.nan_to_num(read(m, c)[1])     # no row: no match good enough
+            lo, hi = (m, hi) if s > 2 * vf.PK_MIN else (lo, m)
+        placed, pc, pk = None, np.nan, np.nan
+        for alpha in [lo, hi] + [lo * (1 + j * 1e-12) for j in range(-200, 201, 7)]:   # about the root, for a place
+            (cf, pc, cm), (kf, pk, _) = read(alpha, None), read(alpha, c)              # where the two fall either side
+            if (pc - vf.PK_MIN) * (pk - vf.PK_MIN) < 0:
+                placed = alpha
+                break
+        check(placed is not None, f"{c.name}: the middle template's peak placed across PK_MIN, the CPU's map on one side "
+              "and the card's on the other", f"CPU {pc!r}, card {pk!r}")
+        if placed is None:
+            continue
+        verdict = lambda fs: vf.moved(fs[0], len(fs[1]))
+        (ce, pe, cme), (ke, pke, kme) = read(placed, None, exact=True), read(placed, c, exact=True)
+        check(verdict(cf) != verdict(kf), f"{c.name}: from the maps the card's verdict is not the CPU's (held still on "
+              "one, moved on the other)", f"CPU moved {verdict(cf)}, card {verdict(kf)}")
+        check(verdict(ke) == verdict(ce) and all(np.array_equal(a, b) for a, b in zip(ce, ke))
+              and all(np.array_equal(a, b) for a, b in zip(cme, kme)),
+              f"{c.name}: with the peak's numbers exact the card decides as the CPU does, every row the CPU's to the bit",
+              f"moved {verdict(ke)}; the middle peak {pe!r} on both")
+
+
+def test_the_peak_is_the_exact_best_whatever_the_maps_rounding():
+    """`forensics._best` (G9.2): the place of a map's best match is the one whose exact value is the highest among
+    the placements whose map value could reach the least the best can be, and so it does not depend on how the map
+    rounded. Drawn: exact values with a ridge of near-equal ones (a peak along a streak, PR099's 0.99997 beside
+    0.99996) and a second hill as high (a runner-up), the map each time the exact values plus rounding of up to the
+    bound (rho / a box's norm), a box flat enough to round by 1e-2 among them: in every draw `_best` finds the exact
+    best, where the map's own best is elsewhere in most; and the first of two equal values, in the map's order."""
+    print("\nthe peak, whatever the map's rounding")
+    rng = np.random.default_rng(20261128)
+    H, W = 60, 80
+    yy, xx = np.mgrid[0:H, 0:W]
+    exact = 0.99997 - 1e-6 * ((xx - 40.3) ** 2) / 50 - 0.2 * ((yy - 30) / 10.0) ** 2   # a ridge along x
+    exact = np.maximum(exact, 0.99996 - 0.05 * np.hypot(yy - 10, xx - 70) ** 2)      # a hill nearly as high
+    norm = np.full((H, W), 100.0)
+    norm[50, 5] = 0.15                                                               # a box nearly flat
+    exact[50, 5] = 0.99
+    out = np.zeros((H, W), bool)
+    out[:2] = True
+    rho = 1e-6 * 3000.0
+    want = np.unravel_index(np.argmax(np.where(out, -2.0, exact)), exact.shape)
+    found, elsewhere = 0, 0
+    for _ in range(200):
+        c = exact + rng.uniform(-1, 1, (H, W)) * rho / norm
+        c[out] = -1.0
+        got = vf._best(c, out, norm, rho, rho / 0.128, lambda py, px: exact[py, px])
+        found += got is not None and (got[0], got[1]) == tuple(int(v) for v in want) and got[2] == exact[want]
+        elsewhere += np.unravel_index(np.argmax(c), c.shape) != want
+    check(found == 200 and elsewhere > 100, "the exact best in every draw, where the map's own best is elsewhere in most",
+          f"{found} of 200; the map's best elsewhere in {elsewhere}")
+    tie = np.zeros((5, 5))
+    tie[1, 3] = tie[3, 1] = 0.9
+    got = vf._best(tie + 0.0, np.zeros((5, 5), bool), np.ones((5, 5)), 1e-3, 1e-3, lambda py, px: tie[py, px])
+    check(got[:2] == (1, 3), "of two equal exact values, the first in the map's order (the frame's)", str(got))
+    check(vf._best(np.full((5, 5), -1.0), np.ones((5, 5), bool), np.ones((5, 5)), 1e-3, 1e-3, None) is None,
+          "and none where every placement is left out")
+
+
+def test_the_exact_values_are_the_same_everywhere():
+    """`forensics._exact_values` and `_exact_template` (G9.2): each box's correlation with its template in double, its
+    sums by halves in an order fixed by the shape (`_exact_sum`), so the same to the bit on the card as on the CPU and
+    whatever boxes are computed beside it; within 1e-12 of the correlation by `math.fsum` (a sum rounded once)."""
+    print("\nthe exact values")
+    import math
+    rng = np.random.default_rng(1128)
+    t = rng.normal(0, 20, (3, 128, 128)).astype(np.float32)
+    boxes = (0.7 * np.repeat(t, 4, axis=0) + rng.normal(0, 10, (12, 128, 128))).astype(np.float32)
+    idx = np.repeat(np.arange(3), 4)
+    tz, e = vf._exact_template(np, t)
+    v = vf._exact_values(np, tz[idx], e[idx], boxes)
+    one = np.array([vf._exact_values(np, tz[i:i + 1], e[i:i + 1], boxes[k:k + 1])[0] for k, i in enumerate(idx)])
+
+    def fsum(a, b):
+        a, b = a.astype(np.float64).ravel(), b.astype(np.float64).ravel()
+        a, b = a - math.fsum(a) / a.size, b - math.fsum(b) / b.size
+        return math.fsum(a * b) / math.sqrt(math.fsum(a * a) * math.fsum(b * b))
+    ref = np.array([fsum(t[i], boxes[k]) for k, i in enumerate(idx)])
+    odd = rng.normal(0, 1, (2, 77, 45))
+    check(np.array_equal(v, one) and float(np.abs(v - ref).max()) < 1e-12
+          and abs(vf._exact_sum(odd)[1] - math.fsum(odd[1].ravel())) < 1e-12,
+          "the same value alone as beside others, within 1e-12 of a sum rounded once, any shape",
+          f"worst {np.abs(v - ref).max():.1e}")
+    for c in the_cards():
+        got = c.run(lambda: c.down(vf._exact_values(c.xp, *(c.up(x) for x in (tz[idx], e[idx], boxes)))))
+        gt = c.run(lambda: [c.down(x) for x in vf._exact_template(c.xp, c.up(t))])
+        check(np.array_equal(got, v) and np.array_equal(gt[0], tz) and np.array_equal(gt[1], e),
+              f"{c.name}: the card's values and norms are the CPU's to the bit")
+
+
+def test_a_wider_bound_chooses_the_same_peaks():
+    """G9.2: the bound on a map's rounding (ROUNDING) only says which placements are worth an exact value; once it
+    holds the rounding, a wider one gives the same peaks. With ROUNDING ten thousand times wider (a hundredth of a
+    correlation: the peak's neighbours become candidates), on the CPU and on each card, every field of a pair with masks,
+    a constant and both zones is the same to the bit, more values computed."""
+    print("\na wider bound, the same peaks")
+    h, w = 320, 600
+    rng = np.random.default_rng(3)
+    scene = isotropic(h + 40, w + 40, rng=rng)
+    ga, gb = scene[20:20 + h, 20:20 + w].copy(), scene[13:13 + h, 31:31 + w].copy()
+    gb[:, 520:] = 90.0
+    bad_a, bad_b = np.zeros((h, w), bool), np.zeros((h, w), bool)
+    bad_a[100:150, 200:260], bad_b[:8] = True, True
+    with on(None):
+        ha, hb = vf.bandpass(ga), vf.bandpass(gb)
+        ref = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+    for c in [None] + the_cards():
+        before = dict(vf.EXACTLY)
+        with on(c):
+            usual = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+        mid = dict(vf.EXACTLY)
+        with on(c), setting(ROUNDING=vf.ROUNDING * 1e4):
+            wide = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+        n0, n1 = mid["values"] - before["values"], vf.EXACTLY["values"] - mid["values"]
+        check(all(np.array_equal(r, g) for r, g in zip(ref, wide)) and all(np.array_equal(r, g) for r, g in zip(ref, usual))
+              and len(ref[0]) >= 5 and n1 > n0,
+              f"{'the CPU' if c is None else c.name}: the same fields to the bit", f"{[len(f) for f in ref]} rows; "
+              f"exact values computed {n0}, with the wider bound {n1}")
+    # the CPU's narrowing of many candidates by a map in double (`_finer`): with it on every search, and with the bound
+    # wide too (so that it has many to narrow), the same fields to the bit, fewer values computed
+    with on(None), setting(ROUNDING=vf.ROUNDING * 1e4):
+        before = dict(vf.EXACTLY)
+        wide = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+        mid = dict(vf.EXACTLY)
+        with setting(FINER_FROM=0):
+            narrowed = vf.shift_field(ga, gb, bad_a, bad_b, reach=60, zeros=(4, -1), ha=ha, hb=hb)
+    n0, n1 = mid["values"] - before["values"], vf.EXACTLY["values"] - mid["values"]
+    check(all(np.array_equal(r, g) for r, g in zip(ref, narrowed)) and n1 < n0 and vf.EXACTLY["finer"] > mid["finer"],
+          "the CPU, every search narrowed by its map in double first: the same fields to the bit",
+          f"exact values computed {n0}, narrowed {n1}")
 
 
 def test_the_fused_pass_is_the_plain_pass_to_the_bit():
     """G3 (2026-11-13): on a real card the templates' matches are read by the card's own code, which never makes the
-    maps of matches (`forensics._peaks_fused`), where the plain pass makes them and goes over them a dozen times. The
-    arithmetic of a match is the same and a tie goes to the same placement, so every field is the plain pass's to the
-    last bit: on cloud and on streaks, with masks, near the edges, with the zone left out and allowed, with a reach
-    larger than the frame, small templates, some rows only. NumPy cannot stand in for the card's own code: the
+    maps of matches (`forensics._peaks_fused`, and since G9.2 `_FusedMaps`), where the plain pass makes them and goes
+    over them a dozen times. The arithmetic of a match is the same and a tie goes to the same placement, so every field
+    is the plain pass's to the last bit, with the peak's numbers exact and with the maps' own: on cloud and on streaks,
+    with masks, near the edges, with the zone left out and allowed, with a reach larger than the frame, small
+    templates, some rows only. NumPy cannot stand in for the card's own code: the
     stand-in takes the plain pass, and so does a card that will not take the code."""
     print("\nthe fused pass (the card's own code)")
     check(vf._fused_kernels(gpu.stand_in()) is None, "the stand-in takes the plain pass: NumPy cannot run the card's own code")
@@ -746,14 +1022,15 @@ def test_the_fused_pass_is_the_plain_pass_to_the_bit():
                         dx, dy = shift
                         ga = scene[40:40 + h, 40:40 + w] + RNG.normal(0, 2, (h, w)).astype(np.float32)
                         gb = scene[40 - dy:40 - dy + h, 40 - dx:40 - dx + w] + RNG.normal(0, 2, (h, w)).astype(np.float32)
-                    got = {}
-                    for fused in (True, False):
-                        vf.FUSED = fused
-                        with on(c):
-                            got[fused] = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
-                    rows += sum(len(f) for f in got[True])
-                    if not all(np.array_equal(x, y, equal_nan=True) for x, y in zip(got[True], got[False])):
-                        apart.append(f"{name}, {what}")
+                    for exact in (True, False):                     # the peak's numbers exact (G9.2), and the maps' own
+                        got = {}
+                        for fused in (True, False):
+                            vf.FUSED = fused
+                            with on(c), setting(EXACT=exact):
+                                got[fused] = vf.shift_field(ga, gb, bad_a, bad_b, a=7, zeros=(4, -1), **kw)
+                        rows += sum(len(f) for f in got[True])
+                        if not all(np.array_equal(x, y, equal_nan=True) for x, y in zip(got[True], got[False])):
+                            apart.append(f"{name}, {what}{'' if exact else ', the maps own values'}")
             vf.FUSED = True
             check(not isinstance(vf._fused.get(id(c)), str) and vf._fused_kernels(c) is not None,
                   f"{c.name} takes the card's own code", str(vf._fused.get(id(c)))[:160])
@@ -1251,6 +1528,9 @@ def test_layers_and_integrity_on_the_card_are_the_cpus():
                 check(sorted(b0) == sorted(b1) and all(b0[n][1] == b1[n][1] for n in both) and db <= AGREED_PX and n0 == n1,
                       f"{c.name}, integrity, {what}: the same pairs read on the same layer, each shift within {AGREED_PX} px",
                       f"{len(both)} pairs, worst {db:.1e} px")
+                check(np.array_equal(t0, t1) and bits_equal(f0, f1) and bits_equal(b0, b1),
+                      f"{c.name}, {what}: and since G9.2, with the peak's numbers exact, every template's row, every field of "
+                      "layers and every pair of integrity the CPU's to the bit")
         moving = clips["a scene sliding 3 px a frame"]
         none = np.zeros((moving.H, moving.W), bool)
         with on(gpu.stand_in()):
@@ -1492,10 +1772,12 @@ def test_a_case_says_what_computed_it_and_is_measured_again_that_way():
           "a case keeps the card that took part in it, and None where the CPU measured alone; it is read back with the case")
     line = case.computed_on_said()
     check("graphics card" in line and "RTX 5070 Ti" in line and "--gpu none" in line and "part in a million" in line
-          and "last digit" in line and "verdict" in line,
-          "its report says so under the heading: which card, how far a card agrees with the CPU, that a number built from "
-          "threshold decisions can still differ in its last digit (method section 52), and how to measure on the CPU",
-          line[:120])
+          and "the card's numbers are the CPU's exactly" in line
+          and "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. Numbers "
+              "kept in the case file can differ slightly." in line,
+          "its report says so under the heading: which card, how far a card agrees with the CPU, that its matching of "
+          "patches is the CPU's exactly (method section 133), the tests' census in the maintainer's "
+          "words (2026-11-19), and how to measure on the CPU", line[:120])
     check("computed_on" in rerun.VOLATILE, "what computed a case is the case's own, not a measurement to compare")
     gpu.begin()
     plain_env = report.envelope("layers", {})
@@ -1545,6 +1827,522 @@ def test_a_case_says_what_computed_it_and_is_measured_again_that_way():
             check(seen.get("env") == want, f"a case that {name} measured is measured again "
                   + ("on the CPU, whatever card this computer has" if on_card is None else "by this computer's own choice of card"),
                   f"MCDONALD_GPU for the run: {seen.get('env')}")
+
+
+# ---------------------------------------------------------------- Find's search on the card (docs/method.md, section 81)
+class _PanClip:
+    """Find's search, drawn: a textured scene sliding a fraction of a pixel a frame (so `onto` moves the neighbours, and
+    linear interpolation's every weight is used), new noise in every frame, a bright spot and a dark one crossing it, in
+    single precision as a clip's grey is. Module level: the CPU's pool takes it by pickle."""
+    W, H, n0, fps = 320, 240, 1, 30.0
+    SPOTS = ((30.0, 60.0, 7.0, 2.5, 90.0), (290.0, 200.0, -5.0, -3.0, -70.0))
+
+    def __init__(self, v=(0.85, -0.35), n1=36, seed=5):
+        from scipy import ndimage
+        rng = np.random.default_rng(seed)
+        self.v, self.n1 = v, n1
+        big = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 2.5)
+        self._big = 40.0 * big / big.std() + 110.0
+        self._noise = rng.normal(0, 1.5, (n1 + 1, self.H, self.W))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._big, (self.v[1] * n, self.v[0] * n), order=1, mode="wrap")[40:40 + self.H, 40:40 + self.W]
+        g = g + self._noise[n]
+        yy, xx = self._yx
+        for x0, y0, vx, vy, amp in self.SPOTS:
+            g = g + amp * np.exp(-0.5 * ((xx - x0 - vx * n) ** 2 + (yy - y0 - vy * n) ** 2) / 2.5 ** 2)
+        return g.astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+class _StillClip(_PanClip):
+    """The still-scene case (Galileo flyer 1's): a sky that holds still at 60 frames a second, with a sensor's fixed
+    pattern and new noise in every frame, and a faint spot crawling a third of a pixel a frame, which only the still pass
+    (half a second either side) sees."""
+    fps = 60.0
+
+    def __init__(self, n1=90):
+        super().__init__(v=(0.0, 0.0), n1=n1, seed=9)
+        rng = np.random.default_rng(10)
+        self._big = self._big * 0.3 + rng.normal(0, 3.0, self._big.shape) + np.tile(rng.normal(0, 2.0, self._big.shape[1]), (self._big.shape[0], 1))
+
+    SPOTS = ((120.0, 110.0, 0.3, 0.1, 30.0), (250.0, 20.0, -0.25, 0.0, 25.0))   # the second 20 px from the top: only
+    # where the scene holds still is a residual believed so near the edge (EDGE_STILL; flyer 1's second bird)
+
+
+class _DriftClip:
+    """A scene drifting a third of a pixel a frame behind a pattern that stays on the sensor (PR135's trap, drawn as in
+    test_measurement): held still over k frames, its speed found again over a second (`still_again`), and a spot crossing
+    it."""
+    H, W, n0, n1, fps = 480, 720, 1, 40, 30.0
+    V = (-0.30, -0.14)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(1119)
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (self.H + 80, self.W + 80)), 4.0)
+        self._scene = (scene * 400 + 128) * 0.15
+        self._pattern = rng.normal(0, 1, (self.H, self.W)) * 6 + np.tile(rng.normal(0, 1, self.W) * 4, (self.H, 1))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._scene, (self.V[1] * n, self.V[0] * n), order=3)[40:40 + self.H, 40:40 + self.W] + self._pattern
+        yy, xx = self._yx
+        return (g + 60 * np.exp(-0.5 * ((xx - 100 - 3.0 * n) ** 2 + (yy - 300 + 1.0 * n) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+class _SlowPanClip:
+    """A camera that follows its target pans a tenth of a pixel a frame (method section 95): a textured shore with sharp
+    lights on it, a faint sensor pattern and new noise every frame, and a bird crossing. Lost at k and in a second's peak
+    at zero, the pan is measured over the long reach, tested, and the still pass's frames are carried by it."""
+    W, H, n0, n1, fps = 320, 240, 1, 100, 30.0
+    PAN = (0.1, 0.0)
+    LIGHTS = ((70.0, 70.0), (110.0, 170.0), (170.0, 120.0), (230.0, 60.0), (240.0, 190.0))
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(23)
+        H, W = self.H, self.W + 60
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 3.0) * 120 + 90
+        yy, xx = np.mgrid[0:H, 0:W]
+        for x, y in self.LIGHTS:
+            scene = scene + 200 * np.exp(-0.5 * ((xx - x - 30) ** 2 + (yy - y) ** 2) / 1.2 ** 2)
+        self._scene = scene
+        self._pattern = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 1.0) * 3
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        g = ndimage.shift(self._scene, (self.PAN[1] * (n - 1), self.PAN[0] * (n - 1)), order=3, mode="nearest")[:, 30:30 + self.W]
+        yy, xx = self._yx
+        g = g + self._pattern + np.random.default_rng(1000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 60 * np.exp(-0.5 * ((xx - 60 - 0.6 * n) ** 2 + (yy - 140 + 0.15 * n) ** 2) / 2.0 ** 2)).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+class _LoneTargetClip(_SlowPanClip):
+    """A bare sky held still, a sensor's pattern, new noise every frame, and one bright target drifting 0.17 px a frame:
+    over the long reach the registration finds the target, and the test refuses it as the background (method 95)."""
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(29)
+        self._sky = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 30.0) * 600 + 60
+        self._pattern = (rng.normal(0, 3.0, (self.H, self.W)) + ndimage.gaussian_filter(rng.normal(0, 1.0, (self.H, self.W)), 2.0) * 12.0
+                         + np.tile(rng.normal(0, 2.0, self.W), (self.H, 1)))
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        yy, xx = self._yx
+        g = self._sky + self._pattern + np.random.default_rng(2000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 120 * np.exp(-0.5 * ((xx - 120 - 0.17 * n) ** 2 + (yy - 110 - 0.03 * n) ** 2) / 2.5 ** 2)).astype(np.float32)
+
+
+def _find_video(td, drawn, name):
+    """A lossless video of a drawn clip's frames in 8 bits, and its Clip: frames read from disk as a person's are."""
+    from PIL import Image
+    from mcdonald import clip as clipmod
+    src = Path(td) / f"src-{name}"
+    src.mkdir()
+    for n in range(drawn.n0, drawn.n1 + 1):
+        Image.fromarray(np.clip(np.round(drawn.grey(n)), 0, 255).astype(np.uint8)).save(src / f"f{n:05d}.png")
+    video = Path(td) / f"{name}.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-framerate", str(drawn.fps), "-i", str(src / "f%05d.png"), "-c:v", "ffv1",
+                    "-pix_fmt", "gray", str(video)], check=True)
+    return clipmod.Clip(video, Path(td) / f"frames-{name}")
+
+
+def _find_cases(td):
+    """(what, clip) for Find's search on the card: two drawn clips, and where ffmpeg is here the first as a video, read
+    from its frames' bytes (`Clip.rgb8`, which the card makes grey itself)."""
+    out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip()),
+           ("a scene drifting behind a fixed pattern", _DriftClip()),
+           ("a pan too slow for a second, measured over the long reach", _SlowPanClip()),
+           ("a lone target in a bare sky, not the background", _LoneTargetClip())]
+    if shutil.which("ffmpeg") is not None:
+        out.append(("its frames on disk, their bytes sent to the card", _find_video(td, _PanClip(), "find")))
+    return out
+
+
+def test_finds_frames_on_the_card_are_the_cpus():
+    """Find's search of each frame on the card (`propose._OnCard`: the card's grey, warps, residuals, smoothing, medians
+    and the order of the maxima; the CPU's threads beside it for the background's phase correlations) gives every
+    frame's peaks, the background's speed and whether the still pass looked, the same to the bit as `propose._frame`;
+    and `find`'s list, row for row, as on the CPUs' pool."""
+    print("\nFind's search on the card")
+    from mcdonald import propose
+    with tempfile.TemporaryDirectory() as td:
+        for what, clip in _find_cases(td):
+            masks = vf.static_masks(clip)
+            bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+            frames = list(range(clip.n0 + propose.K, clip.n1 - propose.K + 1))
+            with on(None):
+                propose._init(clip, bad, propose.K, bad_still, True)
+                ref = [propose._frame(n) for n in frames]
+                rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+            still = sum(r[3] for r in ref)
+            again = sum(1 for n, r in zip(frames, ref) if abs(r[2][0] - (-0.30)) < 0.05)
+            if isinstance(clip, _DriftClip):
+                check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
+            if isinstance(clip, (_SlowPanClip, _LoneTargetClip)):
+                slow = type(clip) is _SlowPanClip
+                vx, vy = (0.1, 0.0) if slow else (0.17, 0.03)            # the pan; the lone target's own motion
+                panned = sum(1 for r in ref if r[3] and abs(r[2][0] - vx) < 0.015 and abs(r[2][1] - vy) < 0.015)
+                check(panned >= 30 if slow else panned == 0,
+                      f"{what}: " + ("the pan is the background's speed on the frames the still pass looked at" if slow
+                                     else "the target's motion is the background's on no frame"), f"{panned} frames")
+            for c in the_cards():
+                with find_on(c):
+                    got = list(propose._card_frames(c, clip, frames, bad, bad_still, propose.K, 2, None, None, None, ""))
+                    gpu.begin()
+                    card_rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+                    said, where = gpu.computed_on(), propose.searched_on()
+                check(where == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+                      f"{c.name}, {what}: Find searched on the card, as asked", where)
+                check(said is None, f"{c.name}, {what}: a case does not say a card took part, as its numbers are the CPU's",
+                      str(said))
+                same = sum(a == b for a, b in zip(ref, got))
+                check(len(got) == len(ref) and same == len(ref), f"{c.name}, {what}: every frame's peaks and speed are the CPU's",
+                      f"{same} of {len(ref)} frames; {sum(len(r[1]) for r in ref)} peaks; the still pass on {still}; "
+                      f"the background's speed from `still_again` on {again}")
+                check(card_rows == rows and len(rows) > 0, f"{c.name}, {what}: the list is the CPU pool's, row for row",
+                      f"{len(card_rows)} rows against {len(rows)}")
+
+
+def test_finds_peaks_on_the_card_are_the_cpus():
+    """`propose._peaks_on` against `peaks` on residuals drawn to catch what its way of finding the maxima could get wrong:
+    two maxima of exactly one value (the first in the frame's order is taken first), more than ten, maxima 21 to 32 px
+    apart (a window reaches into the square set to zero about the one kept before), one at a corner, a plateau thousands
+    of pixels over the threshold, an even and an odd count of pixels for the medians, and nothing above the floor."""
+    print("\nFind's peaks on the card")
+    from mcdonald import propose
+    rng = np.random.default_rng(81)
+    H, W = 200, 300
+    yy, xx = np.mgrid[-8:9, -8:9]
+    blob = (60 * np.exp(-0.5 * (xx ** 2 + yy ** 2) / 2.0 ** 2)).astype(np.float32)
+    img = rng.normal(0, 0.8, (H, W)).astype(np.float32)
+    for y, x in ((40, 50), (40, 150), (90, 74), (90, 100), (115, 128), (150, 40), (150, 160), (170, 220), (60, 240), (20, 270),
+                 (180, 280), (130, 200)):
+        img[y - 8:y + 9, x - 8:x + 9] += blob
+    img[32:49, 42:59] += 0.5 * blob                               # the brightest two, (40, 50) and (40, 150) ...
+    img[20:61, 130:171] = img[20:61, 30:71]                       # ... of the same values to the bit
+    img[0:9, 0:9] += blob[8:, 8:]                                 # a maximum in the corner
+    plateau = img.copy()
+    plateau[100:170, 220:290] += 45.0
+    bad = np.zeros((H, W), bool)
+    bad[:5], bad[-5:], bad[:, :5], bad[:, -5:] = True, True, True, True
+    odd = bad.copy()
+    odd[60, 60] = True
+    cases = {"twelve maxima, two of one value": (img, bad), "the medians of an odd count": (img, odd),
+             "a plateau over the threshold": (plateau, bad), "nothing above the floor": (rng.normal(0, 0.3, (H, W)).astype(np.float32), bad)}
+    thr = np.concatenate([rng.uniform(4.0, 300.0, 4000), np.float32(rng.uniform(4.0, 300.0, 1000)).astype(np.float64)])
+    near = [(t, v) for t in thr for v in (np.float32(t), np.nextafter(np.float32(t), np.float32(-np.inf)),
+                                           np.nextafter(np.float32(t), np.float32(np.inf)))]
+    agree = all((v >= propose._at_least(t)) == (float(v) >= t) for t, v in near)
+    check(agree, "a value in single precision is at or above the least single at or above a threshold exactly when it is at "
+          "or above the threshold itself", f"{len(near)} values next to {len(thr)} thresholds")
+    for c in the_cards():
+        rows = rng.normal(0, 1, (3, 1001)).astype(np.float32)
+        got = c.run(lambda: propose._medians_on(c, c.up(rows)) + propose._medians_on(c, c.up(rows[:, 1:])))
+        ref = [np.median(r) for r in rows] + [np.median(r[1:]) for r in rows]
+        check(all(a.dtype == b.dtype and a == b for a, b in zip(got, ref)), f"{c.name}: the medians are NumPy's, of an odd "
+              "and an even count", str([float(x) for x in got[3:]]))
+    tie = propose.peaks(img, bad)
+    check(sum(1 for p in tie if p[1] == 40.0 or abs(p[1] - 40.0) < 1.0) == 2 and len({p[2] for p in tie if abs(p[1] - 40.0) < 1.0}) == 1,
+          "the drawn residual has two maxima of one value among the ten", str([(round(p[0]), round(p[1]), p[2]) for p in tie][:4]))
+    for c in the_cards():
+        for what, (r, b) in cases.items():
+            ref = propose.peaks(r, b)
+            got = c.run(lambda: propose._peaks_on(c, [c.up(r)], c.up(b), c.up(np.flatnonzero(~b.ravel())))[0])
+            check(got == ref, f"{c.name}: {what}", f"{len(ref)} peaks")
+
+
+def test_finds_card_arithmetic_is_scipys_to_the_bit():
+    """The card's own code for Find's frame is SciPy's arithmetic step for step, so its numbers are SciPy's to the last
+    bit on every pixel: the Gaussian filter of a single-precision frame (each axis summed in double, as SciPy's symmetric
+    branch pairs its taps, and kept in single), the linear shift with the nearest edge (each place and weight in double,
+    the four products in SciPy's order), and the grey of a frame's bytes. NumPy stands in with SciPy itself, so this
+    holds only a real card."""
+    print("\nthe card's arithmetic for Find, to the bit")
+    from scipy import ndimage
+    from mcdonald import propose
+    from mcdonald.clip import grey_of
+    real = [c for c in the_cards() if c.real]
+    if not real:
+        print("  SKIP  no graphics card in this process: the stand-in's arithmetic is SciPy's own")
+        return
+    rng = np.random.default_rng(1118)
+    frames = [rng.normal(100, 30, (H, W)).astype(np.float32) for H, W in ((37, 53), (240, 320), (1080, 1920), (12, 200))]
+    frames.append(np.clip(frames[2] - 100, 0, None))                 # a residual: most of it zero
+    # The same code in double precision, which SciPy keeps a double frame in: its sums are SciPy's before any rounding,
+    # which single precision's one rounding at the end can hide (a sum taken in another order changes a last bit of a
+    # double often, of a single seldom).
+    frames += [rng.normal(100, 30, (240, 320)), np.clip(rng.normal(0, 30, (480, 640)), 0, None)]
+    shifts = ((0.0, 0.0), (0.3, -0.7), (-12.25, 5.5), (100.6, -3.1), (-0.0001, 2e-9), (1.0, -1.0))
+    for c in real:
+        worst = {}
+        for g in frames:
+            for sigma in (0.8, 2.0, 6.0):
+                got = c.run(lambda: c.down(propose._gaussian_on(c, c.up(g), sigma)))
+                ref = ndimage.gaussian_filter(g, sigma)
+                worst["gauss"] = worst.get("gauss", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+            for dx, dy in shifts:
+                got = c.run(lambda: c.down(propose._shift_on(c, c.up(g), dx, dy)))
+                ref = ndimage.shift(g, (-dy, -dx), order=1, mode="nearest")
+                worst["shift"] = worst.get("shift", 0) + int(np.count_nonzero(got.view(np.uint8) != ref.view(np.uint8)))
+        rgb = rng.integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
+        got = c.run(lambda: c.down(propose._grey_on(c, c.up(rgb))))
+        worst["grey"] = int(np.count_nonzero(got.view(np.uint32) != grey_of(rgb.astype(np.float32)).view(np.uint32)))
+        pixels = sum(g.size for g in frames)
+        check(worst["gauss"] == 0, f"{c.name}: the Gaussian filter is SciPy's on every pixel, in single precision and in double",
+              f"{worst['gauss']} bytes of {3 * pixels} pixels differ (sigma 0.8, 2, 6; a frame shorter than the radius by SciPy)")
+        check(worst["shift"] == 0, f"{c.name}: the shift is SciPy's on every pixel, in single precision and in double",
+              f"{worst['shift']} bytes of {len(shifts) * pixels} pixels differ")
+        check(worst["grey"] == 0, f"{c.name}: the grey of a frame's bytes is `grey_of`'s", f"{worst['grey']} of {rgb.shape[0] * rgb.shape[1]}")
+
+
+def test_finds_search_on_the_card_as_it_goes_and_stopped():
+    """The window's Find on the card: its list made as it goes (a list after each block, what the frame says of a peak
+    asked as each list is made) ends with the list made once on the CPUs, row for row; and Stop ends it between frames,
+    the card's threads ended."""
+    print("\nFind on the card, as the window runs it")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    for c in the_cards():
+        with find_on(c):
+            lists = list(propose.search(clip, masks, procs=2, block=8, show=0.0))
+        check(len(lists) >= 2 and [p.to_dict() for p in lists[-1][2]] == rows,
+              f"{c.name}: lists as it goes, and the last is the CPU's", f"{len(lists)} lists")
+        seen = []
+        before = threading.active_count()
+        try:
+            with find_on(c):
+                list(propose.search(clip, masks, procs=2, block=8, show=False, progress=lambda *a: seen.append(a),
+                                    stop=lambda: len(seen) > 12))
+            stopped = False
+        except progress.Stopped:
+            stopped = True
+        time.sleep(0.2)
+        check(stopped and threading.active_count() <= before, f"{c.name}: Stop ends it, and its threads with it",
+              f"threads {before} before, {threading.active_count()} after")
+
+
+def test_finds_card_that_stops_hands_over_to_the_cpus():
+    """A card that refuses part-way through Find's search: said once, and the frames not yet searched go to a pool of
+    CPUs, so the list is the CPU's, row for row."""
+    print("\nFind on a card that stops")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    c = gpu.stand_in()
+    c.errors = (MemoryError, RuntimeError)
+    calls = [0]
+    plain = c.run
+
+    def failing(fn, *a, **kw):
+        calls[0] += 1
+        if calls[0] == 30:
+            raise RuntimeError("CUDA_ERROR_LAUNCH_FAILED (a drawn one)")
+        return plain(fn, *a, **kw)
+    c.run = failing
+    err = io.StringIO()
+    gpu._told = False
+    with contextlib.redirect_stderr(err), find_on(c):
+        got = [p.to_dict() for p in propose.find(clip, masks, procs=2)]
+    said = err.getvalue()
+    check(got == rows and calls[0] >= 30, "the list is the CPU's, row for row", f"the card stopped at its call {calls[0] if calls[0] < 30 else 30}")
+    check(said.count("the graphics card stopped") == 1, "said once", said.strip()[:120])
+    gpu._told = False
+
+
+# The crossover grid the rule was drawn from (docs/method.md, section 82.1; jobs 12893, 12894, 12895, 12949): frame width,
+# height, the pool's workers, and how many times as fast the card made Find's whole list as the pool did (the pool's
+# time over the card's, each the mean of two runs, CPU, card, card, CPU in one job step), a row a clip: IR_BIRD_005 and
+# IR_DRONE_001, V_AIRPLANE_031 and flyer 5 1-400, PR051 1-300 and PR135 200-500, PR149 1-120, PR113 348-471, PR144 300-500.
+FIND_GRID = (
+    (320, 256, 2, 1.22), (320, 256, 2, 1.65), (320, 256, 4, 0.94), (320, 256, 4, 0.96), (320, 256, 8, 0.65),
+    (320, 256, 8, 0.60), (320, 256, 12, 0.54), (320, 256, 12, 0.48), (320, 256, 16, 0.49), (320, 256, 16, 0.41),
+    (320, 256, 24, 0.46), (320, 256, 24, 0.38), (320, 256, 32, 0.41), (320, 256, 32, 0.33), (320, 256, 64, 0.42),
+    (320, 256, 64, 0.38), (640, 512, 2, 3.48), (640, 512, 2, 4.33), (640, 512, 4, 2.46), (640, 512, 4, 3.08),
+    (640, 512, 8, 1.43), (640, 512, 8, 1.72), (640, 512, 12, 1.12), (640, 512, 12, 1.34), (640, 512, 16, 0.87),
+    (640, 512, 16, 0.97), (640, 512, 24, 0.68), (640, 512, 24, 0.77), (640, 512, 32, 0.57), (640, 512, 32, 0.60),
+    (640, 512, 64, 0.51), (640, 512, 64, 0.49), (1280, 720, 2, 2.51), (1280, 720, 2, 2.84), (1280, 720, 4, 2.23),
+    (1280, 720, 4, 2.54), (1280, 720, 8, 1.74), (1280, 720, 8, 1.82), (1280, 720, 12, 1.50), (1280, 720, 12, 1.50),
+    (1280, 720, 16, 1.27), (1280, 720, 16, 1.26), (1280, 720, 24, 1.11), (1280, 720, 24, 1.08),
+    (1280, 720, 32, 0.95), (1280, 720, 32, 0.87), (1280, 720, 64, 0.85), (1280, 720, 64, 0.76),
+    (1920, 1028, 2, 2.64), (1920, 1028, 4, 2.43), (1920, 1028, 8, 2.10), (1920, 1028, 12, 1.78),
+    (1920, 1028, 16, 1.56), (1920, 1028, 24, 1.45), (1920, 1028, 32, 1.17), (1920, 1028, 64, 1.02),
+    (1920, 1080, 2, 3.10), (1920, 1080, 2, 2.55), (1920, 1080, 4, 2.88), (1920, 1080, 4, 2.37),
+    (1920, 1080, 8, 2.29), (1920, 1080, 8, 1.98), (1920, 1080, 12, 1.97), (1920, 1080, 12, 1.69),
+    (1920, 1080, 16, 1.66), (1920, 1080, 16, 1.46), (1920, 1080, 24, 1.48), (1920, 1080, 24, 1.29),
+    (1920, 1080, 32, 1.22), (1920, 1080, 32, 1.08), (1920, 1080, 64, 1.08), (1920, 1080, 64, 1.00),
+)
+FIND_GRID_CLOSE = 0.05      # a cell within this of even may fall on either side of the line: two runs of one kind were
+                            # a median 1.1 % apart, and 5.6 % at the 90th percentile
+# Cells the line is known to get wrong, and why: 1280 x 720 at 32 workers, where the card is chosen and PR135's pool was
+# 13 % faster (PR051's 5 %). Any line high enough to send them to the pool (over 28,800 pixels a worker) sends 640 x 512
+# at 12 workers there too, where the card was 12 % (V_AIRPLANE_031) and 34 % (flyer 5) faster.
+FIND_GRID_KNOWN = {(1280, 720, 32)}
+
+
+def _find_grid_loss(rule):
+    """How much longer than the faster of the two each cell of FIND_GRID takes where `rule` (pixels, workers) chooses:
+    the worst over the cells."""
+    worst = 0.0
+    for w, h, n, x in FIND_GRID:
+        card = rule(w * h, n)
+        worst = max(worst, 1 / x - 1 if card and x < 1 else x - 1 if not card and x > 1 else 0.0)
+    return worst
+
+
+def test_find_searches_where_it_was_measured_faster():
+    """Where Find searches when a person has not said (`propose.card_faster`): on every cell of the crossover grid where
+    one of the two was clearly faster, the faster one; and the line only moves one way, the card taken for a larger
+    frame and left for more CPUs."""
+    print("\nwhere Find searches: the one measured faster")
+    from mcdonald import propose
+    wrong = [(w, h, n, x) for w, h, n, x in FIND_GRID
+             if abs(x - 1) > FIND_GRID_CLOSE and propose.card_faster(w * h, n) != (x > 1) and (w, h, n) not in FIND_GRID_KNOWN]
+    known = [(w, h, n, x) for w, h, n, x in FIND_GRID if (w, h, n) in FIND_GRID_KNOWN and propose.card_faster(w * h, n) != (x > 1)]
+    close = sum(1 for *_, x in FIND_GRID if abs(x - 1) <= FIND_GRID_CLOSE)
+    check(len(FIND_GRID) > 0 and not wrong, "the rule takes the faster of the card and the CPUs' pool on every cell of the "
+          f"measured grid where one was faster by more than {FIND_GRID_CLOSE:.0%}, but the cells known not to fit a line",
+          f"{len(FIND_GRID) - close} cells clear, {close} close; wrong: {wrong[:4]}; known: {known}")
+    worst = _find_grid_loss(propose.card_faster)
+    least = min(_find_grid_loss(lambda p, n, per=per: p >= per * max(n, 1)) for per in range(5_000, 100_001, 250))
+    check(worst <= least + 1e-9 and worst < 0.15, "and no line of its form (the card where a frame has so many pixels for "
+          "each worker) loses less on its worst cell", f"worst {worst:.1%}, the least of any line {least:.1%}")
+    sizes, counts = [w * h for w, h in ((160, 128), (320, 256), (640, 512), (1280, 720), (1920, 1080), (3840, 2160))], (0, 1, 2, 4, 8, 16, 32, 64, 88)
+    grows = all(propose.card_faster(b, n) >= propose.card_faster(a, n) for n in counts for a, b in zip(sizes, sizes[1:]))
+    falls = all(propose.card_faster(p, m) <= propose.card_faster(p, n) for p in sizes for n, m in zip(counts, counts[1:]))
+    check(grows and falls, "a larger frame is never taken from the card, nor more CPUs given it",
+          "; ".join(f"{n}: {sum(propose.card_faster(p, n) for p in sizes)} of {len(sizes)} sizes" for n in (1, 4, 16, 32, 64)))
+
+
+def test_a_search_goes_where_the_rule_says():
+    """A search left to the rule (`search_on` in `propose.search`) on a drawn clip of 320 x 240 (76,800 pixels): with
+    one worker it searches on the card (76,800 >= 25,000), with four on the pool (under 100,000), and the list is the
+    same, row for row; with the card asked for, on the card at four workers too."""
+    print("\nwhere Find searches, in a search")
+    from mcdonald import propose
+    clip = _PanClip()
+    masks = vf.static_masks(clip)
+    with on(None):
+        rows = [p.to_dict() for p in propose.find(clip, masks, procs=4)]
+    got = {}
+    for c in the_cards():
+        for procs, asked in ((1, None), (4, None), (4, "yes")):
+            with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+                listed = [p.to_dict() for p in propose.find(clip, masks, procs=procs)]
+                got[(c.name, procs, asked)] = (propose.searched_on(), listed == rows)
+        one, four, yes = (got[(c.name, 1, None)], got[(c.name, 4, None)], got[(c.name, 4, "yes")])
+        n = progress.workers(4, clip.W * clip.H)              # four, where this computer has them (a Mac runner has 3)
+        check(one[0] == f"on the graphics card, {c.name}, which on frames this size is faster than 1 CPU core"
+              and four[0] == (f"on {n} CPU cores, which on frames this size are faster than a graphics card" if n >= 4 else
+                              f"on the graphics card, {c.name}, which on frames this size is faster than {n} CPU cores")
+              and yes[0] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+              f"{c.name}: the card with one worker, the pool with four, the card with four where it is asked for",
+              f"{one[0]!r}; {four[0]!r}")
+        check(one[1] and four[1] and yes[1] and len(rows) > 0, f"{c.name}: the same list each way, row for row",
+              f"{len(rows)} rows")
+
+
+def test_a_persons_choice_of_where_find_searches_comes_first():
+    """--find-card yes puts Find on the card where the rule would not, --find-card no and --gpu none on the CPUs where it
+    would; with no card in use, or propose.ON_CARD off, the CPUs; and each says where, and why, for the log."""
+    print("\nwhere Find searches: a person's choice first")
+    from mcdonald import propose
+    c = gpu.stand_in()
+    big, small = 3840 * 2160, 64 * 48                 # the card's on any CPUs; the CPUs' on any
+    got = {}
+    for asked in (None, "yes", "no", "auto", "always", "never", "maybe"):
+        with environment(**{propose.FIND_CARD_VAR: asked}), on(c):
+            got[asked] = (propose.find_card_asked(), propose.search_on(big, 32) is c, propose.searched_on(),
+                          propose.search_on(small, 4) is c, propose.searched_on())
+    check([got[a][:2] + got[a][3:4] for a in (None, "auto", "maybe")] == [("auto", True, False)] * 3,
+          "by default (and for a word it does not know) the rule: the card for a large frame, the CPUs for a small one",
+          f"{got[None][2]!r}; {got[None][4]!r}")
+    check(got["yes"][:2] + got["yes"][3:4] == ("yes", True, True) and got["always"][0] == "yes"
+          and got["yes"][4] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
+          "--find-card yes: the card for any frame", got["yes"][4])
+    check(got["no"][:2] + got["no"][3:4] == ("no", False, False) and got["never"][0] == "no"
+          and got["no"][2] == "on 32 CPU cores, as asked (--find-card no)", "--find-card no: the CPUs for any frame", got["no"][2])
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: gpu.NONE}):
+        none = (propose.search_on(big, 8), propose.searched_on())
+    with environment(**{propose.FIND_CARD_VAR: "yes", gpu.GPU_VAR: None}), on(None):
+        no_card = (propose.search_on(big, 8), propose.searched_on())
+    was = propose.ON_CARD
+    try:
+        propose.ON_CARD = False
+        with on(c):
+            off = propose.search_on(big, 8)
+    finally:
+        propose.ON_CARD = was
+    check(none == (None, "on 8 CPU cores: the CPU only was chosen (--gpu none)") and no_card[0] is None
+          and no_card[1].startswith("on 8 CPU cores: no graphics card in use") and off is None,
+          "--gpu none, no card in use, or ON_CARD off: the CPUs, whatever was asked of Find", f"{none[1]!r}; {no_card[1]!r}")
+    with environment(**{propose.FIND_CARD_VAR: None}):
+        errors = []
+        for v in ("maybe", "2"):
+            try:
+                propose.choose_find_card(v)
+            except ValueError as e:
+                errors.append(str(e))
+        propose.choose_find_card("no")
+        set_no = os.environ.get(propose.FIND_CARD_VAR)
+        propose.choose_find_card("auto")
+        unset = propose.FIND_CARD_VAR not in os.environ
+        rest = cli.take_find_card(["look", "PR113", "--find-card", "yes", "--propose"])
+        by_cli = os.environ.get(propose.FIND_CARD_VAR)
+        rest2 = cli.take_find_card(["--find-card=no", "batch"])
+        by_cli2 = os.environ.get(propose.FIND_CARD_VAR)
+        for argv in (["look", "--find-card"], ["--find-card", "--json", "look"], ["--find-card=sometimes", "look"]):
+            try:
+                cli.take_find_card(argv)
+            except ValueError as e:
+                errors.append(str(e))
+    check(set_no == "no" and unset and rest == ["look", "PR113", "--propose"] and by_cli == "yes" and rest2 == ["batch"]
+          and by_cli2 == "no", "--find-card WHEN and --find-card=WHEN are taken out wherever they are, and put in the "
+          "environment; auto leaves it unset", f"{rest}, {by_cli!r}, {by_cli2!r}")
+    check(len(errors) == 5 and all("--find-card takes auto, yes or no" in e for e in errors),
+          "a word it does not know is refused, saying which it knows", errors[0] if errors else "")
+
+
+def test_zz_the_summed_area_tables_are_the_same_on_the_card():
+    """2026-11-19 (method section 94): the summed-area tables (`forensics.integral`) are made in one array, in place: the
+    same tables to the bit as the plain cumulative sums of a padded copy. And since G9.2 (0.6.0) the card's tables are
+    the CPU's to the bit too (`_integral_on`: the two cumulative sums in NumPy's order, by the card's own code), so each
+    placement's norm, and whether a box is flat, are the same on both. Named to sort last; its own draws."""
+    print("\nthe summed-area tables")
+    rng = np.random.default_rng(20261119)
+    old = lambda a: np.cumsum(np.cumsum(np.pad(np.asarray(a, dtype=np.float64), ((1, 0), (1, 0))), 0), 1)
+    arrays = [rng.normal(0, 30, (1080, 1920)).astype(np.float32), rng.normal(5, 1e4, (37, 53)), rng.random((61, 47)) < 0.2,
+              rng.integers(0, 255, (1, 9)).astype(np.uint8), rng.normal(0, 1, (7, 1)).astype(np.float32)]
+    same = lambda x, y: x.shape == y.shape and x.dtype == y.dtype and bool((x.view(np.int64) == y.view(np.int64)).all())
+    check(all(same(vf.integral(a), old(a)) for a in arrays)
+          and all(same(vf.integral(a, square=True), old(np.asarray(a, dtype=np.float64) ** 2)) for a in arrays[:2] + arrays[3:]),
+          "a summed-area table made in place is the plain one to the last bit: a 1080p frame, large values, a mask, bytes, "
+          "a row and a column, and each one's square")
+    for c in the_cards():
+        got = [c.run(lambda a=a, sq=sq: c.down(vf._integral_on(c, c.up(a), square=sq))) for a in arrays for sq in (False, True)
+               if not (sq and a.dtype == bool)]
+        want = [vf.integral(a, square=sq) for a in arrays for sq in (False, True) if not (sq and a.dtype == bool)]
+        check(all(same(g, w) for g, w in zip(got, want)), f"{c.name}: the card's tables are the CPU's to the last bit, each one")
 
 
 def main():

@@ -18,7 +18,7 @@ that always returns a number is worse than useless on this subject.
 > Named for James E. McDonald, who argued that the subject deserved ordinary
 > scientific instruments rather than either credulity or dismissal.
 
-**Status: alpha (0.5.11).** The full pipeline: eight stages from a file to a
+**Status: alpha (0.6.0).** The full pipeline: eight stages from a file to a
 case report, plus each stage as its own command. See [Roadmap](#roadmap) for
 what is still missing.
 
@@ -111,7 +111,10 @@ for updates in the window, and the `version` line of `mcdonald setup` (`--json`:
   720p segment takes 107 s on eight cores and 71 s with the card. The measurement is the CPU's: the same templates
   and verdicts, the report word for word, and numbers that agree to about one part in a million
   ([docs/method.md](docs/method.md) §52 says what is held, and how). `mcdonald --gpu none` (or `MCDONALD_GPU=none`, or
-  Preferences) keeps every step on the CPU, and `--gpu NAME` picks among several cards. Inside a batch job a card is
+  Preferences) keeps every step on the CPU, and `--gpu NAME` picks among several cards. Find's search runs on the card
+  where that was measured to be faster than the CPU cores a run may use (large frames, and smaller ones on few cores),
+  and gives the CPU's list to the last digit either way; `--find-card yes` or `no` (or Preferences) chooses otherwise
+  ([docs/method.md](docs/method.md) §81-82). Inside a batch job a card is
   used only if the job was given one (for Slurm, `--gres=gpu:1`). `mcdonald setup` says which card is in use, and a
   case's report says when a card took part in it.
 
@@ -238,12 +241,49 @@ mcdonald symbology CLIP.mp4 --method hue             # the pointer by its colour
 # motion models survive as a 90 % model confidence set (a line, constant velocity in projection, a steady turn); beside
 # the band, its jitter read with no model (a beat it misses); two readings against a sourced table of known kinds
 # (class_envelopes.csv; method section 61): the speed in body lengths a second as a lower bound (--size-px) and the turn
-# as a load-factor curve (<tag>_load.png), each NO POWER where the camera moved; and which of the four unknowns would
+# as a load-factor curve (<tag>_load.png), each NO POWER where the camera moved or may have turned (in `run`, a camera
+# on a tripod or a fixed mount is said with --still-camera; method section 131); and which of the four unknowns would
 # settle the most of a stated question about the speed, under two measures
 mcdonald kinematics CLIP.mp4 --track track.csv --ladder
 
 # Does the object move WITH the texture around it, or THROUGH it?
 mcdonald comotion CLIP.mp4 --track track.csv --diameter 72
+
+# A night sky filmed by hand: does a point of light move against the stars, or hold still with them? The camera's own
+# shift, turn and zoom are fitted to the stars themselves (and the lens's barrel, where the stars show one); the point,
+# named by a place or a track, is measured against a fit made without it, and every other star followed two seconds or
+# more is the null: MOVES, HOLDS STILL, CANNOT TELL, or NO POWER where there are too few stars (docs/method.md 104-105).
+# Its rate in pixels a second, and in degrees a second with --fov or --graticule. With no object it lists the tracks
+# that move against the others. The plate solve (docs/method.md 114-115; --no-plate to skip it): a frame's points
+# matched blind to the package's bright-star catalogue (no time or place needed), the stars named and followed through
+# every frame: k and the field of view (where neither --fov nor --graticule is given), the field's centre and roll in
+# right ascension and declination, and the object's path on the sky in degrees a second. A picture that does not solve
+# says why, and k stays unknown. With --time (the first frame's, UTC) and --place too: the field's bearing and height,
+# the horizon across the picture, the Moon and planets placed in it, the object's path in bearing and height
+mcdonald stars CLIP.mp4 --at 665,443@57
+mcdonald stars CLIP.mp4 --track track.csv --fov 64
+mcdonald stars CLIP.mp4 --at 665,443@57 --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600
+
+# What was in the sky for a time and a place (no video): the Sun's height and the twilight it means, the Moon and its
+# phase, the planets with their magnitudes, the bright stars above the horizon, each with its bearing, height and rate
+# across the sky. With --at AZ,ALT: the bodies near that direction, each with the chance that a random line of sight
+# here and now has one as bright that close (a place alone never identifies it), the object's --rate and --heading set
+# beside each body's own, and the least height at which that line of sight is sunlit (a satellite lit by the Sun is
+# above it). NO POWER without a time and a place. Positions from Astronomy Engine (Don Cross, MIT; vendored as
+# mcdonald._vendor.astronomy, 2.1.19), held to JPL Horizons within 17 arcseconds; stars from the Yale Bright Star
+# Catalogue (bright_stars.csv); see THIRD_PARTY_NOTICES.md.
+mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600
+mcdonald sky --time 2026-11-20T03:12:00Z --place 40.0,-105.0,1600 --at 215,35 --radius 2 --rate 0.4 --heading 80
+
+# Satellites. Orbital elements are the numbers that fix a satellite's orbit at one moment; SGP4 (Brandon Rhodes' sgp4,
+# MIT, vendored) carries them to the time. --elements celestrak takes the current ones (no account). spacetrack takes a
+# past date's, with your own Space-Track login in ~/.config/mcdonald/spacetrack.ini (docs/method.md, section 116). A file
+# of them works too (TLE or OMM JSON). With --plate, the JSON `mcdonald stars --json` printed for a clip whose stars were
+# identified, the object is matched on its place, rate and direction together. The search covers the stretch of time
+# the stated time allows (--time-error), and the chance of so good a match comes from random tracks in the same sky.
+# A satellite is named only where all three match. Space-Track's data stay in your storage folder: do not pass them on.
+mcdonald stars CLIP.mp4 --at 665,443@57 --json > stars.json
+mcdonald sky --plate stars.json --time 2026-11-20T03:12:07Z --place 40.0154,-105.2705,1600 --elements spacetrack
 
 # Is the object several points moving together, and do they keep their places? (a formation does, a flock does not)
 # With four members or more: do they move as one rigid body, or as several? Each answer may be "cannot say"
@@ -268,6 +308,11 @@ mcdonald flicker CLIP.mp4 --track track.csv --scene-shift --json
 # What does the sound track record? The codec, a supply's hum (a clock), a propeller (the platform), and where
 # each folds through the frame rate (no track needed; a sound file works with --fps)
 mcdonald audio CLIP.mp4
+# ... and what was said (needs pip install "mcdonald[speech]"): Whisper large-v3-turbo with a voice gate by default;
+# small.en is faster, large-v3 more accurate; the radio prompt for air traffic and crew radio; the gate off for keyed
+# radio it drops, knowing that Whisper then writes words on noise (docs/method.md section 11, "Speech")
+mcdonald audio CLIP.mp4 --speech
+mcdonald audio CLIP.mp4 --speech large-v3 --speech-prompt radio --speech-vad off
 
 # A screen filmed by a phone: hold the display still, and write the display's own video (frame n = frame n),
 # CLIP/clip_stable.mkv, for every other command to run on; --to-clip carries a track made on it back to the clip
@@ -319,6 +364,12 @@ mcdonald zoom CLIP.mp4 --events CASE/clip_events.csv --out CASE     # and the pi
 mcdonald zoom CLIP.mp4 --rd --out CASE               # each zoom also as a regression discontinuity: the jump from the pairs
                                                      # 3 frames either side with its interval, and placebo cutoffs inside the
                                                      # states (how often a step is found where there is none; method 49)
+
+# A clip's pieces before anything is measured: cuts, title cards and held pictures, stretches shown slower (each
+# picture 2-4 times), replays (enlarged, slowed, shifted: found along a bright point's path on a dark sky) and
+# annotations drawn in editing (an arrow, a circle, a sticker), into CASE/clip_edits.json and a timeline, clip_edits.png;
+# its first line says which frames are the original footage to measure
+mcdonald edits CLIP.mp4 --out CASE
 
 # What a phone wrote down about its own clip: an iPhone's frame-by-frame record (its LivePhotoInfo track, found by its
 # key and read with ffmpeg alone: the zoom, the camera's shift and the exposure on every frame) into CASE/clip_phone.csv,
@@ -437,6 +488,11 @@ mcdonald drift CLIP.mp4 --platform platform.csv --los los.csv --winds era5.json 
 # share it kept). With several cameras' envelopes a beat one camera holds must be seen by another that could have
 # seen it; a beat a camera gave to its own track is not counted as one
 ```
+
+`edits` is a look `run` takes at its survey step: the whole video is read (about a minute for five minutes of 1080p),
+and the case hears of it only where the frames measured cross the edge of a title card, a replay or an editor's slowed
+stretch, or lie in one, or cross a cut in a video that has one of those -- a line under "Missing quantities" that names
+the original footage to measure instead. Any other case is as it was.
 
 `drift` takes no video where its inputs carry their own times (`--rays`, `--flicker`); the inputs timed by a video's
 frames need the video or `--fps`, and the command says which.
@@ -621,6 +677,12 @@ the first that will open.
   stretch. PR169's bird, turning twice in 13.6 s, was three rows and three
   reports; it is one row, and the link from its marks one track over 396 of
   its 408 frames.
+  And a large object close to the camera, a helicopter's body, tail and rotor
+  blades, was found as several spots at the same time, one row each. The last
+  list takes two such rows as one where their outlines in the picture, the
+  connected patch about each that stands out of the sky, are one patch
+  (`propose.bodies`, 2026-11-28; docs/method.md §128): the better row keeps its
+  place and its track, and lists the other as a part (`body` in `--json`).
 
   **With no terminal.** `mcdonald-gui` starts the same window the other way
   round: it opens on its home page -- what this is, the two ways to name a
@@ -664,7 +726,7 @@ the first that will open.
   aside without the question. What the person knows of the video that its pixels cannot say --
   the horizontal field of view, the distance to the object, a reference of known
   length in the picture (its length in pixels measured on the player), the speeds a
-  report gave -- is asked on the segment step too, folded under the count, in the
+  report gave, whether the camera stood still (a tick: `run --still-camera`, method section 131) -- is asked on the segment step too, folded under the count, in the
   units they think in (`known_qt.KnownForm`; remembered for the video, and what
   the Measure form's fields show, so the one press and the queue use it). Where
   a report could not give a real speed, its card says in one sentence what is missing
@@ -801,9 +863,12 @@ which, and `both`, the frames both had marked at different places, where the low
 folders are set aside whole in `DIR/earlier/<date>_<time>/` (`clear.aside`), and nothing is deleted or measured; the
 queue then follows and measures the one object as any other. Its report says above its conclusion that the objects
 were made one, by whom, whose marks it was followed from, and what the track did where one's marks meet the next
-one's (`stages.seams`, by the link's own gate): "the track passes through the marks of both", or "The track does not
-join them at frame 15", with the frames. The person's word is the authority, as a hand mark is, and what the link
-found is not hidden. `--json` has `results.joined`; a group's member, and a group whose members are objects, are
+one's (`stages.seams`, by the link's own gate). Each such seam is put to the test Find joins its rows by
+(`stages.seam_test`, `propose.marks_reach`, method section 127): the link followed on from the one object's last two
+marks alone, with no mark ahead, must arrive on the next one's first mark, and back. "Followed on from object 1's
+marks alone, the track arrives on object 2's first mark", or "is lost before" it, or "arrives 37 pixels from" it;
+then the test's rate on two different objects where it passes, or "So no test here shows that they are one object"
+where it does not. The person's word is the authority, as a hand mark is, and what the link found is not hidden. `--json` has `results.joined`; a group's member, and a group whose members are objects, are
 refused with exit 2. In the window the same function is "Same object as…" on an object's card -- one line in the
 card, a choice of the other objects, Join them or Cancel, no dialog -- after which the one object is followed and
 measured as a press does it and the line under the button says where the old folders went; and at Find's list, with
@@ -840,16 +905,20 @@ array's task both run). In order: is there a picture that changes at all (`batch
 as a video is a row that says so); the frames, whole and once, in a folder of the unit's own; Find over every frame in
 windows of 400 frames overlapping by 30 (`find/wNN.json`); the proposals seen on 40 frames or more, with background
 all round, not a scrolling tape, the same object in two windows made one (`batch.long_lived`, `batch.merged`: the beat
-sweep's rules, which `tools/sweep/` now calls); the first twelve by Find's score (`--most`) each an `object-N` folder
-with marks at Find's seeds, recorded as an agent's with the rule as its reason; `several.run_each` on them, every
-stage (`--quick` leaves out `layers` and `integrity`; `--only track,report` stops after the link, `--most 0` after
-Find; `--keep N` keeps more of Find's rows a window than 30); the index; each object's audit (59 frames of its track drawn at
+sweep's rules, which `tools/sweep/` now calls), after Find's rows that are one object seen at different times are
+joined on the link's say (`propose.joined`; the batch's rule version 2, `batch.RULE`); every one (or the first M by
+Find's score, `--most M`) an `object-N` folder with marks at Find's seeds, recorded as an agent's with the rule as its
+reason; `several.run_each` on them, every stage (`--quick` leaves out `layers` and `integrity`; `--only track,report`
+stops after the link, `--most 0` after Find; `--keep N` keeps more of Find's rows a window than 30); the second pass,
+each member of a group followed on 60 frames or more an object of its own (`several.split_group`, measured as
+`run --each --objects` measures one; `--no-members` leaves groups whole; method sections 124-125); the index; each object's audit (59 frames of its track drawn at
 random by leverage, `<tag>_audit.png` and `.json`) and `<tag>_refused.png`, samples of what the rules refused; one
 shared file, `<tag>_batch.mcdonald`, which `share rerun` measures again to its numbers; the unit's rows; and the
 frames removed (`--keep-frames`). `DIR/batch.tsv`, `.json` and `.md` are the table over all of them: a row an object,
 and a row for each video with none (nothing that lasted, a picture that does not change, a failure with its error).
-A row is a spot that lasted, not an identified object: one object lost and found again is several rows, a group Find
-listed as one spot is one row (`several`, `members`), and a spot in view under 40 frames is counted (`brief`,
+A row is a spot that lasted, not an identified object: one object lost for long and found again is several rows, a
+group Find listed as one spot is a row and so is each member followed on its own (`members_split`, `member_of`,
+`member`), and a spot in view under 40 frames is counted (`brief`,
 `brief_spots`, `brief_longest`) and never measured -- PR113's four-frame transit is a count in a row that says
 "nothing found".
 
@@ -892,7 +961,10 @@ centile). `--model` gives a beat's centile (each video weighing the same, an int
 (empirical, past the threshold the Pareto; `p_cautious` with the shape at its interval's top). `--fdr` gives every
 object's p (its own video left out) and Benjamini-Hochberg, Benjamini-Yekutieli and one-test-a-video over the batch's
 rows, on four p's (the model's, the cautious one, the drawn continuum null over the whole stretch, the stage's own). The
-PURSUE pass's model is in the reference-data folder's `noise/`. Readings only: no call and no report sentence reads them.
+PURSUE pass's model is in the reference-data folder's `noise/`. No call reads them. Since 0.6.0 the report's flicker
+notes quote a beat's centile where the clip is a PURSUE video (method §132): `noisemodel.corpus` reads it against the
+table the package ships (`src/mcdonald/noise_backgrounds.npz`, made from `noise/` by `tools/ship_noise.py`), the
+video's own backgrounds left out, and `--model package` reads any beat against that table.
 
 ### A batch's objects against known classes (`rank`)
 
@@ -928,6 +1000,28 @@ the checks on known objects of other kinds), `rank_records.json.gz` (what was re
 The controls' table is made by `tools/rank_controls.py` from known objects put through `mcdonald batch` with the same
 code as the corpus (the labelled infrared set's 365 clips, the Galileo flyers, AARO's resolved segments), each batch
 object matched to its labelled box.
+
+### Videos of known objects, run blind (`tools/known_set.py`)
+
+A set of videos whose objects are known goes in by one route (ROADMAP 0.6 item 2; method §123). A table of truth
+comes first, one row a video. It says what the object is and where that answer comes from, gives the video's sha256
+and the part opened, and says what is known of its range, size and speed. The table's header fixes the scoring rule
+before anything runs. A seal then sets part of the set aside before anyone looks, and fixes the table. Each video is
+run blind by the window's one press from the command line. A person judges from Find's strips which object each run
+followed, and the scorecard reads the reports back with nothing measured again. AARO's resolved cases are the first set
+(`tools/known_sets/aaro.tsv`), and `tools/aaro_blind.py` is a thin caller of the route.
+
+```bash
+python3 tools/known_set.py check TABLE.tsv --videos             # the table is whole, and each video is the one it names
+python3 tools/known_set.py seal TABLE.tsv --by NAME             # a third set aside (--share), the table fixed
+python3 tools/known_set.py press TABLE.tsv --all --out runs --slurm     # every open video, blind, one Slurm task each
+python3 tools/known_set.py judge TABLE.tsv --blind runs --write # the objects still to judge, to fill in
+python3 tools/known_set.py score TABLE.tsv --blind runs --out card      # scorecard.json and scorecard.md
+python3 tools/known_set.py score tools/known_sets/aaro.tsv --json       # AARO's: tests/golden/aaro_blind.json exactly
+```
+
+The part set aside is run only with `--held` and scored only with `--read-held-once`. That reading is written into
+the seal file, and a second one is refused.
 
 ### Sharing an analysis (`share`)
 
@@ -996,7 +1090,7 @@ mcdonald report CASE.json --height 2000m --horizon 120,640,388 --visibility 12mi
 
 `report` takes `run`'s options that change nothing but that arithmetic (`--fov`,
 `--graticule`, `--lens-k1`, `--lens-k2`, `--pixel-aspect`, `--range`, `--range-max`, `--ref-px`, `--ref-m`, `--range-ratio`,
-`--size-px`, `--ground-speed`, `--own-ship`, `--line-of-sight`; `stages.AFTER`): the scale and kinematics steps
+`--size-px`, `--ground-speed`, `--own-ship`, `--line-of-sight`, `--still-camera`; `stages.AFTER`): the scale and kinematics steps
 are done again from the case's track, on the frames it was measured on
 (`--workdir`), with what the case already knew and these over it, the figures
 drawn again, and nothing else touched. The numbers are the ones `run` gives when
@@ -1116,6 +1210,13 @@ Supporters are listed, with thanks, on the [Supporters](https://mcdonald.bluemar
 2026-09-25 when the repository went public: the scientific-Python norm, and
 its third clause keeps the author's name off a derived version's promotion
 without permission, which matters on this subject.
+
+Code and data from other projects are listed, with their licences, in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): Astronomy Engine (MIT), vendored
+unchanged as `src/mcdonald/_vendor/astronomy.py`; sgp4 (MIT), its pure-Python
+modules vendored as `src/mcdonald/_vendor/sgp4/` (11 import lines made relative);
+and the Yale Bright Star Catalogue with the IAU's star names
+(`src/mcdonald/bright_stars.csv`).
 
 A dependency's licence could have constrained that choice: anything GPL linked
 into the package would have forced the package GPL. That is why the marking GUI

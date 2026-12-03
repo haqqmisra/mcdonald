@@ -88,6 +88,18 @@ KEPT_IN_VIEW = "The camera kept it in view, so its speed is not measured here."
 IN_SHORT_WORDS = 20
 FLAMES = ("sky lantern", "candle flames")   # flicker's bands for a flame (item 11, 2026-10-20): per object, its own phase -- a
                                             # look-alike the members being out of step does not clear, so the bottom line says so
+# The rotor's look in the labelled infrared set's measurements of record (flicker's item 14; `Case.rotor_said`): (tracks
+# with the mark, tracks) among the helicopters and the birds whose beat would have named a bird, counted from the set's
+# table by tools/controls/rotor_count.py, which test_controls holds this to (IDEAS N26; method section 130). Until 0.6.0
+# the sentence said "6 of 8 helicopters ... against 1 of 50 birds", a count of 2026-10-25 (30 of the set's birds and 20
+# Galileo birds outside it) that the record of 2026-11-07 had left behind.
+ROTOR_RECORD = dict(helicopters=(3, 7), birds=(0, 31), counted="2026-11-28")
+# The groups stage's `places` outcomes the group sentences read (`Case.group_places`; groups.KEEP and groups.WANDER, kept
+# here so that the window imports no part of the stage; test_reduction holds them equal)
+PLACES_KEEP, PLACES_WANDER = "keep their places", "wander"
+# how the camera's own speed is known (`Case.camera_speed`): the aircraft's speed given, or a still camera given (section 131)
+CAMERA_SPEED_BY = "given (the aircraft's speed)"
+STILL_SPEED_BY = "given: the camera stood still"
 # The four unknowns of the velocity equation (JAIS Technical Note: omega = v_px f / k, omega R = |v_obj - v_own| sin theta),
 # and for each the datum a release could give that would close it (ROADMAP 0.4, objective 6: the Note's census of what
 # the released videos withhold, made a table of every case, which 1.0 sums over the corpus)
@@ -186,6 +198,31 @@ CHECKS = {
 }
 
 
+# The hand-held guard (IDEAS AM4, method section 106; seven phone clips sent to the maintainer, 2026-11-20): on a phone's
+# or a consumer camera's clip whose background gave no motion to set the object's against, the object's motion in the
+# picture is the camera's and the object's together, and nothing in the case separates them. The bottom line says so in
+# place of the turn, the comparison, the change of velocity and the ways of moving; the headline and the checklist agree.
+NOTHING_BEHIND = ("With nothing behind the object to measure against, its motion in the picture is the camera's and the "
+                  "object's together, and nothing here separates them.")
+NOT_READ = "So the bends, the sudden changes and the ways of moving its track shows are not read as the object's."
+NOTHING_BEHIND_HEAD = "Nothing behind it could be measured against, so that is the camera's motion and the object's together."
+# ... and where the stars stood in for that background (`stars` in `run`, the amateur handoff's decision 7; method section
+# 118): the frames still had nothing to follow, and the stars' own sentences follow these (`Case.stars_said`)
+NOTHING_FOLLOWED = ("Nothing behind the object could be followed from frame to frame, so its motion in the picture is the "
+                    "camera's and the object's together.")
+STARS_HEAD = {"MOVES": "That is the camera's motion and the object's together; against the stars, it moves about {r} pixels a second.",
+              "HOLDS STILL": "That is the camera's motion and the object's together; against the stars, it holds still.",
+              "CANNOT TELL": "That is the camera's motion and the object's together, and the stars cannot tell the two apart."}
+# The same, as the card's one short sentence (TU9; at most IN_SHORT_WORDS words)
+STARS_SHORT = {"MOVES": "Against the stars, it moves about {r} pixels a second.",
+               "HOLDS STILL": "It holds still against the stars, so its motion in the picture was the camera's.",
+               "CANNOT TELL": "The stars cannot tell its motion from the camera's."}
+# The labelled set the beat is weighed on (IDEAS AM5, method section 106): thermal infrared video from other cameras, which
+# a phone's or a consumer camera's video is not drawn from
+OTHER_CAMERAS = ("The labelled tracks that would weigh it are thermal infrared video from other cameras, not a phone's or a "
+                 "consumer camera's. So it carries no weight here.")
+
+
 def _near_vertical(line, picture=True):
     """How near straight down (or up) the picture a line lies, in words: "about 13° from straight down the picture"."""
     off = line.get("off_vertical_deg") or 0.0
@@ -254,6 +291,49 @@ FIGURE_CAPTIONS = (
                   "Above the dashed line, in the shaded band, a beat names a bird. Birds sit high even with no rhythm of their "
                   "own, because they are faint: much of the gap between the colours is faintness, not a beat."),
 )
+
+
+def template_extent(tc):
+    """(p, how): the image extent of an object followed by its own picture, from the camera stage's check of its scale on
+    the scene round it (`camera.template_check`, method section 120). Where the scene grew with it, its box with the
+    camera's zoom taken out; where the scene held its scale, or the box held its size, its box on the median frame; where
+    whether the camera zoomed is not measured, none: a size from a picture that grew for a reason not known is no size."""
+    grew = tc["hi"] / tc["lo"]
+    box = "the object's box, followed by its own picture"
+    if tc["verdict"] == "zoom":
+        return tc["size_px"], f"{box}: its median over the track with the camera's zoom taken out, in its first frame's pixels"
+    if tc["verdict"] == "own":
+        return tc["size_px"], (f"{box}, on the median frame. It grew {grew:.1f} times along the track while the scene round it "
+                               "held its scale")
+    if tc["verdict"] == "held":
+        return tc["size_px"], f"{box}, on the median frame"
+    return None, (f"not measured: its picture grew {grew:.1f} times along the track, and whether the camera zoomed or it came "
+                  "nearer is not measured")
+
+
+def template_tau(tc):
+    """The tau reading of an object followed by its own picture (`camera.template_check`, method section 120): where the
+    scene round it held its scale, `kinematics.tau_of` on its box's size; otherwise none, with why, and `said`, the
+    checklist's line. A growth the scene shared is the camera's zoom, and one not set against the scene is neither a
+    zoom nor an approach: nothing reads a time to contact from it."""
+    if tc["verdict"] == "own":
+        return tc.get("tau")
+    grew = tc["hi"] / tc["lo"]
+    if tc["verdict"] == "zoom":
+        said = (f"its picture grew {grew:.1f} times as the scene round it did, so the camera zoomed. With the zoom taken out, "
+                f"its size held to within {tc['own_within']:.{2 if tc['own_within'] < 1.1 else 1}f} times, so no approach or "
+                "retreat shows in it")
+        return dict(route=None, said=said, why=(
+            f"its size held to within {tc['own_within']:.2f} times once the camera's zoom is taken out. Over the {tc['read']} "
+            f"frame pairs where the scene round it was read, the scene grew {tc['scene']:.2f} times and its picture "
+            f"{tc['object']:.2f} times. So no approach or retreat shows in it"))
+    if tc["verdict"] == "held":
+        said = f"its picture held its size along the track, to within {grew:.2f} times, so no approach or retreat shows in it"
+        return dict(route=None, said=said, why=said)
+    return dict(route=None, said=(f"its picture grew {grew:.1f} times along the track, but whether the camera zoomed or it came "
+                                  "nearer is not measured"),
+                why=(f"its picture grew {grew:.1f} times along the track. Whether the camera zoomed or it came nearer is not "
+                     f"measured. {tc['why'][0].upper() + tc['why'][1:]}"))
 
 
 def plainer(text):
@@ -343,11 +423,16 @@ def clip_block(clip):
     from .clip import encoding
     from .plant import test_article
     article = test_article(getattr(clip, "info", None))
+    ck = (getattr(clip, "info", None) or {}).get("clock") or {}
+    # the frames' own clock where it is not the header's (`clip.read_clock`; method section 100): only there, so that every
+    # other clip's block is as it was
+    told = ck.get("kind") in ("rounded", "uneven") or (ck.get("kind") == "even" and ck.get("rate") != ck.get("header"))
     return dict(width=clip.W, height=clip.H, fps=float(clip.fps), fps_exact=str(clip.info["fps"]),
                 fps_note=clip.info.get("fps_note"), n0=clip.n0, n1=clip.n1,
                 duration_s=float(clip.info.get("duration") or 0),
                 encoding=encoding(str(clip.video), float(clip.fps)) if getattr(clip, "video", None) else None,
-                **({"planted": article} if article else {}))
+                **({"planted": article} if article else {}),
+                **({"clock": {k: ck[k] for k in ("kind", "header", "mean", "rate", "steps", "period", "said")}} if told else {}))
 
 
 def envelope(command, inputs, clip=None, files=(), results=None, no_power=(), needs=(), notes=(), exit_code=0,
@@ -371,9 +456,10 @@ def envelope(command, inputs, clip=None, files=(), results=None, no_power=(), ne
 
 
 # The note an envelope carries where a graphics card took part in the command (`gpu.computed_on`)
-COMPUTED_ON = ("computed on a graphics card, {card}: its arithmetic agrees with the CPU's to about one part in a million; "
-               "a number built from many threshold decisions can still differ, usually in its last digit "
-               "(--gpu none measures on the CPU)")
+COMPUTED_ON = ("computed on a graphics card, {card}: where it finds how far each small patch of a frame moved its numbers "
+               "are the CPU's exactly, and its other arithmetic agrees with the CPU's to about one part in a million; "
+               "printed words, verdicts and numbers are the CPU's, and numbers kept in the case file can differ slightly "
+               "(--gpu none measures on the CPU)")      # as the report's line says (`Case.computed_on_said`; 2026-11-19, G9.2)
 
 
 def _listed(words):
@@ -386,9 +472,9 @@ def made_one_said(made):
     """What a case says of several found objects made one object because someone said they are the same one (Jacob,
     2026-11-22: "an option to indicate that two different found objects are actually the same one"), as sentences:
     who said so and when; whose marks the track was followed from; a frame both had marked at different places; and
-    what the track did where one object's marks meet the next one's (`stages.seams`) -- it passes through both, or it
-    does not join them, said plainly: the person's word is the authority, as a hand mark is, and what the link found
-    is not hidden. `made` is `Case.made_one`: {joins: `MarkSet.joined`'s records, seams}; the last record is the
+    what the track did where one object's marks meet the next one's (`stages.seams`) -- where it does not join them,
+    and what Find's test of two rows found there (`seams_tested_said`, method section 127) -- said plainly: the
+    person's word is the authority, as a hand mark is, and what the link found is not hidden. `made` is `Case.made_one`: {joins: `MarkSet.joined`'s records, seams}; the last record is the
     one said, the ones before it are named after it."""
     joins, seams = made.get("joins") or [], made.get("seams")
     if not joins:
@@ -412,20 +498,84 @@ def made_one_said(made):
     for e in joins[:-1]:                             # made one before, of others made one before that
         was = "Rows" if e.get("what") == "rows" else "Objects"
         out.append(f"{was} {_listed(e.get('of') or [])} had been made one the same way" + (f" ({str(e.get('when'))[:10]})." if e.get("when") else "."))
+    tested, verdict = seams_tested_said(seams or [])
     if seams is not None:
         apart = [s for s in seams if not s.get("reached")]
         for s in apart:
             how = (f"passes {s['px']:.0f} pixels from" if s.get("px") is not None else "does not reach")
             out.append(f"The track does not join them at frame {s['at']}. Followed from {s['of']}'s mark on frame {s['before']}, "
                        f"it {how} {s['to']}'s mark on frame {s['at']}.")
-        if seams and not apart:
+        if seams and not apart and verdict is None:
             out.append("Followed from those marks, the track passes through the marks of " + ("both." if len(ks) == 2 else "all of them."))
+        out += tested
         gaps = [s for s in seams if s.get("reached") and s.get("missing")]
         for s in gaps:
             out.append(f"Between frames {s['before']} and {s['at']} the track has no position on {s['missing']} "
                        f"frame{'s' if s['missing'] != 1 else ''}: the object was not seen there.")
-    out.append("No test here checks that they are one object. Look at the track sheet.")
+    out.append(SEAM_VERDICT.get(verdict, SEAM_VERDICT[None]).format(rate=seam_rate_said()))
     return out
+
+
+# How often two different objects pass the seam test (`stages.seam_test`), (passed, tried): measured on the Find
+# benchmark's development part (method section 127; 2026-11-28, Cannon job 64611551), pairs among the first 12 rows of
+# Find's list on two different labelled objects, or on one and on nothing, made one as `several.join` makes them, every
+# place where their marks meet tested. The 7 are a row whose first marks are on the labelled helicopter before it moves
+# to a street lamp (6) and a bird's row before its label begins (1): at the seam, one object each
+SEAM_RATE = (7, 1971)
+
+
+def seam_rate_said(rate=None):
+    """`SEAM_RATE` in words: "in none of 452 tries", "in 1 of 452 tries"."""
+    k, n = SEAM_RATE if rate is None else rate
+    return f"in {'none' if k == 0 else f'{k:,}'} of {n:,} tries"
+# What the report of objects made one ends with (`made_one_said`), by what the seam test found (`seams_tested_said`):
+# every seam arrives both ways; one does not; or no seam could be tested (or a case file made before the test).
+SEAM_VERDICT = {
+    "one": ("This is the test Find uses to take two of its rows as one object. On labelled videos it took two different "
+            "objects for one {rate}. Look at the track sheet."),
+    "not": "So no test here shows that they are one object. Look at the track sheet.",
+    "part": "So the test does not show that they are one object everywhere they meet. Look at the track sheet.",
+    None: "No test here checks that they are one object. Look at the track sheet.",
+}
+
+
+def seams_tested_said(seams):
+    """(sentences, verdict) of the seam test (`stages.seam_test`, method section 127) where objects made one meet: the
+    track followed on from one object's marks alone arrives on the next one's first mark, and followed back from the
+    next one's marks alone on the first one's last, or it does not, said for the first seam that fails (or the first,
+    where none fails) and counted for the rest. The verdict (`SEAM_VERDICT`'s key) is "one" where every seam was
+    tested and arrives both ways; "not" where one was tested and does not; "part" where those tested arrive and
+    others could not be tested (each side needs two marks); and None where none could be, and for every case file made
+    before the test, whose seams have no `asked` (its report reads back with the words it had)."""
+    tested = [s for s in seams if "asked" in s]
+    if not tested:
+        return [], None
+    asked = [s for s in tested if s["asked"]]
+    if not asked:
+        s = tested[0]
+        return [f"Where their marks meet at frame {s['at']}, one of them has only one mark on its side, so the track cannot "
+                "be followed from either one's marks alone."], None
+    fails = [s for s in asked if not s["arrives"]]
+    s = (fails or asked)[0]
+
+    def way(px, gate, end, frame):
+        if px is not None and px <= (gate if gate is not None else 6.0):
+            return f"arrives on {end}"
+        if px is None:
+            return f"is lost before {end}, on frame {frame}"
+        return f"arrives {px:.0f} pixels from {end}, on frame {frame}"
+    out = [f"Followed on from {s['of']}'s marks alone, the track "
+           + way(s.get("forward"), s.get("forward_gate"), f"{s['to']}'s first mark", s["at"]) + ".",
+           f"Followed back from {s['to']}'s marks alone, it "
+           + way(s.get("backward"), s.get("backward_gate"), f"{s['of']}'s last mark", s["before"]) + "."]
+    if len(tested) > 1:
+        out.append(f"Their marks meet at {len(tested)} places. " + (
+            f"The track gets there both ways at {len(asked) - len(fails)} of them." if fails else
+            "The track gets there both ways at every one." if len(asked) == len(tested) else
+            f"The track gets there both ways at {len(asked)} of them, and at the other {len(tested) - len(asked)} "
+            "one of them has a single mark, so the test cannot be made there."))
+    verdict = "not" if fails else "one" if len(asked) == len(tested) else "part"
+    return out, verdict
 
 
 def emit(env):
@@ -728,8 +878,8 @@ class Case:
                      f"no closing seen: |Ṙ / R| under {pct(b)} a second (its speed along the track held), so tan θ > ω / that "
                      "-- if it flew straight at a steady speed, which its track fits" if th_low is not None else
                      "needs a range history, a sourced angle, or τ from a size that grows"))
-        rows.append(("platform velocity", "v_own", None if v_own is None else f"{v_own:.0f} m/s",
-                     "given (the aircraft's speed)" if v_own is not None else "needs the aircraft's speed"))
+        v_cam, v_by = self.camera_speed()            # the aircraft's speed given, or 0 for a still camera (section 131)
+        rows.append(("platform velocity", "v_own", None if v_cam is None else f"{v_cam:.0f} m/s", v_by or "needs the aircraft's speed"))
         lb, bar = kf.get("lower_bound_m_per_s"), kf.get("scale_bar_m_per_s")
         top = kf.get("upper_bound_m_per_s") if R_max else None
         if lb is not None:
@@ -812,7 +962,10 @@ class Case:
                              + (f", θ = {pj['psi_deg']:.0f}°" if pj.get("psi_deg") is not None else ""),
                              f"the speed is about R / {abs(pj['T']):.2f} s at the {'last' if pj['T'] > 0 else 'first'} frame, for a range R there; "
                              f"straight to {pj['straight_rms']:.1f} px, {pj['rms']:.1f} px rms against a free quadratic's {pj['rms_quad']:.1f}"
-                             + held_to(pj)))
+                             + held_to(pj)
+                             + (f"; but its picture also grew {self.template()['hi'] / self.template()['lo']:.1f} times, and a zoom, "
+                                "not measured here, draws the same path" if (self.template() or {}).get("verdict") in
+                                ("not measured", "partly") else "")))
             elif pj["closing"] is False:
                 dep = pj.get("depth")
                 rows.append(("constant velocity, as a pinhole draws it", "1/(t_z − t)", "passes, no closing seen"
@@ -908,6 +1061,9 @@ class Case:
         if res.get("object_fwhm_px"):
             return res["object_fwhm_px"], "measured: the object's width at half its peak"
         default = tf.get("object_size_from") == "default"
+        tc = cf.get("template")                              # a box followed by its own picture (method section 120)
+        if tc and tf.get("object_size_from") != "given":
+            return template_extent(tc)
         if tf.get("object_size_px") and not default:          # a spot the marks or --size set: read first, as before
             return tf["object_size_px"], SPOT_SIZE
         lengths = (cf.get("size_trend") or {}).get("stretches_px")
@@ -941,12 +1097,23 @@ class Case:
         if kf.get("body_lengths") is not None:
             rows.append(("speed in body lengths", "v / L") + envelopes.lengths_said(self.body_lengths()))
         if kf.get("load_curve") is not None:
-            rows.append(("turn as a load factor", "n = √(1 + (ΩV/g)²)") + envelopes.load_said(kf["load_curve"]))
+            lc = kf["load_curve"]
+            if (not lc.get("power") and (lc.get("platform") or {}).get("moving") and not (lc.get("platform") or {}).get("given")
+                    and self.nothing_behind()):
+                # the hand-held guard (AM4): not "the camera moved", which the checklist then could not say; the same NO POWER
+                lc = dict(lc, why="its motion in the picture is the camera's and the object's together, and a camera's own turn "
+                                  "bends the track as the object's does")
+            rows.append(("turn as a load factor", "n = √(1 + (ΩV/g)²)") + envelopes.load_said(lc))
         return rows
 
-    # what the first line and the bottom line say of a rate read over a picture that held still on screen
+    # what the first line and the bottom line say of a rate read over a picture that held still on screen. The first line
+    # says what was found, not why (IDEAS GL9; method section 129; since 0.6.0, with open question C2): a picture that
+    # held still, a camera following the object over an empty sky and a background crossing faster than either search
+    # can follow (PR051's 4X hold: over 200 pixels a picture on its data bar) all give no motion; the bottom line names
+    # the three. Until 0.6.0: "The picture behind it held still on screen, so its motion against the background is not
+    # measured."
     AS_HELD = "in the picture, as the camera held it"
-    HELD_STILL_SAID = "The picture behind it held still on screen, so its motion against the background is not measured."
+    HELD_STILL_SAID = "No motion of the background behind it was found, so its motion against the background is not measured."
 
     def behind_held_still(self):
         """Whether the picture behind the object held still on screen while it was measured: the layers step's own
@@ -976,6 +1143,196 @@ class Case:
         st = scene_state((self.stages.get("layers") or {}).get("fields"), (self.clip or {}).get("fps"))
         return st if st and st["state"] == "under" and st.get("px_per_s") else None
 
+    def consumer(self):
+        """Whether the clip is a phone's or a consumer camera's (IDEAS AM4, AM5; method section 106): the container says a
+        phone made it (an iPhone's maker or model tag, or a timed-metadata track: `phone.is_phones`, and the ingest step
+        then keeps a phone row); or nothing is drawn on its frames (the symbology step's "no overlay": under
+        `symbology.OVERLAY_MIN` of the picture stays drawn across the clip, where a military sensor's burned-in display
+        holds a few percent) and its file was written by a phone or consumer software (the ingest's history,
+        `phone.history`'s `consumer`: a camera's tags, Apple's Core Media, an editing app's blank credits list). The
+        second half is asked because "no overlay" alone is found on some PURSUE videos (a middle window of 301 frames
+        drew nothing on 15 or more of the 144), all of them written by DVIDS' transcoder. Every PURSUE reference case
+        reads its display's pointer by chroma or by hue. A case file from before has no history, and is read as not.
+
+        Since 2026-11-22 (the amateur handoff's decision 10; method section 119) a display takes such a file out of the
+        population only where it holds across the clip (`symbology.display_holds`: something stays drawn across it, or a
+        pointer passed its test on a phone's video). Clip D's symbology step "solved" a pointer by color on 59 of its
+        175 frames, colored things of a daytime scene, and the clip was kept out: no guard, no copy line, and the
+        thermal set still weighed it."""
+        ing = (self.stages.get("ingest") or {}).get("fields") or {}
+        if ing.get("phone"):
+            return True
+        from .symbology import display_holds
+        sy = (self.stages.get("symbology") or {}).get("fields") or {}
+        return bool(sy) and not display_holds(sy) and bool((ing.get("history") or {}).get("consumer"))
+
+    def copy_said(self):
+        """The report's one line near its top for a phone's or a consumer camera's clip (`consumer`) with no camera record
+        (IDEAS AM7, method section 107): that the file is a copy, which kind of program wrote it, that its time is the
+        copy's, and the one request that would change the most -- the original from the phone's photo library. From the
+        ingest step's history (`phone.history`), set only for such a clip; None for every other case, and for a case
+        file from before."""
+        ing = (self.stages.get("ingest") or {}).get("fields") or {}
+        phone = ing.get("phone") or {}
+        if phone.get("found") or not self.consumer():
+            return None
+        return (phone.get("history") or ing.get("history") or {}).get("line")
+
+    # ---- a person's word that the camera stood still (`--still-camera`; D1, method section 131) ----------------------
+    def still_camera(self):
+        """What came of a person's word that the camera stood still and did not turn: the kinematics stage's `still_camera`
+        (`stages.platform_of` with their word: given, moving, why; where the layers step read the background moving across
+        the picture, contradicts and saw). None where it was not given: every such case reads as it did."""
+        return ((self.stages.get("kinematics") or {}).get("fields") or {}).get("still_camera")
+
+    def still_holds(self):
+        """A still camera given, and nothing the pixels show against it: the camera's own speed is then 0 (`camera_speed`),
+        the hand-held guard is lifted (`nothing_behind`: a tripod, not a hand), and the readings against the class table
+        take it (`envelopes`)."""
+        st = self.still_camera()
+        return bool(st and not st.get("contradicts"))
+
+    def camera_speed(self):
+        """The camera's own speed v_own, m/s, and how it is known: the aircraft's speed given (`--own-ship`, the parallax
+        ladder's), or 0 where a person said the camera stood still and the pixels do not disagree (`still_holds`). (None,
+        None) where neither is given."""
+        v = (((self.stages.get("kinematics") or {}).get("fields") or {}).get("parallax") or {}).get("v_own")
+        if v is not None:
+            return v, CAMERA_SPEED_BY
+        return (0.0, STILL_SPEED_BY) if self.still_holds() else (None, None)
+
+    def still_said(self):
+        """The paragraph's first sentences on a still camera given (sciencespeak): its own speed 0, and the object's motion
+        in the picture its own; or, where the layers step read the background moving, the disagreement, said and not
+        settled. [] where it was not given."""
+        st = self.still_camera()
+        if not st:
+            return []
+        if st.get("contradicts"):
+            saw = st.get("saw") or "the pictures show the camera moving"
+            return ["It was given that the camera stood still and did not turn.", f"But {saw}.",
+                    "Either the camera moved after all, or the background moved on its own, as clouds do in a wind.",
+                    "Nothing here tells which, so the report does not take the camera to have stood still."]
+        return ["It was given that the camera stood still and did not turn, so its own speed is 0.",
+                "The object's motion in the picture is then its own, not the camera's."]
+
+    def still_clause(self):
+        """The checklist's camera row's words, added where a still camera was given: the person's word beside what the
+        pixels say, and where the two disagree, that they do."""
+        st = self.still_camera() or {}
+        return "; it was given that it stood still" + (", which this disagrees with" if st.get("contradicts") else "")
+
+    def nothing_behind(self):
+        """The hand-held guard (IDEAS AM4, method section 106): a phone's or a consumer camera's clip (`consumer`) whose
+        background the layers step measured no motion of, to set the object's against -- the picture held still on
+        screen, nothing in it to follow, or the blocks of frames read it moving for part of the track only. The object's
+        motion in the picture is then the hand's (or the car's, the tripod's) and the object's together, and nothing in
+        the case separates them: the turn, the pigeon, the change of velocity and the ways of moving read the camera's
+        shake as the object's flight (clip C, one of seven phone clips sent to the maintainer: "a pigeon turning at
+        twice the pull of gravity turns on about 33 of its widths", while the layers step had no power). Where the
+        blocks read the background moving across most of the track (`moved_under`'s `most`), the camera's motion is
+        read, and the case is as before. False where the layers step did not run, or measured the object against the
+        background."""
+        if "layers" not in self.stages or not self.consumer():
+            return False
+        if self.still_holds():                        # a person said it stood still: a tripod, not a hand (section 131)
+            return False
+        if self.rate()[1] == "against the background":
+            return False
+        under = self.moved_under()
+        return not (under and under["most"])
+
+    def against_stars(self):
+        """Where `run`'s stars stage judged the object against the stars (the amateur handoff's decision 7; method
+        section 118): (verdict, the object's dict, the stage's fields) for MOVES, HOLDS STILL or CANNOT TELL; None where
+        the stage did not run (every case before it, and any whose background gave a rate or whose picture is not a
+        night's), had no power (too few stars: clip A and clip C), or found no object. A case file from before has no
+        such stage, and reads as it did."""
+        sf = (self.stages.get("stars") or {}).get("fields") or {}
+        o, v = sf.get("object"), sf.get("verdict")
+        if not o or v not in ("MOVES", "HOLDS STILL", "CANNOT TELL") or o.get("rate_px_s") is None:
+            return None
+        return v, o, sf
+
+    def stars_row(self):
+        """(answer, words) for the checklist's "Does the object move against the background?" where the stars judged
+        it (`against_stars`), else None: Yes where it moves against them, No where it holds still with them, Can't tell
+        with the part of the test that failed."""
+        got = self.against_stars()
+        if not got:
+            return None
+        from .stars import _n
+        v, o, sf = got
+        r, n = _n(o["rate_px_s"]), o.get("controls") or 0
+        fast = int(round((o.get("share_as_fast") or 0) * n))
+        deg = ((sf.get("plate") or {}).get("object") or {}).get("rate_deg_s", o.get("rate_deg_s"))
+        on_sky = f" ({_n(deg)} degrees a second on the sky)" if deg is not None else ""
+        if v == "MOVES":
+            return YES, (f"about {r} pixels a second against the stars{on_sky}, faster than "
+                         + (f"all {n} stars" if not fast else f"all but {fast} of the {n} stars") + " measured over the same frames")
+        if v == "HOLDS STILL":
+            return NO, (f"it holds still with the stars, to within {_n(max(o.get('wander_px_s') or 0, o['rate_px_s']))} pixels a "
+                        "second, so its motion in the picture was the camera's")
+        why = {"few": f"only {n} stars were measured with it, and 19 are needed to say it moves",
+               "as fast": f"{fast} of the {n} stars measured over the same frames moved as fast",
+               "wander": "the stars themselves wander as much as it moved in the picture"}.get(o.get("reason"),
+                                                                                                "its own error is too large to tell")
+        return CANT, f"about {r} pixels a second against the stars{on_sky}, but {why}"
+
+    def guard_head(self):
+        """The first line's sentence under the hand-held guard: NOTHING_BEHIND_HEAD, or where the stars judged the object
+        (`against_stars`), what they said (STARS_HEAD)."""
+        got = self.against_stars()
+        if not got:
+            return NOTHING_BEHIND_HEAD
+        from .stars import _n
+        return STARS_HEAD[got[0]].format(r=_n(got[1]["rate_px_s"]))
+
+    def guard_short(self, rate):
+        """The card's one sentence under the hand-held guard (TU9, with the stars as a step of `run`): the picture's rate
+        as the camera's motion and the object's together, or, where the stars judged the object (`against_stars`), what
+        they said (STARS_SHORT)."""
+        got = self.against_stars()
+        if not got:
+            return (f"The object moved about {rate:.0f} pixels a second in the picture, the camera's motion and its "
+                    "own together.")
+        from .stars import _n
+        return STARS_SHORT[got[0]].format(r=_n(got[1]["rate_px_s"]))
+
+    def stars_said(self):
+        """The bottom line's sentences on the object against the stars, where they judged it (`against_stars`); and,
+        where the stars were identified, the picture's scale they give and the object's rate on the sky. [] otherwise."""
+        got = self.against_stars()
+        if not got:
+            return []
+        from .stars import _heading_words, _n
+        v, o, sf = got
+        n = o.get("controls") or 0
+        fast = int(round((o.get("share_as_fast") or 0) * n))
+        same = f"{'None' if not fast else fast} of the {n} stars measured over the same frames moved as fast."
+        moved = (f"Against the stars, which show the camera's own motion, it moves about {_n(o['rate_px_s'])} pixels a "
+                 f"second, give or take {_n(o['err_px_s'])}.")
+        if v == "MOVES":
+            L = [moved, same]
+        elif v == "HOLDS STILL":
+            L = [f"It holds still with the stars, to within {_n(max(o.get('wander_px_s') or 0, o['rate_px_s']))} pixels a "
+                 "second, so its motion in the picture was the camera's."]
+        else:
+            why = o.get("reason")
+            L = [moved, "The stars cannot tell whether that is its own motion: " + (
+                same[0].lower() + same[1:] if why == "as fast" else
+                f"only {n} stars were measured with it, and 19 are needed to say it moves." if why == "few" else
+                "the stars themselves wander as much as it moved in the picture." if why == "wander" else
+                "its own error is too large to tell.")]
+        p = sf.get("plate") or {}
+        if p.get("solved"):
+            L.append(f"The stars were identified, which puts the picture's scale at about {_n(p['k_px_per_deg'])} pixels a degree.")
+            po = p.get("object") or {}
+            if po.get("rate_deg_s") is not None and v != "HOLDS STILL":
+                L.append(f"On the sky, it moves about {_n(po['rate_deg_s'])} degrees a second, toward the "
+                         f"{_heading_words(po['heading_deg'])}.")
+        return L
+
     def not_against_said(self):
         """The first line's sentence or two on why the rate is not one against the background: the picture behind held
         still on screen, or it moved under a pattern fixed on the sensor -- for part of the track where the match between
@@ -984,6 +1341,10 @@ class Case:
         if not under:
             return self.HELD_STILL_SAID
         v = f"about {under['px_per_s']:.0f} pixels a second"
+        ab = self.against_blocks()
+        if ab:                                          # the rate against the background, from the blocks (method 129)
+            return (f"Against the background, it moved about {ab['median']:.0f} pixels a second. Whole blocks of frames read "
+                    f"that background crossing the picture at {v}.")
         return ((f"The background behind it moved across the picture at {v}." if under["most"] else
                  f"The background behind it moved across the picture for at least part of the track, at {v} where it was read.")
                 + " A pattern fixed on the camera's sensor hid that motion from the match between frames, so the object's motion "
@@ -1002,30 +1363,73 @@ class Case:
                      f"{under['px_per_s']:.0f} pixels a second where it was read."),
                     f"That speed was read from whole blocks of {frames} frames.",
                     f"It comes from {under['read']} of the {under['blocks']} blocks where the match between single frames found no motion.",
-                    f"A pattern fixed on the camera's sensor held that match at no motion in {under['still_again_share']:.0%} of the frame pairs.",
-                    "So the object's motion against the background is not measured.",
-                    "The speed above is its motion as the camera held it.",
-                    "A camera that follows an object keeps it nearly still in the picture while the background streams past."]
+                    f"A pattern fixed on the camera's sensor held that match at no motion in {under['still_again_share']:.0%} of the frame pairs."] + (
+                    self.blocks_bottom() if self.against_blocks() else
+                    ["So the object's motion against the background is not measured.",
+                     "The speed above is its motion as the camera held it.",
+                     "A camera that follows an object keeps it nearly still in the picture while the background streams past."])
         return ["The picture behind the object held still on screen while it was tracked.",
                 "So this is its motion as the camera held it, not against the background, which is not measured.",
                 "A camera following the object across an empty sky looks the same as a camera held still over a slow scene, "
                 "and nothing here can tell the two apart.",
                 "A background that crosses the picture faster than the search can follow looks the same too."]
 
+    def blocks_bottom(self):
+        """The bottom line's sentences after the blocks' reading, where the object's rate is taken against it
+        (`against_blocks`): what the speed above is measured against and over how much of the track, and the object's
+        motion as the camera held it beside it."""
+        ab, held = self.against_blocks(), self.as_held()
+        return ([f"So the speed above is against the background, at each frame inside the blocks that were read: {ab['read_share']:.0%} of "
+                 "the track."]
+                + ([f"In the picture alone, the object moved about {held:.0f} pixels a second, as the camera held it."] if held is not None else [])
+                + ["A camera that follows an object keeps it nearly still in the picture while the background streams past."])
+
     def rate(self):
         """(px/s, against what): the object's rate against the background where the layers check measured
         it (its largest motion group): the median of one-second windows over the whole track, every second once
         (`layers.over_track`), or in a case file written before it, of the windows where the background was read --
-        "in the picture, as the camera held it" where that background held still on screen (`behind_held_still`);
-        else its rate across the picture; (None, None) with no track."""
+        "in the picture, as the camera held it" where that background held still on screen (`behind_held_still`),
+        and against the background again where whole blocks of frames read it moving across most of the track
+        (`against_blocks`, since 0.6.0); else its rate across the picture; (None, None) with no track."""
         lf = self.stages.get("layers", {}).get("fields") or {}
         per = lf.get("px_per_s") or {}
+        ab = self.against_blocks() if lf.get("tracked") else None
+        if ab:                                   # also where the templates had no window of their own (PR079)
+            return ab["median"], "against the background"
         if lf.get("tracked") and (per.get("all") or {}).get("median"):
-            whole = (lf.get("over_track") or {}).get("all")
-            return ((whole["median"] if whole else per["all"]["median"]),
-                    self.AS_HELD if self.behind_held_still() else "against the background")
+            return self.as_held(), self.AS_HELD if self.behind_held_still() else "against the background"
         v = (self.stages.get("kinematics", {}).get("fields") or {}).get("v_px_per_s")
         return (v, "across the picture") if v is not None else (None, None)
+
+    def as_held(self):
+        """The layers step's own rate of the object, px/s: against the templates' reading of the background, every
+        second once (`layers.over_track`), or in a case file from before it, over the windows where it was read; None
+        without one. Where the templates found no motion this is its motion as the camera held it."""
+        lf = self.stages.get("layers", {}).get("fields") or {}
+        per = lf.get("px_per_s") or {}
+        whole = (lf.get("over_track") or {}).get("all")
+        return whole["median"] if whole else (per.get("all") or {}).get("median")
+
+    def against_blocks(self):
+        """The object's rate against the background read from whole blocks of frames (IDEAS GL7; method section 129;
+        Jacob, 2026-11-28, open question C2: "take the blocks' rate"): the layers step's `against_blocks` (its spread,
+        px/s, from `layers.over_blocks`) where the step found no motion pair by pair and its blocks of frames read the
+        background moving under a pattern fixed on the sensor across most of the track (`moved_under`'s `most`); else
+        None. Until 0.6.0 the rate there stayed the one as the camera held it, and only the words said the background
+        moved (PR41: 27 pixels a second as the camera held it, about 830 against the blocks). Where the blocks stand for
+        part of the track only (PR44: a pan of six seconds in fourteen), the rate stays the one as the camera held it.
+        A case file written before 0.6.0 has no such field, and reads as it did."""
+        under = self.moved_under()
+        ab = ((self.stages.get("layers") or {}).get("fields") or {}).get("against_blocks")
+        return ab if under and under["most"] and ab and ab.get("median") is not None else None
+
+    def blocks_said(self):
+        """The first line's two sentences after a rate against the blocks (`against_blocks`): how fast the background
+        crossed the picture, and why that was read from whole blocks of frames."""
+        under = self.moved_under()
+        return (f"The background behind it moved across the picture at about {under['px_per_s']:.0f} pixels a second, read "
+                "from whole blocks of frames. A pattern fixed on the camera's sensor hid that motion from the match between "
+                "single frames.")
 
     def ranged(self):
         """(R, how, assumed): the object's range where the case gives one -- given; else from a reference of known length
@@ -1068,19 +1472,44 @@ class Case:
         band = kf.get("band") or {}
         return band["v_end"][1] * (kf.get("square_per_px") or 1.0) / k if band.get("v_end") and k else None
 
+    def template(self):
+        """The camera stage's check of a template link's scale on the scene round the object (`camera.template_check`,
+        method section 120): dict(verdict, why, lo, hi, ...), or None for a track not followed by its own picture."""
+        return ((self.stages.get("camera") or {}).get("fields") or {}).get("template")
+
     def tau_reading(self):
-        """The flicker stage's tau reading for the object (`kinematics.tau_of`, method section 33): the track named
-        "object", else the first; None where the stage read none."""
+        """The object's tau reading (`kinematics.tau_of`, method section 33): for a track followed by its own picture, its
+        box's size as the camera stage read it against the scene round it (`template_tau`); else the flicker stage's, the
+        track named "object", else the first; None where neither read one."""
+        tc = self.template()
+        if tc:
+            return template_tau(tc)
         taus = (self.stages.get("flicker", {}).get("fields") or {}).get("tau") or {}
         return taus.get("object") or next(iter(taus.values()), None)
+
+    def focus_runs(self):
+        """Where the camera's focus changed on the object (`focus.hunting`, IDEAS AM6, method section 107): the camera
+        stage's runs of frames in which its image swells into a lens's disc and shrinks back, [] where it found none."""
+        return ((self.stages.get("camera") or {}).get("fields") or {}).get("focus") or []
+
+    def focus_said(self):
+        """The bottom line's sentences on the focus runs (AM6): [] where there are none."""
+        runs = self.focus_runs()
+        if not runs:
+            return []
+        where = ", ".join(f"{e['frames'][0]}-{e['frames'][1]}" for e in runs)
+        return [f"Its image swells into a round disc and shrinks back over frames {where}, as a lens draws a point out of focus.",
+                "That is most likely the camera's focus changing, not the object's size, so those frames are left out of its size."]
 
     def tau(self):
         """The object's tau where one is measured: the flicker stage's from its size along the track (route "looming"),
         else a `looming` in the kinematics fields (`kinematics.looming_fit`'s, given by a caller); dict(tau_s (positive
-        closing), tau_err_s, from) or None."""
+        closing), tau_err_s, from) or None. A size reading on a track where the camera's focus changed (`focus_runs`)
+        is not taken: its size changed with the lens, not the range (AM6)."""
         r = self.tau_reading()
-        if r and r.get("route"):
-            return {"tau_s": r["tau_s"], "tau_err_s": r.get("tau_err_s"), "from": r["route"]}
+        if r and r.get("route") and not self.focus_runs():
+            return {"tau_s": r["tau_s"], "tau_err_s": r.get("tau_err_s"), "from": r["route"],
+                    **({"stage": "camera"} if self.template() else {})}
         lm = (self.stages.get("kinematics", {}).get("fields") or {}).get("looming") or {}
         if lm.get("tau_last") is not None:
             band = lm.get("t_z_band")
@@ -1264,9 +1693,9 @@ class Case:
                    if dep and (kf.get("projective") or {}).get("fits") is False else
                    f"; its range changed by less than {pct(dep['rate_max_per_s'])} of itself a second (its speed along the "
                    "track held); with k, omega would bound θ" if dep else ""))
-        v_own = (kf.get("parallax") or {}).get("v_own")
+        v_own, v_by = self.camera_speed()
         if v_own is not None:
-            row("v_own", "platform speed", "constrained", f"{v_own:.0f} m/s", "given")
+            row("v_own", "platform speed", "constrained", f"{v_own:.0f} m/s", "given" if v_by == CAMERA_SPEED_BY else v_by)
         else:
             row("v_own", "platform speed", "missing", None, "not given")
         return rows
@@ -1292,14 +1721,14 @@ class Case:
         lo, hi, _ = self.range_bounds()
         ta = self.tau()
         key = (v, W, k, floor, R, R_assumed, lo, hi, kf.get("theta_deg"), (ta or {}).get("tau_s"), self.depth_rate_max(),
-               (kf.get("parallax") or {}).get("v_own"), kf.get("square_per_px"))
+               self.camera_speed()[0], kf.get("square_per_px"))
         if getattr(self, "_voi", (None, None))[0] != key:
             known_R = R is not None and not R_assumed
             self._voi = (key, value_of_information(
                 v * (kf.get("square_per_px") or 1.0), W, k=k, k_min=floor * 180.0 / math.pi if floor and k is None else None,
                 R=R if known_R else None, R_min=None if known_R else lo, R_max=None if known_R else hi,
                 theta_deg=kf.get("theta_deg"), tau_s=(ta or {}).get("tau_s") if kf.get("theta_deg") is None else None,
-                rate_max=self.depth_rate_max(), v_own=(kf.get("parallax") or {}).get("v_own")))
+                rate_max=self.depth_rate_max(), v_own=self.camera_speed()[0]))
         return self._voi[1]
 
     def _ledger(self):
@@ -1380,6 +1809,30 @@ class Case:
         except (ValueError, IndexError):
             return None
 
+    def clock_said(self):
+        """The clip's clock, under the file's line (method sections 100-101), where it is not what the header says or the
+        frames hold fewer pictures than frames: "The header says 30 frames a second, but the frames come 25 times a
+        second. They hold about 24 different pictures a second: one frame in 25 repeats the one before." None on every
+        other clip, whose report is as it was."""
+        from .clip import _rate_said
+        c = self.clip or {}
+        ck = c.get("clock")
+        pic = ((self.stages.get("survey") or {}).get("fields") or {}).get("pictures")
+        if not ck and not pic:
+            return None
+        rate = _rate_said(ck["rate"] if ck else c["fps_exact"])
+        if ck:
+            said = ((f"The frames come {rate} times a second on average, as the header says, each at its own time."
+                     if ck["rate"] == ck["header"] else
+                     f"The header says {_rate_said(ck['header'])} frames a second, but the frames come {rate} times a second"
+                     + (" on average, each at its own time." if ck["kind"] == "uneven" else ".")))
+            if pic:
+                said += (f" They hold about {pic['pictures']:.0f} different pictures a second: one frame in {pic['every']:.0f} "
+                         "repeats the one before.")
+            return said
+        return (f"The frames come {rate} times a second, and they hold about {pic['pictures']:.0f} different pictures a "
+                f"second: one frame in {pic['every']:.0f} repeats the one before.")
+
     def segment_said(self, measured=True):
         """The segment of the video the person chose, in the video's time as the segment step shows it and in frames,
         and the frames measured where they were fewer (and `measured`): the part round the object's track (an object is
@@ -1404,15 +1857,20 @@ class Case:
 
     def computed_on_said(self):
         """The line under the report's heading where a graphics card took part in the measuring. Its arithmetic agrees
-        with the CPU's to a part in a million, but a number read from many pairs' threshold decisions can differ: on the
-        fourteen reference cases 11 of 31 objects printed a different number and none a different word (2026-11-14,
-        method section 52, IDEAS.md G9; Jacob chose to say so)."""
+        with the CPU's to a part in a million, and since 0.6.0 its matching of templates between frames gives the CPU's
+        numbers exactly (`forensics.EXACT`: the peak's numbers exact on both, method section 133, IDEAS.md G9.2; until
+        then a template whose numbers lay within their rounding of a decision was matched again by the CPU's
+        arithmetic, `forensics.AGREE`, method section 74), and a box with no picture is matched by neither
+        (`forensics.FLAT`; IDEAS.md G9). The census is the maintainer's words (decision 8,
+        2026-11-19): on the fifteen reference case files and PR49's stretch, 33 objects measured on the card and on the
+        CPU from the same code, no printed word, verdict or number differed, with the shake test's inverse slope given
+        to three figures (decision 7); fields kept in the case file can differ slightly, most in later digits, a jitter term
+        near zero by 14 % (method section 74 has the jobs). Split in two and "slightly" by his word of 2026-11-19. Before G9 (2026-11-14, fourteen files): 11 of 31 objects printed a different number, none a word."""
         return (f"The steps that compare one frame with another were computed on a graphics card, {self.computed_on}. "
-                "Its arithmetic agrees with the CPU's to about one part in a million. "
-                "A number built from many yes-or-no decisions, such as the share of frame pairs in which the scene held "
-                "still, can still differ. A decision close to its threshold can fall one way on the card and the other "
-                "way on the CPU. Such a number usually differs in its last digit. In tests on 31 objects, 11 showed a "
-                "difference like this, and none differed in a word or a verdict. "
+                "Where those steps find how far each small patch of a frame moved, the card's numbers are the CPU's exactly. "
+                "Its other arithmetic agrees with the CPU's to about one part in a million. "
+                "In tests on 33 objects, the card's reports showed the same words, verdicts and numbers as the CPU's. "
+                "Numbers kept in the case file can differ slightly. "
                 "`mcdonald --gpu none run ...` measures on the CPU.")
 
     def older_said(self):
@@ -1597,13 +2055,16 @@ class Case:
         sentence? This should be for all verdicts"). It is the finding the label rests on, with its number: the beat where
         a bird is named, else how the object moved -- its speed where one is given or bounded, how fast it crossed the view
         where only that is known, its rate in the picture where nothing more is -- and, where no motion was measured, the
-        first of what was. The headline's other sentences (the look-alikes, a feature that moves with it, what integrity
-        found, the size at a distance) are the full report's. At most `IN_SHORT_WORDS` words."""
+        first of what was. Before all of them, an integrity check that flags the object as possibly added to the video
+        (since 0.6.0: handoff-tune decision 12, Jacob's "yes" to open question B8), whatever the label. The headline's
+        other sentences (the look-alikes, a feature that moves with it, integrity's pass, the size at a distance) are the
+        full report's. At most `IN_SHORT_WORDS` words."""
         return self._concluded()[2]
 
     def _concluded(self):
         """(label, headline, the one short sentence): `conclusion` and `in_short`, made together so that the short
-        sentence is always about what the label says."""
+        sentence is always about what the label says -- or, before it, the warning that the object may have been added
+        to the video."""
         from .stages import SHEET_PROVISIONAL
         st = lambda name, part: self.stages.get(name, {}).get(part) or {}
         kf, ff, tf = st("kinematics", "fields"), st("flicker", "fields"), st("tether", "fields")
@@ -1622,6 +2083,7 @@ class Case:
         bar = kf.get("scale_bar_m_per_s")            # from a reference object of known size: no FOV, no range
         bits = []                                    # each a run of whole sentences
         moved, named, also = None, None, []          # the card's one sentence: how it moved, the beat that names a bird, the rest
+        flag = None                                  # ... or before them all, an integrity check's flag (B8)
         here = self.at_the_distance() if speed is not None else None
         limit = self.at_the_farthest() if speed is None else None
         if here is not None:                         # a scale and a distance: its size there, and the least speed
@@ -1649,9 +2111,14 @@ class Case:
             moved = self.at_each_distance(short=True)
         elif rate is not None:                       # what is missing is said in the paragraph under it, once
             moved = f"The object moved about {rate:.0f} pixels a second {against}."
+            guard = self.nothing_behind()             # the hand-held guard (AM4)
             bits.append(moved
-                        + (" " + self.not_against_said() if against == self.AS_HELD else "")
+                        + (" " + self.guard_head() if guard else
+                           " " + self.not_against_said() if against == self.AS_HELD else
+                           " " + self.blocks_said() if self.against_blocks() else "")
                         + " Its real speed and size cannot be found from this video alone.")
+            if guard:                                # the card's one sentence says it too: the rate alone would read as its flight
+                moved = self.guard_short(rate)
         beats = own_beats(ff)
         hypothesis = False
         # a bird is named only from a beat that comes back -- the whole track beats, or windows apart agree (the headline
@@ -1720,6 +2187,7 @@ class Case:
                             f"the video: {', '.join(flagged)}.")
                 also.append(f"{len(flagged)} integrity check{'s flag' if len(flagged) != 1 else ' flags'} it as possibly "
                             "added to the video.")
+                flag = also[-1]                       # the card's one sentence, whatever the label (B8, below)
             elif passed:
                 bits.append("The integrity checks that could decide find it behaves like the rest of the camera's picture.")
                 also.append(bits[-1])
@@ -1729,7 +2197,10 @@ class Case:
         if not bits:
             return "No conclusion", "Nothing was measured about the object.", "Nothing was measured about the object."
         head = " ".join(bits)
-        short = named or moved or also[0]             # one of the three is there wherever `bits` is
+        # an integrity check that flags the object as possibly added to the video is the card's one sentence, whatever the
+        # label: nothing else on the card matters as much if it may not be in the scene at all (handoff-tune decision 12;
+        # Jacob, 2026-11-28, open question B8: "yes"; method section 130). Else a bird named, how it moved, or the rest
+        short = flag or named or moved or also[0]     # one of them is there wherever `bits` is
         if hypothesis:
             return BIRD, head, short
         # a speed on the screen and no m/s is no physical conclusion, whatever the headline says beside it: a companion,
@@ -1750,23 +2221,62 @@ class Case:
         return ("Tentative conclusion" if tentative else "Conclusion"), head, short
 
     @staticmethod
+    def group_places(gf):
+        """How the report's group sentences read a group (IDEAS RG3; method section 129; Jacob, 2026-11-28: "places"):
+        from the groups stage's `places` reading where it made one (method section 60) -- "keep" where the members keep
+        their places, "flock" where they wander and nothing says one rigid body turning would do that, "turns" where
+        they wander and that is not ruled out (`places.one_body_not_ruled_out`: fewer than five members, or the other
+        reading did not say several), "cannot" where the reading could not say -- and, in a case file from before that
+        reading (2026-11-13), from `rigid` as before ("keep", "flock" or None). None for one object, and for a group
+        neither reading was made of. Until 0.6.0 the sentences read `rigid`, which on drawn formations carrying the
+        detector's real errors was "neither" for 29 % of them, and called 8-14 % of turning rigid bodies a flock."""
+        gf = gf or {}
+        if not gf.get("several"):
+            return None
+        pl = gf.get("places")
+        if not isinstance(pl, dict) or not pl.get("outcome"):
+            return {True: "keep", False: "flock"}.get(gf.get("rigid"))
+        if pl["outcome"] == PLACES_KEEP:
+            return "keep"
+        if pl["outcome"] == PLACES_WANDER:
+            return "turns" if pl.get("one_body_not_ruled_out") else "flock"
+        return "cannot"
+
+    @staticmethod
     def flame_said(flame, several, gf):
         """The bottom line's sentences for beats inside a flame's band (FLAMES): a sky lantern's flame puffs at 4.7-8.7 Hz,
         a bundle of candles flickers near 10, each with its own phase, so neither the beat nor the members being out of
-        step tells a flame from a wingbeat. What can, here, is the group (`groups`' `rigid`): lanterns let go together
-        drift on one wind and keep their places; a flock rearranges (PR135's six: 16 px, against 0.1 for a drone show).
-        For one object, or a group whose rigidity was not read, the sentences say that nothing here decides it."""
+        step tells a flame from a wingbeat. What can, here, is the group (`group_places`: the groups stage's `places`
+        reading since 0.6.0, its `rigid` before): lanterns let go together drift on one wind and keep their places; a
+        flock rearranges (PR135's six: 16 px, against 0.1 for a drone show). One rigid body that turns changes its
+        members' distances in the picture too, and where that is not ruled out the sentence says so. For one object, or
+        a group whose places were not read, the sentences say that nothing here decides it."""
         s = (("Those beats are" if len(flame) > 1 else "That beat is") + " also the rate at which a flame flickers: a sky "
              "lantern puffs 4.7 to 8.7 times a second, and a bundle of candles flickers near 10. A flame keeps a rhythm of its "
              "own too, so " + ("being out of step cannot tell a flame from a wingbeat. " if several else
                                "the beat cannot tell a flame from a wingbeat. "))
-        rigid = (gf or {}).get("rigid") if (gf or {}).get("several") else None
-        if rigid is False:
+        shape = Case.group_places(gf)
+        if shape == "flock":
             return s + "The group does not keep its shape. A flock rearranges, while lanterns drifting on one wind would keep their places."
-        if rigid is True:
+        if shape == "turns":
+            return s + ("The group's shape changes in the picture, while lanterns drifting on one wind would keep their places. "
+                        "One rigid body that turns would change it too.")
+        if shape == "keep":
             return s + "The group keeps its shape, as lanterns drifting on one wind would, so a flame is not ruled out."
+        if shape == "cannot":
+            return s + "Whether the group keeps its shape cannot be told, and nothing else here decides it."
         return s + ("Whether the group keeps its shape was not read, and nothing else here decides it." if several else
                     "Nothing here decides it for one object. Its height, its heat or its drift with the wind would.")
+
+    @staticmethod
+    def group_row_said(gf):
+        """The end of the checklist's "Is it a single object?" row for a group (`group_places`): how its members keep or
+        change their places, and where one rigid body that turns is not ruled out, that it would look the same. Nothing
+        where the places could not be told or were not read."""
+        return {"keep": ", keeping their places as the parts of one body would",
+                "flock": ", changing places as a flock does",
+                "turns": ", changing places as a flock does, though one rigid body that turns would look the same"}.get(
+                    Case.group_places(gf), "")
 
     @staticmethod
     def rotor_said(rotor, several):
@@ -1780,9 +2290,10 @@ class Case:
                    ([f"the light that beats sits {r['offset_px']:.1f} pixels off its middle"] if "off its middle" in marks else [])
             s = (name.capitalize() + ": " if several else "") + " and ".join(bits) + ", as a helicopter's rotor does."
             out.append(s[0].upper() + s[1:])
-        return (" ".join(out) + " In a labelled infrared set, 6 of 8 helicopters whose beat would have named a bird showed this, "
-                "against 1 of 50 birds. It is a reading beside the conclusion, not a test, until it is held to helicopters it "
-                "was not chosen on.")
+        h, b = ROTOR_RECORD["helicopters"], ROTOR_RECORD["birds"]
+        return (" ".join(out) + f" In a labelled infrared set, {h[0]} of {h[1]} helicopters whose beat would have named a bird "
+                f"showed this, against {b[0]} of {b[1]} birds whose beat did. It is a reading beside the conclusion, not a test, "
+                "until it is held to helicopters it was not chosen on.")
 
     @staticmethod
     def beside_the_beat_said(ff, beats):
@@ -1888,16 +2399,19 @@ class Case:
         return [f"Its real speed needs {n} quantities this video does not give.",
                 "These are " + ", ".join(xs[:-1]) + " and " + xs[-1] + "."]
 
-    def track_said(self):
+    def track_said(self, motion=True):
         """What the track says with no range, field of view or camera's speed (method section 33), as the paragraph's
         sentences: the turn, the straight-line test, the time to reach the camera from its size, and what the video
         allows. The plain counterpart of `survives`, whose technical sentences the kinematics stage keeps; written from
-        the same fields (sciencespeak, 2026-11-07)."""
+        the same fields (sciencespeak, 2026-11-07). `motion` False (the hand-held guard, `nothing_behind`): only what
+        its size says, since its path in the picture is the camera's and the object's together."""
         from .kinematics import BOUND_WORDS
         from .projective import TILT_OWN, TILT_STRAIGHTER
         kf = self.stages.get("kinematics", {}).get("fields") or {}
-        tn, pj = kf.get("turn") or {}, kf.get("projective") or {}
-        S, defined = [], []
+        tn, pj = (kf.get("turn") or {}, kf.get("projective") or {}) if motion else ({}, {})
+        # a still camera given (section 131): said first, and the camera's own motion is then no longer one of the ways
+        # a path bends or misses a straight line (`still`)
+        S, defined, still = self.still_said(), [], self.still_holds()
 
         def jitter():                                # the glossary's term, defined where it first appears
             if defined:
@@ -1917,7 +2431,8 @@ class Case:
             c = like(tn["r_turn_over_D"])
             if c:
                 S.append(f"For comparison, {c[0]} turns on about {c[1]} of its widths.")
-            S.append("It is a turn, or the camera's own motion while it followed the object.")
+            S.append("It is the object's own turn, since the camera stood still." if still else
+                     "It is a turn, or the camera's own motion while it followed the object.")
         elif tn:
             r, taken = tn.get("r_turn_over_D"), bool(tn.get("lens"))
             if tn.get("turned"):
@@ -1931,13 +2446,14 @@ class Case:
                     S.append(f"For comparison, {c[0]} turns on about {c[1]} of its widths.")
                 S.append(f"The turn may be tilted toward or away from the camera, so its true radius is {TILT_OWN[0] * r:,.0f} to "
                          f"{TILT_OWN[1] * r:,.0f} body widths, nine times in ten.")
-                S.append("A straight line at a steady speed draws a straight track at any range, so this is a turn, or the "
-                         "camera moving sideways" + ("." if taken else ", or the lens."))
+                S.append("A straight line at a steady speed draws a straight track at any range, so this is a turn"
+                         + ("" if still else ", or the camera moving sideways") + ("." if taken else ", or the lens."))
             elif tn.get("bent"):
                 S.append(f"Over the {tn['length_px']:.0f} pixels its track spans, the middle of the path sits about "
                          f"{tn['sagitta_px']:.1f} pixels off the straight line between its ends: a turn whose radius is about "
                          f"{r:,.0f} times the object's width.")
-                S.append("That is a hair off straight, as easily the camera's" + ("" if taken else " or the lens's")
+                S.append("That is a hair off straight: nothing that manoeuvres flies that straight." if still and taken else
+                         "That is a hair off straight, as easily the " + ("lens's" if still else "camera's" + ("" if taken else " or the lens's"))
                          + " as the object's: nothing that manoeuvres flies that straight.")
             else:
                 low = tn.get("r_turn_over_D_low")
@@ -1954,7 +2470,8 @@ class Case:
         if pj and pj.get("closing") is not None and pj.get("fits") is False:
             S.append("A straight line at a steady speed follows the track's trend, but misses the track itself by "
                      f"{pj['misfit']:.0f} times {jitter()}.")
-            S.append("The camera's motion, or the object's own, is in it, so the track gives no time to reach the camera.")
+            S.append("The object's own motion is in it, so the track gives no time to reach the camera." if still else
+                     "The camera's motion, or the object's own, is in it, so the track gives no time to reach the camera.")
             if pj.get("depth"):
                 S.append(f"If its trend is a straight flight at a steady speed, its distance changed by less than "
                          f"{pct(pj['depth']['rate_max_per_s'])} a second.")
@@ -1965,6 +2482,10 @@ class Case:
                      f"It passed the camera {-T:.2f} s before its first frame.")
             S.append(f"Its speed is then about {pj['v_over_R']:.2f} times its range at the last frame, each second"
                      + (f", at {pj['psi_deg']:.0f}° to the line of sight." if pj.get("psi_deg") is not None else "."))
+            tc = self.template() or {}
+            if tc.get("verdict") in ("not measured", "partly"):     # its picture grew, a zoom not told from an approach (section 120)
+                S.append(f"But its picture also grew {tc['hi'] / tc['lo']:.1f} times, and whether the camera zoomed is not measured. "
+                         "A zoom draws the same path, spreading out from the middle of the picture.")
         elif pj and pj.get("closing") is False:
             S.append("The track fits a straight line at a steady speed across the line of sight, with no closing seen.")
             if pj.get("depth"):
@@ -1974,7 +2495,7 @@ class Case:
         elif pj:
             S.append("Neither a straight line at a steady speed nor a steady speed across the picture fits the track as well as "
                      "a smooth curve does.")
-            S.append("So the object did not move in a straight line at a steady speed, unless the camera moved.")
+            S.append("So the object did not move in a straight line at a steady speed" + ("." if still else ", unless the camera moved."))
         got = pj.get("lens_could") if pj else None
         if got and got.get("fits") and got["rms_px"] < pj["rms_quad"]:
             S.append(f"A lens that moves the frame's corner {100 * abs(got['corner']):.0f} % {'in' if got['corner'] < 0 else 'out'} "
@@ -1997,6 +2518,8 @@ class Case:
                 S.append(f"Its path, read alone, puts that at {abs(pj['T']):.2f} s"
                          + ("." if agree is None else ", which agrees." if agree else
                             ", which does not agree, so the two cannot both be a straight line at a steady speed."))
+        if not motion:                                 # the hand-held guard: what the region, the envelopes and the opener rest on is
+            return S                                   # the path in the picture, the camera's and the object's together
         reg = self.admissible()
         if reg and not reg.get("empty"):
             words = dict(BOUND_WORDS, **{"speed cap": "where the speed cap meets its turn rate"})
@@ -2015,7 +2538,8 @@ class Case:
         from . import envelopes                        # the two readings against the class table, where each has power (section 61)
         S += envelopes.lengths_plain(self.body_lengths()) + envelopes.load_plain(kf.get("load_curve"))
         if S:
-            S.insert(0, "The track still says something without the range, the field of view or the camera's own speed.")
+            S.insert(0, "The track still says something without the range or the field of view." if still else
+                     "The track still says something without the range, the field of view or the camera's own speed.")
         return S
 
     # the event study's verdict in the paragraph (method section 51), after the sentence that dates the change
@@ -2082,7 +2606,8 @@ class Case:
         lf = st("layers", "fields")
         com = st("comotion", "result")
         integ = st("integrity", "result")
-        RELATIVE = "It is a relative speed: it already includes the camera's own motion."
+        RELATIVE = ("The camera stood still, as given, so that speed is the object's own, not partly the camera's."   # section 131
+                    if self.still_holds() else "It is a relative speed: it already includes the camera's own motion.")
 
         if "track" in self.stages and not self.stages["track"]["result"]:
             L += ["No object was tracked, so nothing here measures one.", "What follows describes the video."]
@@ -2095,7 +2620,11 @@ class Case:
         v = kf.get("v_px_per_s", self._num(kin.get("v_px")))
         not_uniform = (not kf["uniform"]) if "uniform" in kf else str(kin.get("uniform_motion", "")).startswith("NO")
         still = self.behind_held_still()
-        if still and (against or (lf.get("tracked") and per.get("all"))):   # no rate against a background that held still
+        if lf.get("tracked") and self.against_blocks():   # against the background whole blocks of frames read (method 129)
+            L.append(f"Against the background, the object moves about {self.rate()[0]:.0f} pixels a second, its typical speed over "
+                     "each second inside the blocks of frames that read it.")
+            L += self.held_still_said()
+        elif still and (against or (lf.get("tracked") and per.get("all"))):   # no rate against a background that held still
             L.append(f"The object moves about {self.rate()[0]:.0f} pixels a second in the picture, its typical speed over each "
                      "second of the track.")
             L += self.held_still_said()
@@ -2201,7 +2730,7 @@ class Case:
                 w = f"{om:.2f}" if om >= 0.1 else f"{om:.2g}"          # a slow turn keeps two figures, not "0.00"
                 L.append(f"With the scale, the object turns across the view at {_deg(om)} a second ({w} radians a second) "
                          f"{against_ or 'across the picture'}.")
-                if self.behind_held_still():
+                if self.behind_held_still() and not self.against_blocks():
                     L += [f"At a distance of R meters, it would move {w} × R meters a second across the line of sight, "
                           "relative to where the camera pointed.",
                           ("The background moved behind it and could not be followed from frame to frame, so its motion against the "
@@ -2229,9 +2758,15 @@ class Case:
             if missing:
                 L += self._missing_said(missing)
 
-        L += self.track_said()
-        L += self.models_plain()
-        L += self.breaks_said()
+        sky = self.stars_said()                      # the stars as the background, where `run` asked them (decision 7)
+        if self.nothing_behind():                    # the hand-held guard (AM4): the path is the camera's and the object's
+            L += ([NOTHING_FOLLOWED] + sky if sky else [NOTHING_BEHIND]) + [NOT_READ] + self.track_said(motion=False)
+        else:
+            L += sky
+            L += self.track_said()
+            L += self.models_plain()
+            L += self.breaks_said()
+        L += self.focus_said()                       # the camera's focus changing on it (AM6): nothing where it did not
 
         ff = st("flicker", "fields")
         beats = own_beats(ff)
@@ -2350,12 +2885,28 @@ class Case:
         # and the row of the object's motion "Can't tell", in the words it has where a track crossed a moving background
         under = self.moved_under()
         camera_still, camera_moved = still is not None and still >= 0.9 and not under, still is not None and still <= 0.1
+        # the hand-held guard (AM4, `nothing_behind`): a phone's or a consumer camera's clip with no motion of the background
+        # to set the object's against answers "Can't tell" to both the camera's row and the object's motion, never a "Yes"
+        # from blocks of frames that read it moving on part of the track only (clip A: 3 of 7), which the bottom line
+        # would then contradict. Every other case is as it was.
+        guard = self.nothing_behind()
+        held_said = None                                # the camera row's words where the picture held still (decision 8, below)
         if still is not None:
             longer = hs.get("again_over_frames") or hs.get("over_frames")
             zooms = [z for z in (st("camera").get("zoom_steps") or []) if z.get("applied", True)]
             zoom = ("; the picture zoomed " + {1: "once", 2: "twice"}.get(len(zooms), f"{len(zooms)} times")) if zooms else ""
+            tc = st("camera").get("template") or {}
+            if tc.get("taken_out"):                      # the object's own picture and the scene round it (method section 120)
+                zoom += f". The camera zoomed {tc['hi'] / tc['lo']:.1f} times: the object and the scene round it grew together"
             both = "a camera following it over an empty sky and a still camera over a slow scene both give"
-            if under:
+            if held and not under:                    # the camera row's words, and the first line's (HELD_STILL_SAID)
+                held_said = ("the picture behind it held still on screen" if camera_still else
+                             f"the picture behind it held still on screen in {still:.0%} of the frame pairs")
+            if under and guard:
+                add("camera", "layers", CANT, f"the frame pairs found nothing behind the object to follow, and only {under['read']} of "
+                                              f"{under['blocks']} blocks of frames read a motion (about {under['px_per_s']:.0f} pixels a "
+                                              "second): on a phone's or a consumer camera's video, too little to say the camera moved" + zoom)
+            elif under:
                 add("camera", "layers", YES, (f"the background moved across the picture at about {under['px_per_s']:.0f} pixels a second, read from "
                                               "whole blocks of frames under a pattern fixed on the camera's sensor" if under["most"] else
                                               f"the background moved across the picture for at least part of the track: {under['read']} of "
@@ -2373,16 +2924,33 @@ class Case:
                 add("camera", "layers", PARTLY, f"the picture held still in {still:.0%} of the frame pairs over {longer} frames, and moved in the rest" + zoom)
         elif "layers" in self.stages and npw("layers"):
             add("camera", "layers", CANT, "the background could not be followed: too little texture in it, or too few frames")
+        if rows and rows[-1]["key"] == "camera" and self.still_camera():
+            rows[-1]["said"] += self.still_clause()     # a person's word beside what the pixels say (section 131)
 
         # the object's motion
         rate, against = self.rate()
         kf = st("kinematics")
-        if rate is not None:
-            if (against == "across the picture" and (camera_moved or under)) or (against == self.AS_HELD and under):
+        by_stars = self.stars_row()                         # the stars as the background, where `run` asked them (decision 7)
+        if by_stars:
+            add("moves", "stars", *by_stars)
+        elif rate is not None:
+            if guard:                                       # the hand-held guard (AM4): no "Yes" for the camera's and its motion together
+                add("moves", "layers" if against == self.AS_HELD else "kinematics", CANT,
+                    f"about {rate:.0f} pixels a second across the picture, but nothing behind it could be measured against: that is "
+                    "the camera's motion and the object's together")
+            elif (against == "across the picture" and (camera_moved or under)) or (against == self.AS_HELD and under):
                 add("moves", "kinematics", CANT, f"it moves about {rate:.0f} pixels a second across the picture, but so did the background, "
                                                  "and its rate against the background was not measured")
+            elif held_said and against != "against the background" and round(rate):
+                # the camera row's "Can't tell" for a picture that held still (a sensor holding its target, or a still
+                # camera over a slow scene), and this row in its words: never a "Yes ... across the picture, which held
+                # still" beside it (Jacob, 2026-11-22, the amateur handoff's decision 8; handoff-tune decision 5: PR169)
+                add("moves", "layers" if against == self.AS_HELD else "kinematics", CANT,
+                    f"about {rate:.0f} pixels a second across the picture, but {held_said}, so its motion against the "
+                    "background is not measured")
             else:
-                where = ("against the background" if against == "against the background" else
+                where = ("against the background, read from whole blocks of frames" if self.against_blocks() else
+                         "against the background" if against == "against the background" else
                          "across the picture, which held still" if camera_still else "across the picture")
                 add("moves", "layers" if against == "against the background" else "kinematics", YES if round(rate) else NO,
                     f"about {rate:.0f} pixels a second {where}" if round(rate) else f"under half a pixel a second {where}")
@@ -2395,7 +2963,8 @@ class Case:
                 bends, loops = bool(tn.get("turned")), tn.get("how") == "ellipse"
                 path = ("it loops" if loops else "its path bends" if bends else "its path is a hair off straight" if tn.get("bent")
                         else "its path is straight" if tn else "")
-                camera = " (the camera moved, so some of this may be its motion)" if camera_moved else ""
+                camera = (" (the camera moved, so some of this may be its motion)" if camera_moved else
+                          " (in the picture: the camera's motion and the object's together)" if guard else "")
                 if band["constant"] and not bends and not loops:
                     add("straight", "kinematics", YES, f"its speed held to within ±{band['band_err_px_per_s']:.0f} pixels a second"
                                                        + (f", and {path}" if path else ""))
@@ -2407,13 +2976,16 @@ class Case:
                                                       + (f", and {path}" if bends or loops else f", though {path}" if path else "") + camera)
         ta, tr = self.tau(), self.tau_reading()
         dep = pj.get("depth")
+        unknown = (self.template() or {}).get("verdict") in ("not measured", "partly")
         if ta:
             t = ta["tau_s"]
-            add("closing", "flicker" if ta.get("from") == "looming" else "kinematics", YES,
+            add("closing", ta.get("stage") or ("flicker" if ta.get("from") == "looming" else "kinematics"), YES,
                 f"coming closer: its size grows along the track as a straight approach would; it would reach the camera's distance "
                 f"about {abs(t):.1f} s after its last frame" if t > 0 else
                 f"going away: its size shrinks along the track as a straight retreat would; it was at the camera's distance about "
                 f"{abs(t):.1f} s before its last frame")
+        elif unknown:                                   # its picture grew, by a zoom or an approach not told apart (section
+            add("closing", "camera", CANT, tr["said"])  # 120): a path that spreads out from the middle is either one too
         elif pj.get("closing") is True and pj.get("fits"):
             add("closing", "kinematics", YES, f"its path fits a straight approach: it would reach the camera's distance about {abs(pj['T']):.1f} s "
                                               "after its last frame" if pj["T"] > 0 else
@@ -2421,6 +2993,11 @@ class Case:
         elif dep and pj.get("closing") is False and pj.get("fits"):
             add("closing", "kinematics", NO, f"not by more than {pct(dep['rate_max_per_s'])} of its distance a second, if it flew straight at a steady "
                                              "speed, which its track fits")
+        elif self.focus_runs() and tr:                  # its size changed with the lens (AM6): no approach is read from it
+            add("closing", "camera", CANT, "its image swelled and shrank back, most likely as the camera's focus changed, so its "
+                                           "size says nothing of an approach or a retreat")
+        elif tr and tr.get("said"):                     # a box followed by its own picture (method section 120)
+            add("closing", "camera", CANT, tr["said"])
         elif tr and tr.get("why"):
             why = tr["why"]
             add("closing", "flicker", CANT, "its size held along the track, so no approach or retreat shows in it" if why.startswith("its size held") else
@@ -2506,8 +3083,7 @@ class Case:
             if gf["several"]:
                 n = gf.get("members_followed") or gf.get("member_tracks")
                 add("single", "groups", NO, (f"{n} objects move together" if n else "several objects move together")
-                    + (", keeping their places as the parts of one body would" if gf.get("rigid") is True else
-                       ", changing places as a flock does" if gf.get("rigid") is False else ""))
+                    + self.group_row_said(gf))
             else:
                 add("single", "groups", YES, "one point on most frames; nothing moves with it as a group")
         tt = st("tether")
@@ -2740,7 +3316,9 @@ class Case:
             w = controls.weigh(b["kind"], rule, BIRD_FLOOR)
             flock = b["kind"] == "named" and "members" in b["said"]
             lead = ("Its members each beat at a wingbeat's rate, out of step with one another." if flock else self.BEAT_LEAD[b["kind"]])
-            if b["kind"] in self.UNDECIDED:
+            if self.consumer():                      # AM5: the labelled set is thermal infrared from other cameras, not this
+                weight, said = "none", OTHER_CAMERAS     # population (its numbers are kept; they are not a weight here)
+            elif b["kind"] in self.UNDECIDED:
                 weight, said = "none", (controls.said(w) if w["weight"] in ("none", "no power") else
                                         f"On {controls.SET}, such answers were about {controls._times(w['lr'])} times as common on "
                                         f"{'birds' if w['lr'] > 1 else controls.OTHERS} as on {controls.OTHERS if w['lr'] > 1 else 'birds'}, "
@@ -2850,6 +3428,9 @@ class Case:
             fps = (self.clip or {}).get("fps") or kf.get("fps")
             frames = ((self.stages.get("track") or {}).get("fields") or {}).get("frames")
             why += controls.inside(fps=fps, frames=frames, flock=len(named) > 1)
+            if self.consumer():                      # AM5: the set it is weighed on is not this kind of video
+                why.append("the labelled tracks it is weighed on are thermal infrared video from other cameras, not a phone's or a "
+                           "consumer camera's")
         elif label in (SUBSONIC, SUPERSONIC, ANGLE_NEEDED, INDETERMINATE):
             if any(r_["symbol"] == "k" and r_["status"] == "assumed" for r_ in self.ledger()):
                 why.append("the field of view it rests on is a guess")
@@ -2936,6 +3517,9 @@ class Case:
             L.append(f"`{self.video.split('/')[-1]}`, {c['width']}x{c['height']}, "
                      f"{c['fps_exact']} fps ({c['fps']:.3f}). Generated by mcdonald {__version__}.")
             L.append("")
+            said = self.clock_said()
+            if said:
+                L += [said, ""]
         if c.get("planted"):                         # a video `mcdonald plant` wrote: said before anything measured on it
             from .plant import said as planted_said
             L += [f"> {planted_said(c['planted'])}", ""]
@@ -2946,6 +3530,8 @@ class Case:
         from .stages import SHEET_PROVISIONAL        # the one note that qualifies every number: kept where it is seen
         if SHEET_PROVISIONAL in self.notes:
             L += [f"> {SHEET_PROVISIONAL}", ""]
+        if self.copy_said():                         # a consumer camera's copy with no record: what to ask for (AM7)
+            L += [f"> {self.copy_said()}", ""]
         if self.made_one:                            # several found objects, one on someone's say: on the report's face too
             said = made_one_said(self.made_one)
             L += ["> " + " ".join([f"**{said[0]}**"] + said[1:]), ""]
@@ -2967,6 +3553,9 @@ class Case:
             for f in pics:
                 L += [f"![{Path(f).stem}]({quote(Path(f).name)})", ""]
                 said = next((c for end, c in FIGURE_CAPTIONS if Path(f).stem.endswith(end)), None)
+                if said and Path(f).stem.endswith("_controls") and self.consumer():   # AM5: not this clip's population
+                    said += (" The labelled tracks are thermal infrared video from other cameras, so this object's place among "
+                             "them carries no weight.")
                 if said:
                     L += [f"*{said}*", ""]
                 if Path(f).stem.endswith("_controls") and self.screened():

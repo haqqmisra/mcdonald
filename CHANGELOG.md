@@ -28,7 +28,697 @@ clock), and says so. A sound encoded again with a span silenced (ffmpeg's neares
 to be encoded again: the check counts the replaced coded frames away from the muted span, and calls differences
 outside it the decoder's noise only when there are none. New suite `test_redact` (48 checks, portable).
 
-## Unreleased: `mcdonald audio` for its methods paper (branch `audio-paper`, 2026-11-22 to 2026-11-23)
+## 0.6.0 (2026-12-02)
+
+Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind
+test, the size, the speed and the beat. Footage of known objects goes in by one route and is run blind, AARO's resolved
+cases first. Find lists one object once more often, and tests a join a person makes. A report reads an object's rate
+against the background where whole blocks of frames show it, gives a beat's place among the PURSUE videos' own
+backgrounds, and takes "the camera stood still" as something known. A graphics card now gives the CPU's numbers
+exactly. `mcdonald audio` reads a sound track's history, as its methods paper describes. Seven phone clips taught the
+package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every change to what a report says was chosen
+by the maintainer (docs/open-questions.md).
+
+
+- **Fixed: with ffmpeg 8 or later, a phone's copy was not said to be one** (found by the Windows test run, whose
+  ffmpeg is 9.1). A QuickTime file can hold its creation time twice, in its header and as a tag. ffprobe 8 and later
+  join the two with a ";", and the time could not then be read, so the sentence that the file was written hours after
+  the phone's own time went missing. The first time that reads is now taken. ffmpeg 7 and earlier gave one time, and
+  read as before.
+- **`rank`'s table of known objects made again with this release's batch** (method section 64). It now holds 344 of
+  the labelled infrared set's 432 objects, where it held 309, and each class still calls 5 % or so of its own members
+  unlike it at the 5 % level, as a fair class should. Two ordinary balloons from AARO's cases now come out unlike every
+  class, each judged by the drones alone at the edge of their width range (IDEAS RK1).
+- **Find, on labelled clips it was never developed on** (the benchmark's held-out third, read once at this release;
+  method section 78). On 138 objects in 119 infrared clips, Find's first row is on the object 109 times, where 0.5.11
+  had 94 (68 % to 79 %), and it lands on nothing half as often. On 119 objects in 95 visible clips the first row is
+  unchanged (88), and it lands on nothing about a quarter more often.
+- **One route in for videos of known objects** (`tools/known_set.py`, `tools/known_set.sbatch`, `tools/known_sets/`;
+  method section 123; IDEAS.md KS1-KS4; ROADMAP 0.6 item 2). A set of videos whose objects are known now goes in by
+  one route, in five steps. First comes a table of truth. It says what each object is and where that answer comes
+  from, which file is its video, and what is known of its range, size and speed. The table also fixes the rule a
+  report is scored by, before anything is run. Second, a seal sets a part of the set aside before anyone looks, and
+  fixes the table. That part is run and scored once, at a release; the tool writes down that one reading and refuses a
+  second. Third, each video is run blind, by the window's one press from the command line. Fourth, a person judges
+  from Find's pictures which object each run followed, without the answers. Last, a scorecard reads the reports back,
+  with nothing measured again. AARO's resolved cases are the first set through the route, and their scorecard through
+  it is the scorecard of record, to the byte. `tools/aaro_blind.py` now calls the route and prints what it printed
+  before. Five of the cases, run blind again through the route, give the same case files as the code before it.
+  No report changes.
+- **The standing test gives `rank` a kind of its own for the Galileo Project's cameras** (2026-11-28;
+  `tools/known_answers.py --make-class` and `--class`; `tests/test_controls.py`; method section 126; IDEAS.md KA7,
+  KA8, KA9). `rank` holds each object of a batch against labelled tracks of known kinds. A track is an object's
+  position in each frame, joined up. Every labelled track was filmed at 30 frames a second, and these cameras run at
+  60, so `rank` could not speak about them at all. The test's own aircraft now make a kind of their own. They are 144
+  videos of 67 aircraft that Find and Follow found on the part kept for setting rules, on 11 nights. Their table is the
+  Galileo Project's data and stays in the project's private folder. `rank` reads it when it is named with
+  `--controls`. Held out one night at a time, 4 % of these aircraft came out unlike the rest at the 5 % level, as a
+  sound kind should. Three of 12 clouds came out unlike the aircraft. The kind tells objects apart mostly by how much
+  their size changes along the track. It did not tell the project's three usable filmed birds from aircraft. A video
+  at 30 frames a second cannot be held against it, so no report, list or number of the package changes. The part kept
+  for scoring is read once, at the release.
+- **The report says how a beat compares with the background of the PURSUE cameras themselves** (`noisemodel.corpus`,
+  `tools/ship_noise.py`; method section 132; IDEAS.md S3; open question C4). The flicker stage holds an object's beat
+  against four small circles of background beside it. In 0.5.7 `mcdonald noise` measured the background beside every
+  object of the PURSUE videos, but no report used it. Now the flicker stage's notes use it, for the PURSUE videos alone.
+  They say where each beat of the object's own stands among those backgrounds. This is what PR41's bird now reads:
+  "Its beat is stronger than 97 % of the rhythms that the background alone shows at its rate, beside objects in 14
+  other PURSUE videos. Another set of such videos would put it between 91 and 100 %, nineteen times in twenty." The
+  backgrounds come from the 66 videos outside the held-out third, and the video's own are left out. The package ships
+  the table it reads, so no data folder is needed. Any other video says nothing new. No label, call or other number
+  moves, and the stage's floors stay as they were. The flicker command prints the same reading, and `mcdonald noise
+  --model package` reads any beat against the same table.
+- **Where whole blocks of frames read the background moving, the report gives the object's rate against them**
+  (`layers.over_blocks`, `report.Case.against_blocks`; method section 129; IDEAS.md GL7, GL9; the maintainer's choice
+  of 2026-11-28, open question C2). Some sensors put a fixed pattern on every picture. That pattern holds the match
+  between single frames at no motion while the scene streams past. Since 0.5.7 the layers step reads the scene there by
+  whole blocks of frames, and the report said the background moved. But the object's rate stayed its motion in the
+  picture, "as the camera held it", which is not its motion against the background. Now, where the blocks read the
+  background across most of the track, the rate is the object's against them, frame by frame inside the blocks. PR41's
+  object moved about 830 pixels a second against the background, where the report said 27. The first line, the card's
+  sentence, the bottom line and the checklist all say so. The checklist's "Does the object move against the background?"
+  answers Yes there, where it answered Can't tell. Where the blocks read only part of the track, the report is as
+  before. A case file made before this has no such reading and reads as it did. And where no motion of the background
+  was found at all, the first line now says just that: "No motion of the background behind it was found, so its motion
+  against the background is not measured." It said that the picture held still on screen. But a background that crosses
+  faster than either search can follow gives no motion too, as on PR051's 4X hold. On the 15 reference case files the
+  rate moves on 15 of the 32 objects (PR135's six birds from 93-132 to 545-553 pixels a second), and the words alone on 8
+  more; no label moves. Exercise pages 1 and 4 quote the new first lines.
+- **A group's sentences follow whether its members keep their places** (`report.Case.group_places`; method section
+  130; IDEAS.md RG3; the maintainer's choice of 2026-11-28, open question C1). The bottom line's flame sentence and the
+  checklist's "Is it a single object?" row said whether a group keeps its shape from the groups step's older reading,
+  `rigid`. On drawn formations with the detector's real errors, that reading could not decide on 29 % of them. It also
+  called 8 to 14 % of turning rigid bodies a flock. They now read the calibrated `places` reading of 0.5.7, which
+  kept 99.7-99.9 % of those formations. Where one rigid body that turns would change the members' distances too, the
+  sentences say so, not "as a flock does". The words of the groups step's two readings were also mended: four sentences
+  of 26 or 27 words were split, and a count of one takes the singular. No reference case file holds a group, so none
+  of their reports changes.
+- **An integrity flag is the card's one sentence** (`report.Case.in_short`; method section 130; IDEAS.md TU12; the
+  maintainer's choice of 2026-11-28, open question B8). Where an integrity check flags the object as possibly added to
+  the video, the window's card now says that, whatever the label: "1 integrity check flags it as possibly added to the
+  video." Before, only the full report said it. No reference case file has such a flag.
+- **The rotor sentence's count comes from the labelled set's record** (`report.ROTOR_RECORD`,
+  `tools/controls/rotor_count.py`; method section 130; IDEAS.md N26; the maintainer's choice of 2026-11-28, open
+  question C5). A beat with a rotor's look gets a sentence beside the conclusion. It said "6 of 8 helicopters whose beat
+  would have named a bird showed this, against 1 of 50 birds", a count of 2026-10-25. Counted again on the labelled
+  infrared set's measurements, it is 3 of 7 helicopters and 0 of 31 birds. The count is now kept beside the sentence, and
+  test_controls holds it to the set's table. One reference report shows the sentence, PR088's object 2.
+- **Two found objects said to be one: the report now tests it** (2026-11-28; method section 127; IDEAS.md TU10). A
+  person can say that two objects Find found are one object: "Same object as…" in the window, or `mcdonald run
+  --each DIR --same 1,2`. Until now the report then said only that the track passes through the marks of both. That
+  says little, because the track is drawn through every mark, whatever the marks are on. Now the report follows the
+  object on from the first object's marks alone, with no mark ahead, and sees whether the track arrives on the second
+  object's first mark. It then does the same backward. This is the test Find already uses to take two rows of its list
+  as one object. On the Find benchmark's labelled videos, two of Find's rows on different objects passed it 7 times
+  in 1,971 tries. The report says what the test found: "Followed on from object 1's marks alone, the track arrives
+  on object 2's first mark." Or it says that the track is lost before that mark, or how far from it the track arrives.
+  Your word still decides. Only reports of objects made one change, and none of the 15 reference case
+  files has one.
+- **Find lists a large object seen as several spots once** (2026-11-28; method section 128; IDEAS.md TU11). A
+  helicopter close to the camera has a body, a tail boom and rotor blades, and Find could list each as a row of its
+  own. The one press then followed and measured the same helicopter two to five times. Now two rows seen at the same
+  time are taken as one object where their outlines in the picture are one patch. An outline is the patch round a
+  spot that stands out of the sky. The better row keeps its place and lists the other as a part (`body` in `--json`).
+  On the Find benchmark's development part, the one press would follow 12 labelled objects as two rows or more, in
+  place of 16. Three helicopters and an airplane are now followed once, and two more helicopters less often. No
+  labelled object moved down a list, and the first row is on the same objects as before. Rows on two different
+  labelled objects seen at the same time were never taken as one (0 of 117 pairs). It is not in `mcdonald batch`,
+  which keeps its own rule.
+- **A known quantity: the camera stood still** (`--still-camera` on `run` and `report`; a tick in the window; method
+  section 131; IDEAS.md KN1, Av10, Av11). Two readings need a camera that neither moved nor turned. One is the
+  object's speed in its own lengths a second. The other is its turn, read as a load against the kinds of flying
+  object. The layers step can show that a camera moved. It can never show that one stood still, because a camera
+  following the object draws a picture that holds still too. So in `run` both readings could not decide on any video.
+  A person who knows the camera was on a tripod or a fixed mount can now say so. On the segment step and on the report
+  card it is a tick: "The camera stood still and did not turn". The Measure form has a tick of its own. Given, the two
+  readings speak, and the camera's own speed is 0 among the four unknowns. The paragraph no longer offers the camera's
+  motion as a reason for a bend. The report says first: "It was given that the camera stood still and did not turn,
+  so its own speed is 0." A phone said to stand still is no longer read as held in a hand. A person may say it
+  wrongly. Where the background moved across the picture, the report says that the two disagree. "But the background
+  moved across the picture in 64% of the frame pairs. Either the camera moved after all, or the background moved on
+  its own, as clouds do in a wind." Neither reading is then made. With nothing given, every report is as it was: the 15 reference files
+  rerun to the same reports. It cannot be given with the aircraft's speed (`--own-ship`).
+- **Fixed: a batch taken up again after its computer died could lose a stretch of a video without saying so** (KA6;
+  the maintainer's A6; method section 124). `mcdonald batch` keeps each step's results in small files, so that a run
+  that stops goes on from where it was. On 2026-11-20 a computer on Harvard's cluster died during a batch. Files it had
+  written in its last seconds were left with their names and no data. Taken up again, the batch read an empty file of
+  Find's as a stretch of 400 frames searched with nothing in it. Every spot in that stretch would have been lost, and
+  no table would have said so. Now each file reaches the disk before it gets its name. When a video is taken up again,
+  each of Find's files is read back first. One that is empty, cut short or unreadable is searched again, and the
+  video's log and its row in the table say so. A video marked done whose record is empty is taken up again too. No
+  number changes: a small batch of real videos gives the same table with and without the fix, and after a crash.
+- **`mcdonald batch` counts a bird that turns as one object** (B5; method section 124; IDEAS.md TU1, BA1, BA2). Find
+  sees an object that turns as two spots, one before the turn and one after. Since 2026-11-22 the window and `run`
+  join the two where the spot can be followed from one into the other. The batch did not. So a turning bird was two
+  rows of its table, or none where each piece lasted fewer than 40 frames. The batch now joins them too. Its rule for
+  what is one object has a version number, 2, and each row of the table gives it. A table made by the old rule is
+  never mixed with a new one without a word.
+- **`mcdonald batch` measures every object, and each point of a group as an object of its own** (D2; method section
+  125; IDEAS.md BA3). The batch measured the twelve most likely objects of each video and listed the rest. It now
+  measures them all; `--most M` still keeps a cap. Some objects are groups of points that move together, such as a
+  flock. Each point of a group that was followed on 60 frames or more is now measured as an object of its own, with
+  its own folder and row. `--no-members` leaves the groups whole. The points are not in the video's shared case file,
+  which measures each object again alone: a point's beat was measured beside the other points of its group.
+- **`drift`: Test 1 cannot say where a climb is faster than a balloon's but within its errors** (IDEAS.md TB4; method
+  section 135; the maintainer's question C6). Test 1 asks whether the object holds its height or rises as a balloon
+  does, at 8 metres a second or less. It fails a climb faster than that by two errors. A climb faster than 8 m/s but
+  within two errors of it passed, with the words "no faster than a balloon". On the triangulated objects, 18 aircraft
+  fell there, and every one truly climbs faster than a balloon. No cloud did. Test 1 now cannot say there, by both
+  routes, and says why. No verdict moves: the wind test fails all 18 aircraft.
+- **`drift`: a camera that did not listen at a beat's rate can no longer explain that beat away** (IDEAS.md N20;
+  method section 134; the maintainer's question C6). A beat that holds in one camera's video fails Test 3, unless
+  another camera watching at the same time could have seen it and did not. That second camera was judged by the
+  faintest beat it could have shown. Its band, the slowest to the fastest rhythm it listened for, was not asked. So a camera that
+  listened only up to 4.8 beats a second could explain away a beat of 9 a second. Now such a camera does not count,
+  and the reading says why. None of the drift paper's 239 objects and none of the standing test's 173 is affected.
+- **`drift`'s wind test from several cameras now leads its brightness reading with the camera that listened furthest**
+  (`drift.lead_camera`; method section 134; the maintainer's question C6). Test 3 asks whether the object's brightness
+  beats, as a wing or a rotor would. With several cameras, its reading opens with one camera's band: the slowest
+  to the fastest rhythm that camera listened for. It used the first camera that passed. Where that camera's pictures repeated in a
+  steady pattern, it could hear only up to about 5 beats a second. The reading then opened with that narrow band,
+  though another camera had listened up to 24 beats a second. Now it opens with the camera whose band reaches
+  highest, and lists the others after it, as before. On the drift paper's 196 objects seen by several cameras, the
+  opening changes on 38. On the standing test's 126 it changes on 17. No outcome and no verdict moves.
+- **Fixed: closing the window while it asked which part of a video to open left the program running with no
+  window** (2026-11-28). A long video opened from the file manager first asks which part of it to open. Closing the
+  window at that point hid the question but never ended it, so the program went on waiting for an answer, unseen. Two
+  such programs had run for five and seven days on the maintainer's computer, one with its video reader still going.
+  Closing the window now ends a video still opening, as opening another video already did. test_gui holds it, and
+  fails with the fix taken out.
+- **Amateur clips: every frame's own time, and the rate the frames really come at** (`clip.read_clock`, `clip.Rate`,
+  `clip.picture_rate`; method sections 100 and 101; IDEAS.md AM1, S9). A video file gives its frame rate in its header.
+  It also stores the time at which each frame is shown. Until now the stages took the header's rate. Four of the seven
+  phone videos sent to the maintainer say 30 frames a second. Their frames come 25 times a second: an editing app laid
+  them on a clock that ticks 30 times a second. So every speed in pixels a second measured on them, and every rhythm
+  in hertz, was 20 % too high. Now every frame's time is read from the file, and the header is checked against it.
+  Where the two disagree, the stages use the frames' own rate. The report then says so under the file's line: "The
+  header says 30 frames a second, but the frames come 25 times a second." Where the steps between frames vary with no
+  pattern, a track's speeds are read at each frame's own time. One frame in 25 may repeat the one before, in a regular
+  rhythm. The report then says the frames hold about 24 different pictures a second, and `flicker` reads the
+  brightness at the pictures' own times. Every video in the data folder, every PURSUE video and every reference case
+  reads exactly as before.
+- **Amateur clips: `mcdonald stars`, the stars as the fixed background of a night sky** (`stars.py`; method sections
+  104 and 105; IDEAS.md AM3, F53). A phone held at a night sky shakes, drifts, turns and zooms. So every point of light
+  moves in the picture, and `layers` finds no texture to match on a black sky. On seven phone videos sent to the
+  maintainer, `run` could not say whether the object or the hand had moved. Where stars are in view, they are the
+  fixed background. The new command finds the points of light on each frame. It fits the camera's own shift, turn and
+  zoom to a map of those points. Where the stars show it, it also fits the lens's barrel or pincushion. It then
+  measures a point against a fit made without that point. The point is named by a place (`--at X,Y@FRAME`) or by
+  mcdonald's track of it (`--track`), its position in each frame. Every other point followed for two seconds or more is
+  the comparison. The point `MOVES` against the stars where at most 1 in 20 of them is as fast, and its rate is at
+  least four times its own error. It `HOLDS STILL` where its rate is within the stars' own wander, and that wander is
+  smaller than its motion in the picture. Where fewer than four other points are followed at the same time, the answer
+  is `NO POWER`: too few real stars. The rate is given in pixels a second, and in degrees a second with `--fov` or
+  `--graticule`. The command writes the object's path, the picture's zoom and turn, every track and a figure. It also
+  writes the star map that a plate solve would take; the solve itself is left as a hook (IDEAS F53). On drawn star
+  fields, through x264 too, a point crossing at 13 pixels a second `MOVES` at its rate, and every star holds still.
+  On the phone videos, the circled point of clip E moves against the stars at about 17 pixels a second. It does so
+  for 21 seconds, faster than all 69 stars measured beside it. The point an arrow marks in clip B cannot be told apart
+  from the lit trees below it: one of its 30 stars there moves as fast. The two videos with no stars, clip A and
+  clip C, have `NO POWER`. `run` does not call the new command, so no existing report changes. A new suite,
+  `tests/test_stars.py`, adds 34 checks.
+- **Amateur clips: an object the camera keeps in view is followed by its own picture** (`autolink.follow_by_template`;
+  `mark --no-window --link --follow template`, `run --follow template`; method sections 108 and 109; IDEAS.md AM14,
+  S2). One of seven phone videos sent to the maintainer was filmed from a car. In it, the phone keeps a dark,
+  lens-shaped object near the middle of a cloudy sky. Road walls, lamp poles and lorries sweep past in front of it. The
+  object moves with the clouds round it, so nothing about it moves against the background, and Find does not list it.
+  The link can now follow such an object by its own picture. Each mark gives a template: the object's pixels and the
+  sky just round them. On every frame the template is matched round where the object should be, at a few sizes, because
+  the phone zooms. A frame counts only where the match beats what the template does on the background beside the
+  object. It must also be nearly as good as on the frames just before. Where a pole passes in front, the frame is lost,
+  and the track does not jump to something else. The object is taken up again only where it matches as well as before.
+  Every mark is a new start, as in the spot link. The track file then gives the object's box on each frame, and the
+  track sheet draws that box. On that video, from three marks, it held the object on 445 of the 525 frames from 256 to
+  780. It lost the frames where a pole, a bridge or the frame's edge hid it. This way of linking is used only when
+  asked for, so every other link, case and report is as it was.
+- **Amateur clips: when an object followed by its own picture grows, the scene round it says whether the camera
+  zoomed** (`camera.template_check`, `autolink.template_of`; method section 120; IDEAS.md AM23). A link that follows an
+  object by its own picture (method section 108) knows how much larger the object is drawn on each frame. That growth
+  can be the camera zooming or the object coming nearer. The track file now gives that scale on every frame with its
+  error, a new column `scale_err`. The camera stage then reads how much the scene round the object grew between pairs
+  of frames, from the same templates the layers check matches. If the scene grew as the object did, the camera zoomed.
+  Then the zoom is taken out of the track, and the object's size is its box in the first frame's pixels. If the scene held
+  its scale, the object came nearer or grew, and its time to contact is read from its box. Where the scene cannot be
+  read, as over an empty sky, the report says the object's picture grew and that the cause is not measured. Then
+  nothing reads an approach or a size from it. On clip D, one of seven phone videos sent to the maintainer, the
+  object's picture grew 6.5 times. The scene round it grew with it on the frame pairs where it could be read, so the
+  report now says the camera zoomed. A track that does not come from this kind of link is measured as before, so every
+  other case and report is unchanged.
+- **Amateur clips: `mcdonald edits` finds a video's pieces before anything is measured** (`edits`; method sections
+  102 and 103; IDEAS.md AM2, AM10). Most videos of unidentified objects that reach a person have been through an
+  editing app. A title card, the same footage again enlarged or slowed, or an arrow drawn on it is common. Measured as
+  one piece, the start of a replay reads as a jump of the object. Its enlargement reads as growth. `mcdonald edits
+  VIDEO` reads every frame once and says which frames are which. It finds cuts, title cards and other held pictures.
+  It finds stretches that show each picture 2 to 4 times as long as the rest of the video. Those were slowed in
+  editing, or filmed at a slower picture rate. It finds replays along the path of a bright point on a dark sky, with
+  how much each is enlarged and slowed. And it finds what was drawn on the video in editing, such as arrows, circles
+  and stickers, with the point each one picks out. Its first line says which frames are the original footage to
+  measure, and a figure shows the pieces in time. On seven phone clips sent to the maintainer it found the three
+  replays, the three title cards, the two slowed replays and the five drawings known in them, and nothing else. `mcdonald run` now reads the video's edit too. The frames it measures may cross a cut or the edge of a card,
+  a replay or a slowed replay, or lie in one. Then the report's missing quantities name the original footage to
+  measure instead. Every other case is as it was: the 15 reference case files rerun to the same reports, and on all
+  843 videos of the reference-data folder no reference case's frames touch such a piece. On PURSUE it finds no
+  replay, and title cards only in the four releases that were edited with them, such as PR051 and PR055.
+
+- **Amateur clips: `mcdonald run` reads a video's edit once, not at every run** (`edits.measure(keep=)`, `edits.kept`;
+  method section 121; IDEAS.md AM24). Since the edits strand, `run` reads every frame of the whole video to find its
+  title cards, cuts and replays. A window's run, a `batch` and a shared file's rerun start afresh for each object, so
+  the same video was read again and again. Its reading is now kept in the storage folder, in readings/edits/.
+  It is used again only for the same file, unchanged, read by the same version of `edits`. The file's size, its time
+  of change and a fingerprint of its first and last million bytes must all match. Any other file, or any change, is read
+  again. `mcdonald edits VIDEO --fresh` reads every frame again. The reports are the same either way. The 15 reference case files rerun to
+  the same 812 outputs with the reading made afresh, kept from an earlier run, or kept by another version. Kept, they
+  rerun in 6,605 s instead of 7,788.
+- **Amateur clips: `mcdonald edits` finds replays in daylight by their pictures** (`edits.replays_by_picture`; method
+  section 122; IDEAS.md AM25). A replay shows earlier footage again, often enlarged, slowed or both. Until now `edits`
+  found one only along the path of a bright point on a dark sky. It now also compares the pictures. Each picture after a
+  join is shrunk and looked for in the earlier pictures. A panning camera shows the same piece of scene in many
+  frames, so a single picture cannot say when it was filmed. The camera's own small shake can: the replay's next few
+  seconds must repeat the shake of the original. Then every picture of the replay must match its original, with the
+  crop held still. Filming the same view again does not pass, because the shake differs. A camera that held still
+  cannot be told apart from that, and `edits` says so. On drawn videos it finds replays enlarged 2 and 3 times and
+  slowed 2 and 4 times, with each factor to 1 %. It finds a replay with a cut inside it in two parts. It never called
+  a replay where the same view was filmed twice (0 of 160 drawn videos). On the 843 videos of the reference-data
+  folder it calls no replay, and everything else `edits` reads is as it was. The search takes about a seventh longer
+  than before, once for each video.
+
+- **Amateur clips: a hand-held phone's shake is not read as the object's flight** (`report.Case.nothing_behind`,
+  `Case.consumer`; method section 106; IDEAS.md AM4). Seven phone clips sent to the maintainer showed a lone light on a
+  black sky. With nothing behind the light, `layers` had nothing to measure the object's motion against. Yet the
+  checklist said the object moved against the background. The reasoning read a curve, a pigeon's turn, a sudden change
+  of velocity and a straight flight toward the camera into the hand's shake. Now, on a phone's or a consumer
+  camera's video, the checklist answers "Can't tell" both to whether the camera moved and to whether the object moves
+  against the background. A video is a phone's or a consumer camera's when the phone left its own tags, or when
+  nothing is drawn on its frames and a phone or consumer software wrote the file. The reasoning puts one sentence in place of the turn, the comparison, the change and
+  the ways of moving. It says that the object's motion in the picture is the camera's and the object's together, and
+  that nothing here separates them. The case keeps every number. Every PURSUE reference case reads its sensor's display, so none changes.
+- **Amateur clips: the thermal set does not weigh a phone's video** (`report.Case.reasons`, `Case.grade`; method
+  section 106; IDEAS.md AM5). The beat's reason weighed a phone's clip against 432 labelled tracks of thermal infrared
+  video. Those tracks come from other cameras, so on a phone's or a consumer camera's video the reason now carries no
+  weight and says why. The figure of the labelled set says so under it, and a bird named on such a video is marked as
+  indirect evidence in how sure the conclusion is.
+- **Amateur clips: focus hunting is named** (`focus.hunting`, `camera.measure`, `report.Case.focus_runs`; method section
+  107; IDEAS.md AM6). A phone's autofocus breathes on a point of light at night. The point swells into a round disc and
+  shrinks back while its position goes on as before. The camera step names that as the camera's focus changing, where
+  it lists the steps in the object's size. Those frames are left out of the object's size and of any reading of an
+  approach. Nothing of the kind is found on the reference cases.
+- **Amateur clips: `phone` says what a copy says of itself** (`phone.history`, `phone.history_into`; method section
+  107; IDEAS.md AM7). A video sent on by an app or a messenger has no frame-by-frame record, and `phone` still exits 5.
+  It now says which kind of program wrote the file: Apple's own software, or one built on ffmpeg, as many editing apps
+  are. It says whether the sound was dropped, and that the file's time is when the copy was made. It also names the one
+  request that would change the most: the original from the phone's photo library, with the date, time, place and
+  direction of filming. `run` keeps the same in its first step where the video has no record, nothing drawn on it,
+  and a phone or consumer software wrote it. The report then says it in one line above the conclusion.
+- **Amateur clips: `look` shows a dark video** (`look.overview`, `--stretch` / `--no-stretch`; method section 107;
+  IDEAS.md AM8). The overview shrank each frame by averaging, so a star or a faint point vanished, and a night sky
+  recorded at 2 of 255 showed black. On a dark video, one whose median level is under 16 of 255, each tile is now shrunk
+  by the brightest pixel of each block and stretched from its median level to its brightest few. The sheet says so.
+- **Amateur clips: `comotion` keeps a table for each call** (`comotion.csv_name`; method section 107; IDEAS.md AM9).
+  Two calls into one folder wrote the same file, so the second replaced the first. Another window of frames, baseline,
+  step or ring is now named in the file's name, as `<tag>_comotion_256-556_b30.csv`. The default call keeps its name, so
+  no report's link changes.
+- **Satellites: `mcdonald sky` matches an object to a satellite, on its place, its rate and its direction together**
+  (`satellites.py`, `_vendor/sgp4/`, `sky.py`; method sections 116 and 117; IDEAS.md AM18, AM19, F37). A satellite's
+  orbit is fixed at one moment by a short list of numbers, its element set. Give `mcdonald sky` the element sets, and it
+  places every cataloged satellite in the sky. It uses SGP4 (Simplified General Perturbations 4), the method the sets
+  are made for. The current sets come from CelesTrak, which needs no account. Past sets come from Space-Track, which
+  needs one. Its login stays in a file on the maintainer's own computer, and only mcdonald reads it. Give the command
+  also the path that `mcdonald stars` measured for a video, with the time and the place the video was filmed. It then
+  looks for a satellite in the object's place, crossing the sky at the object's rate and in its direction. It searches
+  the whole stretch of time the stated time allows. It names a satellite only when all three agree. It then says how
+  often so good a match turns up by chance. That chance comes from random paths across the same sky, searched over the
+  same stretch of time. It also says whether the satellite was lit by the Sun. The SGP4 code is Brandon Rhodes' sgp4,
+  copied into the package under the MIT license with 11 import lines changed. It matches the published test cases to a
+  fraction of a millimeter. On a drawn video of the International Space Station crossing the stars, the command named
+  it, and no random path matched as well. Made wrong four ways, the same video matched nothing. `run` does not call
+  `sky`, so no existing report changes.
+- **Amateur clips: `mcdonald sky`, what was in the sky for a time and a place** (`sky.py`, `_vendor/astronomy.py`,
+  `bright_stars.csv`; method sections 114 and 115; IDEAS.md AM15, AM17, F37, F39). Give the new command a time and a
+  place. It gives the Sun's height and the light it means: day, civil, nautical or astronomical twilight, or night. It
+  gives the Moon's place and phase, the planets with their brightness, and the bright stars above the horizon. Each
+  comes with its bearing, its height and how fast it crosses the sky. Give it a direction too, and it lists the bodies
+  near that direction. Each comes with the chance that a random direction in the sky, at that time and place, has a
+  body as bright that close. A place alone never says what a light is, and the command says so. For that direction it
+  also gives the least height at which sunlight reaches it. A satellite shines by reflected sunlight, so it must be
+  higher than that. Satellites themselves come next. The command already has the place where their positions will
+  plug in, and the same test of whether each one is in sunlight. The positions come from Astronomy Engine by Don Cross, copied into the package unchanged (under the
+  MIT licence; see THIRD_PARTY_NOTICES.md). They agree with those of NASA's Jet Propulsion Laboratory (its Horizons
+  service) to within 17 seconds of arc. The stars are the 9,096 of the Yale Bright Star Catalogue, 341 of them with the
+  names the International Astronomical Union gives them. The maintainer chose these: the engine copied in rather than
+  installed, the Yale catalogue, and satellites left for the next round. Without a time and a place the command cannot
+  place anything. `run` does not call the new command, so no existing report changes.
+- **Amateur clips: `stars` names the stars, and measures in degrees** (`platesolve.py`, `stars.measure`; method
+  sections 114 and 115; IDEAS.md AM16, F53). A pattern of stars is a map. `mcdonald stars` now matches the brightest
+  points of a frame to the catalogue's stars, with no time or place needed. Where they match, it knows how many pixels
+  make a degree, how wide the picture is, and where the camera pointed. It follows the named stars through every frame.
+  So it measures the object's path across the sky in degrees a second. Give it a time and a place too, and it gives the
+  bearing and height. It also draws the horizon in the picture and places the Moon and planets in it. A match must do
+  far better than chance. On 1,200 drawn pictures with no true match (random points, mirror images and scrambled star
+  fields), none matched. Where nothing matches, the command says why and leaves the scale unknown. On a real camera's
+  test frames from the European Space Agency's tetra3, it reads 89.3 pixels a degree; the lens predicts 88.5. On two of
+  the phone clips sent to the maintainer it names Deneb, Schedar and dozens of other stars. There, the circled point of
+  clip E crosses the sky at 0.63 degrees a second. The two clips with no stars are refused. `--no-plate` leaves the
+  match out. A new suite, `tests/test_sky.py`, adds 101 checks.
+- **Amateur clips: `run` asks the stars on a phone's night video** (`stars.wanted`, `stars.in_run`, `stages.run_case`,
+  `report.Case.stars_row`, `Case.stars_said`; method sections 118 and 119; IDEAS.md AM20). On a phone's or a consumer
+  camera's night video, the layers step often finds nothing behind the object to follow. Where the picture is dark,
+  with a typical brightness under 50 of 255, `run` now asks `mcdonald stars` as a step of its own, right after the
+  layers step. The checklist's row "Does the object move against the background?" then answers from the stars. It
+  says Yes where the object moves against them, No where it holds still with them, and Can't tell where they cannot
+  decide. Where the stars are identified, the reasoning also gives the picture's scale and the object's rate across
+  the sky. With too few stars the report reads as before. The step is held to phones and consumer cameras. On a
+  sensor's dark video, the points it follows can be the display's own drawing or the scene, not stars. No PURSUE video
+  is a phone's, and no reference case is dark, so none changes. `--skip stars` leaves the step out.
+- **Amateur clips: a held sensor picture says Can't tell on both background rows** (`report.Case.checklist`; method
+  section 118; IDEAS.md AM21). This changes existing reports, as the maintainer decided on 2026-11-22. Where a sensor's
+  picture held still on screen, the checklist said Can't tell to "Did the camera move?". The next row still said the
+  object moves against the background: "Yes, about 72 pixels a second across the picture, which held still". A camera
+  following its target over an empty sky and a still camera over a slow scene both give that picture. So the row now
+  says Can't tell too. Its words are those of the report's first line: "about 72 pixels a second across the picture,
+  but the picture behind it held still on screen, so its motion against the background is not measured". The change
+  reaches that one row on 8 of the 32 reference objects (PR097's objects 1-5 and 8, PR141's two), and nothing else.
+  The exercise pages quote only the conclusions, which do not change.
+- **Amateur clips: a display must hold across a phone's video** (`symbology.pointer_test`, `symbology.display_holds`,
+  `phone.consumer_file`, `report.Case.consumer`; method section 119; IDEAS.md AM22). One of the phone videos, filmed
+  by day from a car, was read as a sensor's. The step that reads a display had found a "north pointer" by its color on
+  59 of 175 frames, but it was colored things of the scene. On a file that a phone or consumer software wrote, a
+  pointer must now pass a test of its own. It must be found on most frames, keep one distance from a fixed center, and
+  turn steadily. Otherwise the step says that no display's pointer was found. A display takes such a file out of the
+  phone's group only where it holds across the video. That video now gets the line about its copy, and the thermal set
+  gives it no weight. Every PURSUE video was written by the encoder of the Defense Department's video service, DVIDS,
+  so the test never applies to one.
+- **Drift from one camera says "cannot say" sooner, in the same words** (`drift.counted_only`; method section 99;
+  IDEAS.md KA3, N14). Lines of sight from one camera that stands still cannot fix how far away an object is. So
+  `mcdonald drift --rays` cannot say whether it drifts with the wind, and says why. Before saying so, it fitted the
+  path again to 2,000 copies of the lines of sight, each drawn from the readings at random, to measure how much the
+  fit could vary. Each of those fits was slow, because nothing fixes the distance. On the standing test's 128 objects
+  seen by one camera, a run took 20 seconds at the median and up to 13 minutes. Now the copies are drawn and counted
+  as before, but not fitted. A run takes 2 seconds at the median and 12 seconds at most. The verdict, each test's
+  words and the fitted path are the same. The output no longer gives how much those fits varied, and the path's
+  errors come from the one fit alone. Lines of sight from several cameras, and from an aircraft's own flight, are
+  handled as before. So the drift paper's three videos, its 239 Galileo objects and the results the tests hold give
+  the same answers, to the last digit.
+- **The standing test asks `rank` about its known objects** (`tools/known_answers.py`, measure G;
+  `tests/test_controls.py`; method sections 97 and 98; IDEAS.md KA2, KA6, KA7). The standing test now asks `rank` about
+  its known aircraft and clouds, and `rank` cannot answer for these cameras. `rank` orders the objects of a batch by how
+  unlike they are to labelled tracks of four kinds: airplanes, birds, drones and helicopters. A track is an object's
+  position in each frame, joined up. The test runs `mcdonald batch` on each camera's video of the known objects, then
+  `rank`, and counts what `rank` says of each. On the part kept for setting rules, Find and Follow found the aircraft in
+  79 % of the videos and the clouds in 19 %. `rank` could compare none of them with any kind. Every labelled track was
+  filmed at 30 frames a second, and these cameras run at 60. Most of the aircraft are also fainter than all but 13 of
+  the labelled airplanes. So `rank` raised no false alarm here, because it could not speak at all. The test's own
+  aircraft, held out one night at a time, would make a sound kind of their own. Whether to build that is the
+  maintainer's choice. The runner now runs a step again where a computer that failed left its output empty. No number
+  of the package changes.
+- **A standing test of known answers** (`tools/known_answers.py`, `tools/known_answers.sbatch`; method sections 97
+  and 98; IDEAS.md KA1; ROADMAP 0.6, item 1). The Galileo Project runs three infrared sites near Las Vegas. Where two
+  or three of its cameras see an object at once, the lines from the cameras cross, and that fixes where it is. Some of
+  those objects are aircraft that broadcast their own tracks, and many are clouds moving with the wind. So the right
+  answer is known for each. A new sample of 335 such objects was drawn on 2026-11-19, apart from the 239 that the drift
+  paper's rules were set on. It was split by observing night into a part to set rules on (173 objects) and a part to
+  score them on (162). One command runs the package on a part as a person would, and writes a scorecard. The scorecard
+  gives the wind test's verdicts from the cameras together and from one camera alone. It counts false beats on clouds
+  and aircraft in each camera's video. It sets the speed across the line of sight (the line from the camera to the
+  object) and the size the report prints against each aircraft's. The data belong to the Galileo Project and are
+  unpublished. They stay in a private folder that the command is given, so no data are in the repository. The method
+  notes quote only counts and rates. The score part is read only at a release. No number of the package changes.
+- **The window's Find makes its lists sooner, and the same lists** (`propose.search`, `progress.fed`; method section
+  93; IDEAS.md WS1). Find looks at each frame for spots that move. For each spot it can also ask what the picture says
+  about it: is there sky or ground all round it, and how large is the thing it belongs to. Most spots never join a
+  path, so `look`, `batch` and the benchmark have asked only about the spots of the things on the list since the last
+  round. The window's Find, which shows its list as it goes, still asked about every spot on the processors. Now it
+  asks as the others do, each list asking only about spots no list before it asked about. Its helper processes are
+  now given a few frames at a time, so that what a list asks is done at once and does not wait behind every frame
+  still to search, and after each part of the video it begins asking about the things found so far. Every list the
+  window can show is the same, to the last digit, as before: 213 lists on 13 videos, from 320 by 256 to 1080p, the
+  longest 1,705 frames, and the list after pressing Stop. On a video with many spots the window's Find takes 2.5 times
+  less time and a third of the computer time (an infrared bird video: 12 seconds on 4 cores became 5). On PR135 and
+  PR113 it takes a fifth to a third less; elsewhere it is as it was. On the graphics card it is as it was. The rule
+  that sends Find to the card where that is faster (25,000 pixels of a frame for each core) now also picks the faster
+  for the window, in 51 of 54 tests; before, on an infrared bird video with 4 cores, it kept the window on processors
+  that took 2.5 times as long as the card. No number of the package changes.
+- **A case on the graphics card is up to a quarter sooner where the card checks its close calls** (`forensics.integral`,
+  `forensics._settled`; method section 94; IDEAS.md WS2). Where the card's matching of two frames comes within its
+  rounding of a decision, the processors match those patches again, so that the card decides as the processors do.
+  That needs three tables of running sums over the frame, and making them took more time than the matching itself:
+  13 of the 21 seconds this checking took on PR44. The tables are now made in place, three at a time, and begun while
+  the card matches the frames, from the frame the card has already filtered. They are the same tables, to the last
+  digit. With the card, PR44's case took 78 seconds instead of 102, PR144's 79 instead of 86, PR113's 27.5 instead of
+  30. The processors' own matching uses the faster tables too. Every number, sentence, table and figure is the same.
+
+- **Find under a slow pan, and the distant object a camera holds still** (`propose.long_again`, `long_peaks`,
+  `order`'s `LONG_SPOT`; method sections 95 and 96; IDEAS.md FN1, FN2). A camera that follows a distant target often
+  pans by a tenth of a pixel a frame. Find could not see so slow a pan, so it took the scene as still. It then counted
+  the houses, masts and trees that the pan carried as things that move. Find now measures the background's motion
+  again over 4 seconds, where such a pan has moved several pixels. It uses that motion only where moving the picture by
+  it matches the later picture better than leaving it. So a lone target in a bare sky is not taken for the background.
+  Where it is used, Find moves the frames it compares by it, and measures every row's motion against it. Find also
+  compares frames 2 seconds apart, where a target the camera holds nearly still has moved clear of itself (section 90's
+  long pass). Such a row is listed only if it is a spot with background all round it. That line was set from the rows
+  this pass makes on nothing, at a false-alarm rate of 5 %. On the Find benchmark's development videos, the first row is
+  on 212 of 294 infrared objects (from 196) and on 167 of 286 visible ones (as before). The first row's points on no
+  labelled object fall in both sets: by a fifth in infrared and by a tenth in visible light. The five Galileo flyers
+  keep the bird first. Find takes about 30 % more processor time, and two thirds more on the still 60-frame flyers.
+- **Every reading of the tether stage sees the picture as read** (`tether.ROUNDED = False`; method section 84; IDEAS.md
+  TC1; the maintainer's decision of 2026-11-19). The tether stage reads each frame of the object's window two or three
+  times. On a colour video the grey level of a pixel is the mean of three colour channels. So it can lie a third of the
+  way between two whole levels. When the window fitted in 600 MB, the second and third readings saw that level rounded
+  to a whole one, and the first reading saw it as read. Now every reading sees the picture as read, whatever the
+  window's length. This changes the tether numbers of the 18 reference objects whose colour window was that short. The
+  stage's finding changes by a figure on six of them: PR097's objects 2, 3, 4, 5 and 8, and PR099's object 1, where
+  "the scene moves 116 px" becomes "131 px". No answer to "does something hang under it?" changes, and no companion.
+- **The shake test gives its second slope to three figures** (`integrity.three_figures`; method section 74; the
+  maintainer's decision of 2026-11-19). The integrity stage's shake test asks whether the object shakes with the
+  background, and prints two slopes for each direction. The second is one over a fitted slope, so near a correlation
+  of zero it is a large number. It was printed to five or six figures, and its last figure differed between the
+  graphics card and the processor. It is now printed to three significant figures: "-646.25" becomes "-646". The case
+  file keeps the whole number. Of the reference cases, five of PR135's six objects print it differently.
+- **The report's line about the graphics card gives the new count of tests** (`report.Case.computed_on_said`; method
+  section 74; the maintainer's words of 2026-11-19). The line now says: "In tests on 33 objects, the card's reports
+  showed the same words, verdicts and numbers as the CPU's; numbers kept in the case file can differ in their later
+  digits." It also says that where the card's small difference could tip a decision about how two frames match, the
+  CPU makes that decision itself. The count was checked on this code. The fifteen reference case files and PR49's
+  stretch were measured on the card and on the processors: no line of the 33 objects' reports differs. Numbers kept
+  in the case file differ in 99 of its fields, all but three by less than a quarter of a percent. A few rows of its
+  table of each frame's shifts differ too.
+- **The fifteen reference case files, made again** (the data folder's `cases/`; method sections 74 and 84). The three
+  changes above and the one before them, which leaves a box with no picture out of the search, change reports. So every
+  reference case file was measured again on the processors, by the commands its reports record. The new files are kept outside the data
+  folder until the release, with a script that swaps them in. The new files differ from the 0.5.8 files in 1,080
+  places. Each was matched to the tether change, the box with no picture or the slope's figures. The rest is the
+  remake's own record, such as the time each list of objects was written. No conclusion, bottom line, grade, answer of the checklist, beat, count or verdict
+  moves. The report lines that change are the tether finding on six objects, three lines of PR41 ("96%" becomes "97%"),
+  and the shake test's line on five of PR135's objects. Each new file measures again to its own numbers.
+- **Find for a camera that follows its target, measured and left for the maintainer** (method sections 90 and 91;
+  IDEAS.md FR3, FK1, FC1 to FC4). A camera on a pan-tilt mount that follows a distant airplane or a hovering
+  helicopter keeps it almost still in the picture, and Find, which compares frames a few frames and half a second
+  apart, misses it. This round compared each frame with frames 2 seconds away as well, kept what that finds only where
+  it is a spot with clear sky or ground all round it, measured the camera's slow pan over those 4 seconds, and counted
+  a held object's motion once. The threshold for "a spot" was set so that 1 in 20 of the things the comparison finds on
+  no object pass. On the benchmark's development videos, the infrared first row is on 215 objects instead of 196, the
+  infrared videos whose first row is on nothing fall from 35 to 20, and the infrared first row is on nothing less often
+  than before. In the visible videos the first row is on one more object, but it is on nothing 12 % more often: a house
+  carried across the picture by a pan, the top of a pole, and a van that is real but has no label. By the benchmark's
+  rule that rise refuses the change. Find is unchanged; the change, with its tests, waits as a patch for the
+  maintainer's decision. No number of the package changes.
+- **A later window of a video is extracted sooner, with the same files** (`Clip.extract`, `Clip.extract_luma`;
+  method sections 86 and 87; IDEAS.md SK1 to SK3). To take frames 7980 to 8400 of a video, ffmpeg decoded every frame
+  from the first and threw away the 7,979 before the window: 6 of the 8 seconds the extraction took. Each extraction
+  now also notes every frame it decodes, with the frame's own timestamp, and keeps that list beside the frames. A later
+  window of the same video starts decoding at a key frame shortly before it (a frame stored whole, which decodes
+  without the frames before it) and picks its frames by their timestamps. The new files are used only where every
+  frame decoded is the next one on the list; otherwise the window is extracted from the start, as before. The first
+  window of a video is still extracted from the start, because only decoding from the first frame shows how its frames
+  are numbered. This helps a case file whose objects lie at several places in one video, and the brightness planes
+  that a run and a batch read for each object. Rerunning the 15 reference case files, their extractions took 101
+  seconds instead of 116; PR097's eight objects took 9 instead of 18. The files are the same, byte for byte and under
+  the same frame numbers, on all 843 videos in the data folder (10,843 windows). No number changes.
+- **The tether stage keeps a long window's frames in memory between its readings, with the same results**
+  (`tether.Frames`, `tether.cache_budget`; method section 85; IDEAS.md TC2). The tether stage reads each frame of the
+  object's window two or three times. It kept the frames between readings only when the whole window fitted in 600 MB.
+  A longer window was read from disk, decoded and masked each time. Now it keeps each frame exactly as it was first
+  read, as many as its share of the free memory allows: a quarter of it, between 600 MB and 2 GB. It reads again only
+  the rest. On a long window the stage now takes a third less time. On processors alone, PR44's 27 seconds became 17,
+  and PR41's and PR089's 66 or 67 became 45; with the graphics card, PR44's 16.6 seconds became 11.5. A case with such a
+  window is 3 to 11 % sooner. While the stage runs it holds up to 2 GB more memory. Every number, sentence, table and
+  figure is the same, to the last digit and pixel, on all 15 reference case files.
+- **Found: the tether stage's later readings of a colour video saw its brightness rounded, but only in short windows**
+  (method section 84; IDEAS.md TC1). A colour video's grey level is the mean of its three colour channels, so it can
+  lie a third of the way between two whole levels. When the window fitted in memory, the frames were kept with that
+  level rounded to a whole one. The stage's second and third readings then saw the rounded picture; the first saw the
+  picture as read. A longer window saw the picture as read all three times. Of the 32 reference objects, 25 are colour
+  video, and on the 18 of those whose window was short enough the later readings saw the rounded picture. The old rule
+  is kept for now, by name, so no number changes. Dropping it, so that every reading sees the picture as read, is the
+  maintainer's decision. It would change some of the tether numbers of those 18 objects, and a figure or two in the
+  sentence of six. No answer to "does something hang under it?" changes. Section 84 lists every number and sentence.
+- **Find uses a graphics card where that is faster, with the same list** (`propose.search`, `propose.search_on`;
+  method sections 81, 82 and 82.1; IDEAS.md G2). Where a computer has an NVIDIA card and CuPy, Find can now search each
+  frame on the card. The work over whole frames runs there: lining up the neighbouring frames, the differences, the
+  smoothing, the medians and the order of the brightest spots. Each step repeats the CPU's own arithmetic, so every
+  number is the CPU's to the last digit. The Fourier transforms that find how far the scene moved stay on the CPU, on
+  threads beside the card, because a card computes them a little differently. The list is the same, row for row, on
+  all 441 development videos of the benchmark, the five Galileo flyers and the 11 recorded cases. So the card changes
+  only how long Find takes. Find uses it only where tests showed it to be faster, where a frame has at least 25,000
+  pixels for each CPU core Find may use. With 32 cores, the most Find uses unless told otherwise, that is frames of
+  1280 by 720 and larger; with 13 cores, frames of 640 by 512 too; with 3, frames of 320 by 256. In 72 tests, on nine
+  videos with 2 to 64 cores, this chose the faster of the two in all but one setting. There, 1280 by 720 video on 32
+  cores, the card was chosen and took 5 to 13 % longer. On 1080p video the card made the list 1.1 to 1.2 times as fast
+  as 32 cores, and 2.4 to 2.9 times as fast as 4. It used a third to a sixth of the computer time.
+  `mcdonald --find-card yes` asks for the card on frames of any size, and `--find-card no` or `--gpu none` keeps Find
+  on the CPU cores. The window's Preferences has the same choice, and says from what frame size the card is used on
+  that computer. `look --propose` says where Find searched. A case made after Find on the card does not say that a card
+  took part, since Find's numbers are the CPU's. Find also counts each row's points on its helper processes once they
+  are free, which saves up to a few seconds on a 1080p list, with or without a card. No number of the package changes.
+- **A bird case measured by the paper's rule is 7 to 19 seconds sooner, and every file is the same** (`planted.begin`,
+  `flicker.ahead`; method section 79; IDEAS.md G15). Under the paper's rule, the flicker stage checks each beat it
+  keeps against the video's own encoding. It plants steady dots in the clip's frames and encodes them as the clip was
+  encoded, on one processor so that the result repeats exactly. That took 8 to 10 seconds, and the stage waited for it
+  at its end. Now the dots start in the background as the case starts, and the stage takes them when it asks. It takes
+  them only if every input is the one it asks with; otherwise it makes its own, as before. With the graphics card a
+  bird case is 7 to 9 seconds sooner (PR135's object 2 took 43 seconds instead of 50), and on processors alone 9 to 19.
+  Every number, sentence, table and figure is the same, to the last digit and pixel, on all 15 reference case files.
+- **The overlay's glyph search is about a second sooner** (`symbology.make_glyph_template`; method section 79; IDEAS.md
+  G16). It now cuts each glyph's pattern from gradients it has already made, instead of making them again for every
+  glyph it tries. The tether stage also checks each candidate in the thread that read the frame, not in the main
+  thread; that gains no time that stands out of the noise. The results are the same to the last digit.
+- **A stopped run stops reading the video's frame list** (`integrity.frame_list`; method section 80; IDEAS.md G17).
+  The integrity stage's list of every frame is read from the whole video as a case starts. When the run was stopped,
+  that reading went on to the video's end. It now stops with the run, and the next run reads the list again. A list
+  read to its end is the same as before.
+- **Find takes less computer time, with the same list** (`propose.search`; method section 73; IDEAS.md FR2). For
+  every spot that changed between frames, Find asked which object it belongs to and whether sky surrounds it. That
+  was most of its time, yet most spots never line up into a path. Now, when the list is made once at the end, as in
+  `mcdonald look` and `mcdonald batch`, it asks only about the spots on the paths it lists. On a busy infrared video
+  this takes 40 to 60 % less computer time; on a quiet one, or in visible light, up to a quarter less. The list is the
+  same to the last digit on all 441 development videos of the benchmark. The window's Find, which shows its list as it
+  goes, works as before. The profile that found this (section 73) also shows where the rest goes. Starting Find's
+  helper processes costs under a second, and the search itself takes the rest.
+- **Why Find's first row is sometimes not on the object, measured** (method sections 70 and 71; IDEAS.md FK1 to
+  FK4). On the benchmark's development videos, 29 videos had the first row on nothing while a lower row was on the
+  object. Each was looked at. Most often the object was held still by a camera that follows it, in a sky with nothing
+  to show the camera's motion, so Find saw it barely move; above it came pieces of still scenery joined into one row,
+  or a chance line of three spots. In five videos the first row was on a real moving object that has no label. Four
+  changes to the order were measured on every development video and set aside, each with its numbers. The one that
+  helps most, counting a slow object's motion once where the scene holds still, puts 5 more infrared objects first
+  and 3 fewer visible ones; whether Find should rank a still spot that high is left to the maintainer. No number of
+  the package changes.
+- **Find keeps a small object's row on the object, not on a large bright region beside it** (`propose.thing_at`;
+  method section 72; IDEAS.md FR1). Find takes each spot that changed and asks which object in the picture it belongs
+  to. It answered with the strongest object within reach, up to 45 pixels away. Beside a faint airplane over a bright
+  airfield, that was the airfield, so the row was drawn on the ground. Now the spot must lie on the object it is given.
+  On the benchmark's development videos (section 78), the first row is on 6 more infrared objects (196 of 294, from
+  190) and 4 more visible ones (167 of 286, from 163). In infrared, the first row's points on nothing fell by a
+  quarter. In visible light they rose by 7 %, in videos whose first row was already on nothing. The bird stays first
+  on all five Galileo flyers. The 11 recorded cases keep their places on the list. One of them, PR055's enlarged disc,
+  now links where it linked nothing, 15 pixels from the disc's centre. Find's lists change; no case report or golden
+  does. `tests/test_measurement.py` holds it on a drawn spot beside a bright field.
+- **A benchmark for Find on labelled clips** (`tools/find_bench.py`, `tools/find_bench.sbatch`; method section 78;
+  IDEAS.md FB1). It runs Find as a user does, `mcdonald look VIDEO --propose --more --json`, on the labelled clips of
+  Svanström et al. (2021) and on the five Galileo flyers. It scores the list by the rule of the RASTI paper's
+  comparison with C-TAP: is the first row on the object, is a row of the shortlist, is any row. It also counts the
+  first row's positions on no labelled object, per frame, and Find's time. `--compare` sets two runs side by side,
+  object by object. It scores only the development two thirds of the clips unless told otherwise
+  (`tools/find_bench_split.tsv`). On 0.5.8's saved output it gives the paper's numbers object by object: 432 of
+  432 infrared objects, 405 of 405 visible ones and the 5 flyers agree on every column. Find's CPU time is counted
+  over all of its processes. The study counted only the main one, which misses the helper processes that do most
+  of the work: it gave a quarter to an eighth of the true time. No number of the package changes.
+  `tests/test_controls.py` holds the rule on a drawn object.
+
+**A case sooner, with no number changed: the decoding nobody used, and pictures read beside the work** (the gpu-speed
+strand, 2026-11-18; IDEAS.md G13 and G14; method section 76). Measured first: with a graphics card, three reference
+cases spent 13 % of their time waiting on the card and 23 % waiting on ffmpeg. Most of that decoding was of frames
+nothing used. Every change below gives the same files or the same arrays as before, on the CPU and on the card.
+- *A segment's frames.* ffmpeg now stops at the segment's last frame. It used to decode the rest of the video and
+  throw it away: for PR113's frames 380-440, 4,851 frames, twice (the pictures, then their brightness planes).
+- *The integrity stage's list of frames* (each frame's type and size, for the report's lines on the file). Reading it
+  decodes the whole video, and it took 13 s of PR113's case on one CPU. It now starts when the case starts and runs
+  beside it, on all the CPUs the job has. A batch reads it once for each video, not once for each object.
+- *The codec's rhythm* (`flicker`'s first 600 frames' types): on all the job's CPUs, and once for each video.
+- *The integrity stage's tests of the object* read their frames ahead on several threads, and the static-pattern test
+  filters only the part of each frame it reads.
+- A graphics card's own video decoder was tried and not used: its frames are not the same as the CPU's.
+
+What it gained: the three cases took 156 s with the card where they took 205, and 261 s on eight CPUs where they
+took 298. PR113's short stretch of a long video went from 48 s to 25 on the card. Every file each case wrote was the same, to the last bit,
+before and after, on the CPU and on the card. The list of frames and the codec's rhythm read the new way were the
+same, byte for byte, on all 193 videos of the reference data. The fourteen reference case files, measured again
+before and after, gave the same files to the last bit on the CPU and on the card. Every test suite passes on the CPU.
+
+- **Find's list can be made again in seconds, to try a change to its order** (`tools/find_replay.py`; method section
+  83; IDEAS.md FT1). Find spends nearly all its time searching each frame for what moves, and under a second making
+  its list from what it found. The new tool runs Find once on each video of the benchmark and keeps what the list is
+  made from. A change to how the list is ordered can then be tried on all 441 development videos in a minute and a
+  half, instead of hours. On every one of them the list made again is Find's own, to the last digit. Since Find now
+  asks which object a spot belongs to only for spots it lists (FR2), the tool asks it for every spot on a path, so that
+  a changed order can use them too. The order is now one function, `propose.order`, which Find and the tool both call.
+  No number of the package changes.
+- **The Find benchmark tells a real moving thing with no label from output on nothing** (`tools/find_movers.py`,
+  `tools/find_bench_movers.tsv`; method section 83; IDEAS.md FT2). The benchmark's labels mark the object each video
+  was filmed for. A row on a second aircraft, a car on a road or a bird crossing the frame counted as a mistake. Every
+  such row a person would be shown, 472 on the development videos, was drawn and looked at. Each was judged a real
+  moving object, scenery, or can't tell, and the judgements are kept with the rule they followed. 60 rows are real
+  movers: birds, second drones and aircraft, cars and a tractor, two people walking. The benchmark now gives the output
+  on nothing both ways. In infrared, the first row's output on nothing is 0.0207 positions a frame, and 0.0147 without
+  what lies on a listed mover; in visible light it is 0.0245, and 0.0131 without them. A first row on a listed mover is
+  counted apart: 6 of the 35 infrared videos whose first row is on no labelled object, and 7 of 23 in visible light.
+  The rule a change to Find must meet is unchanged.
+**The graphics card decides as the CPU does** (IDEAS.md G9, G9.1; method section 74; 2026-11-18). A case measured on
+the card could say another number than the same case measured on the CPU. On PR49 frames 2680-2930 the report said
+the object moved about 15 pixels a second against the background on the card. On the CPU it said 22. Two things
+changed.
+- **A box with no picture in it is no place to look.** This holds on the CPU too, so it changes reports. Part of a
+  frame can be a constant: a patch of sky with no texture, a black border, a picture clipped at 255. Matching a
+  template there compared it with nothing but the arithmetic's own rounding. The "matches" it gave were anywhere from
+  0.1 to 1.0. On PR49 half of a pair's places were such places. There 6 % of the templates found their best match,
+  on the card and on the CPU at different places. A place or a template with less than a thousandth of a grey level
+  of detail is now left out, as a masked one is (`forensics.FLAT`). Of the reference cases only PR097 and PR41 have
+  such places. On PR41 three sentences change: each says 97 % of the frame pairs
+  where it said 96 %. On PR079 one number in the case's data changes and nothing in its report. The other thirteen
+  reference cases are unchanged.
+- **A number near a decision is the CPU's.** The card reads numbers from each match, and some lie within their own
+  rounding of a decision. The decision can be which place is the best match, whether a match is good enough to count,
+  or which kind of texture it is. There the card's path matches that template again by the CPU's arithmetic, and it
+  keeps the CPU's numbers (`forensics.AGREE`). The CPU's own numbers do not change. On the fifteen reference cases and PR49's stretch,
+  the card and the CPU now say the same in every verdict and every word, and the same bottom line. Three reports still
+  differ in the last printed digit of one number, the shake test's second slope. The card's matching takes about 2.6
+  times as long, and a whole case about as long as before.
+
+**`share rerun` holds a path in a list of files as a path, whatever its shape** (IDEAS.md G6, 2026-11-18). Since
+0.5.8 a string is compared by its file name only where it looks like a path. That is an absolute path, or a string
+with no space in it and a file's ending. A relative path with a space in it had none of that shape. It comes from a
+run with a relative `--out` into a folder named "my cases", or from a video named "PR 113.mp4". So it was held to the
+letter, and a rerun in another folder "differed" in each of its files. A string in a stage's list of files, or in the
+case's list of figures, is now a path whatever it looks like (`rerun.PATH_KEYS`). Every other string is still held to
+the letter, each sentence among them. On the fourteen reference cases nothing changes, since all their paths are
+absolute. The old rule and the new find the same differences on their 31 objects.
+
+- **The graphics card and the CPU give the same numbers, to the last digit, where they match one frame with another**
+  (`forensics.EXACT`; method section 133; IDEAS.md G9.2; the maintainer's answer B9). To measure how the background
+  moves, a small patch of one frame is looked for in the next. At each place, how well it matches is a number between
+  -1 and 1. Both computers make a map of these numbers in single precision, each in its own order, so their maps
+  differ by a few parts in ten million. The numbers read at the best place differed by as much. Until now the card
+  matched a patch again the CPU's way wherever that difference could tip a decision. Now the few numbers that are
+  read, at the best place and around it, are worked out exactly, in double precision and in one fixed order. The best
+  place is the one with the highest exact value. It is chosen among every place the map's rounding could have hidden
+  it in, so both computers choose it, and the card matches nothing again. The fifteen reference cases and PR49's
+  stretch hold 33 objects. On all of them the card's case files are now the CPU's to the last digit, in every number
+  of the matching, every table and every figure. No line of a report differs. Only one step still differs a little:
+  `flicker`'s check for camera shake, which the card works out its own way. Its kept numbers differ by a part in
+  100,000 or less, and none of them is printed. The card's matching is also quicker where it used to match often
+  again: PR097 takes 323 s on the card, where it took 371. A report the card took part in says so under its heading.
+  That line now says the card's matching gives the CPU's numbers exactly. It said the CPU made the close calls itself.
+
+  This moves the CPU's own numbers too, in every reference case file. Most move by a few parts in ten million. A few
+  percent of the patches had two places that matched equally well to seven digits, and the map's rounding had picked
+  one. These now take the place whose exact match is the higher, which can be many pixels away. On the CPU, a whole
+  case takes about a tenth longer (the fifteen files 4,509 s on 8 CPUs, where they took 4,098). Twelve printed lines
+  change on six objects, each in a number. Two bottom lines change. PR097 object 7 moves about 13 pixels a second
+  against the streaked background (the background of waves and ridges), where it said 14. PR49's stretch moves about
+  17, where it said 16. PR41's rate against the streaked background is 46 pixels a second where it was 50. These are
+  the numbers that differed between the card and the CPU before. No verdict, word or count of tests changes. The
+  method section lists every changed line.
+
+### In 0.6.0 too: `mcdonald audio` for its methods paper (2026-11-22 to 2026-11-28)
 
 The sound stage grew from a reader of propellers and power supplies into a reader of a file's history: what clocks
 ran while it was recorded, what encodes it passed through, and where it was cut and joined. Every rule was tested on
@@ -53,6 +743,14 @@ losing 0.74 ms at each join (not the 0.12 ms first measured).
 
 **Impulses.** A record that starts or ends at full level was cut mid-sound. Regular bursts of shots are compared with
 sourced gun rates, and only on an aircraft.
+
+**The two channels (2026-11-30).** The stage read the two channels mixed into one. It now compares them: one signal
+copied to both channels, a signal per channel, a silent channel, or two microphones a short distance apart hearing one
+place, whose agreement falls from low to high frequencies. For two microphones it gives their spacing where a diffuse
+field fits, whether each steady tone came through the air or from inside the recorder, stretches where one signal was
+mixed in, and whether voices were heard through the air or mixed in on a wire. Corbell's earlier copies of PR123/PR124
+and of AARO's Al Taqaddum clip read as two microphones (the Omaha copy about 13 cm apart); PURSUE's sensor tracks read
+as lines (method §11, "The two channels").
 
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
@@ -92,6 +790,117 @@ code (docs/method.md §11, "The completion round"):
   the range sits at a bound, or other rest tones fit as well.
 - Tried and withdrawn: a P-3 entry, the T56 family's 23.38x tone, and a C-130H-with-NP2000 entry (each named the wrong
   aircraft in the planted studies); a blind reader of periodic chunk marks (IDEAS Ac11).
+
+**Round 5 (2026-11-27 to 2026-11-28): the reference version. Three more aircraft, rotors heard through phones, passes,
+small drones, speech, and a file's history read more closely.** Nine agents worked on development recordings only, after
+a new sealed set had been put aside, and every change was run on every study before it was kept (docs/method.md §11,
+"Round 5"). On the mixing test's five development sets the round names the right aircraft in 9,761 readings where the
+code of record named 8,298, and in 7,811 through a phone where it named 5,151, with no new wrong name: the three wrong
+or false readings left are the old code's own. Read alone, no recording of any development set is named as the wrong
+aircraft. The new sealed set is read once, by the final version.
+- *Three more aircraft.* The CH-53E Super Stallion, named by its tail rotor's hum and its main rotor's beat at the
+  drive's fixed ratio (Roscoe 1993's shaft speeds); the UH-1N Twin Huey, by its tail rotor and a 771-Hz cabin tone (the
+  FAA's type data sheet and MIL-STD-810H); and the T-6 Texan II, by its power turbine, whose ratio to the propeller was
+  read from the engine's FAA data sheet before it was measured. The table now holds ten aircraft.
+- *Through a phone.* The report says where the recording's lowest pitches were cut, and which of the table's rotors turn
+  under that cut; a cut over 120 Hz is more than a phone's own microphone makes (a call's, a voice memo's, or a
+  messaging app's copy). A rotor whose lowest tones were cut is read from its higher ones. A second comb read under the
+  cut is not taken for a second setting of the same aircraft unless the two are heard at different times, and a comb
+  read over the cut is not a rotor where a propeller of the table turns in its window. Read alone through the test's
+  phone, 157 of 486 recordings are named where 115 were, none wrongly.
+- *Fainter aircraft.* Where nothing else names an aircraft, its tones are added up window by window before any threshold
+  is set, and held to every test the other readings ask. The gap to an ideal detector told where the tones are was
+  measured stage by stage: most of it is the comb's test, and about 1-2 dB is to be had without more false names.
+- *New guards, each set by a false name found in development.* A comb on an audio codec's own frame rate (46.875 Hz at
+  48 kHz) names nothing. A naming tone under the record's own low cut names only where it stands out by itself. The
+  T-6's and the C-2A's tones must lie nearer their own ratio than their propeller's shaft order beside it (the C-2A's
+  sits on its 30th, so a C-2A heard only through those two lines is not named). A propeller's shaft orders are no 400-Hz
+  power supply.
+- *An aircraft heard passing* (`passes`), found anywhere in 16-6,000 Hz without being told where to look, with its speed
+  and closest range where every check holds. RECORD 139's A320, which the band-limited `flyover` could not follow, is
+  measured on 42 of its 47 development microphones (closest range 0.93 of the truth, speed 1.01). Outdoors it detects
+  aircraft within about 5 km. It is read on any recording not made on an aircraft.
+- *A small drone* (`drones`): two or more rotors whose speeds keep changing, as a multirotor's flight controller drives
+  them, with their speed. No drone is named in 2,174 development recordings without one; a geared engine, a slower
+  machine's orders, and a passing aircraft's tones are refused.
+- *Shots.* A shot's echoes and the small sounds beside it are counted with it, and records of 2 s or more are read: on
+  gunshot clips that no benchmark protocol scored, the onsets per shot fell from 1.92 to 1.18, precision within 10 ms
+  rose from 0.42 to 0.72, and recall from 0.81 to 0.85. A regular run of voiced sounds is a voice's syllables and is set
+  against no gun, "most within" a gun's rate means more than half, and a gun's rate is set only on an aircraft: the
+  eight NASA tapes and the lecture that were "within the rate of the GAU-23/A" no longer are, and the AC-130's live fire
+  reads as before.
+- *What was said.* `mcdonald audio VIDEO --speech` transcribes the speech with Whisper (the optional
+  `mcdonald[speech]`): large-v3-turbo by default, `--speech small.en` for speed, `--speech large-v3` for the most
+  accurate reading, `--speech-prompt radio` for air traffic and crew radio phraseology, and `--speech-vad off` for keyed
+  radio that the voice gate drops. Each setting was measured on development air-traffic speech; the gate stays on by
+  default because without it Whisper writes words on noise. Nothing else waits for it.
+- *A file's history, read more closely.* Joins found from the sound's level alone, channel by channel, placed to the
+  sample: PR36, PR44, PR113, and AARO's PR-002 were each processed in pieces of about 20 s, each join losing about 34
+  samples (0.7 ms). A step's instant is placed on the clock lines to a few milliseconds, so PR113's period is 20.0000 s
+  (it was 19.986) and NASA D009's pieces are 20 s too. PR106's two 400-Hz supplies, 0.2 Hz apart, are read apart. Two
+  steep band edges a few hundred hertz apart are told as one filter heard at two loudnesses (Gimbal, NASA D010, AARO's
+  PR-017) or two stages (PR111).
+- *Faster where less is asked.* `flicker`'s look-alikes read only the sound's lines, not the round's slower readings.
+- Tried and withdrawn: scanning an aircraft's whole speed range for the added-up tones; several ways of reading a rotor
+  under a phone's cut (each lost right names or made a second setting); stricter rules for when a pass's speed and range
+  are measurements. Not built: the CH-53K, the AH-64, the MQ-9, the P-3's own tones, and other aircraft without a
+  sourced speed or recordings.
+
+**Rounds 3 and 4 (2026-11-26 to 2026-11-27): named more often in noise, never as the wrong aircraft, and a seventh
+aircraft.** A test that mixes held-out on-board recordings into the corpus's sound tracks, from 36 dB under the track to
+24 dB over it, now measures how loud an aircraft must be to be named (the PURSUE analysis, `audio_mixtest.py`; its
+protocol was sealed before it was read). Round 3 raised the named share of such mixes; round 4 removed every wrong name
+the test found on open recordings. On the sealed set the final version names half of the aircraft it names alone with
+them 3 dB under the rest of the track; it named no aircraft as another in 22,128 readings, and other aircraft in 2 of
+13,104. Read alone, it names 71 of 133 sealed recordings of its seven aircraft, none wrongly, and none of 78 others.
+
+- *A C-130's comb of two members* (`_few_members`). In noise a C-130 keeps its blade-pass and the double and loses the
+  rest. Two members now name it where the tone lies within 0.06 % of its ratio and is one steady line.
+- *A helicopter's geared tones added up* (`tones_summed`). Each tone is ranked against the same reading at speeds 2-8 %
+  off, and the ranks are combined, so tones too faint to stand alone count together.
+- *A comb names an aircraft only at the speeds it flies* (`_in_flight`). Governed propellers and rotors hold their speed
+  to a few tenths of a per cent. The window was 3 % wide; it is now the range measured in flight, plus 0.2 % for a
+  propeller and 0.3 % for a rotor.
+- *A blade-pass that belongs to a slower machine names nothing* (`_slower_comb`). A CH-47's sixth and ninth rotor tones
+  sit at a C-130's and a C-130J's blade-pass.
+- *The UH-1Y*, the Marines' four-bladed Huey, joins the table. Its rotor beats beside an Osprey's, and it had been
+  named one. It is named only by two of its geared tones together; a comb that holds both aircraft's tones names
+  neither.
+
+**Round 2 (2026-11-25 to 2026-11-26): an aircraft is named more often, and no more often wrongly.** Cabin recordings
+planted in the corpus's sound tracks were named in 41 % of runs. A sealed set of on-board recordings read alone gave 40
+of 72 right. Each change below was set on open recordings only, after a new sealed set was sourced, and was checked on
+recordings no rule was tuned on. The method notes give each rule's numbers (docs/method.md §11, "Round 2").
+
+The result, on the frozen code. A new sealed set of 121 on-board recordings was read once by the new version and once
+by the old. The old version named 44 of them and the new one 64, neither any wrongly, and the new one named none of 90
+recordings of other aircraft. Planted cabin recordings are now named in 52 % of runs, and in 43 % through a phone's
+recording (18 % before). Where the second tone itself stands clear of the track's noise, 88 % are named.
+
+- *The search reads the comb's pitch where its tones peak.* A strong comb made the search's sum flat over a stretch
+  up to 2 % wide, and the search took the stretch's low end. A CH-47's rotor read 11.188 Hz for 11.243, so its second
+  tone was looked for 4 Hz away. The pitch now comes from the tones' own centers, each weighed by how well it is known.
+- *A rotor's second tone is followed in step with the rotor* (`tone_in_step`). A rotor's speed wanders by a few tenths
+  of a per cent, and a tone geared to it wanders with it, too far for a 4-s window to hold. The tool now follows the
+  rotor's own tones through the recording and reads the second tone at its fixed ratio to them. A steady tone from
+  another source does not keep step, and loses. A comb that holds still proves nothing this way, and names nothing.
+- *A helicopter is named by several of its tones together* (`tones_together`). Every recording was laid on one axis,
+  the multiple of the rotor's hum. On it a CH-47 carries seven tones that recur from unit to unit, and an H-60 five:
+  shafts, the tail rotor, and gears. One of them alone is too easy to meet by chance. Five of a CH-47's seven standing
+  together with its rotor's hum name it, and so do four of an H-60's five.
+- *The Osprey has three rotor speeds, not two.* The table gains its top setting, near 410 turns a minute, used for
+  takeoff, hover, and landing. The earlier note that the second tone was too weak there to say was wrong.
+- *A rotor is heard without its lowest tones.* Many cameras record nothing under 20 Hz, and a phone cuts everything
+  under 150 Hz. A rotor's comb is now read tone by tone up to its 24th, so the missing low tones no longer hide it.
+  Through a phone's recording, planted cabins are named more than twice as often as before.
+- *Guards against chance.* On a recording under 40 seconds the search's second tone must stand above every place beside
+  it. A second tone that belongs to another comb in the recording is that comb's. A propeller's comb and a tone heard
+  at different times are not one aircraft's.
+- *What the window says.* An aircraft the search names now leads the window's sentence, with the evidence that named it.
+- *Not shipped.* Four ideas named something wrongly, or could not be told from chance. They are a propeller comb of
+  only two tones, a second tone looked for over a wider stretch, a steady propeller's tone read in longer windows, and
+  any single tone standing in for the table's. A cabin whose second tone is not there to hear is still not named. Most
+  such recordings are from the flight deck, where a C-130's pump tone does not reach.
 
 ## 0.5.11 (2026-11-29)
 

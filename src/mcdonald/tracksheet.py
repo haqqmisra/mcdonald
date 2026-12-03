@@ -41,8 +41,8 @@ CROP, ZOOM = 64, 2
 _G = {}
 
 
-def _init(video, workdir, n0, n1, pos, seen, cmp_, tw, dark):
-    _G.update(clip=vf.Clip(video, workdir, n0, n1), pos=pos, seen=seen, cmp=cmp_, tw=tw, dark=dark)
+def _init(video, workdir, n0, n1, pos, seen, cmp_, tw, dark, boxes=None):
+    _G.update(clip=vf.Clip(video, workdir, n0, n1), pos=pos, seen=seen, cmp=cmp_, tw=tw, dark=dark, boxes=boxes)
 
 
 def _tile(n):
@@ -55,7 +55,10 @@ def _tile(n):
     font = pil_font(max(11, tw // 27), bold=True)
     p = _G["pos"].get(n)
     contrast = np.nan
-    if p is not None:
+    b = (_G.get("boxes") or {}).get(n) if p is not None else None
+    if b is not None:                                      # a template link's box (autolink.follow_by_template)
+        contrast = _boxed(tile, d, n, p, b, s, tw, th, font)
+    elif p is not None:
         x, y = p
         col = GREEN if n in _G["seen"] else ORANGE
         r = max(7, tw // 42)
@@ -92,6 +95,41 @@ def _tile(n):
     return n, tile, contrast
 
 
+def _boxed(tile, d, n, p, b, s, tw, th, font):
+    """`_tile`'s mark for an object with a box (a template link's, `autolink.boxes_of`): the box drawn on the tile, and an
+    inset of the square round it, 1.25 times its longer side (CROP at the least), shown CROP x ZOOM pixels across. The
+    contrast is the inner half of the box against the frame outside it (grown by 4 px) in that square. Returns it."""
+    clip = _G["clip"]
+    (x, y), (w, h) = p, b
+    col = GREEN if n in _G["seen"] else ORANGE
+    d.rectangle([(x - w / 2) * s, (y - h / 2) * s, (x + w / 2) * s, (y + h / 2) * s], outline=col, width=2)
+    c = max(CROP, int(np.ceil(1.25 * max(w, h))))
+    g = np.pad(clip.grey(n), c, mode="edge")
+    xi, yi = int(round(x)) + c, int(round(y)) + c
+    sub = g[yi - c // 2:yi - c // 2 + c, xi - c // 2:xi - c // 2 + c]
+    yy, xx = np.mgrid[0:c, 0:c] - c // 2
+    core = sub[(np.abs(xx) <= w / 4) & (np.abs(yy) <= h / 4)]
+    ring = sub[(np.abs(xx) > w / 2 + 4) | (np.abs(yy) > h / 2 + 4)]
+    contrast = np.nan
+    if core.size and ring.size:
+        contrast = float((np.median(ring) - core.min()) if _G["dark"] else (core.max() - np.median(ring)))
+    faint = sub.max() - sub.min() < 80
+    shown = (sub - sub.min()) / max(sub.max() - sub.min(), 1) * 255 if faint else sub
+    side = CROP * ZOOM
+    ins = Image.fromarray(shown.astype(np.uint8)).resize((side, side), Image.NEAREST if c * 2 <= side else Image.LANCZOS)
+    ins = ins.convert("RGB")
+    di = ImageDraw.Draw(ins)
+    if faint:
+        di.text((5, side - font.size - 4), "contrast stretched", fill=col, font=font)
+    k = side / c
+    di.rectangle([side / 2 - w / 2 * k, side / 2 - h / 2 * k, side / 2 + w / 2 * k, side / 2 + h / 2 * k], outline=col, width=1)
+    di.rectangle([0, 0, side - 1, side - 1], outline=col, width=2)
+    corners = [(tw - side - 3, th - side - 3), (3, th - side - 3), (tw - side - 3, 3)]
+    far = max(corners, key=lambda q: np.hypot(q[0] + CROP - x * s, q[1] + CROP - y * s))
+    tile.paste(ins, far)
+    return contrast
+
+
 PAGE_COLS, PAGE_ROWS = 10, 8     # a page of a run's sheet: 80 tiles, 3840 px wide at the default tile -- a screen's worth
 
 
@@ -104,13 +142,18 @@ def paged(n_frames, cols=PAGE_COLS, rows=PAGE_ROWS):
 
 
 def sheet(clip, tracks, out, compare=None, compare_px=15.0, compare_name="the --compare track", every=1, cols=30,
-          tile=384, pages=1, dark=False, note="", title=None, procs=None, say=print, progress=None, stop=None):
+          tile=384, pages=1, dark=False, note="", title=None, procs=None, say=print, progress=None, stop=None, boxes=None):
     """Every frame tiled with the tracked position circled: the check that a track is on
     the object all the way. `tracks` is a list of {frame: (x, y)}, merged with the first
     winning where they overlap, each interpolated only inside itself. Writes
     <out>_all_frames.jpg (or _p1.. with pages), and measures the contrast of whatever is
     under each detected position: a tracked position with no compact source under it is
-    in `weak_frames`. The sheet still has to be looked at; nothing here says it was."""
+    in `weak_frames`. The sheet still has to be looked at; nothing here says it was.
+
+    `boxes` is the object's box {frame: (w, h)} where a template link gave one
+    (`autolink.boxes_of`): each frame then shows the box, not a circle, its inset the
+    square round the box, and its contrast is the box's inner half against the frame round
+    it; between the frames that have one the box is interpolated, as the position is."""
     out = Path(f"{out}_all_frames")
     seen, pos = {}, {}
     for t in tracks:                                       # each track interpolates only inside itself
@@ -131,8 +174,13 @@ def sheet(clip, tracks, out, compare=None, compare_px=15.0, compare_name="the --
         cmp_.update({n: p for n, p in compare.items() if clip.n0 <= n <= clip.n1})
 
     frames = list(range(clip.n0, clip.n1 + 1, every))
-    tiles = vf.pooled(procs, _tile, frames, _init, (clip.video, clip.dir, clip.n0, clip.n1, pos, set(seen), cmp_, tile, dark),
-                      8, progress, stop, "Track sheet", pixels=clip.W * clip.H)
+    bx = None
+    if boxes:                                              # the box on every frame with a position, interpolated as it is
+        kb = sorted(boxes)
+        bx = {n: (float(np.interp(n, kb, [boxes[k][0] for k in kb])), float(np.interp(n, kb, [boxes[k][1] for k in kb])))
+              for n in pos}
+    tiles = vf.pooled(procs, _tile, frames, _init, (clip.video, clip.dir, clip.n0, clip.n1, pos, set(seen), cmp_, tile, dark)
+                      + ((bx,) if bx else ()), 8, progress, stop, "Track sheet", pixels=clip.W * clip.H)
 
     con = {n: c for n, _, c in tiles if n in seen}
     weak = sorted(n for n, c in con.items() if c < 25)
@@ -179,7 +227,8 @@ def sheet(clip, tracks, out, compare=None, compare_px=15.0, compare_name="the --
             d.text((x + 42, 80), text, fill=(230, 230, 230), font=small)
             x += 42 + d.textlength(text, font=small) + 60
         d.text((x, 80), f"frames {part[0][0]}-{part[-1][0]}, every {every}; times from the start of the video; inset: the "
-               f"{CROP}-pixel square round the object, enlarged {ZOOM} times.  " + note, fill=(170, 170, 170), font=small)
+               + (f"square round the object's box, shown {CROP * ZOOM} pixels across.  " if bx else
+                  f"{CROP}-pixel square round the object, enlarged {ZOOM} times.  ") + note, fill=(170, 170, 170), font=small)
         for i, (_, t, _) in enumerate(part):
             im.paste(t, ((i % cols) * tw, head + (i // cols) * th))
         name = f"{out}.jpg" if pages == 1 else f"{out}_p{k + 1}.jpg"
@@ -242,10 +291,12 @@ def main():
 def _main(args):
     video, tag, rec = vf.resolve(args.video)
     clip = vf.Clip(video, args.workdir, args.n0, args.n1)
+    from .autolink import boxes_of
     found = sheet(clip, [vf.read_track(f) for f in args.track], vf.out_prefix(args.out, tag, vf.named(args.n0, args.n1, clip)),
                   vf.read_track(args.compare) if args.compare else None, args.compare_px,
                   Path(args.compare).name if args.compare else "", args.every, args.cols, args.tile, args.pages,
-                  args.dark, args.note, rec["title"] if rec else None, args.procs, progress=to_stderr())
+                  args.dark, args.note, rec["title"] if rec else None, args.procs, progress=to_stderr(),
+                  boxes=boxes_of(args.track[0]))
     print("\n".join(said(found.fields)))
     return found, clip
 

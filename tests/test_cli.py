@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcdonald import forensics as vf  # noqa: E402
 from mcdonald import look, mark  # noqa: E402
-from test_measurement import PlantedClip, TwoPlanted  # noqa: E402
+from test_measurement import HeldLens, PlantedClip, TwoPlanted  # noqa: E402
 
 FAIL = []
 TMP = []                                          # the run's own temporary directory, once there is one
@@ -475,8 +475,59 @@ def drive_known_afterwards(video, td, case):
           err.strip().splitlines()[-1][:90] if err.strip() else "")
     rc, out, err = mcdonald("report", "--help")
     check(rc == 0 and all(f"--{f}" in out for f in ("fov", "range", "range-max", "ref-px", "ref-m", "range-ratio", "graticule", "size-px",
-                                                     "pixel-aspect", "ground-speed", "own-ship", "line-of-sight", "forget")),
+                                                     "pixel-aspect", "ground-speed", "own-ship", "line-of-sight", "still-camera",
+                                                     "forget")),
           "report --help lists what can be given afterwards: run's options that change only the speed's arithmetic")
+
+
+def drive_still_camera(video, td, case):
+    """KN1 (D1; method section 131): "the camera stood still", a yes said by the flag alone. Given afterwards (`report
+    --still-camera`) the case is worked out again on that word, as `run --still-camera` works it out from the start, to the
+    last digit; `--forget still-camera` takes it away again; beside the aircraft's speed it is refused in one sentence."""
+    print("\nreport --still-camera: the camera stood still, given to a case already measured")
+    frames, mine = Path(td) / "frames", Path(td) / "still-afterwards"
+    only = "ingest,track,verify,kinematics,report"
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", mine,
+                            "--workdir", frames, "--only", only, "--i-looked", "--json")
+    js = mine / "planted_case.json"
+    if not check(rc == 0 and js.exists(), "a case measured with nothing said of the camera", err[-200:]):
+        return
+    before = json.loads(js.read_text(encoding="utf-8"))
+    rc, out, err = mcdonald("report", js, "--still-camera", "--workdir", frames, "--json")
+    r = as_json(out)
+    after = json.loads(js.read_text(encoding="utf-8"))
+    kf = after["stages"]["kinematics"]["fields"]
+    v_own = lambda c: next(x for x in c["ledger"] if x["symbol"] == "v_own")
+    ok = check(rc == 0 and r is not None and r["inputs"]["known"] == {"still_camera": True}
+               and after["stages"]["ingest"]["fields"]["known"] == {"still_camera": True}
+               and kf.get("still_camera", {}).get("given") and not kf["still_camera"].get("contradicts")
+               and "still_camera" not in before["stages"]["kinematics"]["fields"]
+               and v_own(before)["status"] == "missing" and v_own(after)["status"] == "constrained" and v_own(after)["value"] == "0 m/s"
+               and after["commands"][-1] == f"mcdonald report {shlex.quote(str(js))} --still-camera",
+               "report --still-camera: worked out again on the word, the camera's speed 0 in the four unknowns, and the flag alone "
+               "in Reproduce", (after["commands"][-1] if rc == 0 else err[-200:]))
+    if not ok:
+        return
+    fresh = Path(td) / "still-from-the-start"
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", fresh,
+                            "--workdir", frames, "--only", only, "--i-looked", "--still-camera", "--json")
+    d = as_json(out)
+    them = json.loads((fresh / "planted_case.json").read_text(encoding="utf-8")) if rc == 0 else {"stages": {}, "commands": []}
+    check(d is not None and after["stages"]["kinematics"]["fields"] == them["stages"]["kinematics"]["fields"]
+          and r["results"]["conclusion"] == d["results"]["conclusion"] and r["results"]["checklist"] == d["results"]["checklist"]
+          and any(c.startswith("mcdonald run ") and " --still-camera" in c for c in them["commands"]),
+          "and `run --still-camera` from the start gives the same, to the last digit, its command saying so", err[-200:] if rc else "")
+    rc, out, err = mcdonald("report", js, "--forget", "still-camera", "--workdir", frames, "--json")
+    gone = json.loads(js.read_text(encoding="utf-8"))
+    check(rc == 0 and gone["stages"]["ingest"]["fields"]["known"] == {}
+          and gone["stages"]["kinematics"]["fields"] == before["stages"]["kinematics"]["fields"] and v_own(gone)["status"] == "missing",
+          "report --forget still-camera: taken away, and the stage is what it was before it, to the last digit", err[-200:] if rc else "")
+    rc, out, err = mcdonald("run", video, "--marks", case / "planted_marks.json", "--n0", 1, "--n1", 24, "--out", Path(td) / "refused",
+                            "--workdir", frames, "--only", only, "--still-camera", "--own-ship", "180kt")
+    check(rc == 2 and "--still-camera" in err and "give one of them" in err,
+          "beside the aircraft's speed it is refused before anything is measured, in one sentence", err.strip()[-110:])
+    rc, out, err = mcdonald("run", "--help")
+    check(rc == 0 and "--still-camera" in out and "tripod" in " ".join(out.split()), "run --help says what it means")
 
 
 def drive_proposing(clip, video, td):
@@ -742,7 +793,140 @@ def test_the_whole_job_from_the_command_line():
             ran = drive_the_report(video, td, case)
             drive_the_other_commands(video, td, case, ran)
             drive_known_afterwards(video, td, case)
+            drive_still_camera(video, td, case)
         drive_failing(video, td)
+
+
+
+def test_an_object_followed_by_its_own_picture_from_the_command_line():
+    """`mark --no-window --link --follow template` (IDEAS AM14): an object the camera holds while the scene sweeps past
+    it, followed by its own picture from two marks set by an agent; the envelope says how it was followed, and the track
+    file carries the object's box on every frame. --follow without --link, or on `run` without marks, is a usage error,
+    said in a sentence."""
+    print("\nmark --link --follow template: the object as its own template, from the command line")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        lens = HeldLens()
+        video, _ = lens.write(td, n1=30)
+        sets = [f"object@{n}={lens.truth(n)[0]:.1f},{lens.truth(n)[1]:.1f}" for n in (8, 26)]
+        rc, out, err = mcdonald("mark", video, "--no-window", "--link", "--follow", "template", "--json", "--n0", 1, "--n1", 30,
+                                "--out", Path(td) / "case", "--workdir", Path(td) / "frames", "--set", sets[0], "--set", sets[1],
+                                "--why", "the dark lens the camera holds")
+        d = as_json(out)
+        ok = check(rc == 0 and d is not None and set(d) == ENVELOPE and d["exit"] == 0,
+                   "it exits 0 with the envelope", f"exit {rc}")
+        if not ok:
+            said_instead("mark --link --follow template --json", rc, out, err)
+            return
+        link = d["results"]["link"]["object"]
+        track = Path(td) / "case" / "lens_autotrack.csv"
+        head = track.read_text(encoding="utf-8").splitlines() if track.exists() else []
+        check(link["detector"]["follow"] == "template" and link["detector"]["dark"] is True and link["frames_linked"] >= 20
+              and "own picture" in link["summary"],
+              "the envelope says it was followed by its own picture, dark, and how many frames", link["summary"][:150])
+        check(any(ln.startswith("frame,t_s,x_px,y_px,source,w_px,h_px,scale,score") for ln in head)
+              and str(track) in d["files"], "the track file gives the object's box, scale and score on each frame",
+              next((ln for ln in head if ln.startswith("frame")), "no header"))
+        rc, out, err = mcdonald("mark", video, "--no-window", "--follow", "template", "--out", Path(td) / "case")
+        check(rc == 2 and "--follow goes with --no-window --link" in err, "--follow without --link: a usage error, said",
+              err.strip().splitlines()[-1][:120] if err.strip() else f"exit {rc}")
+        rc, out, err = mcdonald("run", video, "--follow", "template", "--track", track)
+        check(rc == 2 and "--follow goes with --marks or --each" in err, "and on `run` with a track and no marks",
+              err.strip().splitlines()[-1][:120] if err.strip() else f"exit {rc}")
+
+
+class Drifting(PlantedClip):
+    """PlantedClip's sky, on a frame large enough for `comotion`'s ring of 128-px patches round an object 60 px across,
+    drifting 2 px a frame to the right under a disc moving 1 px a frame the other way, and no decoy."""
+    W, H = 960, 540
+    V, DECOY = (-1.0, 0.5), (-1000.0, -1000.0)
+    P0 = (480.0, 270.0)
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        return (np.roll(self._sky, 2 * (n - 1), axis=1) + self.CONTRAST * (np.hypot(xx - x, yy - y) <= self.RADIUS)).astype(np.float32)
+
+
+def test_comotion_names_its_table_by_its_frames_and_baseline():
+    """IDEAS AM9: `comotion` wrote <tag>_comotion.csv into --out whatever its frames and baseline, so two calls into one
+    folder overwrote each other (seven phone clips sent to the maintainer, 2026-11-20: the long baselines had to go to a
+    folder of their own). The default call keeps its name, so no report's link changes; another frame window, baseline,
+    step or annulus is named in the file's name, and each call keeps its own."""
+    print("\ncomotion: a table named by its frames and baseline")
+    from mcdonald import comotion
+    check(comotion.csv_name() == "" and comotion.csv_name((256, 556), 30) == "_256-556_b30" and comotion.csv_name(None, 5, 2) == "_s2"
+          and comotion.csv_name(None, 5, 1, 20.0, 60.0) == "_r20-60",
+          "the default call keeps its name; frames, baseline, step and annulus are named where they are not the default")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        clip, video = planted_video(td, Drifting(n1=30, seen=range(1, 31)), name="drift")
+        track = Path(td) / "drift_track.csv"
+        track.write_text("frame,x,y\n" + "".join(f"{n},{clip.truth(n)[0]:.2f},{clip.truth(n)[1]:.2f}\n" for n in range(1, 31)))
+        out, work = Path(td) / "case", Path(td) / "frames"
+        made = {}
+        for extra, name in (((), "drift_comotion.csv"), (("--baseline", 3), "drift_comotion_b3.csv"),
+                            (("--n0", 1, "--n1", 20), "drift_comotion_1-20.csv")):
+            rc, o, err = mcdonald("comotion", video, "--track", track, "--diameter", 60, *extra, "--out", out, "--workdir", work, "--json")
+            d = as_json(o) or {}
+            made[name] = (rc, [Path(f).name for f in d.get("files") or []], (out / name).exists())
+        check(all(rc == 0 and files == [name] and there for name, (rc, files, there) in made.items())
+              and sorted(f.name for f in out.glob("*_comotion*.csv")) == sorted(made),
+              "three calls into one folder -- the default, another baseline, other frames -- keep three tables, each named "
+              "by what made it", str(made))
+
+
+def test_a_dark_clip_has_a_stretched_overview():
+    """IDEAS AM8: `look`'s overview averages each frame down, so a 3-px star or a night point vanishes, and shows the
+    levels as recorded, so a sky at 2 of 255 is black. On a dark clip (its median level under look.DARK_LEVEL) the sheet
+    is shrunk by each block's brightest pixel and stretched, and says so above its tiles; --no-stretch shows the levels
+    as recorded, and --stretch asks for it on any clip. A clip that is not dark gets the sheet it always had."""
+    print("\nlook: a dark clip's overview is stretched, and says so")
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    from PIL import Image
+
+    class Night(PlantedClip):
+        """A sky at 2 of 255 with one star of a pixel at 60, and a faint disc moving across it."""
+        CONTRAST = 20
+
+        def grey(self, n):
+            yy, xx = self._yx
+            g = np.full((self.H, self.W), 2.0) + 58.0 * ((xx == 400) & (yy == 200))
+            x, y = self.truth(n)
+            return (g + self.CONTRAST * (np.hypot(xx - x, yy - y) <= 1.5)).astype(np.float32)
+    with tempfile.TemporaryDirectory() as td:
+        TMP[:] = [td]
+        clip, video = planted_video(td, Night(n1=12, seen=range(1, 13)), name="night")
+        out, work = Path(td) / "case", Path(td) / "frames"
+        rc, o, err = mcdonald("look", video, "--out", out, "--workdir", work, "--tiles", 6, "--json")
+        d = as_json(o) or {}
+        sheet = Path((d.get("files") or [""])[0])
+        r = d.get("results") or {}
+        ok = check(rc == 0 and r.get("stretched") is True and r.get("level", 99) < look.DARK_LEVEL and sheet.exists()
+                   and look.STRETCHED.split(":")[0] in err and not any(work.glob("*.png")),
+                   "a dark clip: stretched by its own levels, said on stderr and in the fields, the clip not extracted",
+                   f"exit {rc}; {r.get('level')}")
+        if ok:
+            img = np.asarray(Image.open(sheet).convert("L"), float)
+            rc2, o2, _ = mcdonald("look", video, "--out", Path(td) / "plain", "--workdir", work, "--tiles", 6, "--no-stretch", "--json")
+            plain = np.asarray(Image.open((as_json(o2) or {})["files"][0]).convert("L"), float)
+            th = plain.shape[0] - 26                     # one row of six tiles and its label bar
+            star_stretched = img[img.shape[0] - plain.shape[0]:, :][:th].max()
+            check(rc2 == 0 and "stretched" not in (as_json(o2) or {}).get("results", {}) and img.shape[0] > plain.shape[0]
+                  and star_stretched > 200 and plain[:th].max() < 45,
+                  "the star of a pixel shows at full brightness on the stretched sheet, under its bar of words; with --no-stretch "
+                  "the sheet is the old one, the star averaged away", f"{star_stretched:.0f} against {plain[:th].max():.0f}")
+        rc, o, err = mcdonald("look", planted_video(td)[1], "--out", Path(td) / "day", "--workdir", work, "--tiles", 6, "--json")
+        check(rc == 0 and "stretched" not in ((as_json(o) or {}).get("results") or {}) and look.STRETCHED.split(":")[0] not in err,
+              "a clip that is not dark (PlantedClip's sky near 60 of 255): the sheet it always had")
 
 
 def test_a_folder_for_each_segment():
@@ -1099,8 +1283,10 @@ def test_two_found_objects_said_to_be_one():
     because someone says so: each mark keeps what it was recorded as, the marks file gains who said they are one and
     when, a frame both had marked at different places is reported, the old folders are set aside and nothing is
     deleted, and a group's member is refused. The one object is then measured as any other, and its report says on its
-    face that it was made one and what the track did where the marks of one meet the next one's: it passes through
-    both where they are one object, and where they are not it says that the track does not join them."""
+    face that it was made one and what the track did where the marks of one meet the next one's. Since 2026-11-28 each
+    such seam is put to the test Find joins its rows by (method section 127): followed on from one object's marks
+    alone the track arrives on the next one's first mark, and back, where they are one object; where they are not, it
+    is lost or arrives off the mark, and the report says that no test here shows they are one."""
     print("\nrun --each --same: two found objects said to be the same one")
     if shutil.which("ffmpeg") is None:
         print("  SKIP  ffmpeg is not installed")
@@ -1172,16 +1358,26 @@ def test_two_found_objects_said_to_be_one():
         check(said and md.index(said) < md.index("## Conclusion") and "because someone at the command line" in said
               and "said they are the same object" in said and "2 from object 1 and 2 from object 2" in said
               and "More than one of them had a mark on frame 5, at different places; object 1's was kept." in said
-              and "Followed from those marks, the track passes through the marks of both." in said and "Look at the track sheet." in said
+              and "Look at the track sheet." in said
               and [(s["before"], s["at"], s["of"], s["to"], s["reached"]) for s in seams] == [(5, 8, "object 1", "object 2", True)]
               and "made_one" not in json.loads((base / "object-3" / "two_case.json").read_text(encoding="utf-8")),
               "its report says on its face, above the conclusion, that the objects were made one, who said so, whose marks "
-              "it was followed from, and that the track passes through the marks of both; no other case's file has the field",
+              "it was followed from, and where their marks meet; no other case's file has the field",
               said[:150] or md[:200])
+        # the seam put to the test Find joins its rows by (method section 127): one disc's marks in two folders
+        check([(s.get("asked"), s.get("arrives")) for s in seams] == [(True, True)] and seams[0]["forward"] <= 6.0
+              and seams[0]["backward"] <= 6.0
+              and "Followed on from object 1's marks alone, the track arrives on object 2's first mark." in said
+              and "Followed back from object 2's marks alone, it arrives on object 1's last mark." in said
+              and "This is the test Find uses to take two of its rows as one object." in said
+              and "passes through the marks of both" not in said and "No test here checks" not in said,
+              "one disc marked as two objects: followed on from object 1's marks alone, with no mark ahead, the link "
+              "arrives on object 2's first mark, and back; the report says so, and that this is Find's test",
+              f"{[(s.get('forward'), s.get('backward')) for s in seams]}; {said[-260:]}")
         page = (base / "two_objects.md").read_text(encoding="utf-8")
         row = d["results"]["objects"][0]
         check("- **made one object:** Objects 1 and 2 were made one object because someone at the command line" in page
-              and "## Object 2" not in page and row["made_one"] and "passes through the marks of both" in (row["made_one_said"] or "")
+              and "## Object 2" not in page and row["made_one"] and "arrives on object 2's first mark" in (row["made_one_said"] or "")
               and row["frames"] == [1, 24] and row["followed"] and row["followed"]["frames"] >= 6 and "Objects 1 and 2 are now object 1" in err,
               "the list says so on object 1's line, has no object 2, and the object was followed and measured over the frames "
               "of both", row.get("made_one_said", "")[:100])
@@ -1194,8 +1390,7 @@ def test_two_found_objects_said_to_be_one():
         case = json.loads((base / "object-1" / "two_case.json").read_text(encoding="utf-8")) if md else {}
         seam = [x for x in (case.get("made_one") or {}).get("seams") or [] if x["at"] == 15] or [{}]
         told = ("The track does not join them at frame 15. Followed from object 1's mark on frame 10, it" in said if not seam[0].get("reached")
-                else "the track passes through the marks of both" in said
-                and (not seam[0].get("missing") or "Between frames 10 and 15 the track has no position on" in said))
+                else not seam[0].get("missing") or "Between frames 10 and 15 the track has no position on" in said)
         check(rc == 0 and said and md.index(said) < md.index("## Conclusion") and "4 from object 1 and 2 from object 3" in said
               and "Objects 1 and 2 had been made one the same way" in said and len(ms.joined) == 2
               and [x.k for x in several.things(base)] == [1] and len(list((base / clear.EARLIER).iterdir())) == 2
@@ -1203,6 +1398,15 @@ def test_two_found_objects_said_to_be_one():
               "two different objects made one on someone's say are one object in the record, and the report says above its "
               "conclusion what the track did where their marks meet; the join before is still said",
               (said[said.find("Objects 1 and 2 had"):] or err[-300:])[:330])
+        # ... and the seam test does not take them for one: disc 1 leaves the picture on frame 13, and disc 2 is 150 px
+        # from disc 1's last mark (an anchored link passes through both all the same: section 112's "How it fails")
+        check(seam[0].get("asked") is True and seam[0].get("arrives") is False and seam[0].get("forward") is None
+              and "Followed on from object 1's marks alone, the track is lost before object 3's first mark, on frame 15." in said
+              and "Followed back from object 3's marks alone, it" in said and "So no test here shows that they are one object." in said
+              and "This is the test Find uses" not in said,
+              "two discs made one: followed on from object 1's marks alone, the track is lost before object 3's first mark, "
+              "and the report says that no test here shows that they are one object",
+              f"{({k: seam[0].get(k) for k in ('forward', 'backward', 'arrives')})}; {said[said.find('Followed on'):][:240]}")
         # the seams, on drawn tracks: where the link from one object's last mark does not arrive at the next one's first
         from mcdonald import report, stages
         joins = [dict(what="objects", of=[1, 2], by=several.BY_WINDOW, when="2026-11-22T12:00:00-05:00",
@@ -1226,6 +1430,26 @@ def test_two_found_objects_said_to_be_one():
               == "Rows 1 and 2 of Find's list were taken as one object because a person, at Find's list in the window, said they are the same object (2026-11-22).",
               "where one object's marks meet the next one's, the report says what the track did: it does not reach the mark, it "
               "passes so many pixels from it, or it passes through both, with the frames between that have no position", words(off)[-140:])
+        # the seam test's words, on drawn seams (`report.seams_tested_said`): both ways, one way lost, one way off, several
+        # places, a side with a single mark
+        test = lambda **k: {**fine[0], **dict(asked=True, forward=0.5, backward=0.8, arrives=True, forward_gate=6.0, backward_gate=6.0), **k}
+        w = lambda *ss: words(list(ss))
+        one, lost1 = w(test()), w(test(forward=None, backward=40.4, arrives=False))
+        many, single = w(test(), test(before=50, at=60), test(before=60, at=70, backward=None, arrives=False)), w(dict(fine[0], asked=False,
+                                                                                                                  forward=None, backward=None, arrives=False))
+        check("Followed on from object 1's marks alone, the track arrives on object 2's first mark. Followed back from object 2's "
+              "marks alone, it arrives on object 1's last mark." in one and one.endswith(report.SEAM_VERDICT["one"].format(rate=report.seam_rate_said()))
+              and report.seam_rate_said((0, 452)) == "in none of 452 tries" and report.seam_rate_said((3, 1200)) == "in 3 of 1,200 tries"
+              and "passes through the marks of both" not in one
+              and "Followed on from object 1's marks alone, the track is lost before object 2's first mark, on frame 40. Followed "
+              "back from object 2's marks alone, it arrives 40 pixels from object 1's last mark, on frame 20." in lost1
+              and lost1.endswith("So no test here shows that they are one object. Look at the track sheet.")
+              and "it is lost before object 1's last mark, on frame 60" in many
+              and "Their marks meet at 3 places. The track gets there both ways at 2 of them." in many
+              and "one of them has only one mark on its side, so the track cannot be followed from either one's marks alone" in single
+              and single.endswith("No test here checks that they are one object. Look at the track sheet."),
+              "where the seam was put to Find's test, the report says which way the track gets to the other's mark and which "
+              "it does not, counts the places their marks meet, and says when a side has too few marks to test", lost1[-200:])
 
 
 def test_a_newer_version_is_found_said_and_put_in_place():
