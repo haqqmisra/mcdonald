@@ -37,6 +37,14 @@ mixed in, and whether voices were heard through the air or mixed in on a wire. C
 and of AARO's Al Taqaddum clip read as two microphones (the Omaha copy about 13 cm apart); PURSUE's sensor tracks read
 as lines (method §11, "The two channels").
 
+**Quiet speech (2026-12-03, branch `audio-quiet-speech`).** Silero's voice gate, which `--speech` puts before Whisper,
+hears no voice quieter than about −50 dBFS in the speech band, however far it stands over the noise, and a quiet
+outdoor microphone's background lies near −100 dBFS. A quiet record is now also read raised: what its gate hears there
+that the as-recorded gate did not is transcribed and added, marked as raised. A voice mixed into the Argyle recordings
+is heard from −70 dBFS (none below −50 before); the development word errors are unchanged; the cost is a few words on
+birds and other sounds (3 of 120 AeroSonicDB backgrounds, 1 of 946 Argyle files). `--speech-raise off` reads as before
+(method §11, "Speech: what was said").
+
 **More airframes, and a targeted search.** The CH-47, the MV-22 at both rotor speeds, and the C-2A join the table, each
 with a sourced speed and a measured second tone. The P-3 leaves the T56 entry (its cabins carry another tone). A
 harmonic-sum search finds an airframe too faint for lines. On 38 held-out cabin spans the stage names 16 correctly,

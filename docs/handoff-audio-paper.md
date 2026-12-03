@@ -12,7 +12,18 @@ The analysis side (corpus runs, plant studies, figures) lives in the PURSUE repo
 `analysis/tools/audio_*.py`, `acoustics_survey/` (the prototypes of 2026-10-16/17) and
 `analysis/methods/acoustics_methods_survey.md` (§8: the ranked ports Ac1-Ac10).
 
-## STATE 2026-11-30: THE TWO-CHANNEL READING ADDED (start here)
+## STATE 2026-12-03: QUIET SPEECH (branch `audio-quiet-speech`, NOT merged; start here)
+
+Jacob, 2026-12-03, on the Argyle speech screen's finding that Silero's gate hears no voice under about -50 dBFS:
+"sure give it a try". Built on branch `audio-quiet-speech` from 7947509 (worktree
+`/hugespace/models/mcdonald-quiet-speech`): a quiet record is also read raised, and what its gate hears that the
+as-recorded gate did not is added, marked raised (`SPEECH_RAISE`, `--speech-raise off`; method §11 "Speech"). The
+as-recorded reading is unchanged, so every other field of every reading is too; the paper's code of record stays
+7947509 until Jacob says otherwise. Study: uap `analysis/corpus/audio_quiet_speech/`. ALL SUITES PASS on arthur
+(run 20261203-122509; test_audio 419). If it is adopted for the paper, the SI's speech paragraph (no words on noise
+"with it") gains the cost: 3 of 120 AeroSonicDB backgrounds and 1 of 946 Argyle files carry raised words.
+
+## STATE 2026-11-30: THE TWO-CHANNEL READING ADDED
 
 Jacob, 2026-11-30: "build it on a branch. it will be some time before the paper is submitted, so let's include it" --
 a reading of a file's two channels (`channels`; method §11 "The two channels"; IDEAS Ac30), so that the stage tells a

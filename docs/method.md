@@ -1471,9 +1471,10 @@ named:
   minute, faster than the GAU-23/A's, voicing 0.45) are now said as syllables.
 
 **Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad off]
-[--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as noise, and the toolkit
-had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py`
-(Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error.
+[--speech-raise off] [--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as
+noise, and the toolkit had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis
+repository's `transcribe_av.py` (Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour
+at 48.8 % normalized word error.
 `speech` runs Whisper through faster-whisper (the optional `mcdonald[speech]`; the weights are fetched the first time),
 in int8 on a processor. It runs only when asked: `measure` does not call it, so no other reading waits for it or depends
 on it. Its settings were measured on development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's
@@ -1496,6 +1497,25 @@ error, ATCOSIM / UWB-ATCC, with the gate and beam 5:
   stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
   no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
   no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
+- *A quiet record is also read raised* (`SPEECH_RAISE`, `--speech-raise off`; branch `audio-quiet-speech`, 2026-12-03).
+  The gate answers to a voice's absolute level, not to how far it stands over the noise: read as recorded, a voice is
+  heard whole at −40 dBFS in the speech band, in part at −50, and not at all below, alone in digital silence as over a
+  quiet outdoor microphone, whose speech band lies at −90 to −105 dBFS (the Galileo Project's Argyle recordings,
+  screened for speech before their release). So a record whose quiet (the 10th percentile of its 10-ms speech-band
+  levels) lies below `SPEECH_QUIET_DB` (−50 dBFS) is raised so that its quiet stands there (at most 60 dB, the gain held
+  back over 0.25 s around anything that would pass −1 dBFS), and the spans its gate hears that the as-recorded gate did
+  not (0.5 s or longer) are read from it by Whisper and added, marked "raised". What the as-recorded reading writes is
+  unchanged. On development material (the PURSUE analysis, `analysis/corpus/audio_quiet_speech/`), a conversation mixed
+  into six Argyle pieces was heard in none at −60 dBFS or below as recorded, and with the raised reading in 6 of 6 at
+  −70 (a median 32 of its 51 words) and 5 at −75, where it stands about 20 dB over the pieces' noise; alone in silence,
+  down to −95 dBFS. ATCOSIM 19.43 % either way; UWB-ATCC 60.86 → 60.82 % (empty 64 → 55 of 565); the crew-speech study's
+  29 speech channels 22,702 → 22,894 words, their agreement with large-v3 read ungated unchanged (0.202 → 0.203). The
+  cost, mostly birds: words on 3 of 120 AeroSonicDB backgrounds (4 words; two of them on a bird's tonal calls and on bird
+  song) and on 1 of the 946 Argyle pieces and windows (111 h; one word on an engine's hum, which a person heard), none
+  on the 22 no-speech channels. Whisper's confidence does not set them apart (a floor at −0.8 mean log-probability drops
+  3 of the 4 and 16 % of the 177 true added segments), so the reading marks them and says that birds can be among them.
+  Reading the raised record in place of the record was worse: UWB-ATCC 61.3 → 66.2 % (empty 63 → 130), and 600 fewer
+  words on D026's right channel.
 - *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
   of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
 - *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
