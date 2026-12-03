@@ -612,4 +612,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):           # a check's words name the unknowns (theta): a Windows console is cp1252
+        _s.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

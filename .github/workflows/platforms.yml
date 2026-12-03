@@ -26,7 +26,7 @@ jobs:
   suites:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-ci'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 120              # 0.6.0's suites outran 60 on the Mac (run 134: test_audio 586 s, six new suites)
     env:
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"

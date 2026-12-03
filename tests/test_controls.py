@@ -1246,11 +1246,11 @@ def test_known_set():
             second = [c[3:] for c in calls]
         finally:
             K._call = real_call
-        p = str(td / "p")
-        check(taken == [1, 3] and first[0] == ["look", "v.mp4", "--propose", "--n0", "10", "--n1", "99", "--out", p + "/find", "--json"]
+        p = str(td / "p")                         # paths as the tool writes them: Windows spells them with "\\"
+        check(taken == [1, 3] and first[0] == ["look", "v.mp4", "--propose", "--n0", "10", "--n1", "99", "--out", str(td / "p" / "find"), "--json"]
               and first[1][:11] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99", "--set", "object@5=1,2", "--set", "object@9=3,4"]
-              and first[1][-3:] == ["--out", p + "/object-1", "--json"] and "row 1 of 3 of look --propose (strong, a spot)" in first[1][-4]
-              and first[2][-3:] == ["--out", p + "/object-2", "--json"] and "row 3 of 3" in first[2][-4]
+              and first[1][-3:] == ["--out", str(td / "p" / "object-1"), "--json"] and "row 1 of 3 of look --propose (strong, a spot)" in first[1][-4]
+              and first[2][-3:] == ["--out", str(td / "p" / "object-2"), "--json"] and "row 3 of 3" in first[2][-4]
               and first[3] == ["run", "v.mp4", "--each", p, "--n0", "10", "--n1", "99", "--skip", "layers,integrity", "--fov", "2.5", "--json"]
               and second[0][:7] == ["mark", "v.mp4", "--no-window", "--n0", "10", "--n1", "99"]
               and second[0][7:11] == ["--set", "object@12=100.5,200", "--set", "object@20=110,205"]
