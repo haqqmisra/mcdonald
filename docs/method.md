@@ -17643,6 +17643,22 @@ microphone always has a floor; a synthetic or re-made sound track need not.
   of 312 ms. No rate had been asked for. The likely cause is a dim room, in which many USB cameras lengthen each
   exposure; it was not checked (no `v4l2-ctl` on arthur). A camera given no rate that gives fewer than 15 frames a
   second, or fewer than three quarters of a rate asked for, is now said to have slowed.
+- *The camera and the microphone again*, on the fixed code, 30 s with `--rate 30` in a brighter room, clapping once in
+  view (the microphone was turned away from the clap):
+  - The sound was all there (29.57 s), starting 0.52 s after the picture, on the same clock. `audio` read no break
+    in its timing (the phase of the room's 60-Hz mains, steady to 0.173 ms).
+  - The clap's sound begins at 4.528 s. The hands have met in the frame at 4.512 s and are apart in the one at 4.384 s.
+    So sound and picture agree to within a frame, here 128 ms; a closer test needs a camera at its full rate.
+  - The camera offers only 30 frames a second at 1920 x 1080 Motion JPEG (asked of it through VIDIOC_ENUM_FRAMEINTERVALS;
+    nothing recorded). Its exposure is automatic, with no setting to forbid a slower rate.
+  - It sent every fourth of its frames (128-ms steps, 7.7 a second) until 6.6 s, then every second one (64 ms, 15.5 a
+    second) to the end: a camera settling its exposure. The first take, in a dimmer room, stayed at every fourth.
+  - The record called the first stretch's 48 long steps frames lost, against the recording's commonest step. Each step
+    is now held against the median of the 15 around it (`LOCAL_STEPS`). The record gives the stretches at one rate
+    (`rates`, stretches under 1 s joined to a neighbour) and the rate of the longest (`rate_held`). The slow-camera
+    warning uses `rate_held`. The camera's first step (503 ms here) is left out of both, as its start.
+  - `audio` folds its impulses through the file's mean rate (13.7), which is no frame rate this camera held: a question
+    for `audio` when a recording's rate changes (IDEAS CP3).
 
 **How it fails.** Recorded with real devices only on arthur: one USB camera and one USB microphone interface (CP4). A Mac's and a
 Windows computer's device lists are read from their printed forms, not from those systems. ffmpeg's `-re` does not keep
@@ -17654,7 +17670,7 @@ it (`NAME.part.mkv.json`), from which `--finish` makes the file; without the not
 computer's sleep stops the recording, as power loss does. There is no window page yet (CP2), so for now only the
 command line can record.
 
-**Tests.** tests/test_capture.py, 71 checks, no device:
+**Tests.** tests/test_capture.py, 72 checks, no device:
 - the device lists from canned output: Video4Linux's formats (with a name that has colons in it), PulseAudio's (the
   default and the monitors), AVFoundation's and DirectShow's in both printed forms;
 - choosing a device, and the refusals;
@@ -17667,4 +17683,5 @@ command line can record.
   equal channels kept as one and a channel of zeros left out (the samples to the bit), clipping, silence, six lost
   frames found as one 233-ms step, and two clocks lined up;
 - the first real recording's two clocks, the picture on time since boot and the sound on the clock (all the sound
-  kept); both on time since boot (the start in UTC); a camera slowed to 7.5 frames a second (said).
+  kept); both on time since boot (the start in UTC); a camera slowed to 7.5 frames a second (said); a camera going
+  from 7.5 to 15 frames a second (two stretches, no frame called lost).

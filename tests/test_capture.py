@@ -426,9 +426,19 @@ def test_what_is_said_of_a_poor_recording():
           str(rec["warnings"]))
     rec = capture.finish(part("lost", audio=None, vfilter="select=not(between(n\\,40\\,45))"))
     v = rec["video"]
-    check(v["gaps"] == 1 and 230 < v["longest_step_ms"] < 240 and v["frames"] == 84
+    check(v["gaps"] == 1 and 230 < v["longest_gap_ms"] < 240 and v["frames"] == 84 and len(v["rates"]) == 1
           and any("lost" in w for w in rec["warnings"]),
-          "six frames lost: one step of 233 ms, said", f"{v['gaps']} gaps, longest {v['longest_step_ms']} ms")
+          "six frames lost: one step of 233 ms, said", f"{v['gaps']} gaps, longest {v['longest_gap_ms']} ms")
+    # the retake of 2026-12-03: a camera at a quarter of its rate while its exposure settled, then at half of it
+    rec = capture.finish(part("settles", audio=None, seconds=6,
+                              vfilter="select=if(lt(n\\,75)\\,not(mod(n\\,4))\\,not(mod(n\\,2)))"))
+    v = rec["video"]
+    r = v["rates"]
+    check(v["gaps"] == 0 and len(r) == 2 and abs(r[0][2] - 7.5) < 0.1 and abs(r[1][2] - 15) < 0.1
+          and abs(r[1][0] - 2.5) < 0.2 and not any("the computer lost" in w for w in rec["warnings"])
+          and any("changed its rate" in w and "until 2.5 s" in w for w in rec["warnings"]),
+          "a camera that went from 7.5 to 15 frames a second: two stretches, said, and no frame called lost",
+          f"{v['gaps']} gaps, rates {r}")
     rec = capture.finish(part("clocks", vshift=EPOCH, ashift=123.0))
     info = capture.probe(TMP / "clocks.mkv")
     starts = {s["codec_type"]: float(s["start_time"]) for s in info["streams"]}

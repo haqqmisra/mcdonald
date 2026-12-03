@@ -13,7 +13,7 @@ in. The record gives the start in UTC by the computer's clock, the devices, any 
 clipping, notes such as a flight and a seat, and a fingerprint of the file (its SHA-256), so a copy can be checked
 against it. A recording cut off by a flat battery can still be finished. `--video test --audio test` checks the whole
 chain with ffmpeg's own test pattern and tone, no device needed. The method's section 136 and a new suite, test_capture
-(71 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
+(72 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
 with both lost its sound, because the camera's frames and the microphone's samples were timed on two clocks, and
 that is fixed and tested. A recording is now kept only once the final file is checked to hold all its sound and picture; a Mac's and a Windows
 computer's devices are read from what ffmpeg prints, and are untried. It has no page in the window yet.

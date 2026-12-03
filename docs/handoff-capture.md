@@ -9,7 +9,7 @@ recording to test mcdonald audio". Then: "Start mcdonald capture on a branch."
 - **Scratch** `/scratch/mcdonald/capture-2026-12-02/` (trial recordings and logs; nothing there is needed).
 - **What it is**: docs/method.md section 136; IDEAS.md CP1-CP7; README-technical's "Recording here (`capture`)".
 - **Files**: `src/mcdonald/capture.py` (no interface in it but `main`), `cli.py`'s COMMANDS row,
-  `tests/test_capture.py` (71 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
+  `tests/test_capture.py` (72 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
   tools/suite_counts.tsv.
 
 ## State
@@ -19,8 +19,13 @@ the microphone alone was right (quiet: loudest -44 dBFS). The camera with the mi
 camera's frames were on the kernel's time since boot, the sound on the computer's clock, and the second pass cut the
 sound away while the record gave the part file's levels. Fixed (Video4Linux `-timestamps mono2abs`, first times from the
 packets, the final file held against the part before the part is deleted, levels from the final file) and tested (71
-checks). The camera gave 7.7 frames a second (likely a dim room); a slow camera is now warned of. **The camera and
-microphone test is to be made again** on the fixed code.
+checks). The camera gave 7.7 frames a second (likely a dim room); a slow camera is now warned of.
+
+**The retake** (`/scratch/capture-20261203-190400Z.mkv`, brighter room, `--rate 30`, the microphone turned away from
+the clap): all the sound kept, 0.52 s after the picture, one clock; the clap's sound (4.528 s) within a frame of the
+hands meeting (frame 4.512 s; 128-ms frames then). The camera went from 7.7 to 15.5 frames a second as its exposure
+settled; the record had called that 48 lost frames, now fixed (steps held against their neighbours, `rates`,
+`rate_held`). The clap's -34.6 dBFS says nothing of the gain: the microphone faced away. CP4 on Linux is done.
 
 Built and tested on ffmpeg's test sources first. `mcdonald capture --list` on arthur sees its USB camera (Motion JPEG,
 `/dev/video0`; `/dev/video1` is the camera's metadata node, left out) and its microphones through PulseAudio (the USB
@@ -29,16 +34,12 @@ arthur's room is Jacob's to make.
 
 ## Next, in order
 
-1. **CP4, the camera and microphone again on arthur** (the microphone alone is done): `--video 1 --audio default
-   --seconds 30 --rate 30`, the room lit, clapping once in view. Read the record for: frames lost, the sound's start
-   against the picture's (the clap's frame against its sound), the levels against the interface's own meter, and
-   whether PulseAudio's two channels of a mono microphone came out as one. Then `mcdonald audio FILE`.
-2. **CP2, the window's page.** `capture.record(plan, stop=Event, tick=fn)` is there for it: device pickers from
+1. **CP2, the window's page.** `capture.record(plan, stop=Event, tick=fn)` is there for it: device pickers from
    `capture.sources()`, a level meter from `tick`'s `peak_db`, Start/Stop setting the event from the GUI thread, the
    warnings as they come, the recording opened as a video afterwards. Card rules: teal until done, the oval saying
    `capture`, boxes as tall as their content.
-3. **CP3, `integrity` reading the record** (the SHA-256 against the file, the start, the devices).
-4. The Mac and Windows testers: AVFoundation and DirectShow are built from ffmpeg's printed lists only.
+2. **CP3, `integrity` reading the record** (the SHA-256 against the file, the start, the devices).
+3. The Mac and Windows testers: AVFoundation and DirectShow are built from ffmpeg's printed lists only.
 
 ## For the flight (whatever the state of the branch)
 

@@ -76,7 +76,10 @@ QUIET_WARN_S = 5.0           # s of silence before the person is told the microp
 CLOCKS_APART_S = 5.0         # s: devices whose first times are further apart than this are on different clocks
 STOP_WAIT_S = 15.0           # s given ffmpeg to close its file after it is asked to stop
 LOW_SPACE = 2 * 1024 ** 3    # bytes free under which the person is warned at the start
-GAP = 1.5                    # a step between frames longer than this many of the commonest step is a lost frame
+GAP = 1.5                    # a step between frames longer than this many of the steps around it is a lost frame
+LOCAL_STEPS = 15             # the steps around it: the median of this many, centred
+RATE_MOVE = 0.15             # a local step this much off a stretch's first begins a new stretch (a change of rate)
+RATE_RUN_S = 1.0             # a stretch at one rate shorter than this is joined to its neighbour
 SLOW_RATE = 15.0             # frames a second under which a camera given no rate is said to have slowed (dim light)
 
 
@@ -681,13 +684,40 @@ def frame_steps(path):
     return np.sort(np.array(t, float))
 
 
+def _rate_runs(t, local):
+    """The stretches over which the camera held one rate: [[from_s, to_s, frames a second], ...], times from the first
+    frame. The first step is left out, as a camera's start (the retake's was 503 ms, its next 128). A stretch begins
+    where the local step moves by more than RATE_MOVE from the stretch's first; stretches shorter than RATE_RUN_S are
+    joined to the one before (the first to the one after)."""
+    if len(local) < 2:
+        return []
+    runs, start = [], 1
+    for i in range(1, len(local) + 1):
+        if i == len(local) or abs(local[i] / local[start] - 1) > RATE_MOVE:
+            runs.append([start, i])
+            start = i
+    kept = []
+    for a, b in runs:
+        if kept and t[b] - t[a] < RATE_RUN_S:
+            kept[-1][1] = b
+        elif kept and t[kept[-1][1]] - t[kept[-1][0]] < RATE_RUN_S:
+            kept[-1][1] = b
+        else:
+            kept.append([a, b])
+    t0 = t[0]
+    return [[round(float(t[a] - t0), 2), round(float(t[b] - t0), 2), round((b - a) / float(t[b] - t[a]), 2)]
+            for a, b in kept if t[b] > t[a]]
+
+
 def picture_of(path):
-    """{frames, seconds, rate_mean, step_ms (the commonest), steps_ms (the four commonest, with counts), gaps (steps
-    longer than GAP of the commonest: frames lost), longest_step_ms}."""
+    """{frames, seconds, rate_mean, step_ms (the commonest), steps_ms (the four commonest, with counts), rates (the
+    stretches at one rate, from _rate_runs), rate_held (the rate of the longest stretch), gaps (steps longer than GAP
+    of the steps around them: frames lost; the first step is left out, as a camera's start), longest_gap_ms,
+    first_step_ms, longest_step_ms}."""
     t = frame_steps(path)
     if len(t) < 2:
-        return dict(frames=int(len(t)), seconds=0.0, rate_mean=None, step_ms=None, steps_ms=[], gaps=0,
-                    longest_step_ms=None)
+        return dict(frames=int(len(t)), seconds=0.0, rate_mean=None, step_ms=None, steps_ms=[], rates=[],
+                    rate_held=None, gaps=0, longest_gap_ms=None, first_step_ms=None, longest_step_ms=None)
     d = np.diff(t)
     ms = np.round(d * 1000).astype(int)
     counts = Counter(ms.tolist())
@@ -696,11 +726,20 @@ def picture_of(path):
     step = max(counts, key=lambda v: counts[v] + counts.get(v - 1, 0) + counts.get(v + 1, 0))
     near = d[np.abs(ms - step) <= 1]
     step_s = float(np.median(near)) if len(near) else float(np.median(d))
-    gaps = int((d > GAP * step_s).sum())
+    # each step against the steps around it, not against the whole recording's commonest: a camera that ran at half
+    # its rate for a while (its exposure settling in dim light) lost no frames (the retake of 2026-12-03)
+    half = LOCAL_STEPS // 2
+    padded = np.concatenate([np.full(half, d[0]), d, np.full(half, d[-1])])
+    local = np.median(np.lib.stride_tricks.sliding_window_view(padded, LOCAL_STEPS), axis=1)
+    long_ = d > GAP * local
+    long_[0] = False
+    rates = _rate_runs(t, local)
+    held = max(rates, key=lambda r: r[1] - r[0])[2] if rates else None
     span = float(t[-1] - t[0])
     return dict(frames=int(len(t)), seconds=round(span + step_s, 3), rate_mean=round((len(t) - 1) / span, 4) if span else None,
-                step_ms=round(step_s * 1000, 3), steps_ms=[[v, c] for v, c in common], gaps=gaps,
-                longest_step_ms=round(float(d.max()) * 1000, 1))
+                step_ms=round(step_s * 1000, 3), steps_ms=[[v, c] for v, c in common], rates=rates, rate_held=held,
+                gaps=int(long_.sum()), longest_gap_ms=round(float(d[long_].max()) * 1000, 1) if long_.any() else None,
+                first_step_ms=round(float(d[0]) * 1000, 1), longest_step_ms=round(float(d.max()) * 1000, 1))
 
 
 def clock_state():
@@ -884,16 +923,26 @@ def warnings_of(rec, lost=None):
     elif a and (a.get("longest_quiet_s") or 0) >= QUIET_WARN_S:
         out.append(f"a silence of {a['longest_quiet_s']:.0f} s: the microphone may have been muted for a while")
     if v and v.get("gaps"):
-        out.append(f"{v['gaps']} step{'s' if v['gaps'] != 1 else ''} between frames longer than {GAP:g} of the usual "
-                   f"(the longest {v['longest_step_ms']:.0f} ms): frames the camera or the computer lost")
-    if v and v.get("rate_mean"):
+        out.append(f"{v['gaps']} step{'s' if v['gaps'] != 1 else ''} between frames longer than {GAP:g} of the steps "
+                   f"around {'them' if v['gaps'] != 1 else 'it'} (the longest {v['longest_gap_ms']:.0f} ms): frames the "
+                   "camera or the computer lost")
+    if v and len(v.get("rates") or []) > 1:
+        r = v["rates"]
+        said = [f"{r[0][2]:.1f} frames a second until {r[0][1]:.1f} s"]
+        said += [f"{x[2]:.1f} from {x[0]:.1f} s" for x in r[1:]]
+        out.append("the camera changed its rate as it ran: " + ", then ".join(said) + ". Cameras do this as their "
+                   "automatic exposure settles; the frames between were not lost")
+    if v and (v.get("rate_held") or v.get("rate_mean")):
+        held = v.get("rate_held") or v["rate_mean"]
         asked = v.get("rate_asked")
         try:
             asked = float(Fraction(str(asked))) if asked else None
         except (ValueError, ZeroDivisionError):
             asked = None
-        if (asked and v["rate_mean"] < 0.75 * asked) or (not asked and v["rate_mean"] < SLOW_RATE):
-            out.append(f"the camera gave {v['rate_mean']:.1f} frames a second"
+        if (asked and held < 0.75 * asked) or (not asked and held < SLOW_RATE):
+            mixed = len(v.get("rates") or []) > 1 and v.get("rate_mean")
+            out.append(f"the camera gave {held:.1f} frames a second"
+                       + (f" for most of the recording ({v['rate_mean']:.1f} on average)" if mixed else "")
                        + (f", where {asked:g} were asked for" if asked else "")
                        + ": in dim light many cameras lengthen each exposure and slow down. More light, or the camera's "
                          "own setting for a steady rate, gives more" + ("" if asked else " (--rate asks for one)"))
