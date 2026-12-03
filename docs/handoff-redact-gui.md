@@ -1,0 +1,109 @@
+# Handoff: a redaction card in the window (`mcdonald-gui`), for people who would otherwise use PowerPoint (2026-12-03)
+
+## Why
+
+The audio paper (uap repository, `manuscript/audio/`) finds that many released UAP videos went through a PowerPoint
+"Create a Video" export: every frame drawn again on a 33-ms clock, and the sound resampled and joined every 20 s. A
+black rectangle drawn on a slide would explain why a video went through PowerPoint at all. The paper's Supplementary
+Information 2 (`si_redaction.tex`, pushed to Overleaf, 88a0bff) is a two-page walkthrough of a redaction that
+changes only its boxes: nine one-sentence steps, each with its ffmpeg command, then the two `mcdonald redact`
+commands.
+
+Jacob asked (2026-12-03) whether the people who actually redact will read it. They most likely work in Office and
+prefer PowerPoint to a command line, so they will skip the commands. What would reach them is the gesture they use
+now, a black rectangle dragged over the picture, in a tool that writes the right file. The window already exists for
+people with no terminal (`gui.py`: "the window, for someone who has no terminal"; a gui-script, so on Windows it
+opens no console). **Jacob's decision: build a redaction card in the window, in a new session.** SI 2 does not
+mention the window; add a line there only once the card ships, and ask Jacob first.
+
+## Where it stands
+
+- **`mcdonald redact`** is on branch `redact` (worktree `/hugespace/models/mcdonald-redact`, 9f4dd1b). It is not
+  merged into main, not released and not pushed. `test_redact` has 48 checks and `test_cli` 165; both pass. The
+  CHANGELOG's top entry says what it does.
+- **Build the card on a new branch `redact-gui`** from `redact`, in its own worktree
+  (`git -C /hugespace/models/mcdonald worktree add /hugespace/models/mcdonald-redact-gui -b redact-gui redact`).
+  Then `redact` can be merged and released on its own if SI 2 must go out first. When main moves, merge; do not
+  rebase.
+- **What the card calls** (`src/mcdonald/redact.py`):
+  - `redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None)` writes the copy and returns the
+    record, the dict saved as `<stem>_redaction.json`. Boxes are `Box(x, y, w, h)` for every frame, or
+    `Box(x, y, w, h, n0, n1)` for frames n0 to n1 (1-based). Each box is grown outward to the 2-pixel colour grid
+    (`aligned`). `progress(frames done, frames)` is called as it goes. It raises `clip.Stop` with a sentence for a
+    person when it cannot do the job.
+  - `check(original, copy, record)` returns a `Found`, and `said(found.fields)` gives its lines for a person, such as
+    "Frames: all 1705 kept, each at its own time." and "Picture: outside the boxes, every pixel of every frame is
+    the original's; inside them, 100.0% of the pixels are black."
+  - The record's `carried` lists what else the file carries and keeps (a place in its tags, a data stream,
+    subtitles), where a redaction can leak besides the picture.
+  - `main()` is the command line, and the model for what the card does in order: redact, say what was left out and
+    what else the file carries, check, write the record.
+- **How it draws:** 8-bit YUV goes through ffmpeg's drawbox in one pass, each frame at its own time however unevenly
+  spaced. Grey video and video of more than 8 bits go through a numpy pipe, which refuses uneven frame times. The
+  output is lossless, so it is about ten times the original's size (flyer 1: 7.2 to 73.7 MB).
+
+## What to build (first session)
+
+1. **A menu row** in `actions.py`, such as "Redact this video…": id `redact`, with one line of help.
+   `tests/test_gui.py` presses every row's key and checks its handler, so the row is tested from the start. The File
+   menu is likely right, since redacting is not measuring. Look at where "Share for review…" sits.
+2. **A card in the right column**, `redact_qt.py`, after `sound_qt.py` (a job in a thread, with its card) and
+   `share_qt.py` (a card with a box to fill and one button). Jacob's three rules for the window (2026-10-07, in
+   `share_qt.py`'s docstring): no pop-up window, so it is a card in the column; one button does the job; and what
+   was concluded comes first.
+   - **"Draw a box":** the next drag on the video is a box, not a mark. The ruler is the model: `FrameView` (its
+     `ruler` and `_from` state, `mark_qt.py` about 509 and 577-606) and the window's "Measure a length" (about
+     2659-2710). Draw each box filled black over the video, as it will look. `mark_qt.Box` is the automatic track's
+     open box and is not the right item; make a filled one. Grow it to the colour grid as it is drawn (call
+     `redact.aligned`), so the person sees the box that will be filled.
+   - **The boxes listed** in the card, each with a way to remove it. Every box covers every frame. PURSUE redacts
+     fixed elements, and a box that follows a track or covers a span of frames can leave the object showing in other
+     frames (the reason the demo dropped its moving box). Spans and `--mute` can come later.
+   - **One button, "Redact"**, runs `redact()` on the **whole original file**, not the segment open, and says so
+     (as the sound row says "The whole video's sound is read, not only the segment open"). Run it in a thread, with
+     the `BusyCard` (`show_busy`, `mark_qt.py` about 1206 and 4302) counting frames from `progress`. Pass `command=`
+     the equivalent `mcdonald redact … --box …` line; the busy card shows it beside its bar.
+   - **Then the result, conclusion first:** the lines of `said(check(...).fields)`; what else the file carries
+     (`carried`), as something to look at before release; where the copy and its record were written; and a button
+     that shows them in the folder. Write them where the CLI would, `<stem>_redacted.<ext>` and
+     `<stem>_redaction.json` in the video's results folder (`QtMarker.several_base()`, `clip.out_prefix`).
+3. **Cancel.** `redact()` has no way to stop yet. Add one, for example a `stop` event checked in the progress loop
+   that ends the ffmpeg process and removes the half-written file, and test it.
+4. **Tests** in `tests/test_gui.py`, which drives the window offscreen. Drag a box on a small made-up video, press
+   Redact, and check that the card says every frame was kept and every pixel outside the box; that the file and the
+   record exist; that a rotated video's box lands where it was drawn (next section); that a refused video's sentence
+   shows in the card, not as a crash; and that Cancel leaves no file. Then write the new counts into
+   `tools/suite_counts.tsv` (`python3 tools/suite_counts.py LOGS JOB --update`) in the same commit.
+
+## Traps
+
+- **Rotation.** The window shows a phone video's frames turned upright: ffmpeg's autorotate is on when frames are
+  extracted (`clip.py` about 249-290; `clip.probe` gives the turned size and `rotation`). `redact` draws on the
+  frames as stored (`-noautorotate`). A box drawn on an upright phone video (rotation 90 or 270) must be turned into
+  stored pixels before it goes to `redact()`, or it lands in the wrong place. Make a test video with
+  `ffmpeg -display_rotation 90 -i IN -c copy OUT`; `redact` keeps the rotation flag (tested 2026-12-03).
+- **Pixels.** Check that `FrameView`'s scene coordinates are the video's pixels at every zoom, and in the loupe too.
+- **Words.** The window's text follows the sciencespeak standard (since 2026-11-07), and `test_gui`'s `TRADE_WORDS`
+  fails on trade words such as "clip", "px" and "fps". Say "video", "pixels" and "frames a second".
+- **Refusals** come as `clip.Stop` with a sentence: a picture format it cannot fill, a second picture stream, or
+  uneven frame times in grey or more-than-8-bit video. Show the sentence in the card.
+- **Size and time.** A lossless copy of a long 1080p video is several GB, and encoding it takes minutes on a laptop.
+  Say the size in the result.
+- **Windows.** The window has been tried on Windows only by its automatic tests (README status line). ffmpeg comes
+  from `winget install Gyan.FFmpeg`. A long filter graph is passed in a temporary file (`-/vf`, beside the output),
+  so test a path with spaces in it.
+
+## Not in this session
+
+- **A one-file Windows installer** (no pip, ffmpeg found or bundled). That is what removes the last terminal step for
+  someone who uses PowerPoint. Scope it separately, with Jacob.
+- Spans of frames, boxes that follow a track, and `--mute` in the card.
+- Merging `redact` into main and releasing it (needed before SI 2 goes out).
+
+## Done when
+
+- File → Redact this video… opens the card; drag, Redact, and the card says what the check found, conclusion first.
+- A rotated phone video's box lands where it was drawn; Cancel leaves nothing behind; a refused video says why.
+- `test_gui` and `test_redact` pass, with their counts in `tools/suite_counts.tsv`; the CHANGELOG's `redact` entry
+  gains a sentence on the card.
+- Jacob has seen it in the window (send him a screenshot of the card after a redaction) before anything is merged.
