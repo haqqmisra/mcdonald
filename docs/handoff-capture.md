@@ -9,20 +9,28 @@ recording to test mcdonald audio". Then: "Start mcdonald capture on a branch."
 - **Scratch** `/scratch/mcdonald/capture-2026-12-02/` (trial recordings and logs; nothing there is needed).
 - **What it is**: docs/method.md section 136; IDEAS.md CP1-CP7; README-technical's "Recording here (`capture`)".
 - **Files**: `src/mcdonald/capture.py` (no interface in it but `main`), `cli.py`'s COMMANDS row,
-  `tests/test_capture.py` (67 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
+  `tests/test_capture.py` (71 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
   tools/suite_counts.tsv.
 
 ## State
 
-Built and tested on ffmpeg's test sources only. `mcdonald capture --list` on arthur sees its USB camera (Motion JPEG,
+**2026-12-03, Jacob's first real recordings** (`/scratch/capture-20261203-173138Z.flac`, `...173224Z.mkv`; method 136):
+the microphone alone was right (quiet: loudest -44 dBFS). The camera with the microphone **lost all its sound**: the
+camera's frames were on the kernel's time since boot, the sound on the computer's clock, and the second pass cut the
+sound away while the record gave the part file's levels. Fixed (Video4Linux `-timestamps mono2abs`, first times from the
+packets, the final file held against the part before the part is deleted, levels from the final file) and tested (71
+checks). The camera gave 7.7 frames a second (likely a dim room); a slow camera is now warned of. **The camera and
+microphone test is to be made again** on the fixed code.
+
+Built and tested on ffmpeg's test sources first. `mcdonald capture --list` on arthur sees its USB camera (Motion JPEG,
 `/dev/video0`; `/dev/video1` is the camera's metadata node, left out) and its microphones through PulseAudio (the USB
 microphone interface is the default). No real device has been recorded by a session, on purpose: a recording of
 arthur's room is Jacob's to make.
 
 ## Next, in order
 
-1. **CP4, a real recording on arthur by Jacob**: `mcdonald capture --audio default --seconds 30`, then with the camera
-   (`--video 1 --audio default --seconds 30`, clap once in view). Read the record for: frames lost, the sound's start
+1. **CP4, the camera and microphone again on arthur** (the microphone alone is done): `--video 1 --audio default
+   --seconds 30 --rate 30`, the room lit, clapping once in view. Read the record for: frames lost, the sound's start
    against the picture's (the clap's frame against its sound), the levels against the interface's own meter, and
    whether PulseAudio's two channels of a mono microphone came out as one. Then `mcdonald audio FILE`.
 2. **CP2, the window's page.** `capture.record(plan, stop=Event, tick=fn)` is there for it: device pickers from

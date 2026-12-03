@@ -48,6 +48,7 @@ import threading
 import time
 from collections import Counter, deque, namedtuple
 from datetime import datetime, timezone
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
@@ -76,6 +77,7 @@ CLOCKS_APART_S = 5.0         # s: devices whose first times are further apart th
 STOP_WAIT_S = 15.0           # s given ffmpeg to close its file after it is asked to stop
 LOW_SPACE = 2 * 1024 ** 3    # bytes free under which the person is warned at the start
 GAP = 1.5                    # a step between frames longer than this many of the commonest step is a lost frame
+SLOW_RATE = 15.0             # frames a second under which a camera given no rate is said to have slowed (dim light)
 
 
 def _system():
@@ -292,7 +294,10 @@ class Plan:
             if pick is None:
                 pick = next(iter(fm), None)
             self.video_format = pick
-            args += ["-f", "v4l2"]
+            # ffmpeg leaves Video4Linux's frames on the kernel's monotonic clock (time since boot) unless told, while
+            # PulseAudio's and ALSA's samples are on this computer's clock: in the first recording with a real camera
+            # (2026-12-03) the sound sat 1.76e9 s from the picture and the second pass cut all of it
+            args += ["-f", "v4l2", "-timestamps", "mono2abs"]
             if pick:
                 args += ["-input_format", pick]
             size = self.size
@@ -457,9 +462,10 @@ def record(plan, stop=None, tick=None, period=0.5, say=None):
         kw["start_new_session"] = True          # Ctrl-C reaches this process, which asks ffmpeg to stop and close its file
     else:
         kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    asked = time.time()
+    asked, asked_mono = time.time(), time.monotonic()
     # the note beside the part file, written first: a recording cut off (power lost) is finished from it with its devices
-    made = dict(asked=asked, devices=_devices(plan), keep=plan.keep, video_format=plan.video_format, lost={},
+    made = dict(asked=asked, asked_monotonic=asked_mono, rate_asked=plan.rate, devices=_devices(plan), keep=plan.keep,
+                video_format=plan.video_format, lost={},
                 stopped="not known: the recording was cut off", command=cmd, platform=plan.platform, note=plan.note)
     _write_json(_made_path(plan.part), made)
     try:
@@ -600,6 +606,22 @@ def _start(stream):
         return None
 
 
+def first_time(path, kind, packets=8):
+    """The least time among the first `packets` packets of the file's first stream of `kind` ("v" or "a"), read from the
+    packets themselves, or None where it has none. A stream's `start_time` will not do: in a Matroska file whose sound
+    lies far in time from its picture (two clocks), ffprobe gave the picture's start for both (2026-12-03)."""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", f"{kind}:0", "-read_intervals", f"%+#{packets}",
+                        "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(path)],
+                       capture_output=True, encoding="utf-8", errors="replace")
+    t = []
+    for line in p.stdout.split():
+        try:
+            t.append(float(line.strip(",")))
+        except ValueError:
+            pass
+    return min(t) if t else None
+
+
 def sound_of(path, amap="0:a:0"):
     """The sound's levels read from the file itself, all of it, channel by channel: {channels, samples, peak_dbfs,
     mean_dbfs, full_scale, same (two channels equal in every sample), zero (channels zero in every sample),
@@ -726,13 +748,19 @@ def finish(part, target=None, seconds=None, made=None):
     target = Path(target)
     if target.exists():
         raise Stop(f"{target} is already there: move it, then finish again", EXIT_USAGE)
-    sv, sa = (_start(v) if v else None), (_start(a) if a else None)
+    sv, sa = (first_time(part, "v") if v else None), (first_time(part, "a") if a else None)
+    if (v is not None and sv is None) or (a is not None and sa is None):
+        raise Stop(f"the recording is kept in {part}, but the first times of its "
+                   f"{'picture' if v is not None and sv is None else 'sound'} cannot be read")
     starts = [s for s in (sv, sa) if s is not None]
     first = min(starts) if starts else None
     apart = sv is not None and sa is not None and abs(sv - sa) > CLOCKS_APART_S
-    asked = made.get("asked")
+    asked, asked_mono = made.get("asked"), made.get("asked_monotonic")
     if first is not None and first > 1e9 and (asked is None or abs(first - asked) < 3600) and not apart:
         started, started_from = first, "the devices' own times, on this computer's clock"
+    elif first is not None and asked is not None and asked_mono is not None and abs(first - asked_mono) < 3600 and not apart:
+        started, started_from = first - asked_mono + asked, ("the devices' own times, on this computer's time since it "
+                                                             "started, set against its clock when the recording began")
     elif asked is not None:
         started, started_from = asked, "the moment ffmpeg was started (the devices' own times are on another clock)"
     else:
@@ -781,6 +809,22 @@ def finish(part, target=None, seconds=None, made=None):
     final = probe(target)
     fv = next((s for s in final.get("streams", []) if s.get("codec_type") == "video"), None)
     fa = next((s for s in final.get("streams", []) if s.get("codec_type") == "audio"), None)
+    # the final file held against the part before the part goes: every stream there, and all of the sound (on
+    # 2026-12-03 a final file kept none of its sound, and its record gave the part's levels)
+    kept = sound_of(target) if fa is not None else None
+    want = min(sound["seconds"], seconds) if sound and seconds else (sound["seconds"] if sound else None)
+    short = []
+    if v is not None and (fv is None or first_time(target, "v") is None):
+        short.append("its picture")
+    if a is not None and (kept is None or not kept["samples"] or kept["seconds"] < want - max(0.5, 0.02 * want)):
+        short.append(f"its sound ({kept['seconds'] if kept else 0:.1f} s of {want:.1f} s)")
+    if short:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise Stop(f"the recording is kept in {part}, but the final file made from it lacked {' and '.join(short)}, so "
+                   f"it was not kept; `mcdonald capture --finish {part}` tries again")
     rec = dict(made_by=f"mcdonald capture {__version__}", file=target.name, bytes=target.stat().st_size,
                sha256=sha256(target), started_utc=when, started_from=started_from,
                clock=_clock_said(clock_state()),
@@ -792,18 +836,17 @@ def finish(part, target=None, seconds=None, made=None):
         pic = picture_of(target)
         rec["video"] = dict(device=dev.get("video", {}).get("label"), via=dev.get("video", {}).get("via"),
                             codec=fv.get("codec_name"), size=[fv.get("width"), fv.get("height")],
-                            kept=made.get("keep"), **pic)
+                            kept=made.get("keep"), rate_asked=made.get("rate_asked"), **pic)
     if fa is not None:
-        sa_final = _start(fa)
-        sv_final = _start(fv) if fv is not None else None
+        sa_final = first_time(target, "a")
+        sv_final = first_time(target, "v") if fv is not None else None
         after = (round(sa_final - sv_final, 3) if sa_final is not None and sv_final is not None else None)
         rec["audio"] = dict(device=dev.get("audio", {}).get("label"), via=dev.get("audio", {}).get("via"),
                             codec=fa.get("codec_name"), sample_rate=int(fa.get("sample_rate") or 0),
                             channels_recorded=sound["channels"] if sound else None,
                             channels_kept=int(fa.get("channels") or 0), channels_said=kept_said,
-                            peak_dbfs=sound["peak_dbfs"] if sound else None, mean_dbfs=sound["mean_dbfs"] if sound else None,
-                            full_scale_samples=sound["full_scale"] if sound else None,
-                            longest_quiet_s=sound["longest_quiet_s"] if sound else None,
+                            seconds=round(kept["seconds"], 3), peak_dbfs=kept["peak_dbfs"], mean_dbfs=kept["mean_dbfs"],
+                            full_scale_samples=kept["full_scale"], longest_quiet_s=kept["longest_quiet_s"],
                             starts_after_picture_s=after,
                             clocks_apart=bool(apart))
     lost = made.get("lost") or {}
@@ -843,6 +886,17 @@ def warnings_of(rec, lost=None):
     if v and v.get("gaps"):
         out.append(f"{v['gaps']} step{'s' if v['gaps'] != 1 else ''} between frames longer than {GAP:g} of the usual "
                    f"(the longest {v['longest_step_ms']:.0f} ms): frames the camera or the computer lost")
+    if v and v.get("rate_mean"):
+        asked = v.get("rate_asked")
+        try:
+            asked = float(Fraction(str(asked))) if asked else None
+        except (ValueError, ZeroDivisionError):
+            asked = None
+        if (asked and v["rate_mean"] < 0.75 * asked) or (not asked and v["rate_mean"] < SLOW_RATE):
+            out.append(f"the camera gave {v['rate_mean']:.1f} frames a second"
+                       + (f", where {asked:g} were asked for" if asked else "")
+                       + ": in dim light many cameras lengthen each exposure and slow down. More light, or the camera's "
+                         "own setting for a steady rate, gives more" + ("" if asked else " (--rate asks for one)"))
     if a and a.get("clocks_apart"):
         out.append("the camera's and the microphone's times were on different clocks: their starts were lined up, so the "
                    "sound may be off the picture by the time the devices took to open")

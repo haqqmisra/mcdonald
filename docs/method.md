@@ -17573,17 +17573,19 @@ passes:
 
 1. *The recording* (`record`), into `NAME.part.mkv`. Matroska can be read when the recording is cut off (power lost,
    the computer asleep), and `--finish` makes the final file from it. The devices' own times are kept (`-copyts`). On
-   Linux, Video4Linux's monotonic times are turned into this computer's clock by ffmpeg and PulseAudio's start from
-   it, so a camera and a microphone opened one after the other stay lined up; on a Mac and on Windows one input holds
+   Linux, PulseAudio's and ALSA's samples are on this computer's clock, and Video4Linux's frames on the kernel's time
+   since the computer started unless ffmpeg is told to convert them (`-timestamps mono2abs`, which `capture` passes),
+   so a camera and a microphone opened one after the other stay lined up; on a Mac and on Windows one input holds
    both on one clock. Each frame keeps its time (`-fps_mode passthrough`): none copied into a gap, none dropped to keep
-   a rate. (That ffmpeg puts both Linux devices on this computer's clock is read from its source and seen with the
-   test sources only; no real device has been recorded yet, CP4.) A camera that sends Motion JPEG (most USB cameras at full size; asked for at 1920 x 1080 where it offers
+   a rate. A camera that sends Motion JPEG (most USB cameras at full size; asked for at 1920 x 1080 where it offers
    that) has its frames copied as sent; raw frames are encoded once, H.264 at CRF 12, or FFV1 where ffmpeg has no
    x264. The sound goes to the file as FLAC, and the same ffmpeg sends a 16-bit copy to this process for the levels
    shown while it records. The person is warned once when a sample reaches full scale and when 5 s pass under -80 dBFS
    (a muted microphone, or the wrong one), and under 2 GB free. Enter, Ctrl-C, SIGTERM, `--seconds`, or the `stop`
    event (for the window) sends ffmpeg "q", so it closes its file.
-2. *The final file* (`finish`). The part file is copied to `NAME.mkv`, or `NAME.flac` for sound alone, with nothing
+2. *The final file* (`finish`). Each stream's first time is read from its first packets (`first_time`), not from
+   the stream's `start_time`, which ffprobe gave as the picture's for both streams of a part file whose sound lay far
+   in time from its picture. The part file is copied to `NAME.mkv`, or `NAME.flac` for sound alone, with nothing
    encoded again and its times starting at zero, the gap between the picture's start and the sound's kept. PulseAudio
    does not say how many channels a source has, so two are asked for. Two channels the same in every sample are one
    microphone's sound copied by the computer, and one is kept; `audio`'s two-channel reading would call every line in
@@ -17591,6 +17593,11 @@ passes:
    interface) is left out the same way. The samples kept are the device's own, to the bit (`pan` with one gain of 1 is
    a copy). Where the two devices' first times are more than 5 s apart they were on two clocks: each start is set to
    the other's and the record says so, and no start time is claimed unless the moment ffmpeg was started is known.
+   Devices whose times are this computer's time since it started (as a camera's are, unconverted) have their start
+   set in UTC from the clock's two readings taken when the recording began (`asked`, `asked_monotonic`). The final
+   file is then held against the part file: it must have every stream, and all the sound (within 2 % or 0.5 s), or it
+   is deleted and the part file kept, with what was short said. The levels in the record are read from the final
+   file.
 
 **The record** (`NAME.capture.json`, `record_path`) holds:
 - the start in UTC: by the devices' own times where these are this computer's clock, else the moment ffmpeg was started;
@@ -17618,7 +17625,26 @@ lines at every multiple of 40 Hz, about 50 dB over the floor of a sound that has
 (amplitude 0.002, about -54 dBFS) `audio` finds one line, the tone, and the test tone carries that noise. A real
 microphone always has a floor; a synthetic or re-made sound track need not.
 
-**How it fails.** Recorded so far only from the test sources: no real camera or microphone (CP4). A Mac's and a
+**The first recordings with real devices** (the maintainer, 2026-12-03, on arthur; the files are the maintainer's):
+- *The microphone alone*, 30 s through PulseAudio from a USB microphone interface: right. Its one channel came as two
+  equal ones and was kept as one, and the start came from the device's own times on the computer's clock. It was
+  quiet (loudest -44 dBFS, mean -60 dBFS).
+- *The camera and the microphone together*, 30 s: **the final file kept none of its sound**, while its record gave
+  the sound's levels.
+  - Why: ffmpeg had left the camera's frames on the kernel's time since the computer started (1,099,170 s), and the
+    microphone's samples were on the computer's clock (1.76e9 s).
+  - ffprobe gave the part file's sound the picture's start, so the two clocks were not seen.
+  - The second pass lined both up on the picture's start and cut at 30 s, which left out every sound packet.
+  - The levels came from the part file, which had the sound, and the part file was then deleted.
+  - Four fixes followed: `-timestamps mono2abs` on Video4Linux; first times from the packets; the final file held
+    against the part file before the part goes; the levels from the final file. tests/test_capture.py makes such a
+    part file and keeps all its sound.
+- The same camera gave 7.7 frames a second at 1920 x 1080: steps of 128 and 132 ms, after a first few of 64 ms and one
+  of 312 ms. No rate had been asked for. The likely cause is a dim room, in which many USB cameras lengthen each
+  exposure; it was not checked (no `v4l2-ctl` on arthur). A camera given no rate that gives fewer than 15 frames a
+  second, or fewer than three quarters of a rate asked for, is now said to have slowed.
+
+**How it fails.** Recorded with real devices only on arthur: one USB camera and one USB microphone interface (CP4). A Mac's and a
 Windows computer's device lists are read from their printed forms, not from those systems. ffmpeg's `-re` does not keep
 time where the times are this computer's clock (ffmpeg 7.1.5: with `-itsoffset` none were written in 4 s, with the clock
 set inside the source 1,526 frames of 30 a second in 4 s); the test sources use `realtime` instead. A frame's time is
@@ -17628,7 +17654,7 @@ it (`NAME.part.mkv.json`), from which `--finish` makes the file; without the not
 computer's sleep stops the recording, as power loss does. There is no window page yet (CP2), so for now only the
 command line can record.
 
-**Tests.** tests/test_capture.py, 67 checks, no device:
+**Tests.** tests/test_capture.py, 71 checks, no device:
 - the device lists from canned output: Video4Linux's formats (with a name that has colons in it), PulseAudio's (the
   default and the monitors), AVFoundation's and DirectShow's in both printed forms;
 - choosing a device, and the refusals;
@@ -17639,4 +17665,6 @@ command line can record.
   `--json`;
 - part files made as a cut-off recording leaves them, checked for: times from zero with a quarter second's gap kept,
   equal channels kept as one and a channel of zeros left out (the samples to the bit), clipping, silence, six lost
-  frames found as one 233-ms step, and two clocks lined up.
+  frames found as one 233-ms step, and two clocks lined up;
+- the first real recording's two clocks, the picture on time since boot and the sound on the clock (all the sound
+  kept); both on time since boot (the start in UTC); a camera slowed to 7.5 frames a second (said).

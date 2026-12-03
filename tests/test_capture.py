@@ -209,9 +209,9 @@ def test_the_plan():
             check(word in str(e), f"refused with why: {word}", str(e)[:80])
     cmd = p.command()
     j = " ".join(cmd)
-    check("-f v4l2 -input_format mjpeg -video_size 1920x1080 -i /dev/video0" in j and "-c:v copy" in j
+    check("-f v4l2 -timestamps mono2abs -input_format mjpeg -video_size 1920x1080 -i /dev/video0" in j and "-c:v copy" in j
           and "the camera's own frames" in p.keep,
-          "a camera that sends Motion JPEG: asked for it at 1920x1080 and its frames copied", p.keep)
+          "a camera that sends Motion JPEG: asked for it at 1920x1080 on this computer's clock, and its frames copied", p.keep)
     check("-f pulse -sample_rate 48000 -channels 2 -i in.shure" in j and "-copyts" in j
           and j.endswith("-map 1:a:0 -ac 2 -c:a pcm_s16le -f s16le pipe:1") and "-c:a flac" in j,
           "PulseAudio asked for 48,000 a second and two channels; the times kept; FLAC to the file, 16-bit to the levels")
@@ -360,14 +360,14 @@ EPOCH = 1764700000.0
 
 
 def part(name, video=True, audio="sine=frequency=440:sample_rate=48000", vshift=EPOCH, ashift=EPOCH + 0.25,
-         seconds=3, vfilter=None):
+         seconds=3, vfilter=None, rate=30):
     """A part file as `record` leaves one: Matroska, the devices' times kept (here an epoch's, as on this computer's
     clock), FLAC sound."""
     p = TMP / f"{name}.part.mkv"
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-copyts"]
     k, maps = 0, []
     if video:
-        cmd += ["-itsoffset", f"{vshift:.6f}", "-t", str(seconds), "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30"]
+        cmd += ["-itsoffset", f"{vshift:.6f}", "-t", str(seconds), "-f", "lavfi", "-i", f"testsrc2=size=320x240:rate={rate}"]
         maps += ["-map", f"{k}:v:0", "-c:v", "libx264" if capture._ffmpeg_has("libx264", "encoders") else "ffv1"]
         if vfilter:
             maps += ["-vf", vfilter]
@@ -437,6 +437,26 @@ def test_what_is_said_of_a_poor_recording():
           "two clocks far apart: both starts at zero, and said", str(starts))
     check(rec["started_utc"] is None, "and no start time claimed: neither clock was this computer's when asked",
           str(rec["started_utc"]))
+    # the first recording with a real camera (2026-12-03): the picture on the kernel's time since boot, the sound on
+    # this computer's clock; ffprobe gave the picture's start for both, and the final file kept none of the sound
+    p = part("boot", vshift=1099170.0, ashift=EPOCH, seconds=6)
+    rec = capture.finish(p, seconds=5)
+    kept = samples(TMP / "boot.mkv")
+    check(len(kept) >= 0.98 * 5 * 48000 and rec["audio"]["clocks_apart"] and rec["audio"]["seconds"] >= 4.9
+          and abs(rec["audio"]["starts_after_picture_s"]) < 0.002,
+          "the picture on time since boot and the sound on the clock: all the sound kept, the starts lined up, said",
+          f"{len(kept)} samples, {rec['audio']['seconds']} s")
+    p = part("uptime", vshift=1099170.0, ashift=1099170.25)
+    rec = capture.finish(p, made=dict(asked=EPOCH + 0.5, asked_monotonic=1099169.5))
+    check(rec["started_utc"] == "2025-12-02T18:26:41.000Z" and "time since it started" in rec["started_from"]
+          and rec["audio"]["starts_after_picture_s"] == 0.25 and not rec["audio"]["clocks_apart"],
+          "both on time since boot: one clock, the gap kept, and the start in UTC from the clock's reading when it began",
+          f"{rec['started_utc']}; {rec['started_from']}")
+    rec = capture.finish(part("dim", audio=None, rate=7.5, seconds=4))
+    check(any("gave 7.5 frames a second" in w and "dim light" in w for w in rec["warnings"]),
+          "a camera that slowed to 7.5 frames a second: said, with the likely cause", str(rec["warnings"])[:120])
+    rec = capture.finish(part("dim30", audio=None, rate=7.5, seconds=4), made=dict(rate_asked="30"))
+    check(any("where 30 were asked for" in w for w in rec["warnings"]), "and against a rate that was asked for")
     try:
         capture.finish(TMP / "clocks.part.mkv")
         check(False, "a part file finished twice")
