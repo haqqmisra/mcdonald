@@ -81,6 +81,8 @@ LOCAL_STEPS = 15             # the steps around it: the median of this many, cen
 RATE_MOVE = 0.15             # a local step this much off a stretch's first begins a new stretch (a change of rate)
 RATE_RUN_S = 1.0             # a stretch at one rate shorter than this is joined to its neighbour
 SLOW_RATE = 15.0             # frames a second under which a camera given no rate is said to have slowed (dim light)
+PREVIEW_RATE = 4             # pictures a second of the camera's view the window shows while it records (`Plan.preview`)
+PREVIEW_WIDTH = 640          # ... at most this wide
 
 
 def _system():
@@ -258,7 +260,7 @@ class Plan:
     final file `finish` makes from it."""
 
     def __init__(self, video=None, audio=None, save=None, seconds=None, size=None, rate=None, sample_rate=SAMPLE_RATE,
-                 channels=None, platform=None, note=None, now=None):
+                 channels=None, platform=None, note=None, now=None, preview=None):
         if video is None and audio is None:
             raise ValueError("say what to record: --video, --audio or both")
         if seconds is not None and not seconds > 0:
@@ -284,6 +286,9 @@ class Plan:
             self.target = Path(stem + ext)
         self.part = part_of(self.target)
         self.keep, self.video_format = None, None
+        # the window's view of the camera while it records (`capture_qt`): a small picture, written again a few times a
+        # second, from a third output of the same ffmpeg; None (the command line) leaves the command as it was
+        self.preview = Path(preview) if preview else None
 
     def _video_input(self):
         s, args = self.video, ["-thread_queue_size", "1024"]
@@ -292,11 +297,7 @@ class Plan:
             return args + ["-f", "lavfi", "-i", f"testsrc2=size={size}:rate={rate}," + _as_a_device("")]
         if s.via == "v4l2":
             fm = s.formats or {}
-            pick = next((f for f, (c, _) in fm.items() if c and f == "mjpeg"), None) or \
-                next((f for f, (c, _) in fm.items() if c), None)
-            if pick is None:
-                pick = next(iter(fm), None)
-            self.video_format = pick
+            pick = self.video_format = picked_format(fm)
             # ffmpeg leaves Video4Linux's frames on the kernel's monotonic clock (time since boot) unless told, while
             # PulseAudio's and ALSA's samples are on this computer's clock: in the first recording with a real camera
             # (2026-12-03) the sound sat 1.76e9 s from the picture and the second pass cut all of it
@@ -385,7 +386,31 @@ class Plan:
         cmd += ["-f", "matroska", str(self.part)]
         if amap:
             cmd += ["-map", amap, "-ac", "2", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]
+        if vmap and self.preview is not None:
+            # a copy of the picture decoded, thinned and made small, for a person to see what the camera sees: an output
+            # of its own, so the file's frames are as they were (copied as sent, or encoded once); written whole, then
+            # renamed, where this ffmpeg can (`atomic_writing`), so that it is never read half written
+            cmd += ["-map", vmap, "-vf", f"fps={PREVIEW_RATE},scale=w='min({PREVIEW_WIDTH},iw)':h=-2", "-q:v", "5",
+                    "-update", "1"]
+            if _image2_atomic():
+                cmd += ["-atomic_writing", "1"]
+            cmd += ["-f", "image2", str(self.preview)]
         return cmd
+
+
+def picked_format(formats):
+    """Which of a Video4Linux camera's formats is recorded: Motion JPEG where it sends it, else another compressed one
+    (both kept as sent), else its first (raw frames, encoded once); None where it lists none."""
+    fm = formats or {}
+    pick = next((f for f, (c, _) in fm.items() if c and f == "mjpeg"), None) or \
+        next((f for f, (c, _) in fm.items() if c), None)
+    return pick if pick is not None else next(iter(fm), None)
+
+
+@lru_cache(maxsize=1)
+def _image2_atomic():
+    """Whether this ffmpeg's picture writer can write a file whole and then rename it (`-atomic_writing`)."""
+    return "atomic_writing" in _run(["ffmpeg", "-hide_banner", "-h", "muxer=image2"]).stdout
 
 
 def _as_a_device(a):
@@ -451,6 +476,9 @@ def record(plan, stop=None, tick=None, period=0.5, say=None):
     for p in (plan.target, plan.part):
         if p.exists():
             raise Stop(f"{p} is already there: give another name with --save, or move it", EXIT_USAGE)
+    gone = _gone(plan.audio)
+    if gone:
+        raise Stop(gone, EXIT_USAGE)
     plan.target.parent.mkdir(parents=True, exist_ok=True)
     try:
         free = shutil.disk_usage(plan.target.parent).free
@@ -573,6 +601,20 @@ def record(plan, stop=None, tick=None, period=0.5, say=None):
                                                    f"ffmpeg ended by itself (code {proc.returncode})"))
     _write_json(_made_path(plan.part), made)
     return finish(plan.part, plan.target, seconds=plan.seconds, made=made)
+
+
+def _gone(source):
+    """Why a PulseAudio source cannot be recorded now, or None. PulseAudio records from a name it does not know without
+    an error (PipeWire's, on arthur, 2026-12-03: `-f pulse -i in.nothing` gave a second of sound and exit 0), so a
+    microphone unplugged since the list was read would be recorded from a source the server chose, under the missing
+    one's name in the record. Its list is asked again just before (`-sources pulse`); an empty list says nothing."""
+    if source is None or source.via != "pulse":
+        return None
+    names = [n for n, _, _ in _sources_listed("pulse")]
+    if names and source.name not in names:
+        return (f"the microphone {source.label} is not there now ({source.name}): was it unplugged? "
+                "`mcdonald capture --list` says what can be recorded")
+    return None
 
 
 def _devices(plan):

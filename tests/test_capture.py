@@ -11,6 +11,8 @@
   frames' count and their even steps, the record's SHA-256 against the file, the clip read by `clip.probe` as 30 a
   second, the tone at 440 Hz in `audio.decode`; sound alone to FLAC; a recording stopped from another thread; the
   command with --json.
+- The window's view of the camera (`Plan.preview`): a third output only when asked, the file's frames as without it.
+- A PulseAudio microphone no longer listed is refused before ffmpeg starts: PulseAudio would record another under its name.
 - The second pass on part files made here, as a cut-off recording leaves them (`--finish`): the times start at zero
   with the gap between picture and sound kept; two equal channels kept as one and a silent channel left out, the
   samples kept to the bit; a clipped sound, a silent one, and frames lost, each said; two clocks far apart lined up,
@@ -318,6 +320,54 @@ def test_sound_alone_and_a_stop_from_another_thread():
           and a.get("sample_rate") == 48000, "one channel asked, one kept, nothing to say of it", str(a.get("channels_said")))
     check(1.5 < rec["seconds"] < 6.0 and rec["stopped"] == "asked", "stopped when asked, its file closed",
           f"{rec['seconds']} s, {rec['stopped']}")
+
+
+def test_the_windows_view_of_the_camera():
+    print("\nthe window's view of the camera while it records (`Plan.preview`)")
+    found = _found()
+    cam, mic = found[0], found[4]
+    plain = " ".join(capture.Plan(cam, mic).command())
+    seen = capture.Plan(cam, mic, preview=TMP / "view.jpg").command()
+    j = " ".join(seen)
+    check("image2" not in plain and j.startswith(plain) and seen[-1] == str(TMP / "view.jpg")
+          and "-map 0:v:0 -vf fps=4," in j and "-update 1" in j,
+          "asked for, a third output after the command line's own, its frames thinned and small; not asked, none",
+          j[len(plain):][:90])
+    check("image2" not in " ".join(capture.Plan(None, mic, preview=TMP / "view.jpg").command()),
+          "sound alone: no picture to show")
+    view = TMP / "view.jpg"
+    plan = capture.Plan(capture.TEST_VIDEO, None, save=str(TMP / "viewed.mkv"), seconds=3, preview=view)
+    shown = []
+
+    def tick(st):
+        if view.exists():
+            shown.append(view.read_bytes()[:2])
+    rec = capture.record(plan, tick=tick)
+    v = rec.get("video") or {}
+    w = next((s for s in capture.probe(view)["streams"] if s.get("codec_type") == "video"), {}) if view.exists() else {}
+    check(shown and all(b == b"\xff\xd8" for b in shown) and w.get("width") == 640,
+          "while it records, a picture of what the camera sees, a JPEG whole each time it is read, 640 wide",
+          f"{len(shown)} reads, {w.get('width')} wide")
+    check(abs(v.get("frames", 0) - 90) <= 3 and v.get("gaps") == 0 and abs(rec["seconds"] - 3.0) < 0.2,
+          "and the file's frames as without it: 90 or so in 3 s, none lost", f"{v.get('frames')} frames, {rec['seconds']} s")
+
+
+def test_a_microphone_gone():
+    print("\na microphone that is not there now")
+    keep = capture._sources_listed
+    capture._sources_listed = lambda fmt: [("in.shure", "Shure MVX2U", True)] if fmt == "pulse" else []
+    plan = capture.Plan(None, Source("audio", "pulse", "in.gone", "A USB microphone", False, False, None), save=str(TMP / "gone"))
+    try:
+        capture.record(plan)
+        check(False, "a PulseAudio source no longer listed: refused")
+    except SystemExit as e:
+        check("is not there now" in str(e) and "A USB microphone" in str(e) and not plan.part.exists()
+              and not capture._made_path(plan.part).exists(),
+              "a PulseAudio source no longer listed is refused before ffmpeg starts (PulseAudio would record another one "
+              "under its name), and nothing is written", str(e)[:90])
+    finally:
+        capture._sources_listed = keep
+    check(capture._gone(capture.TEST_AUDIO) is None and capture._gone(None) is None, "the test tone is never asked after")
 
 
 def test_the_command():

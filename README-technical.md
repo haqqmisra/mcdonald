@@ -1131,7 +1131,11 @@ mcdonald capture --video test --audio test --seconds 5   # ffmpeg's test pattern
 mcdonald capture --finish capture-20261202-183012Z.part.mkv   # a recording cut off (power lost): the final file
 ```
 
-No window page yet: recording is the command line's alone for now (IDEAS.md CP2).
+In the window: File -> Record a video or sound…, or Record… on the start page. One card chooses the camera and the
+microphone (or ffmpeg's test pattern and tone), where the microphone is and a note; Record becomes Stop; while it
+records a meter shows the sound's level and the page shows what the camera sees, four times a second (a small copy from
+the same ffmpeg; the file's frames are unchanged). Then it says what was recorded and any warning, and opens the
+recording as a video, or measures its sound. A recording cut off before its file was made is offered there too.
 
 ### Provenance, and the PURSUE videos
 

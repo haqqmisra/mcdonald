@@ -13,10 +13,18 @@ in. The record gives the start in UTC by the computer's clock, the devices, any 
 clipping, notes such as a flight and a seat, and a fingerprint of the file (its SHA-256), so a copy can be checked
 against it. A recording cut off by a flat battery can still be finished. `--video test --audio test` checks the whole
 chain with ffmpeg's own test pattern and tone, no device needed. The method's section 136 and a new suite, test_capture
-(72 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
+(78 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
 with both lost its sound, because the camera's frames and the microphone's samples were timed on two clocks, and
 that is fixed and tested. A recording is now kept only once the final file is checked to hold all its sound and picture; a Mac's and a Windows
-computer's devices are read from what ffmpeg prints, and are untried. It has no page in the window yet.
+computer's devices are read from what ffmpeg prints, and are untried.
+
+The window records too: File -> Record a video or sound…, or Record… on the start page, with no video open. One card
+chooses the camera and the microphone, says where the microphone is and takes a note. Its one button records and then
+stops. While it records, a bar shows how loud the sound is, warnings come as they happen, and the page shows what the
+camera sees four times a second. The file itself is unchanged by that view. Then the card says first what was recorded
+and whether there is anything to warn of, and opens the recording as a video or measures its sound. A recording that
+was cut off is offered to be finished, and closing the window mid-recording stops it and keeps the file. A microphone
+unplugged since the list was read is now refused: the sound server would quietly record another one under its name.
 
 ## 0.6.0 (2026-12-02)
 

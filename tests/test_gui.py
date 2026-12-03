@@ -4025,7 +4025,7 @@ def drive(target):
                                  (drive_the_add_on, (td,)), (drive_measuring, (td,)), (drive_several, (td,)),
                                  (drive_sharing, (td,)), (drive_remembered_folders, (td,)), (drive_one_button, (td,)),
                                  (drive_same_object, (td,)), (drive_what_is_known, (td,)), (drive_sound, (td,)),
-                                 (drive_collector, ())):
+                                 (drive_record, (td,)), (drive_collector, ())):
                 driver(*args)
                 tips(driver.__name__)
             check(len(CARDS_READ) >= 6 and not CARDS_SEEN,
@@ -5177,6 +5177,296 @@ def drive_sound(td):
         w.close()
     finally:
         mark_qt.choose_range, speaker.available, speaker.command = keep
+
+
+def drive_record(td):
+    """File -> Record a video or sound… (capture's CP2; Jacob, 2026-12-02/03): `mcdonald capture` in the window, for
+    someone who has no terminal. A page over the start page with one card, no video open: the cameras and microphones
+    looked for in a thread (here a stand-in list, so that no real device is touched), ffmpeg's test pattern and tone to
+    record; one button, Record, which becomes Stop; while it records the time, the frames, the sound's level beside the
+    `capture` oval, and what the camera sees; no way off the page until it stops; then what was recorded, conclusion
+    first, and the next step -- the recording opened as a video, or its sound measured. A recording that fails says
+    why, a cut-off one has its file made, and the window closing mid-recording stops it and makes its file.
+    MCDONALD_RECORD_SHOT=DIR saves pictures of the card."""
+    print("\nfinder: recording a camera and a microphone (File -> Record a video or sound…)")
+    import re
+    from PySide6 import QtTest, QtWidgets
+    from mcdonald import capture, capture_qt, mark_qt, storage
+    from mcdonald.capture import Source
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    home = Path(td) / "record"
+    folder = home / "recordings"
+    shots = os.environ.get("MCDONALD_RECORD_SHOT")
+    plain = lambda text: not any(re.search(pat, text, re.I if pat != r"\bDN\b" else 0) for pat in TRADE_WORDS)
+    cam = Source("video", "v4l2", "/dev/video9", "A USB camera", False, False,
+                 {"mjpeg": (True, ["640x480", "1920x1080"]), "yuyv422": (False, ["640x480"])})
+    # never recorded, any of them: PipeWire's PulseAudio takes any name and records the default microphone instead
+    # (found 2026-12-03), so the one that is recorded, to fail, is a camera whose path cannot be there
+    mic = Source("audio", "pulse", "in.nothing", "A USB microphone", True, False, None)
+    other = Source("audio", "pulse", "in.other", "The laptop's microphone", False, False, None)
+    plays = Source("audio", "pulse", "out.monitor", "Speakers", False, True, None)
+    gone = Source("video", "v4l2", str(Path(td) / "no-such-camera"), "A camera unplugged", False, False, {})
+    keep = capture.sources, mark_qt.choose_range
+    capture.sources = lambda: [cam, gone, other, mic, plays]
+    mark_qt.choose_range = lambda clip, parent=None, **_: (1, 30)
+    s = mark_qt.settings()
+    for k in ("record/video", "record/audio", "record/platform", "record/size", "record/rate"):
+        s.remove(k)
+    s.setValue("record/folder", str(folder))
+
+    def shot(w, name):
+        if shots:
+            QtTest_wait(lambda: False, 0.4)
+            Path(shots).mkdir(parents=True, exist_ok=True)
+            w.grab().save(str(Path(shots) / f"{name}.png"))
+
+    def choose(combo, data):
+        """`data` chosen, or the drive ends here: a stand-in microphone left chosen would record the real one."""
+        i = next((i for i in range(combo.count()) if combo.itemData(i) is data), -1)
+        if i < 0:
+            raise AssertionError(f"{getattr(data, 'label', data)} is not in the list")
+        combo.setCurrentIndex(i)
+
+    def card_fits(card):
+        need = card.heightForWidth(card.width())
+        need = max(need if need >= 0 else card.sizeHint().height(), card.minimumHeight())
+        return card.height() <= need + 1, f"{card.height()} for {need}"
+
+    w = None
+    try:
+        rows = [a for a in mark_qt.actions.ACTIONS if a.menu == "File"]
+        ids = [a.id for a in rows]
+        row = mark_qt.ROWS["record"]
+        check(ids.index("record") == ids.index("open_share") + 1 and row.text == "Record a video or sound…" and not row.keys
+              and "record" in mark_qt.ANYTIME, "File -> Record a video or sound…, right after Open a shared file…, no key, "
+              "and live with no video open", f"after {ids[ids.index('record') - 1]}")
+        w = mark_qt.QtMarker(cases=str(home / "cases"), workdir=str(home / "frames"))
+        w.resize(1400, 900)
+        w.show()
+        QtTest_wait(lambda: False, 0.3)
+        b = w.home.record_button
+        check(b.isVisible() and b.text() == "Record…" and b.styleSheet() == mark_qt.QUIET and b in w.home.buttons
+              and w.acts["record"].isEnabled(), "the start page: a quiet Record… beside the open buttons; the menu's row is live")
+        check(capture_qt.folder_default() == storage.home() / "recordings",
+              "recordings go to a folder named recordings in the storage folder, until another is chosen")
+        b.click()
+        page = w.record_page
+        card = page.card if page is not None else None
+        check(page is not None and w.stack.currentWidget() is page and page.head.text() == capture_qt.TITLE
+              and page.back.text() == "← Back", "it opens a page over the start page, its way back saying where it goes")
+        if card is None:
+            return
+        QtTest_wait(lambda: card.found is not None, 20)
+        cams = [card.camera.itemText(i) for i in range(card.camera.count())]
+        mics = [card.microphone.itemText(i) for i in range(card.microphone.count())]
+        check(cams == ["No camera", "A USB camera", "A camera unplugged", "ffmpeg's test pattern, with no camera"]
+              and mics == ["No microphone", "The laptop's microphone", "A USB microphone (the default)",
+                           "What this computer plays: Speakers", "ffmpeg's test tone, with no microphone"],
+              "the cameras and microphones found, looked for in a thread: the microphones first, then what the computer "
+              "plays, then ffmpeg's own test pattern and tone", f"{cams} {mics}")
+        check(card.camera.currentData() is cam and card.microphone.currentData() is mic and card.go.isEnabled()
+              and card.status.text() == "Found 2 cameras and 2 microphones on this computer.",
+              "first time: the first camera and the system's own microphone, and Record ready", card.status.text())
+        sizes = [card.size.itemData(i) for i in range(card.size.count())]
+        check(card.camera_fold.isVisible() and not card.camera_box.isVisible() and sizes == [None, "640x480", "1920x1080"]
+              and card.rate.itemData(0) is None, "its size and rate folded: the camera's own choice, or the sizes it sends "
+              "in the format it is recorded in", str(sizes))
+        intro = card.intro.text()
+        check(card.intro.isVisible() and len(re.findall(r"[.!?](\s|$)", intro)) == 1 and len(intro.split()) <= 20,
+              "one grey sentence under the card's heading (Jacob, 2026-12-03)", intro)
+        check(mark_qt.ACCENT in card.styleSheet() and card.go.styleSheet() == mark_qt.PRIMARY and card.head.text() == "Record",
+              "the card is teal, its one button Record")
+        QtTest.QTest.keyClicks(card.note, "qs1 ")
+        QtTest_wait(lambda: False, 0.2)
+        check(card.note.text() == "qs1 " and w.isVisible() and w.stack.currentWidget() is page and card.camera.currentIndex() == 1,
+              "typing a note is typing: the window's one-key commands (q quits, s saves) wait", repr(card.note.text()))
+        card.note.setText("a check, seat 23A")
+        ok, said = card_fits(card)
+        check(ok, "the card only as tall as what it holds", said)
+        words = [l.text() for l in card.findChildren(QtWidgets.QLabel) if l.isVisible() and l.objectName() != "technical"]
+        check(all(plain(t) for t in words), "in the window's words", "; ".join(t for t in words if not plain(t))[:120])
+        shot(w, "record-1-ready")
+
+        # a recording of the test pattern and tone: the meter, the picture, no way off the page
+        choose(card.camera, capture.TEST_VIDEO)
+        choose(card.microphone, capture.TEST_AUDIO)
+        card.place.setCurrentIndex(card.place.findData("aircraft"))
+        check(not card.camera_fold.isVisible(), "the test pattern has no size or rate to ask of a camera")
+        card.again.click()
+        QtTest_wait(lambda: card.again.isEnabled(), 20)
+        check(card.camera.currentData() is capture.TEST_VIDEO and card.microphone.currentData() is capture.TEST_AUDIO
+              and card.place.currentData() == "aircraft" and card.go.isEnabled(),
+              "Look again lists them again and keeps what is chosen")
+        t0 = time.time()
+        card.go.click()
+        QtTest_wait(lambda: (card.page.picture.image is not None or not capture_qt.SHOWS_CAMERA) and card.meter.value() > 0
+                    and "frames" in card.clock.text(), 20)
+        img = card.page.picture.image
+        check(card.running() and card.head.text() == "Recording" and card.go.text() == "Stop" and card.oval.isVisible()
+              and card.oval.text() == "capture" and card.meter.value() > 0 and card.meter.format().endswith("dB"),
+              "Record: the card says it is recording, the sound's level in a bar beside the oval naming `capture`",
+              f"{card.clock.text()}; meter {card.meter.format()}")
+        if capture_qt.SHOWS_CAMERA:
+            check(img is not None and img.width() == 640 and page.view.isVisible() and page.caption.text() == capture_qt.LIVE
+                  and "four times a second" in capture_qt.LIVE,
+                  "and beside the card, what the camera sees, four times a second", f"{img.width() if img else None} wide")
+        else:
+            check(img is None and not page.view.isVisible() and card.plan.preview is None,
+                  "on Windows no view of the camera: ffmpeg failing to replace its picture could end the recording")
+        check(not page.back.isEnabled() and page.keep and not card.form_box.isVisible() and not card.intro.isVisible(),
+              "while it records the choices are put away and the page has no way back")
+        closed = page.close()                         # as Esc closes a page, and the window's own `_stop_all`
+        QtTest_wait(lambda: False, 0.2)
+        check(not closed and w.stack.currentWidget() is page and card.running()
+              and card.status.text().startswith("Stop the recording first"),
+              "closing it (Esc) does not: it says to stop the recording first", card.status.text())
+        w.do("keys")
+        QtTest_wait(lambda: False, 0.2)
+        keys = w.keys_page
+        check(keys is not None and w.stack.currentWidget() is keys and card.running(), "Help -> Keys opens over it, recording on")
+        if keys is not None:
+            keys.close()
+        QtTest_wait(lambda: False, 0.2)
+        check(w.stack.currentWidget() is page, "and closing Help comes back to it")
+        shot(w, "record-2-recording")
+        QtTest_wait(lambda: time.time() - t0 > 3.0, 10)
+        card.go.click()
+        check(card.go.text() == "Stopping…" and not card.go.isEnabled(), "Stop: the file is made", card.status.text()[:60])
+        QtTest_wait(lambda: card.result_box.isVisible(), 60)
+        rec = card.rec or {}
+        target = card.target
+        lines = card.lines()
+        check(rec and target is not None and target.exists() and target.parent == folder and target.suffix == ".mkv"
+              and capture.record_path(target).exists() and not list(folder.glob("*.part.mkv")),
+              "the file and its record in the recordings folder, and nothing else", str(target))
+        check(card.head.text() == "✓ Recorded" and "#34343a" in card.styleSheet() and mark_qt.ACCENT not in card.styleSheet()
+              and lines and lines[0].startswith("✓ Recorded") and lines[0].endswith("of picture and sound, with nothing to warn of.")
+              and not card.details.isVisible(),
+              "then a tick and grey, and first what was concluded; the rest folded under More", lines[0] if lines else "")
+        notes = rec.get("notes") or {}
+        check(notes == {"platform": "aircraft", "note": "a check, seat 23A"} and rec.get("video", {}).get("gaps") == 0
+              and rec.get("audio", {}).get("channels_kept") == 1,
+              "the record keeps where the microphone was and the note", str(notes))
+        tech = [l.text() for l in card.details.findChildren(QtWidgets.QLabel) if l.objectName() == "technical"]
+        check(tech and "mcdonald capture --video test --audio test --platform aircraft" in tech[0]
+              and f"--save {folder}" in tech[0] and any(l.startswith("Picture: ") for l in lines)
+              and any(l.startswith("Saved as " + target.name) for l in lines),
+              "under More: the record in sentences, where the file is, and the same from a terminal",
+              tech[0].split("\n")[-1][:90] if tech else "")
+        check(page.back.isEnabled() and not page.keep and card.next_button.isVisible()
+              and card.next_button.text() == "Open the recording" and card.next_button.styleSheet() == mark_qt.SECONDARY,
+              "the way back again, and the next step: Open the recording")
+        check(s.value("record/video") == capture_qt.TEST and s.value("record/audio") == capture_qt.TEST
+              and s.value("record/platform") == "aircraft", "the choices remembered for next time")
+        card.more.click()
+        shot(w, "record-3-done")
+        took = time.time() - t0
+        card.next_button.click()
+        QtTest_wait(lambda: w.clip is not None, 60)
+        check(w.clip is not None and Path(w.video_path()) == target and w.record_page is None and w.clip.n1 == 30,
+              "Open the recording: it opens as any video does, its segment asked for", w.video_path() if w.clip else "")
+
+        # sound alone, with a video open: its sound measured, on the window's page of the sound
+        w.do("record")
+        page = w.record_page
+        card = page.card
+        QtTest_wait(lambda: card.found is not None, 20)
+        check(page.back.text() == "← Back to the video" and card.camera.currentData() is capture.TEST_VIDEO
+              and card.place.currentData() == "aircraft", "with a video open it opens over the video, the last choices chosen")
+        choose(card.camera, None)
+        check(not page.view.isVisible(), "with no camera there is no picture to show")
+        room = capture.LOW_SPACE
+        capture.LOW_SPACE = 1 << 62                   # any disk is short of this: `record` says so as it starts
+        try:
+            card.go.click()
+            QtTest_wait(lambda: card.meter.value() > 0 and card.warnings.count(), 20)
+        finally:
+            capture.LOW_SPACE = room
+        said = [card.warnings.itemAt(i).widget().text() for i in range(card.warnings.count())]
+        check(len(said) == 1 and said[0].startswith("⚠ Only ") and "GB is free where the recording goes" in said[0]
+              and not page.view.isVisible(), "a warning shown as it comes, while it records", said[0] if said else "none")
+        QtTest_wait(lambda: False, 2.0)
+        card.go.click()
+        QtTest_wait(lambda: card.rec is not None, 60)
+        lines = card.lines()
+        check(card.target is not None and card.target.suffix == ".flac" and lines and "of sound, with nothing" in lines[0]
+              and card.next_button.text() == "Measure the sound", "sound alone: a FLAC file, and the next step is to "
+              "measure its sound", lines[0] if lines else "")
+        card.next_button.click()
+        check(card.oval.text() == "audio" and card.live_box.isVisible(), "its sound read behind the `audio` oval")
+        QtTest_wait(lambda: w.sound_page is not None, 60)
+        d = w.sound_page
+        check(d is not None and w.stack.currentWidget() is d and d.head.text() == "The sound of this recording"
+              and d.passing.video == str(card.target) and d.headline,
+              "then the window's page of the sound, for the recording, not the video open", d.headline if d else "no page")
+        if d is not None:
+            d.close()
+
+        # a recording that cannot be made says why, and leaves nothing
+        w.do("record")
+        page = w.record_page
+        card = page.card
+        QtTest_wait(lambda: card.found is not None, 20)
+        before = sorted(p.name for p in folder.iterdir())
+        choose(card.camera, gone)
+        choose(card.microphone, None)
+        card.go.click()
+        QtTest_wait(lambda: not card.running() and card.result_box.isVisible(), 40)
+        lines = card.lines()
+        check(lines and lines[0].startswith("Nothing was recorded: ") and card.form_box.isVisible() and card.go.text() == "Record"
+              and card.go.isEnabled() and sorted(p.name for p in folder.iterdir()) == before and page.back.isEnabled(),
+              "a camera ffmpeg cannot open: the card says nothing was recorded and why, and nothing is left",
+              lines[0][:100] if lines else "")
+        page.close()
+
+        # a recording cut off before its file was made: its file made here
+        part = folder / "capture-20261203-000000Z.part.mkv"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:d=2",
+                        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2", "-c:v", "libx264", "-pix_fmt",
+                        "yuv420p", "-c:a", "flac", str(part)], check=True)
+        w.do("record")
+        page = w.record_page
+        card = page.card
+        QtTest_wait(lambda: card.found is not None, 20)
+        check(card.cut_box.isVisible() and part.name in card.cut_line.text() and card.cut_button.isEnabled(),
+              "a part file in the folder: the card offers to make its file", card.cut_line.text())
+        card.cut_button.click()
+        QtTest_wait(lambda: card.rec is not None, 60)
+        made = folder / "capture-20261203-000000Z.mkv"
+        lines = card.lines()
+        check(made.exists() and not part.exists() and card.target == made and lines
+              and lines[0] == "⚠ Recorded 2.0 s of picture and sound, with 1 warning:" and not card.cut_box.isVisible(),
+              "Make its file: as `capture --finish` makes it", lines[0] if lines else "")
+        check(len(lines) > 1 and lines[1].startswith("• The sound is silence throughout") and lines[1].endswith(".")
+              and "#34343a" in card.styleSheet(), "its warning (the sound silent) under the first line, not folded",
+              lines[1] if len(lines) > 1 else "")
+
+        # the window closed mid-recording: the recording stopped and its file made, before it goes
+        card.record_again()
+        choose(card.camera, None)
+        choose(card.microphone, capture.TEST_AUDIO)
+        card.go.click()
+        QtTest_wait(lambda: card.meter.value() > 0, 20)
+        QtTest_wait(lambda: False, 1.5)
+        n = len(list(folder.glob("*.flac")))
+        thread = card.thread_
+        w.unsaved_answer = lambda: "discard"
+        w._closing = True
+        w.close()
+        check(thread is not None and not thread.is_alive() and len(list(folder.glob("*.flac"))) == n + 1
+              and not list(folder.glob("*.part.mkv")),
+              "the window closed mid-recording: the recording stopped and its file made before the window went")
+        w = None
+        print(f"  (the first recording and its opening took {took:.0f} s)")
+    finally:
+        capture.sources, mark_qt.choose_range = keep
+        for k in ("record/video", "record/audio", "record/platform", "record/size", "record/rate", "record/folder"):
+            s.remove(k)
+        if w is not None:
+            w._closing = True
+            w.close()
 
 
 # ---------------------------------------------------------------- the harness

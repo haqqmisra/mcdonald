@@ -94,19 +94,20 @@ def listen(window):
     return window._listener
 
 
-def show(window, found):
-    """The page: the headline as a card, a sentence for each thing heard, the picture, and the numbers folded."""
+def show(window, found, video=None, title=TITLE):
+    """The page: the headline as a card, a sentence for each thing heard, the picture, and the numbers folded. `video`:
+    a file other than the open video's, with its page's `title` (a recording's sound, `capture_qt`)."""
     if getattr(window, "sound_page", None) is not None:
         window.sound_page.close()
-    d = window.sound_page = SoundPage(window, found)
+    d = window.sound_page = SoundPage(window, found, video=video, title=title)
     d.closed.connect(lambda: setattr(window, "sound_page", None))
     window.show_page(d)
     return d
 
 
 class SoundPage(Page):
-    def __init__(self, window, found):
-        super().__init__(window, TITLE, back=window.back_text())
+    def __init__(self, window, found, video=None, title=TITLE):
+        super().__init__(window, title, back=window.back_text())
         f = found.fields
         head, rest = audio.plainly(f)
         picture = next((Path(p) for p in found.files if str(p).endswith("_audio.png") and Path(p).exists()), None)
@@ -128,8 +129,9 @@ class SoundPage(Page):
             html.append(f"<p align='center'><img src='{escape(picture.name)}'></p>"
                         f"<p style='color: {paper.FAINT};'>How far each tone stands above the noise near it (dashed lines: "
                         "the tones that were explained). Saved as " + escape(picture.name) + " in the results folder.</p>")
-        html.append(f"<p style='color: {paper.FAINT};'>The whole video's sound is read, up to {audio.MAX_S / 60:g} minutes "
-                    "of it, not only the segment open. A tone is heard here only if it is steady: voices and noise "
+        whole = (f"The whole recording's sound is read, up to {audio.MAX_S / 60:g} minutes of it." if video else
+                 f"The whole video's sound is read, up to {audio.MAX_S / 60:g} minutes of it, not only the segment open.")
+        html.append(f"<p style='color: {paper.FAINT};'>{whole} A tone is heard here only if it is steady: voices and noise "
                     "are not read. The sound is also read for where its highest pitches are cut off, which tells of "
                     "earlier savings, and, where it holds steady tones from two sources or more, for places where "
                     "they all skip together, which tell of cuts and joins.</p>")
@@ -156,7 +158,7 @@ class SoundPage(Page):
         self.fold = folding_button("The numbers, as the measurement gives them", numbers)
         tl.addWidget(self.fold)
         tl.addWidget(numbers)
-        self.passing = PassingForm(window)            # `mcdonald audio --flyover`, in the window (2026-10-17)
+        self.passing = PassingForm(window, video)     # `mcdonald audio --flyover`, in the window (2026-10-17)
         self.pass_fold = folding_button("A source passing the microphone: its speed and closest range", self.passing)
         tl.addWidget(self.pass_fold)
         tl.addWidget(self.passing)
@@ -177,9 +179,9 @@ class PassingForm(QtWidgets.QWidget):
               ("temp_c", "air temperature (°C)", "the air's temperature, for the speed of sound, or 20 °C if empty (command line: --temp-c)"))
     answered = QtCore.Signal(object)                  # the pass, None, or the exception that ended it
 
-    def __init__(self, window):
+    def __init__(self, window, video=None):
         super().__init__()
-        self.window_, self.thread_ = window, None
+        self.window_, self.thread_, self.video = window, None, video
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(muted("A tone that falls as something passes a microphone on the ground -- not one riding with the "
@@ -235,7 +237,7 @@ class PassingForm(QtWidgets.QWidget):
         self.go.setEnabled(False)
         self.answer.setText("Working it out…")
         self.answer.show()
-        video, say = str(self.window_.video_path()), self.answered
+        video, say = str(self.video or self.window_.video_path()), self.answered
 
         def job():
             try:

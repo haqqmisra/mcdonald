@@ -9,8 +9,9 @@ recording to test mcdonald audio". Then: "Start mcdonald capture on a branch."
 - **Scratch** `/scratch/mcdonald/capture-2026-12-02/` (trial recordings and logs; nothing there is needed).
 - **What it is**: docs/method.md section 136; IDEAS.md CP1-CP7; README-technical's "Recording here (`capture`)".
 - **Files**: `src/mcdonald/capture.py` (no interface in it but `main`), `cli.py`'s COMMANDS row,
-  `tests/test_capture.py` (72 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
-  tools/suite_counts.tsv.
+  `tests/test_capture.py` (78 checks, no device), the suite in tools/suites.sbatch, platforms.yml, suites.yml and
+  tools/suite_counts.tsv. The window's page (CP2): `src/mcdonald/capture_qt.py`, the `record` row in `actions.py`,
+  small edits in `mark_qt.py` and `sound_qt.py`, test_gui's `drive_record`.
 
 ## State
 
@@ -32,14 +33,47 @@ Built and tested on ffmpeg's test sources first. `mcdonald capture --list` on ar
 microphone interface is the default). No real device has been recorded by a session, on purpose: a recording of
 arthur's room is Jacob's to make.
 
+**CP2, the window's page, built 2026-12-03** (a new session, after the capture and redaction sessions had ended;
+method 136, "The window's page"): File -> Record a video or sound…, after Open a shared file…, and a quiet Record… on
+the start page (both live with no video open). A page (`capture_qt.RecordPage`) with one card (`RecordCard`):
+- *Choices:* the camera, the microphone (looked for in a thread; ffmpeg's test pattern and tone last), where the
+  microphone is, a note, the folder (`recordings` in the storage folder), and, folded, the camera's size and rate.
+  The last choices are remembered (settings `record/*`).
+- *Recording:* Record becomes Stop. A level meter sits beside the `capture` oval, warnings come as they happen, and
+  the camera's view shows four times a second (`Plan.preview`: a third output of the same ffmpeg, on Linux and Mac
+  only). The page cannot be closed while it records.
+- *Result:* ✓ grey, conclusion first, warnings under it, the rest under More. Then Open the recording, or for sound
+  alone Measure the sound (the sound page now takes a file other than the open video's: `sound_qt.show(video=,
+  title=)`). A `.part.mkv` in the folder is offered to be made into its file, and closing the window mid-recording
+  stops it and waits for its file.
+- *Found on the way:* PipeWire's PulseAudio records from a source name it does not know, with no error. So `record`
+  now refuses a PulseAudio source that is no longer listed (`_gone`). **A test of mine recorded a few seconds from
+  arthur's default microphone that way before I knew** (2026-12-03, a stand-in source named `in.nothing`): it went to a
+  temporary folder and was deleted unexamined. test_gui's stand-in devices are now never recorded.
+- *Tests:* test_capture 72 -> 78; test_gui 888 -> 928, of which drive_record has 39 and its tooltip check 1. The counts
+  are in tools/suite_counts.tsv.
+- *Screenshots:* `/scratch/mcdonald/capture-2026-12-02/cp2/record-{1-ready,2-recording,3-done}.png` (offscreen, test
+  sources). `MCDONALD_RECORD_SHOT=DIR` makes drive_record save them.
+- *To try it on arthur:* `cd /hugespace/models/mcdonald-capture && PYTHONPATH=$PWD/src python3 -m mcdonald.gui`, then
+  Record… (a relative PYTHONPATH from another folder runs main's install).
+
 ## Next, in order
 
-1. **CP2, the window's page.** `capture.record(plan, stop=Event, tick=fn)` is there for it: device pickers from
-   `capture.sources()`, a level meter from `tick`'s `peak_db`, Start/Stop setting the event from the GUI thread, the
-   warnings as they come, the recording opened as a video afterwards. Card rules: teal until done, the oval saying
-   `capture`, boxes as tall as their content.
+1. **Jacob looks at the Record page** (the screenshots, or the window on this branch) before anything merges. Open
+   choices: (a) the first time, the first camera is chosen with the default microphone; sound alone first instead?
+   (b) recordings go to `<storage>/recordings`; (c) no view of the camera before Record (only while recording), and
+   none on Windows; (d) a first line under the card's heading? It has "Record a camera, a microphone or both, to a
+   file that mcdonald measures."
 2. **CP3, `integrity` reading the record** (the SHA-256 against the file, the start, the devices).
-3. The Mac and Windows testers: AVFoundation and DirectShow are built from ffmpeg's printed lists only.
+3. The Mac and Windows testers: AVFoundation and DirectShow are built from ffmpeg's printed lists only. The window's
+   page is tested on them by CI only once this branch runs there (drive_record records ffmpeg's test sources).
+4. **Integration** (docs/handoff-redact-gui.md on `redact-gui`, "Next: to finalize and merge"): `rel-0.6.1` from v0.6.0,
+   `redact-gui` then `capture` merged in on Jacob's word. This branch's `mark_qt.py` edits, kept away from
+   redact-gui's: HomePage's open-button tuple and its unpack (`record_button`), `ANYTIME` gains "record", the
+   handlers' last line (`"record": self.record`), `record()` right after `open_by_id`, and two lines in `closeEvent`
+   after `_stop_all`. test_gui's driver list: `(drive_record, (td,))` after `drive_sound`, and redact's `drive_redact`
+   goes before it (CP2's section after drive_redact, as agreed). test_gui's count after both: 888 + 27 + 40 = 955 if
+   neither moves the other's, to be confirmed by the rerun.
 
 ## For the flight (whatever the state of the branch)
 

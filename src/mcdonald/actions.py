@@ -82,6 +82,11 @@ ACTIONS = [
     Action("open_share", "File", "Open a shared file…", (),
            "open a file someone sent you (its name ends in .mcdonald): their results on a video, the stretches to look at, "
            "and their notes -- you go on from where they left off"),
+    # Jacob, 2026-12-02: a recording made here, on board a flight, to test `mcdonald audio` (`mcdonald capture`; CP2)
+    Action("record", "File", "Record a video or sound…", (),
+           "record a camera, a microphone or both, to a file mcdonald measures. The sound is kept as the microphone "
+           "gave it and each frame at the time it came, and a record beside the file says how it was made. Then open "
+           "the recording, or measure its sound"),
     Action("share", "File", "Share for review…", (),
            "make one file to send someone: this video's results, the stretches to look at, and your note. The video "
            "itself is not in it; their mcdonald finds or downloads the same one"),
@@ -192,6 +197,7 @@ TIPS = {
     "whole_video": "the whole of this video again, to choose another segment of it",
     "open_marks": "go on from marks you saved before, in a file ending _marks.json",
     "open_share": "open a file someone sent you, with their results and their notes",
+    "record": "record a camera, a microphone or both, to a file mcdonald measures",
     "share": "make one file to send someone, with this video's results and your note",
     "save": "save your marks and the track, with small pictures to check them",
     "start_over": "set aside what is saved for this segment, and begin again",

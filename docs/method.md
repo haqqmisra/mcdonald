@@ -17660,6 +17660,36 @@ microphone always has a floor; a synthetic or re-made sound track need not.
   - `audio` folds its impulses through the file's mean rate (13.7), which is no frame rate this camera held: a question
     for `audio` when a recording's rate changes (IDEAS CP3).
 
+**The window's page (CP2, 2026-12-03).** File -> Record a video or sound…, and a quiet Record… on the start page, open
+a page with one card (`capture_qt`), with no video open or over one. For someone with no terminal (the two-audiences
+rule), it does what the command does:
+- *The choices.* The cameras and microphones are looked for in a thread (`capture.sources`), then ffmpeg's test
+  pattern and tone. Also: where the microphone is (`--platform`), a note, the folder, and, folded, the camera's size
+  (the sizes it sends in the format recorded, `picked_format`) and rate. The first time, the first camera and the
+  system's default microphone are chosen; then the last choices. Recordings go to `recordings` in the storage folder
+  until another is chosen.
+- *Record* runs `capture.record` in a thread and becomes Stop. `tick`'s loudest level fills a meter beside the oval
+  naming `capture`, the time and frames above it, each warning shown as it comes. With a camera the page shows what it
+  sees four times a second: `Plan.preview` adds a third output to the same ffmpeg (decoded, thinned by `fps`, scaled to
+  640 wide, written as a JPEG whole then renamed where ffmpeg has `-atomic_writing`). The file's own output is
+  unchanged: its frames are still copied as sent, or encoded once, and the preview is never in the command line's
+  command. Not on Windows (`SHOWS_CAMERA`): a file being read there cannot always be replaced, and ffmpeg failing to
+  write one of its outputs can end the recording with it. While it records the page cannot be closed; another page opened over it comes back to it.
+- *Then* the card is ticked and grey. It says first what was recorded and whether there is anything to warn of, the
+  warnings under that, and the rest (`capture.said`, where the file is, the same command) folded under More. The next
+  step is Open the recording (as any video is opened) or, for sound alone, Measure the sound: `audio.measure` with the
+  platform, then the window's page of the sound for that file.
+- *Two more cases.* A `.part.mkv` in the folder is offered for its file to be made (`finish`, as `--finish`). Closing
+  the window mid-recording stops it and waits for its file before the window goes: an ffmpeg left recording would
+  have no window to stop it.
+
+**A microphone no longer there.** On arthur (PipeWire's PulseAudio, 2026-12-03), ffmpeg recorded from a PulseAudio
+source name that does not exist, for a second with exit 0 and no error. The server chose a source for the unknown name;
+what it recorded was not looked at. So a microphone unplugged after the list was read would be recorded from another
+source, under the missing one's name in the record. `record` now asks PulseAudio's list again just before it starts
+(`_gone`) and refuses a source that is not in it; an empty list refuses nothing. A test's stand-in devices are never
+recorded: the one that must fail is a camera whose path cannot exist.
+
 **How it fails.** Recorded with real devices only on arthur: one USB camera and one USB microphone interface (CP4). A Mac's and a
 Windows computer's device lists are read from their printed forms, not from those systems. ffmpeg's `-re` does not keep
 time where the times are this computer's clock (ffmpeg 7.1.5: with `-itsoffset` none were written in 4 s, with the clock
@@ -17667,10 +17697,11 @@ set inside the source 1,526 frames of 30 a second in 4 s); the test sources use 
 when the driver took it, not when the sensor exposed it. Matroska holds times to 1 ms. `--seconds` is kept by trimming
 the final file (`-t`), cut at a packet's edge. A recording stopped by a crash keeps its part file and the note beside
 it (`NAME.part.mkv.json`), from which `--finish` makes the file; without the note, the devices are not named. The
-computer's sleep stops the recording, as power loss does. There is no window page yet (CP2), so for now only the
-command line can record.
+computer's sleep stops the recording, as power loss does. The window's view of the camera is only shown while it
+records: there is no look through the camera before Record. ALSA, AVFoundation and DirectShow are not asked again
+before a recording, as PulseAudio is.
 
-**Tests.** tests/test_capture.py, 72 checks, no device:
+**Tests.** tests/test_capture.py, 78 checks, no device:
 - the device lists from canned output: Video4Linux's formats (with a name that has colons in it), PulseAudio's (the
   default and the monitors), AVFoundation's and DirectShow's in both printed forms;
 - choosing a device, and the refusals;
@@ -17685,3 +17716,18 @@ command line can record.
 - the first real recording's two clocks, the picture on time since boot and the sound on the clock (all the sound
   kept); both on time since boot (the start in UTC); a camera slowed to 7.5 frames a second (said); a camera going
   from 7.5 to 15 frames a second (two stretches, no frame called lost).
+- the window's view (`Plan.preview`): a third output only when asked, a whole JPEG 640 wide each time it is read, and
+  the file's frames as without it; a PulseAudio source no longer listed refused before ffmpeg starts.
+
+tests/test_gui.py's `drive_record`, 39 checks, records only ffmpeg's test pattern and tone, with a stand-in list of
+devices:
+- the menu row after Open a shared file…, live with no video; the start page's button; the list in its order, the
+  first choices, and Look again keeping what is chosen;
+- one grey sentence; typing a note does not set off the window's one-key commands;
+- Record: the meter and its oval, the camera's view; no way off the page (Esc, Help over it and back);
+- Stop: the file and its record in the folder, ticked and grey, the conclusion first and the rest folded, the notes
+  kept, the command, the choices remembered; Open the recording opens it;
+- sound alone, with a video open: a warning as it comes, then Measure the sound and the page of the sound for that file;
+- a camera that cannot be opened (nothing left); a part file made into its file, with its warning shown;
+- the window closed mid-recording (its file made before it went).
+`MCDONALD_RECORD_SHOT=DIR` saves pictures of the card.
