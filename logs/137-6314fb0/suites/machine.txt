@@ -1,0 +1,6 @@
+Darwin sat12-dp155-9d853593-2e0b-4f29-b112-f27ac607355f-EE6D50B85C11.local 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:39:04 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_VMAPPLE arm64
+ProductName:		macOS
+ProductVersion:		26.7.2
+BuildVersion:		25G332
+Apple M1 (Virtual)
+3
