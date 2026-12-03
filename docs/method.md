@@ -17719,10 +17719,10 @@ before a recording, as PulseAudio is.
 - the window's view (`Plan.preview`): a third output only when asked, a whole JPEG 640 wide each time it is read, and
   the file's frames as without it; a PulseAudio source no longer listed refused before ffmpeg starts.
 
-tests/test_gui.py's `drive_record`, 39 checks, records only ffmpeg's test pattern and tone, with a stand-in list of
+tests/test_gui.py's `drive_record`, 40 checks, records only ffmpeg's test pattern and tone, with a stand-in list of
 devices:
-- the menu row after Open a shared file…, live with no video; the start page's button; the list in its order, the
-  first choices, and Look again keeping what is chosen;
+- the menu row after Open a shared file…, live with no video; the start page's button, its row of four uncut in a
+  font 1.4 times as big; the list in its order, the first choices, and Look again keeping what is chosen;
 - one grey sentence; typing a note does not set off the window's one-key commands;
 - Record: the meter and its oval, the camera's view; no way off the page (Esc, Help over it and back);
 - Stop: the file and its record in the folder, ticked and grey, the conclusion first and the rest folded, the notes

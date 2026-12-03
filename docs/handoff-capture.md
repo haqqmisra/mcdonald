@@ -50,12 +50,15 @@ quiet Record… on the start page (both live with no video open). A page (`captu
   now refuses a PulseAudio source that is no longer listed (`_gone`). **A test of mine recorded a few seconds from
   arthur's default microphone that way before I knew** (2026-12-03, a stand-in source named `in.nothing`): it went to a
   temporary folder and was deleted unexamined. test_gui's stand-in devices are now never recorded.
-- *Tests:* test_capture 72 -> 78; test_gui 888 -> 928, of which drive_record has 39 and its tooltip check 1. The counts
-  are in tools/suite_counts.tsv.
+- *Tests:* test_capture 72 -> 78; test_gui 888 -> 929, of which drive_record has 40 and its tooltip check 1. The counts
+  are in tools/suite_counts.tsv. One run of test_gui (82126, beside redact-gui's suites) failed 7 checks of drive_one_button's
+  Start over, just after its Stop; two reruns on the same commit passed: a timing flake, not this branch's.
 - *Screenshots:* `/scratch/mcdonald/capture-2026-12-02/cp2/record-{1-ready,2-recording,3-done}.png` (offscreen, test
   sources). `MCDONALD_RECORD_SHOT=DIR` makes drive_record save them.
 - *To try it on arthur:* `cd /hugespace/models/mcdonald-capture && PYTHONPATH=$PWD/src python3 -m mcdonald.gui`, then
   Record… (a relative PYTHONPATH from another folder runs main's install).
+- *The start page's row* (Jacob's screenshot, 2026-12-03): with Record… the fourth button, "Open by catalog name…" was cut
+  in arthur's desktop font; the column (620) now widens to what the row needs (651 there; `HomePage._fit`, 138b1df).
 
 ## Next, in order
 
@@ -72,7 +75,7 @@ quiet Record… on the start page (both live with no video open). A page (`captu
    redact-gui's: HomePage's open-button tuple and its unpack (`record_button`), `ANYTIME` gains "record", the
    handlers' last line (`"record": self.record`), `record()` right after `open_by_id`, and two lines in `closeEvent`
    after `_stop_all`. test_gui's driver list: `(drive_record, (td,))` after `drive_sound`, and redact's `drive_redact`
-   goes before it (CP2's section after drive_redact, as agreed). test_gui's count after both: 888 + 27 + 40 = 955 if
+   goes before it (CP2's section after drive_redact, as agreed). test_gui's count after both: 888 + 27 + 41 = 956 if
    neither moves the other's, to be confirmed by the rerun. More if redact-gui takes the "leave out" ticks first
    (session audio-98, for the audio paper's SI 2, approved by Jacob 2026-12-03, built on redact-gui).
 
