@@ -13651,6 +13651,26 @@ known objects in 321 clips), and each is measured by every stage over thousands 
 itself takes seconds an object. The score part is about the same again; on arthur's faster cores a part would be some
 120 CPU-hours.
 
+**The score part, read once at 0.6.0 (2026-12-03; open questions A9, R4).** The 162 objects held for scoring, never
+looked at before, measured once by 0.6.0's code (commit 4b2d7fc; Cannon's test partition, jobs 65716591 and 65875032
+for G and the class step, 65877167 for A-F; about 430 CPU-hours in all, G the most: 0.6.0's batch measures every
+object and every group member) and scored by the rules of section 97. **The three hard gates of decision 15 hold:**
+no aircraft called drifting (0 of 70; all 70 "not drifting"); one camera alone never anything but "cannot say" (117 of
+117, each refused by the path gate); every step ran (no run without a verdict). The rest, read beside them:
+
+| measure | score part at 0.6.0 |
+|---|---|
+| A, drift from the lines of sight | aircraft 0 drifting / 0 cannot say / 70 not; clouds 22 / 24 / 1 (the one, a miss); made mismatches none drifting, 21 of 30 refused as no one path; low near-still objects 1 / 14 / 0 |
+| C, the beat's false alarms | a beat called on 0 of 181 aircraft clips and 0 of 93 cloud clips with power |
+| D, two cameras | a beat on any camera of 0 of 117 objects |
+| E, speed across the line of sight / the truth | aircraft median 0.989 (10-90 %: 0.877-1.173), 150 of 170 within 20 %; clouds 0.989 (0.844-1.059) |
+| F, size / the aircraft's | 1.34 (1.02-1.77) on 107 clips of known type, 77 within a factor of 1.5 |
+| G, `rank` against the labelled classes | the known object found and followed on 159 of 191 aircraft clips (83 %) and 10 of 96 cloud clips; NO POWER on all, for the frame rate (section 98's finding) |
+| G with the standing test's own class (section 126) | aircraft unlike the class at 0.05: 5 of 154 clips (3 %; 1-7 %), 0-6 % over nights: a fair class on nights it never saw; clouds 1 of 4 |
+
+The scorecard is in the coordinator's scratch (`standing/scorecard_score_060.md`) and beside the run on Cannon; the
+private kit's numbers stay there.
+
 ## 99. One camera's lines of sight refused before its resamples are fitted (`drift.counted_only`; IDEAS.md KA3, N14; added 2026-11-20)
 
 **What it answers.** Lines of sight from one camera standing still fix no path: any path scaled along the rays fits

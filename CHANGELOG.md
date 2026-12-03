@@ -15,6 +15,10 @@ package each frame's own clock, `edits`, `stars`, `sky` and satellites. Every ch
 by the maintainer (docs/open-questions.md).
 
 
+- **The standing test's held part, read once at this release** (method section 98). On 162 objects the Galileo
+  Project triangulated and nobody had looked at, no aircraft is called drifting (0 of 70), one camera alone never says
+  more than "cannot say" (117 of 117), and no beat is called on any aircraft or cloud. The speed across the line of
+  sight comes within 20 % of the truth on 150 of 170 aircraft clips, and the size reads 1.34 times the aircraft's.
 - **Fixed: with ffmpeg 8 or later, a phone's copy was not said to be one** (found by the Windows test run, whose
   ffmpeg is 9.1). A QuickTime file can hold its creation time twice, in its header and as a tag. ffprobe 8 and later
   join the two with a ";", and the time could not then be read, so the sentence that the file was written hours after
