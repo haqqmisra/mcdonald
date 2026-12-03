@@ -33,7 +33,7 @@ Built and tested on ffmpeg's test sources first. `mcdonald capture --list` on ar
 microphone interface is the default). No real device has been recorded by a session, on purpose: a recording of
 arthur's room is Jacob's to make.
 
-**CP2, the window's page, built 2026-12-03** (a new session, after the capture and redaction sessions had ended;
+**CP2, the window's page, built 2026-12-03** (c5a09e3, counts 754df8b; a new session, after the capture and redaction sessions had ended;
 method 136, "The window's page"): File -> Record a video or sound…, after Open a shared file…, and a quiet Record… on
 the start page (both live with no video open). A page (`capture_qt.RecordPage`) with one card (`RecordCard`):
 - *Choices:* the camera, the microphone (looked for in a thread; ffmpeg's test pattern and tone last), where the
