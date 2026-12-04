@@ -1,0 +1,2 @@
+diag_wg1 41 s
+test_gui 45 s
