@@ -140,6 +140,7 @@ def main():
                       [md, str(path)] + ([str(pdf)] if pdf else []),
                       {"bottom_line": case.bottom_line(), "conclusion": dict(zip(("label", "headline", "in_short"), case._concluded())),
                        "checklist": case.checklist(), "reasons": case.reasons(), "grade": case.grade(),
+                       "rates": case.cell_rates(),        # each testable answer's rates in the object's own cell (cells.py)
                        "value_of_information": case.value_of_information(),
                        "identified_by": case.identified_by,
                        "stages": {n: st["result"] for n, st in case.stages.items()},

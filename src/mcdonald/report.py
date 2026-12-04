@@ -3504,6 +3504,32 @@ class Case:
                 + [f"| {cell(r['test'])} | **{r['answer']}** | {cell(r['said'])} |" for r in rows]
                 + ["", "<details><summary>The reasoning, in one paragraph</summary>", "", self.bottom_line(), "", "</details>", ""])
 
+    def cell_rates(self):
+        """How often each answer of this report that a known population can test was given on known objects in the
+        object's own cell of size, contrast and frame rate (`cells.lookup`; ROADMAP 0.6 item 5, method sections
+        140-141): dict(axes, cell, key, said, rows). Read from the stages' fields and the package's table, so a case
+        file from before has them too; nothing here decides anything."""
+        from . import cells
+        return cells.lookup(self)
+
+    def _rates(self):
+        """The report's section for `cell_rates`: two sentences that place the object in its cell and say what the
+        table counts, then each testable answer on two lines, one for each kind of known object, with how often they got
+        that answer there. [] where there is nothing to place (no testable answer, or a reading of the cell missing)."""
+        got = self.cell_rates()
+        if not got or not got["rows"]:
+            return []
+        cell = lambda s: str(s).replace("|", "\\|")
+        L = ["## How often known objects get these answers", "",
+             f"This object is {got['said']}. Each answer below is set beside how often known objects of that size, "
+             "contrast and frame rate got it. Each share is counted over videos, not objects, and the two numbers in "
+             "brackets bound it at 95 % confidence.", "",
+             "| Answer | Known objects of this size, contrast and frame rate | How often they got it |", "|---|---|---|"]
+        for r in got["rows"]:
+            for i, sd in enumerate(r["sides"]):
+                L.append(f"| {cell(r['answer_said']) if i == 0 else ''} | {cell(sd['who'])} | {cell(sd['said'])} |")
+        return L + [""]
+
     def markdown(self):
         """The report, most wanted first: the conclusion, or the lack of one (Jacob, 2026-10-07: at the top), the
         checklist of the tests with an answer each, the paragraph of reasoning folded under it (2026-11-01),
@@ -3539,6 +3565,7 @@ class Case:
         L += ["## Conclusion", "", f"**{label}.** {head}", ""]
         L += self._reasons()
         L += self._checklist()
+        L += self._rates()
         L += self._summary()
         L += self._ledger()
 
