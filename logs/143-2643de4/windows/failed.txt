@@ -1,0 +1,1 @@
+ test_capture test_redact test_gui

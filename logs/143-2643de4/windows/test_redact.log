@@ -1,0 +1,64 @@
+
+boxes: static, for a span of frames, and along a track
+  PASS  the command ran and printed its JSON  [exit 0: hows).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redaction_note.txt
+]
+  PASS  it says the window's sentence first: the redaction successful  [hows).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\out\clip_redaction_note.txt
+]
+  PASS  the redacted copy is written beside its record  [clip_redacted.mp4]
+  PASS  8-bit YUV: the boxes drawn by ffmpeg's drawbox, in one pass  [drawbox]
+  PASS  the same number of frames  [90 -> 90]
+  PASS  every frame at its own presentation time (ffprobe, decoded)
+  PASS  the boxes that cover only some frames are named, with their frames  [{'200,180,40,40': [10, 30], 'following track.csv': [20, 60]}]
+  PASS  ... and said to a person, with what a track must cover  [Box following track.csv: covers only frames 20-60 (0.63-1.97 s) of 90; what it hides shows in the others (a track must reach every frame whe]
+  PASS  outside the boxes every pixel of every frame is the original's (Y, U and V)
+  PASS  inside the boxes every pixel is black: Y 16, U and V 128 (limited range)
+  PASS  every box grown outward to the 2-px chroma grid (11,9,61,31 -> 10,8 to 72,40)  [(10, 8, 72, 40)]
+  PASS  a box for frames 10-30 is drawn on frame 30 and not on 31
+  PASS  the track's box is centred on a position drawn between the tracked frames, and only within them  [(134, 118, 154, 138)]
+  PASS  the same filters read from a file draw the same frames, and the file is removed after  [43 drawbox filters]
+  PASS  the sound's coded frames are the original's, byte for byte
+  PASS  the check says so too
+  PASS  the check agrees on the frames and the pixels
+  PASS  a place in the tags is said  [a place in its tags (location-eng, location); a subtitle stream (mov_text, stream 2)]
+  PASS  the subtitle stream is kept, packet for packet
+
+muting a span of the sound in place
+  PASS  the command ran  [exit 0: e).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redaction_note.txt
+]
+  PASS  a mute in place still counts as successful: only its span's frames replaced  [e).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-uyrs_pep\mute\clip_redaction_note.txt
+]
+  PASS  the same number of samples  [144000 -> 144000]
+  PASS  the silent span covers 1.0-1.5 s  [[0.9813333333333333, 1.5146666666666666]]
+  PASS  the silent span decodes to exact zeros  [25600 samples]
+  PASS  before the span the record gives, every sample is the original's  [from 0.9600 s]
+  PASS  every change above -60 dB lies inside that span  [0.9620-1.5346 s, record [0.96, 1.536]]
+  PASS  and that span is the mute plus at most two AAC frames either side  [3.56 frames]
+  PASS  after it, only the decoder's substituted noise differs (here AAC noise substitution), below -60 dB  [0.0e+00]
+  PASS  every coded sound frame keeps its size
+  PASS  only the frames the record names are replaced  [26]
+  PASS  no replaced frame lies away from the muted span  [0]
+  PASS  a sound encoded again with the span silenced is said to be encoded again, not decoder noise  [90 frames away from the span]
+Traceback (most recent call last):
+  File "D:\a\mcdonald\mcdonald\tests\test_redact.py", line 992, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "D:\a\mcdonald\mcdonald\tests\test_redact.py", line 265, in main
+    check(said_out.startswith("\u26a0 The copy differs"), "and the check of that copy, given the record, says first that it "
+  File "D:\a\mcdonald\mcdonald\tests\test_redact.py", line 79, in check
+    print(f"  {'PASS' if cond else 'FAIL'}  {label}" + (f"  [{detail}]" if detail else ""))
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u26a0' in position 106: character maps to <undefined>
