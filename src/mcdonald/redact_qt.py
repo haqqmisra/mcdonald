@@ -171,8 +171,8 @@ class RedactCard(QtWidgets.QFrame):
         self.result_box.hide()
         self.more, self.details = None, None
         lay.addWidget(self.result_box)
-        self.show_it = QtWidgets.QPushButton("Show them in their folder")
-        self.show_it.setToolTip("open the folder that holds the copy and its record")
+        self.show_it = QtWidgets.QPushButton("View the files")
+        self.show_it.setToolTip("open the folder that holds the redacted video and the files beside it")
         self.show_it.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.show_it.setAutoDefault(False)
         self.show_it.clicked.connect(self.open_folder)
