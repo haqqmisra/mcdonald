@@ -8,30 +8,34 @@ Every version that went out, newest first. The version is written in one place,
 ### `mcdonald rank` on cameras that stood still (KA8, 2026-12-04)
 
 `rank` took an object's speed, in its own widths a second, only where the case measured it against the background.
-On a camera that stands still the picture behind the object holds still, so the case says "in the picture, as the
-camera held it", and the speed was left out: 141 of the 144 aircraft clips of the standing test's own class (KA7) had
-none. `mcdonald rank --still-camera` says that every camera of the batch stood still (a fixed mount or a tripod), and
-then the speed in the picture is the speed against the background; a case run with `--still-camera` says so for itself.
-The word is not used where the layers step saw the background move. Only a batch said still changes: the labelled
-classes, AARO's checks and the PURSUE list read as before, and no case report changes. With the word, the class held
-out by night calls 5 of its 142 aircraft clips unlike it at 0.05 (6 before), 8 of the 12 clouds (3 before: clouds
-drift at a quarter of their width a second, the aircraft at 2.6), and none of the three usable Galileo flyers. The
-standing test's measure G gives the word for the Galileo Project's fixed cameras, and the controls table reads the
-five flyers with it. The class and the flyers' rows of the controls table were made again with this code and wait,
+On a camera that stands still, the picture behind the object holds still. The case then says "in the picture, as the
+camera held it", and `rank` left the speed out. So 141 of the 144 aircraft videos in the standing test's own class
+had no speed. `mcdonald rank --still-camera` says that every camera of the batch stood still, on a fixed mount or a
+tripod. Then the speed in the picture is the speed against the background. A case run with `--still-camera` says so
+for itself. The word is not used where the layers step saw the background move.
+
+Only a batch said still changes. The labelled classes, the checks from the All-domain Anomaly Resolution Office
+(AARO) and the PURSUE list read as before, and no case report changes. With the word, the class tested one night at a
+time calls 5 of its 142 aircraft videos unlike it at 0.05 (6 before). It calls 8 of the 12 clouds unlike it (3
+before), because clouds drift at a quarter of their width a second and the aircraft at 2.6. None of the three usable
+Galileo flyers comes out unlike it. The standing test gives the word for the Galileo Project's fixed cameras, and the
+controls table reads the five flyers with it. The class and the flyers' rows were made again with this code. They wait,
 staged, for the maintainer's word. Method section 142.
 
 ### `mcdonald rank`: "unlike every class" needs two classes (RK1, 2026-12-04)
 
-At 0.6.0 two ordinary balloons (AARO PR-006 object 2 and the Middle East Red Balloon) came out unlike every class,
-each judged by the drone class alone: the airplanes and the birds refused them for their width, the helicopters had
-too few tracks of their contrast. "Unlike every class" now needs at least two classes that could tell (or the one class
-of a one-class table, as the standing test's own class of aircraft). An object that one class alone sets apart keeps
-its place and its p-value in the list, and the page counts it apart. Measured on the 0.6.0 table: the labelled tracks
-held out stay under the level (5 of 296 at 0.05, 7 of 314 before), no known object of another kind is called unlike
-every class (2 of 12 before), and on the PURSUE list 1 object of 298 is, not 6. Widening each class's range of widths
-instead freed the balloons too, but let other objects be judged by one class at the edge of its wider range. The
-rank page's counts change and it has three new sentences; no row, rank or p-value moves, and no case report changes.
-Method section 142. test_rank 88 checks (65 at 0.6.1), test_controls 206 (204).
+At 0.6.0 two ordinary balloons came out unlike every class: AARO's PR-006 object 2 and the Middle East Red Balloon.
+The drone class alone judged each of them. The airplanes and the birds refused them for their width, and the
+helicopters had too few tracks of their contrast. "Unlike every class" now needs at least two classes that could
+tell. A table of one class, as the standing test's own class of aircraft, needs its one class. An object that one
+class alone sets apart keeps its place and its p-value in the list, and the page counts it apart.
+
+Measured on the 0.6.0 table, the labelled tracks held out stay under the level: 5 of 296 at 0.05 (7 of 314 before).
+No known object of another kind is called unlike every class (2 of 12 before). On the PURSUE list 1 object of 298 is,
+not 6. Letting each class judge objects a little wider than its own freed the balloons too. But it let other objects
+be judged by one class at the edge of its widths. The rank page's counts change, and it has three new sentences. No row, rank or
+p-value moves, and no case report changes. Method section 142. test_rank 88 checks (65 at 0.6.1), test_controls 206
+(204).
 
 ## 0.6.1 (2026-12-04)
 
