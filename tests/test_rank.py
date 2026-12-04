@@ -49,6 +49,11 @@ def check(cond, label, detail=""):
     return cond
 
 
+def _g(x):
+    """A number for a check's detail, or "none": a missing value fails its check, never the suite."""
+    return "none" if x is None else f"{x:.3g}"
+
+
 def band(n, a, z=3.5):
     """A binomial band round the level a for n draws: (low, high) shares."""
     s = math.sqrt(a * (1 - a) / n)
@@ -222,7 +227,7 @@ def test_still_camera():
           "with no word, a rate read as the camera held the picture is not a rate against the background (missing)")
     check(a1["rate_scene"] == rate and abs(a1["rate_scene_w"] - rate / size) < 1e-12 and a1["speed_spread"] is not None,
           "given that the camera stood still, it is: the rate, the rate in widths a second and its spread are read",
-          f"{a1['rate_scene_w']:.3g} widths a second")
+          f"{_g(a1['rate_scene_w'])} widths a second")
     check(all(a0[k] == a1[k] for k in rank.AXIS if k not in ("rate_scene", "rate_scene_w", "speed_spread")),
           "and no other axis moves")
     x = _as_held(rng, rate_is=rank.ACROSS)
@@ -260,11 +265,11 @@ def test_still_camera():
     edges = rank.strata_edges(ctl)
     p_word = rank.pvalues(rank.axes_of(fast, still=True), ctl, ["alpha"], edges)["alpha"]
     p_none = rank.pvalues(rank.axes_of(fast), ctl, ["alpha"], edges)["alpha"]
-    check(p_word["p"] <= 0.05 and p_word["axis"] == "rate_scene_w" and p_word["z"] > 0,
+    check(p_word.get("p") is not None and p_word["p"] <= 0.05 and p_word["axis"] == "rate_scene_w" and p_word["z"] > 0,
           "an object of a still camera ten times as fast as the class, in its own widths, is unlike it, by that speed",
-          f"p {p_word['p']:.3f} ({p_word['axis']})")
-    check(p_none["p"] > 0.05 and "rate_scene_w" not in p_none["axes"],
-          "without the word its speed is not read, and it is not told apart", f"p {p_none['p']:.3f}")
+          f"p {_g(p_word.get('p'))} ({p_word.get('axis')})")
+    check(p_none.get("p") is not None and p_none["p"] > 0.05 and "rate_scene_w" not in p_none["axes"],
+          "without the word its speed is not read, and it is not told apart", f"p {_g(p_none.get('p'))}")
 
 
 def _object(key, video, ps):

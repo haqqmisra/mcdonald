@@ -31,7 +31,7 @@ held out stay under the level (5 of 296 at 0.05, 7 of 314 before), no known obje
 every class (2 of 12 before), and on the PURSUE list 1 object of 298 is, not 6. Widening each class's range of widths
 instead freed the balloons too, but let other objects be judged by one class at the edge of its wider range. The
 rank page's counts change and it has three new sentences; no row, rank or p-value moves, and no case report changes.
-Method section 142. test_rank 87 checks (65 at 0.6.1), test_controls 206 (204).
+Method section 142. test_rank 88 checks (65 at 0.6.1), test_controls 206 (204).
 
 ## 0.6.1 (2026-12-04)
 

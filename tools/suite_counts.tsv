@@ -21,8 +21,8 @@
 # card's Sound in the copy (Full sound, Mute, Tone), the check's measure of each silent or tone span, PCM by its bytes,
 # and the check's defects found on real recordings (stream numbers, time bases, a long first packet).
 # test_redact 117 (2026-12-04): --check takes --box for a copy made with other software (SI 2's option 1).
-# test_rank 81 and test_controls 205 (branch s062-rank, 2026-12-04): rank --still-camera (KA8: 16 and 1); test_rank 87
-# and test_controls 206 with "unlike every class" from two classes (RK1: 6 and 1).
+# test_rank 81 and test_controls 205 (branch s062-rank, 2026-12-04): rank --still-camera (KA8: 16 and 1); test_rank 88
+# and test_controls 206 with "unlike every class" from two classes (RK1: 7 and 1).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -46,7 +46,7 @@ test_noise	43	0
 test_phone	62	0
 test_plant	83	0
 test_published	32	0
-test_rank	87	0
+test_rank	88	0
 test_redact	117	0
 test_reduction	809	0
 test_satellites	128	0
