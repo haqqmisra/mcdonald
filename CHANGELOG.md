@@ -111,10 +111,12 @@ in. The record gives the start in UTC by the computer's clock, the devices, any 
 clipping, notes such as a flight and a seat, and a fingerprint of the file (its SHA-256), so a copy can be checked
 against it. A recording cut off by a flat battery can still be finished. `--video test --audio test` checks the whole
 chain with ffmpeg's own test pattern and tone, no device needed. The method's section 136 and a new suite, test_capture
-(78 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
+(79 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
 with both lost its sound, because the camera's frames and the microphone's samples were timed on two clocks, and
 that is fixed and tested. A recording is now kept only once the final file is checked to hold all its sound and picture; a Mac's and a Windows
-computer's devices are read from what ffmpeg prints, and are untried.
+computer's devices are read from what ffmpeg prints, and are untried. ffmpeg 9.1 refused the command whole, so
+nothing was recorded with it: an input's longer queue is now asked for only where the ffmpeg in use takes it (found
+with Homebrew's 9.1 on the Mac test runner and gyan.dev's on the Windows one, 2026-12-04).
 
 The window records too: File -> Record a video or sound…, or Record… on the start page, with no video open. One card
 chooses the camera and the microphone, says where the microphone is and takes a note. Its one button records and then
@@ -123,6 +125,10 @@ camera sees four times a second. The file itself is unchanged by that view. Then
 and whether there is anything to warn of, and opens the recording as a video or measures its sound. A recording that
 was cut off is offered to be finished, and closing the window mid-recording stops it and keeps the file. A microphone
 unplugged since the list was read is now refused: the sound server would quietly record another one under its name.
+
+Also in the window: the line under the right column that says where a video's files are saved now wraps at the
+folder's separators. A long Windows folder was one unbroken word to Qt, which breaks after "/" but not after "\\", and
+it widened the column past the window. Copying the line still gives the folder as it is.
 
 ### `mcdonald audio`: quiet speech read raised (2026-12-03; the audio paper's code of record)
 

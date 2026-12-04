@@ -101,6 +101,17 @@ def _ffmpeg_lists(kind):
     return _run(["ffmpeg", "-hide_banner", f"-{kind}"]).stdout
 
 
+@lru_cache(maxsize=1)
+def input_queue():
+    """`-thread_queue_size 1024` where this ffmpeg takes it before an input, else nothing. A device's input is given a
+    longer queue so that a busy encoder does not hold up the camera or the microphone. ffmpeg 9.1 takes the option for
+    an output only and refuses the whole command when it comes before an input, so nothing was recorded at all with it
+    (Homebrew's and Windows' ffmpeg 9.1 on the Mac and Windows CI runners, 2026-12-04)."""
+    p = _run(["ffmpeg", "-hide_banner", "-v", "error", "-thread_queue_size", "8", "-f", "lavfi", "-i",
+              "anullsrc=duration=0.01", "-f", "null", "-"])
+    return ("-thread_queue_size", "1024") if p.returncode == 0 else ()
+
+
 def _ffmpeg_has(what, kind="devices"):
     """Whether this ffmpeg lists `what` among its input devices (kind "devices") or its encoders ("encoders")."""
     out = _ffmpeg_lists(kind)
@@ -291,7 +302,7 @@ class Plan:
         self.preview = Path(preview) if preview else None
 
     def _video_input(self):
-        s, args = self.video, ["-thread_queue_size", "1024"]
+        s, args = self.video, list(input_queue())
         if s.via == "lavfi":
             size, rate = self.size or TEST_SIZE, self.rate or TEST_RATE
             return args + ["-f", "lavfi", "-i", f"testsrc2=size={size}:rate={rate}," + _as_a_device("")]
@@ -315,7 +326,7 @@ class Plan:
         raise AssertionError(s.via)
 
     def _audio_input(self):
-        s, args = self.audio, ["-thread_queue_size", "1024"]
+        s, args = self.audio, list(input_queue())
         if s.via == "lavfi":
             # a tone in faint noise, as a microphone hears one: a tone alone, with nothing under it but 16-bit rounding,
             # has that rounding's lines at every multiple of 40 Hz (the step 440 and 48,000 share), and `audio` reads
@@ -336,7 +347,7 @@ class Plan:
         if (v is not None and v.via == "avfoundation") or (a is not None and a.via == "avfoundation"):
             if (v is not None and v.via != "avfoundation") or (a is not None and a.via != "avfoundation"):
                 raise ValueError("on a Mac a camera and a microphone are recorded together, or the test sources alone")
-            args = ["-thread_queue_size", "1024", "-f", "avfoundation"]
+            args = [*input_queue(), "-f", "avfoundation"]
             if v is not None:
                 args += ["-framerate", str(self.rate or "30")]   # AVFoundation refuses its own default of 29.97 on most cameras
                 if self.size:
@@ -346,7 +357,7 @@ class Plan:
         if (v is not None and v.via == "dshow") or (a is not None and a.via == "dshow"):
             if (v is not None and v.via != "dshow") or (a is not None and a.via != "dshow"):
                 raise ValueError("on Windows a camera and a microphone are recorded together, or the test sources alone")
-            args = ["-thread_queue_size", "1024", "-rtbufsize", "512M", "-f", "dshow"]
+            args = [*input_queue(), "-rtbufsize", "512M", "-f", "dshow"]
             if v is not None and self.size:
                 args += ["-video_size", self.size]
             if v is not None and self.rate:

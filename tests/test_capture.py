@@ -234,6 +234,19 @@ def test_the_plan():
     ins, vm, am = win.inputs()
     check(ins[-1] == "video=Integrated Camera:audio=Microphone (Realtek)" and (vm, am) == ("0:v:0", "0:a:0"),
           "Windows: camera and microphone as one DirectShow input", ins[-1])
+    # ffmpeg 9.1 takes -thread_queue_size for an output only, and refuses a command that gives it before an input:
+    # nothing was recorded on the Mac and Windows CI runners (2026-12-04). Here an ffmpeg that refuses it is stood in
+    run, capture._run = capture._run, lambda cmd, timeout=20: subprocess.CompletedProcess(cmd, 1, "", "refused")
+    try:
+        capture.input_queue.cache_clear()
+        bare = [" ".join(capture.Plan(capture.TEST_VIDEO, capture.TEST_AUDIO).inputs()[0]), " ".join(mac.inputs()[0]),
+                " ".join(win.inputs()[0])]
+    finally:
+        capture._run = run
+        capture.input_queue.cache_clear()
+    check(not any("thread_queue_size" in b for b in bare) and all(" -i " in b for b in bare),
+          "an ffmpeg that refuses -thread_queue_size before an input (9.1) is not given it, on any input",
+          bare[1])
     try:
         capture.Plan(Source("video", "avfoundation", "0", "FaceTime", False, False, None), capture.TEST_AUDIO).inputs()
         check(False, "a Mac's camera with the test tone: refused")
@@ -539,4 +552,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):           # a pipe or a log file on Windows is cp1252, and the checks' words
+        _s.reconfigure(encoding="utf-8", errors="replace")   # hold ⚠ and ✓ (the Windows CI runner, 2026-12-04)
     raise SystemExit(main())

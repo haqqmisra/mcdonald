@@ -1491,7 +1491,7 @@ def drive_getting_in(td):
     for them and for `mcdonald mark` alike. The dialogs that would wait for a person are
     replaced here by their answers; what they lead to is not."""
     print("\nfinder: getting in with no terminal")
-    from PySide6 import QtWidgets
+    from PySide6 import QtGui, QtTest, QtWidgets
     from mcdonald import mark_qt
     if shutil.which("ffmpeg") is None:
         print("  SKIP  ffmpeg is not installed")
@@ -1699,6 +1699,18 @@ def drive_getting_in(td):
     check(Path(w.out) == seg / "drawn" and str(seg.resolve()) in w.case_label.text(),   # the label resolves it: Windows' temp is RUNNER~1
           "the case directory is the segment's folder, in the video's in a folder of cases, and the window says where",
           repr(w.case_label.text()))
+    lab = w.case_label                                # a Windows path, as long as the CI runner's: one word to Qt
+    lab.setText("saves to C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\tmpbqlsegeu\\redact\\street\\segment-1-24")
+    widest = lab.minimumSizeHint().width()
+    lab.setSelection(0, len(QtWidgets.QLabel.text(lab)))
+    QtTest.QTest.keySequence(lab, QtGui.QKeySequence.StandardKey.Copy)
+    QtWidgets.QApplication.processEvents()
+    copied = QtWidgets.QApplication.clipboard().text()
+    check(widest < 200 and lab.text().endswith("Temp\\tmpbqlsegeu\\redact\\street\\segment-1-24")
+          and copied == lab.text(),
+          "a long Windows folder wraps at its backslashes, not past the column, and is copied as it is",
+          f"{widest} px at the least; copied {copied[-40:]!r}")
+    w._say_case()
     check(not (cases / "drawn").exists(), "nothing is made on disk until there is something to save")
     w.show()
     w.ms.add("object", 12, 100.0, 50.0)
