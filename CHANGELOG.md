@@ -122,6 +122,15 @@ and whether there is anything to warn of, and opens the recording as a video or 
 was cut off is offered to be finished, and closing the window mid-recording stops it and keeps the file. A microphone
 unplugged since the list was read is now refused: the sound server would quietly record another one under its name.
 
+### `mcdonald audio`: quiet speech read raised (2026-12-03; the audio paper's code of record)
+
+Silero's voice gate, which `--speech` puts before Whisper, hears no voice quieter than about −50 dBFS in the speech
+band, however far it stands over the noise, and a quiet outdoor microphone's background lies near −100 dBFS. A quiet
+record is now also read raised: what its gate hears there that the as-recorded gate did not is transcribed and added,
+marked as raised. A voice mixed into the Argyle recordings is heard from −70 dBFS (none below −50 before); the
+development word errors are unchanged; the cost is a few words on birds and other sounds (3 of 120 AeroSonicDB
+backgrounds, 1 of 946 Argyle files). `--speech-raise off` reads as before (method §11, "Speech: what was said").
+
 ## 0.6.0 (2026-12-03)
 
 Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind

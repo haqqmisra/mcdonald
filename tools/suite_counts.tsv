@@ -7,7 +7,9 @@
 # the audio-paper branch's checks, on its merge with main (job 29121, 2026-11-25); test_audio 203 and test_golden 307 with
 # round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27);
 # test_audio 389 with round 5's (job 68996, 2026-11-28, on the integration branch integ5c); test_audio 392 on round 5's
-# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP).
+# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP). test_audio 419 with the quiet-speech reading (branch
+# audio-quiet-speech; arthur run 20261203-122509, 2026-12-03); merged into audio-paper, run 20261203-124717: 29 suites,
+# 4,865 PASS and 1 SKIP (test_golden 313); merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04).
 # test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 921 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82096, 2026-12-03).
 # test_redact 71 and test_gui 929: the card's ticks for what to leave out, its note and its viewing copy (--drop place/tags/chapters/tag:NAME, --note, --viewing-copy); test_measurement 855 and test_phone 62 are 6314fb0's ffmpeg 8/9 checks, not counted then (job 82116, 2026-12-03: 35 suites, 5,589 PASS and 2 SKIP).
 # test_redact 76: the command prints the card's sentence first, a mute in place counts as kept, and --check gives the verdict only with --record (run on its own, 2026-12-03; the next full job confirms it).
@@ -25,7 +27,7 @@
 # QuickTime's keys), a WMV's copy and an odd-height picture (0.6.1's release test, arthur job 83287; ffmpeg 7.1 and 9.0).
 suite	pass	skip
 test_aspect	10	0
-test_audio	413	0
+test_audio	419	0
 test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
