@@ -1,0 +1,6 @@
+Darwin iad20-eo1212-951d4660-3d8e-4ec2-be1d-6680c89b8929-D2EC30FE0758.local 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:39:04 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_VMAPPLE arm64
+ProductName:		macOS
+ProductVersion:		26.7.2
+BuildVersion:		25G332
+Apple M1 (Virtual)
+3
