@@ -541,6 +541,8 @@ def _frame(n):
             # side, it shows (`long_again`), and where it does it is the background's motion: the slow passes' frames are
             # brought onto this one's background by it, and every row's motion is measured against it (method 95).
             pan = long_again(clip, n, k, bad)
+            if pan is not None:                                 # where it holds; else a half's (method section 148)
+                pan = _pan_here(clip, n, g0, pan, k, bad, edge)
             # Where a second's drift was refused only for being the slope of the peak at zero, the scene may drift under a
             # coarse pixel a second: the long pass looks (its rows held to a spot, `order`), the still pass does not, as
             # it did not before (there its rows were scenery: method section 95).
@@ -652,11 +654,59 @@ def long_again(clip, n, k, bad):
     if ab is None:
         return None
     a, b = ab
-    ga, gb = clip.grey(a), clip.grey(b)
+    return _reach_speed(clip.grey(a), clip.grey(b), a, b, bad)
+
+
+def _reach_speed(ga, gb, a, b, bad):
+    """`long_again`'s measure and test between frames a and b (ga, gb): the background's px/frame, or None."""
     v = _long_speed(background_shift(ga, gb, ~bad, down=2, zero=1, peak=True), a, b)
     if v is None or not _fits(gb, ndimage.shift(ga, ((b - a) * v[1], (b - a) * v[0]), order=1, mode="nearest"), ga, ~bad):
         return None
     return v
+
+
+def _pan_here(clip, n, g0, pan, k, bad, edge):
+    """The long reach's pan (`long_again`) where it is frame n's background; else a half's; else None. A following
+    camera's pan changes speed, and the long reach's pan is its average over 4 s: where the camera starts to move or
+    speeds up in one half of the reach, the pan is wrong at frame n, and scenery the camera holds nearly still moves
+    against it and leads (method section 148). So it must bring at least one of the still pass's two frames onto frame
+    n better than that frame left where it is (`_holds`); where it does not, the pan of the half before (frames a to
+    n), then of the half after (n to b), measured and tested as the whole is (`_reach_speed`), is taken where it does.
+    Where neither does, None: the frame's velocity is k's, as where `long_again` finds no pan. Where the clip leaves no
+    still pass's frames, the pan stands."""
+    ab = _still_peak_frames(clip, n, k)
+    if ab is None:
+        return pan
+    frames = [(m, clip.grey(m)) for m in ab]
+    if _holds(_pan_misfits(g0, n, frames, pan, ~edge)):
+        return pan
+    a, b = _long_frames(clip, n, k)
+    for p, q in ((a, n), (n, b)):
+        v = _reach_speed(clip.grey(p), clip.grey(q), p, q, bad)
+        if v is not None and _holds(_pan_misfits(g0, n, frames, v, ~edge)):
+            return v
+    return None
+
+
+def _pan_misfits(g0, n, frames, pan, ok):
+    """For each of `frames` ((m, frame m)): the mean absolute difference from g0, at every fourth row and column where ok
+    is true, of frame m moved on by (n - m) x pan (`_carried`'s move), then of frame m as it is. Not `_fits`' median:
+    in a frame that is mostly sky, an 8-bit frame left where it is differs from g0 by whole steps of a grey level (or
+    thirds of one, in the mean of three channels), and the median is that rounding, whatever the pan does to the scene
+    (method section 148)."""
+    sl = (slice(None, None, 4), slice(None, None, 4))
+    z, ok = g0[sl], ok[sl]
+    out = []
+    for m, g in frames:
+        moved = ndimage.shift(g, ((n - m) * pan[1], (n - m) * pan[0]), order=1, mode="nearest")
+        out += [np.mean(np.abs(z - moved[sl])[ok]), np.mean(np.abs(z - g[sl])[ok])]
+    return out
+
+
+def _holds(d):
+    """From `_pan_misfits`' list for two frames: whether the pan brings at least one of them onto the frame better than
+    leaving it, by `onto`'s margin (0.97)."""
+    return bool(d[0] < 0.97 * d[1] or d[2] < 0.97 * d[3])
 
 
 def _fits(g0, moved, g, ok):
@@ -1184,6 +1234,18 @@ class _OnCard:
         d = _medians_on(self.card, xp.stack([xp.abs(z - x[::4, ::4]).ravel()[self.ok4_c] for x in (moved, ga)]))
         return bool(d[0] < 0.97 * d[1])
 
+    def _pan_misfits(self, n, ab, pan, rgbs):
+        """`_pan_misfits` with the card, where the still pass looks (`ok4_still_c`): the differences made on the card,
+        their means NumPy's, here (the same numbers in the same order)."""
+        self._put(rgbs)
+        xp, g0, rows = self.card.xp, self.dev[n], []
+        z = g0[::4, ::4]
+        for m in ab:
+            g = self.dev[m]
+            for x in (_shift_on(self.card, g, -((n - m) * pan[0]), -((n - m) * pan[1])), g):
+                rows.append(xp.abs(z - x[::4, ::4]).ravel()[self.ok4_still_c])
+        return [np.mean(r) for r in self.card.down(xp.stack(rows))]
+
     def _drop(self, below):
         for m in [m for m in self.dev if m < below]:
             del self.dev[m]
@@ -1221,6 +1283,24 @@ class _OnCard:
         return _long_speed(_shift_between(self.wide[a].result(), self.wide[b].result(), self.m2.shape, 2, 1, True), a, b)
 
     # -- in the stage's thread
+    def _pan_here(self, n, pan):
+        """`_pan_here` with the card: each half's registration on the CPU (`_long`), its test and the misfits on the card."""
+        clip, k, card = self.clip, self.k, self.card
+        ab = _still_peak_frames(clip, n, k)
+        if ab is None:
+            return pan
+        if _holds(card.run(self._pan_misfits, n, ab, pan, self._uploads((n, *ab)))):
+            return pan
+        a, b = _long_frames(clip, n, k)
+        if n not in self.wide:
+            self.wide[n] = self.threads.submit(self._wide, n)
+        for p, q in ((a, n), (n, b)):
+            v = self._long(p, q)
+            if (v is not None and card.run(self._pan_fits, p, q, v, self._uploads((p, q)))
+                    and _holds(card.run(self._pan_misfits, n, ab, v, self._uploads((n, *ab))))):
+                return v
+        return None
+
     def _feed(self, upto, frames_left):
         """Frames read up to `upto`, and the pairs of every frame of the search whose pair has been read."""
         upto = min(upto, self.clip.n1)
@@ -1264,6 +1344,8 @@ class _OnCard:
                         a, b = _long_frames(clip, n, k)
                         if not card.run(self._pan_fits, a, b, pan, self._uploads((a, b))):
                             pan = None
+                    if pan is not None:
+                        pan = self._pan_here(n, pan)
                     ab = None if sloped else _still_peak_frames(clip, n, k)
                     if ab is not None:
                         found = found + _polar(card.run(self._still_pass, n, ab[0], ab[1], self._uploads(ab), pan))

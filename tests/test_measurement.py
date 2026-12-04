@@ -5416,6 +5416,99 @@ def test_scenery_a_slow_pan_carries_makes_no_row():
           f"peaks on {hit0} of {len(frames)} frames, {len(lit0)} rows on a light")
 
 
+class PanSpeedsUp(SlowPan):
+    """`SlowPan`'s shore, lights and bird under a camera that pans 0.1 px a frame to frame P and then speeds up to
+    (0.6, 0.3) px a frame (Svanstrom's V_BIRD_028: a slow pan, then a faster move). Before P the long reach, 2 s either
+    side, runs into the faster move and its pan is the average of the two."""
+    SLOW, FAST, P = (0.1, 0.0), (0.6, 0.3), 150
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(23)
+        H, W = self.H + 120, self.W + 160
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 3.0) * 120 + 90
+        yy, xx = np.mgrid[0:H, 0:W]
+        for x, y in self.LIGHTS:
+            scene = scene + 200 * np.exp(-0.5 * ((xx - x - 120) ** 2 + (yy - y - 60) ** 2) / 1.2 ** 2)
+        self._scene = scene
+        self._pattern = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 1.0) * 3
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def offset(self, n):
+        """How far the scene has moved on the picture by frame n."""
+        s = min(n, self.P) - 1
+        return self.SLOW[0] * s + self.FAST[0] * max(0, n - self.P), self.SLOW[1] * s + self.FAST[1] * max(0, n - self.P)
+
+    def lights(self, n):
+        ox, oy = self.offset(n)
+        return [(x + ox, y + oy) for x, y in self.LIGHTS]
+
+    def grey(self, n):
+        from scipy import ndimage
+        ox, oy = self.offset(n)
+        moved = ndimage.shift(self._scene, (oy, ox), order=3, mode="nearest")[60:60 + self.H, 120:120 + self.W]
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = moved + self._pattern + np.random.default_rng(1000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 60 * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2)).astype(np.float32)
+
+
+def test_zzzzz_propose_a_pan_that_speeds_up_is_measured_where_it_holds():
+    """A following camera's pan changes speed. Over the long reach, 4 s, the pan measured is the average: on the frames
+    before the camera speeds up it reads up to 0.34 px a frame where the scene moves 0.1, the still pass's frames
+    brought on by it miss by up to 3.6 px, and every light on the shore leaves a residual that makes a row (the Find
+    benchmark's V_BIRD_028: a pole top under a slow pan, then a faster move). Where the pan brings neither of the still
+    pass's frames on better than leaving them, the pan of the half of the reach before the frame is the background's
+    there (method section 148). Named to sort last, so that `--part K/N` deals no other test elsewhere; it draws
+    nothing from the module's RNG."""
+    print("\npropose: a pan that speeds up is measured where it holds")
+    from mcdonald import propose
+    clip = PanSpeedsUp()
+    masks = vf.static_masks(clip)
+    bad, bad_still = propose.not_scene(clip, masks), propose.not_scene(clip, masks, propose.EDGE_STILL)
+    v = propose.long_again(clip, 124, propose.K, bad)
+    check(v is not None and v[0] > clip.SLOW[0] + 0.1, "over the long reach the pan is the average of the slow and the fast",
+          f"({v[0]:+.3f}, {v[1]:+.3f}) px a frame where the scene moves ({clip.SLOW[0]:+.3f}, {clip.SLOW[1]:+.3f})" if v else "nothing")
+
+    def on_lights(frames):
+        propose._init(clip, bad, propose.K, bad_still)
+        hit, vbg = 0, []
+        for m in frames:
+            _, pk, vm, looked = propose._frame(m)
+            hit += any(p[11] == 1 and min(np.hypot(p[0] - x, p[1] - y) for x, y in clip.lights(m)) <= 3.0 for p in pk)
+            vbg += [vm] if looked else []
+        return hit, vbg
+
+    _, kept = on_lights([94])
+    v94 = propose.long_again(clip, 94, propose.K, bad)
+    check(len(kept) == 1 and v94 is not None and kept[0] == v94,
+          "where the long reach's pan is near the scene's, it brings the still pass's frames on and stands",
+          f"frame 94: ({kept[0][0]:+.3f}, {kept[0][1]:+.3f}) px a frame" if kept else "not looked at")
+    frames = list(range(112, 139, 6))                      # the reach after running further into the faster move
+    hit, vbg = on_lights(frames)
+    check(hit == 0, "where it is far off, the still pass has no peak on the lights", f"on {hit} of {len(frames)} frames")
+    check(len(vbg) == len(frames) and all(abs(w[0] - clip.SLOW[0]) < 0.015 and abs(w[1] - clip.SLOW[1]) < 0.015 for w in vbg),
+          "and the background moves at the slow pan's speed there, the half before's",
+          f"{len(vbg)} of {len(frames)} frames looked at, {min(w[0] for w in vbg):+.3f} to {max(w[0] for w in vbg):+.3f} px a frame" if vbg else "none")
+    near = lambda p, where: float(np.median([min(np.hypot(p.track[m][0] - x, p.track[m][1] - y) for x, y in where(m))
+                                             for m in p.frames])) < 3.0
+    props = propose.find(clip, masks, procs=0)
+    lit = [p for p in props if near(p, clip.lights)]
+    check(not lit, "no row is on a light", f"{len(props)} rows, {len(lit)} on a light")
+    check(bool(props) and near(props[0], lambda m: [clip.truth(m)]), "the bird is the first row",
+          f"first row frames {props[0].frames[0]}-{props[0].frames[-1]}" if props else "no rows")
+    # Taken back out (the long reach's pan as it is), on the CPU: the card's search has its own code, which this does not reach.
+    here0, card0 = propose._pan_here, propose.ON_CARD
+    propose._pan_here, propose.ON_CARD = (lambda clip, n, g0, pan, *a: pan), False
+    try:
+        hit0, _ = on_lights(frames)
+        lit0 = [p for p in propose.find(clip, masks, procs=0) if near(p, clip.lights)]
+    finally:
+        propose._pan_here, propose.ON_CARD = here0, card0
+    check(hit0 >= len(frames) - 1 and lit0, "without it the still pass has peaks on the lights, and they make rows",
+          f"peaks on {hit0} of {len(frames)} frames, {len(lit0)} rows on a light")
+
+
 class LoneTarget(SlowPan):
     """A bare infrared sky held still, a sensor's pattern and new noise every frame, and one bright target that the camera
     does not quite hold: it drifts 0.17 px a frame (Svanstrom's IR_HELICOPTER_039). Over 4 s it is the sharpest thing

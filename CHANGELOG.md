@@ -3,6 +3,24 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+### Find under a pan that changes speed (method section 148)
+
+A camera that follows a distant target often pans slowly, and since 0.6.0 Find measures that pan over 4 seconds. But
+such a camera changes speed. Where it starts to move faster, the pan over 4 seconds is an average, and it is wrong for
+the frames before the change. Find then took that wrong pan for the motion of the background. A pole that the camera
+held nearly still seemed to move against it, and became the first row. Find now checks the pan on each frame. Moving
+the frames half a second away by the pan must match this frame better than leaving them where they are. Where it does
+not, Find takes the pan of the 2 seconds before the frame, or else of the 2 seconds after, if that one passes. Where
+neither passes, Find measures no pan on that frame, as it did before 0.6.0. On the Find benchmark's development videos,
+the first row is now on 169 of 286 visible objects (from 168), and none is lost. The first row's output on no labelled
+object falls by 7 % in visible light. The shortlist as a whole has 4 % more of it, in six videos. Infrared's counts
+and the five Galileo flyers are unchanged, and so is every case of `tools/find_rank.py --link`. No report changes: `run` does
+not use Find. At 0.6.0's release the benchmark's held-out third showed more output on nothing in visible light. On the
+development videos it had not risen since 0.5.11, so its cause there is not known. That third is read again only at a
+release.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
