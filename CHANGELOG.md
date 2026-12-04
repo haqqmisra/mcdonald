@@ -3,7 +3,14 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased: `mcdonald redact`, the smallest change a redaction needs (branch `redact`, 2026-12-02)
+## 0.6.1 (2026-12-04)
+
+Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
+records a camera and a microphone into a file the package can measure, with a record of how it was made.
+`mcdonald redact` hides part of a video so that it can be released, making only the change a redaction needs, and
+checks the copy against the original. Nothing a report says has changed.
+
+### `mcdonald redact`, the smallest change a redaction needs (2026-12-02 to 2026-12-04)
 
 A released video often needs part of its picture hidden. The released UAP videos show far more change than that: the
 `mcdonald audio` paper finds frames drawn again on a 33-ms clock and sound cut into 20-s pieces and resampled, as a
@@ -92,7 +99,7 @@ as they should be: two files whose frames carry no time stamps, an MP3, and HE-A
 differs because its original gives 98 pairs of frames one time stamp each, which no copy can keep. test_redact 126
 checks, passing on ffmpeg 7.1 and 9.0.
 
-## Unreleased: `mcdonald capture` records a camera and a microphone (branch `capture`, 2026-12-02)
+### `mcdonald capture` records a camera and a microphone (2026-12-02 to 2026-12-03)
 
 A recording can now be made with the package itself, and measured like any other file. `mcdonald capture` records a
 camera, a microphone or both, and keeps a record beside the file of how it was made. The sound is kept as the
