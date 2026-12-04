@@ -17576,6 +17576,182 @@ gate for an aircraft's own track yet):
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
 
+## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP7; added 2026-12-02)
+
+**What was asked.** The maintainer, 2026-12-02, before a flight on which a recording of the cabin was to test `audio`:
+could the package record the video and the sound itself, and then measure what it saved? A phone's camera app chooses
+the recording's chain: it compresses the sound (AAC), may set its own gain and cut the low tones (the audio study's
+phone chain cuts under 150 Hz, where a propeller's or a rotor's lines are), and its frames come at times it chooses.
+`mcdonald capture` makes the chain known and writes it down.
+
+**What it does.** ffmpeg records through its own device inputs: Video4Linux and PulseAudio (ALSA where ffmpeg has no
+PulseAudio) on Linux, AVFoundation on a Mac, DirectShow on Windows. `capture.sources` reads the devices from what
+ffmpeg prints (`-sources`, `-list_devices`, `-list_formats`), leaving out what is no camera (a UVC camera's metadata
+node, a Mac's screens). `test` stands for ffmpeg's own test pattern and tone, kept in time by the `realtime` filter
+and set on this computer's clock (`_as_a_device`), so the whole chain can be checked with no device. There are two
+passes:
+
+1. *The recording* (`record`), into `NAME.part.mkv`. Matroska can be read when the recording is cut off (power lost,
+   the computer asleep), and `--finish` makes the final file from it. The devices' own times are kept (`-copyts`). On
+   Linux, PulseAudio's and ALSA's samples are on this computer's clock, and Video4Linux's frames on the kernel's time
+   since the computer started unless ffmpeg is told to convert them (`-timestamps mono2abs`, which `capture` passes),
+   so a camera and a microphone opened one after the other stay lined up; on a Mac and on Windows one input holds
+   both on one clock. Each frame keeps its time (`-fps_mode passthrough`): none copied into a gap, none dropped to keep
+   a rate. A camera that sends Motion JPEG (most USB cameras at full size; asked for at 1920 x 1080 where it offers
+   that) has its frames copied as sent; raw frames are encoded once, H.264 at CRF 12, or FFV1 where ffmpeg has no
+   x264. The sound goes to the file as FLAC, and the same ffmpeg sends a 16-bit copy to this process for the levels
+   shown while it records. The person is warned once when a sample reaches full scale and when 5 s pass under -80 dBFS
+   (a muted microphone, or the wrong one), and under 2 GB free. Enter, Ctrl-C, SIGTERM, `--seconds`, or the `stop`
+   event (for the window) sends ffmpeg "q", so it closes its file.
+2. *The final file* (`finish`). Each stream's first time is read from its first packets (`first_time`), not from
+   the stream's `start_time`, which ffprobe gave as the picture's for both streams of a part file whose sound lay far
+   in time from its picture. The part file is copied to `NAME.mkv`, or `NAME.flac` for sound alone, with nothing
+   encoded again and its times starting at zero, the gap between the picture's start and the sound's kept. PulseAudio
+   does not say how many channels a source has, so two are asked for. Two channels the same in every sample are one
+   microphone's sound copied by the computer, and one is kept; `audio`'s two-channel reading would call every line in
+   two equal channels a sound "on a wire" (section 11). A channel of zeros (a microphone on one input of a two-input
+   interface) is left out the same way. The samples kept are the device's own, to the bit (`pan` with one gain of 1 is
+   a copy). Where the two devices' first times are more than 5 s apart they were on two clocks: each start is set to
+   the other's and the record says so, and no start time is claimed unless the moment ffmpeg was started is known.
+   Devices whose times are this computer's time since it started (as a camera's are, unconverted) have their start
+   set in UTC from the clock's two readings taken when the recording began (`asked`, `asked_monotonic`). The final
+   file is then held against the part file: it must have every stream, and all the sound (within 2 % or 0.5 s), or it
+   is deleted and the part file kept, with what was short said. The levels in the record are read from the final
+   file.
+
+**The record** (`NAME.capture.json`, `record_path`) holds:
+- the start in UTC: by the devices' own times where these are this computer's clock, else the moment ffmpeg was started;
+- whether a time server sets the clock (`timedatectl` on Linux; not read elsewhere);
+- how long the recording ran, and how it stopped;
+- the devices, and how the frames were kept;
+- the frames' count, their mean rate, the commonest step and the four commonest, and the lost frames (steps longer than
+  1.5 of the commonest) with the longest step;
+- the sound's rate, the channels recorded and kept and why, each channel's loudest and mean level, the samples at full
+  scale, and the longest silence;
+- the sound's start against the first frame's;
+- the warnings, the notes (`--platform`, which the suggested `audio` command carries, and `--note`);
+- both ffmpeg commands and ffmpeg's version, and the file's SHA-256, so a copy can be told from the file as recorded.
+The final file's own tags carry the start (`creation_time`) and a comment naming the record.
+
+**What the package then reads.** `clip.probe` reads a test recording as 30 frames a second on an even clock (section
+100): Matroska's 1-ms times step 33 and 34 ms, within a tick of 1/30 s. A real camera's times carry its driver's
+jitter, and where the steps vary `clip.read_clock` keeps each frame's own time. `audio.decode` reads the sound.
+
+**What it measured on the way (CP7).** `audio` on ffmpeg's 440-Hz test tone alone, 16-bit at -21 dBFS with nothing
+under it, found 232 steady lines, and read them as 60-Hz mains, an aircraft's 400-Hz power at 404.4 Hz, tape-transport
+sidebands and eight series of "something turning". They are the rounding's own lines. A tone of 440 Hz sampled 48,000
+times a second repeats exactly every 1,200 samples (40 times a second), so its 16-bit rounding error repeats too, with
+lines at every multiple of 40 Hz, about 50 dB over the floor of a sound that has no noise. With faint pink noise under the tone
+(amplitude 0.002, about -54 dBFS) `audio` finds one line, the tone, and the test tone carries that noise. A real
+microphone always has a floor; a synthetic or re-made sound track need not.
+
+**The first recordings with real devices** (the maintainer, 2026-12-03, on arthur; the files are the maintainer's):
+- *The microphone alone*, 30 s through PulseAudio from a USB microphone interface: right. Its one channel came as two
+  equal ones and was kept as one, and the start came from the device's own times on the computer's clock. It was
+  quiet (loudest -44 dBFS, mean -60 dBFS).
+- *The camera and the microphone together*, 30 s: **the final file kept none of its sound**, while its record gave
+  the sound's levels.
+  - Why: ffmpeg had left the camera's frames on the kernel's time since the computer started (1,099,170 s), and the
+    microphone's samples were on the computer's clock (1.76e9 s).
+  - ffprobe gave the part file's sound the picture's start, so the two clocks were not seen.
+  - The second pass lined both up on the picture's start and cut at 30 s, which left out every sound packet.
+  - The levels came from the part file, which had the sound, and the part file was then deleted.
+  - Four fixes followed: `-timestamps mono2abs` on Video4Linux; first times from the packets; the final file held
+    against the part file before the part goes; the levels from the final file. tests/test_capture.py makes such a
+    part file and keeps all its sound.
+- The same camera gave 7.7 frames a second at 1920 x 1080: steps of 128 and 132 ms, after a first few of 64 ms and one
+  of 312 ms. No rate had been asked for. The likely cause is a dim room, in which many USB cameras lengthen each
+  exposure; it was not checked (no `v4l2-ctl` on arthur). A camera given no rate that gives fewer than 15 frames a
+  second, or fewer than three quarters of a rate asked for, is now said to have slowed.
+- *The camera and the microphone again*, on the fixed code, 30 s with `--rate 30` in a brighter room, clapping once in
+  view (the microphone was turned away from the clap):
+  - The sound was all there (29.57 s), starting 0.52 s after the picture, on the same clock. `audio` read no break
+    in its timing (the phase of the room's 60-Hz mains, steady to 0.173 ms).
+  - The clap's sound begins at 4.528 s. The hands have met in the frame at 4.512 s and are apart in the one at 4.384 s.
+    So sound and picture agree to within a frame, here 128 ms; a closer test needs a camera at its full rate.
+  - The camera offers only 30 frames a second at 1920 x 1080 Motion JPEG (asked of it through VIDIOC_ENUM_FRAMEINTERVALS;
+    nothing recorded). Its exposure is automatic, with no setting to forbid a slower rate.
+  - It sent every fourth of its frames (128-ms steps, 7.7 a second) until 6.6 s, then every second one (64 ms, 15.5 a
+    second) to the end: a camera settling its exposure. The first take, in a dimmer room, stayed at every fourth.
+  - The record called the first stretch's 48 long steps frames lost, against the recording's commonest step. Each step
+    is now held against the median of the 15 around it (`LOCAL_STEPS`). The record gives the stretches at one rate
+    (`rates`, stretches under 1 s joined to a neighbour) and the rate of the longest (`rate_held`). The slow-camera
+    warning uses `rate_held`. The camera's first step (503 ms here) is left out of both, as its start.
+  - `audio` folds its impulses through the file's mean rate (13.7), which is no frame rate this camera held: a question
+    for `audio` when a recording's rate changes (IDEAS CP3).
+
+**The window's page (CP2, 2026-12-03).** File -> Record a video or sound…, and a quiet Record… on the start page, open
+a page with one card (`capture_qt`), with no video open or over one. For someone with no terminal (the two-audiences
+rule), it does what the command does:
+- *The choices.* The cameras and microphones are looked for in a thread (`capture.sources`), then ffmpeg's test
+  pattern and tone. Also: where the microphone is (`--platform`), a note, the folder, and, folded, the camera's size
+  (the sizes it sends in the format recorded, `picked_format`) and rate. The first time, the first camera and the
+  system's default microphone are chosen; then the last choices. Recordings go to `recordings` in the storage folder
+  until another is chosen.
+- *Record* runs `capture.record` in a thread and becomes Stop. `tick`'s loudest level fills a meter beside the oval
+  naming `capture`, the time and frames above it, each warning shown as it comes. With a camera the page shows what it
+  sees four times a second: `Plan.preview` adds a third output to the same ffmpeg (decoded, thinned by `fps`, scaled to
+  640 wide, written as a JPEG whole then renamed where ffmpeg has `-atomic_writing`). The file's own output is
+  unchanged: its frames are still copied as sent, or encoded once, and the preview is never in the command line's
+  command. Not on Windows (`SHOWS_CAMERA`): a file being read there cannot always be replaced, and ffmpeg failing to
+  write one of its outputs can end the recording with it. While it records the page cannot be closed; another page opened over it comes back to it.
+- *Then* the card is ticked and grey. It says first what was recorded and whether there is anything to warn of, the
+  warnings under that, and the rest (`capture.said`, where the file is, the same command) folded under More. The next
+  step is Open the recording (as any video is opened) or, for sound alone, Measure the sound: `audio.measure` with the
+  platform, then the window's page of the sound for that file.
+- *Two more cases.* A `.part.mkv` in the folder is offered for its file to be made (`finish`, as `--finish`). Closing
+  the window mid-recording stops it and waits for its file before the window goes: an ffmpeg left recording would
+  have no window to stop it.
+
+**A microphone no longer there.** On arthur (PipeWire's PulseAudio, 2026-12-03), ffmpeg recorded from a PulseAudio
+source name that does not exist, for a second with exit 0 and no error. The server chose a source for the unknown name;
+what it recorded was not looked at. So a microphone unplugged after the list was read would be recorded from another
+source, under the missing one's name in the record. `record` now asks PulseAudio's list again just before it starts
+(`_gone`) and refuses a source that is not in it; an empty list refuses nothing. A test's stand-in devices are never
+recorded: the one that must fail is a camera whose path cannot exist.
+
+**How it fails.** Recorded with real devices only on arthur: one USB camera and one USB microphone interface (CP4). A Mac's and a
+Windows computer's device lists are read from their printed forms, not from those systems. ffmpeg's `-re` does not keep
+time where the times are this computer's clock (ffmpeg 7.1.5: with `-itsoffset` none were written in 4 s, with the clock
+set inside the source 1,526 frames of 30 a second in 4 s); the test sources use `realtime` instead. A frame's time is
+when the driver took it, not when the sensor exposed it. Matroska holds times to 1 ms. `--seconds` is kept by trimming
+the final file (`-t`), cut at a packet's edge. A recording stopped by a crash keeps its part file and the note beside
+it (`NAME.part.mkv.json`), from which `--finish` makes the file; without the note, the devices are not named. The
+computer's sleep stops the recording, as power loss does. The window's view of the camera is only shown while it
+records: there is no look through the camera before Record. ALSA, AVFoundation and DirectShow are not asked again
+before a recording, as PulseAudio is.
+
+**Tests.** tests/test_capture.py, 78 checks, no device:
+- the device lists from canned output: Video4Linux's formats (with a name that has colons in it), PulseAudio's (the
+  default and the monitors), AVFoundation's and DirectShow's in both printed forms;
+- choosing a device, and the refusals;
+- the plan's names and commands for each kind of device;
+- recordings of the test sources, checked for: the frames and their steps, the SHA-256, the start against the clock,
+  the clip read at 30 a second, and the tone at 440 Hz;
+- sound alone, a stop from another thread, the note beside the part file while it records, and the command with
+  `--json`;
+- part files made as a cut-off recording leaves them, checked for: times from zero with a quarter second's gap kept,
+  equal channels kept as one and a channel of zeros left out (the samples to the bit), clipping, silence, six lost
+  frames found as one 233-ms step, and two clocks lined up;
+- the first real recording's two clocks, the picture on time since boot and the sound on the clock (all the sound
+  kept); both on time since boot (the start in UTC); a camera slowed to 7.5 frames a second (said); a camera going
+  from 7.5 to 15 frames a second (two stretches, no frame called lost).
+- the window's view (`Plan.preview`): a third output only when asked, a whole JPEG 640 wide each time it is read, and
+  the file's frames as without it; a PulseAudio source no longer listed refused before ffmpeg starts.
+
+tests/test_gui.py's `drive_record`, 40 checks, records only ffmpeg's test pattern and tone, with a stand-in list of
+devices:
+- the menu row after Open a shared file…, live with no video; the start page's button, its row of four uncut in a
+  font 1.4 times as big; the list in its order, the first choices, and Look again keeping what is chosen;
+- one grey sentence; typing a note does not set off the window's one-key commands;
+- Record: the meter and its oval, the camera's view; no way off the page (Esc, Help over it and back);
+- Stop: the file and its record in the folder, ticked and grey, the conclusion first and the rest folded, the notes
+  kept, the command, the choices remembered; Open the recording opens it;
+- sound alone, with a video open: a warning as it comes, then Measure the sound and the page of the sound for that file;
+- a camera that cannot be opened (nothing left); a part file made into its file, with its warning shown;
+- the window closed mid-recording (its file made before it went).
+`MCDONALD_RECORD_SHOT=DIR` saves pictures of the card.
+
 ## 137. A redaction that changes only its boxes, and its card in the window (`redact.redact`, `redact.check`, `redact.Cancelled`, `redact_qt.RedactCard`, `redact_qt.Picture`, `FrameView.boxing`; added 2026-12-03)
 
 **What was asked.** The audio paper (uap repository, `manuscript/audio/`) finds that many released UAP videos went

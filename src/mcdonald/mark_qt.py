@@ -1134,14 +1134,15 @@ class HomePage(QtWidgets.QWidget):
     goes. `refresh` brings the recent list and the storage line up to date."""
     HINT = ("Open a video here, from the File menu, or by dropping a video file on this window. A file someone sent you "
             "(its name ends in .mcdonald) opens the same ways.")
+    WIDTH = 620                  # the column's width, or what its row of open buttons needs if more (`_fit`)
 
     def __init__(self, window):
         super().__init__()
         self.window_ = window
         outer = QtWidgets.QHBoxLayout(self)
         outer.addStretch(1)
-        column = QtWidgets.QWidget()
-        column.setMaximumWidth(620)
+        column = self.column = QtWidgets.QWidget()
+        column.setMaximumWidth(self.WIDTH)
         column.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
         outer.addWidget(column, 100)
         outer.addStretch(1)
@@ -1171,7 +1172,7 @@ class HomePage(QtWidgets.QWidget):
         opens = QtWidgets.QHBoxLayout()
         self.buttons = []
         for text, act, main in (("Open a video…", "open_clip", True), ("Open by catalog name…", "open_id", False),
-                                ("Open a shared file…", "open_share", False)):
+                                ("Open a shared file…", "open_share", False), ("Record…", "record", False)):
             b = QtWidgets.QPushButton(text)
             b.setMinimumHeight(38)
             b.setStyleSheet(PRIMARY if main else QUIET)
@@ -1180,7 +1181,9 @@ class HomePage(QtWidgets.QWidget):
             b.clicked.connect(lambda _=False, act=act: window.do(act))
             opens.addWidget(b, 1)
             self.buttons.append(b)
-        self.open_button, self.catalog_button, self.share_button = self.buttons
+        self.open_button, self.catalog_button, self.share_button, self.record_button = self.buttons
+        self.record_button.setToolTip(actions.tip(ROWS["record"]))
+        self.opens = opens
         lay.addLayout(opens)
         self.hint = muted(self.HINT)
         lay.addWidget(self.hint)
@@ -1209,6 +1212,20 @@ class HomePage(QtWidgets.QWidget):
         lay.addWidget(box)
         lay.addStretch(1)
         self.refresh()
+
+    def _fit(self):
+        """The column as wide as its row of open buttons needs, and WIDTH when that is enough: with Record… the fourth,
+        "Open by catalog name…" was cut at 620 in arthur's desktop font (Jacob, 2026-12-03; Red Hat Text 11)."""
+        opens = getattr(self, "opens", None)
+        if opens is None:
+            return
+        opens.invalidate()
+        m = self.column.layout().contentsMargins()
+        self.column.setMaximumWidth(max(self.WIDTH, opens.sizeHint().width() + m.left() + m.right()))
+
+    def showEvent(self, e):
+        self._fit()
+        super().showEvent(e)
 
     def refresh(self):
         """The videos opened last, and where the data goes, as they stand now."""
@@ -1806,7 +1823,7 @@ HOW_TIPS = {"proposed": "the computer proposed this mark, and it was taken",
 # What a key or a menu entry needs: nothing (ANYTIME); a video open, and the video in front rather than a page
 # over it (the rest) -- a key pressed on the report page must not play the video behind it; or a video open,
 # whatever is in front (PAGE_OK: these open their own page, or bring the video back)
-ANYTIME = {"open_clip", "open_id", "quit", "first_run", "keys", "about", "check_update", "advanced", "preferences"}
+ANYTIME = {"open_clip", "open_id", "quit", "first_run", "keys", "about", "check_update", "advanced", "preferences", "record"}
 PAGE_OK = {"whole_video", "open_marks", "save", "save_to", "start_over", "report", "folder", "several", "auto", "find", "measure",
            "sound"}
 
@@ -2585,7 +2602,7 @@ class QtMarker(QtWidgets.QMainWindow):
              "measure": self.measure, "report": self.show_report, "folder": self.open_folder,
              "several": self.show_several, "sound": self.show_sound,
              "first_run": self.show_first_run, "about": self.show_about, "preferences": self.show_preferences,
-             "check_update": self.check_for_updates}
+             "check_update": self.check_for_updates, "record": self.record}
         h.update({f"class_{i + 1}": lambda i=i: self.set_class(i) for i in range(len(CLASSES))})
         h.update({act: lambda d=d: self.nudge(*d) for act, d in actions.NUDGES.items()})
         return h
@@ -3541,6 +3558,12 @@ class QtMarker(QtWidgets.QMainWindow):
         if key:
             self.open_clip(key)
 
+    def record(self):
+        """File -> Record a video or sound…, and the start page's Record…: a page over what is there, with a card that
+        records a camera, a microphone or both (`capture_qt`; `mcdonald capture`). No video need be open."""
+        from . import capture_qt
+        return capture_qt.show(self)
+
     def open_share(self, path=None):
         """File -> Open a shared file: what someone sent (share.py), opened where they left off."""
         path = path or choose_file(self, "open a shared file", str(Path.home()), "Shared mcdonald files (*.mcdonald);;All files (*)",
@@ -4451,6 +4474,8 @@ class QtMarker(QtWidgets.QMainWindow):
             self.chooser.reject()
         if self.clip is not None:
             self._stop_all()
+        if getattr(self, "record_page", None) is not None:      # a recording under way: stopped, and its file made
+            self.record_page.leave()
         if self._addon is not None:
             self._addon.leave()
         s = settings()                                # where and how large, and the panel: as they are now, next time

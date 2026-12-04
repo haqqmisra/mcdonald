@@ -32,6 +32,8 @@ COMMANDS = {
     "aspect": ("does it look the same from every side? its brightness and size against its heading (a sphere's do not follow it)", "mcdonald.aspect"),
     "tether": ("does something hang under the object -- a line, a payload -- and does it swing?", "mcdonald.tether"),
     "audio": ("what the sound track records: the codec, a supply's hum, a propeller -- and where each folds", "mcdonald.audio"),
+    "capture": ("record a camera, a microphone or both, to a file measured like any other, with a record of how it was made",
+                "mcdonald.capture"),
     "waves": ("the sea as a ruler: metres per pixel from the dispersion of its waves (no field of view, no range)", "mcdonald.waves"),
     "slew": ("k from the camera's own slew: the scene's shift against the north pointer's turn", "mcdonald.slew"),
     "zoom": ("the camera's zoom states: where its field changes in a burst of blank frames, and by how much", "mcdonald.zoom"),

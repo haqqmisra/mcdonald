@@ -59,7 +59,7 @@ elif [ "${1:-}" = "golden" ]; then
 else
     echo "== reference data: none at $data -- the checks that read it will say SKIP (MCDONALD_DATA names the folder)"
 fi
-suites="test_measurement test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_zoom test_edits test_breaks test_horizon test_focus test_haze test_streak test_camera test_beat test_gpu test_unknowns test_plant test_noise test_gui test_rank test_stars test_phone test_sky test_satellites test_redact"
+suites="test_measurement test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_zoom test_edits test_breaks test_horizon test_focus test_haze test_streak test_camera test_beat test_gpu test_unknowns test_plant test_noise test_gui test_rank test_stars test_phone test_sky test_satellites test_capture test_redact"
 [ "${1:-}" = "golden" ] && suites="$suites test_golden"
 failed=""
 for s in $suites; do
