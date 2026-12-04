@@ -47,6 +47,10 @@ Jacob: "add a tone option to --mute, as SWGDE recommends ... allow toggle betwee
 - Tried on ten real recordings (the field set, seven encoders): the check's defects with real sound are fixed
   (method 137: stream numbers, time bases, a long first packet, PCM's packets, coded silence).
 - test_redact 113, test_gui 985 (drive_redact 55).
+- Later on 2026-12-04 (the maintainer: "This looks great!", and two things): the card's label is "Describe what was
+  redacted, for the note released with the copy:", and SI 2 has a fourth option, first, for commercial forensic
+  software (so the window is option 2, the command option 3, plain ffmpeg option 4). For that option `--check` takes
+  `--box` and `--track` for a copy that has no record. test_redact 117; test_gui stays 985.
 
 **Found on those recordings and NOT fixed** (the picture's and tags' side; the check is right that the copies
 differ, so the card says "The copy differs from the original in more than the boxes" for a redaction of any kind):

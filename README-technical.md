@@ -459,6 +459,7 @@ mcdonald versions BASE.mp4 RENDITION_1080.mp4 --width 1920      # at the smaller
 # video export is not frame for frame (a 33-ms frame clock, another size) and its sound is resampled
 mcdonald redact CLIP.mp4 --box 180,484,460,28 --track bird.csv:24x24 --mute 30-31
 mcdonald redact --check ORIGINAL.mp4 COPY.mp4 --record clip_redaction.json
+mcdonald redact --check ORIGINAL.mp4 COPY.mov --box 180,484,460,28    # a copy made with other software: its boxes
 # ... a steady tone over that second in place of silence, which could pass for a quiet part of the recording; or over
 # the whole sound, with no box (--mute all silences it)
 mcdonald redact CLIP.mp4 --box 180,484,460,28 --tone 30-31

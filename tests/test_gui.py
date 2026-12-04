@@ -5340,8 +5340,10 @@ def drive_redact(td):
               and any(t.startswith("a place in its tags") and "40.7128" in t for t in rows),
               "above Redact, what else the file carries is listed with a tick that leaves it out; a place starts ticked",
               "; ".join(t[:60] for t in rows if "place" in t))
-        check(card.note.isVisible() and card.note.placeholderText() and card.viewing.isChecked(),
-              "a box for what was redacted, for the note released with the copy, and a tick for a copy to watch, ticked")
+        check(card.note.isVisible() and card.note.placeholderText() and card.viewing.isChecked()
+              and card.note_label.text() == "Describe what was redacted, for the note released with the copy:",
+              "a box for what was redacted, asked for as SI 2's step does, and a tick for a copy to watch, ticked",
+              card.note_label.text())
         sb = card.sound_buttons
         check(card.sound_row.isVisible() and card.sound_label.isVisible() and card.sound_label.text() == "Sound in the copy:"
               and [b.text() for b in sb.values()] == ["Full sound", "Mute", "Tone"] and sb["keep"].isChecked()

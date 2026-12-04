@@ -17833,7 +17833,7 @@ Information 2, which walks a person who redacts in a presentation program throug
   which carries a person's folders and user name, and name what the file carries without its values: the record had
   held the original's path as given (absolute from the window) and repeated a place in the tags word for word. A
   track's file stays as given on the command line, where `--check --record` finds it. `_redaction_note.txt`
-  (`note_text`) says in plain words what part 3, step 8 of SI 2 asks a note to say: what was redacted, in the person's
+  (`note_text`) says in plain words what option 4, step 8 of SI 2 asks a note to say: what was redacted, in the person's
   own words (`--note`; the card's box above Redact), each file with its SHA-256, the boxes, what was left out, the sound
   silenced or covered by a tone, the check's lines, and the versions of mcdonald and ffmpeg.
 - *A copy for viewing* (`viewing_copy`, `--viewing-copy`; the card's tick, ticked to start with). Lossless H.264 is the
@@ -17848,8 +17848,10 @@ Information 2, which walks a person who redacts in a presentation program throug
   time, no pixel outside the boxes changed, the boxes are all black, every other stream and tag is kept (or left out
   as asked), and each sound is kept or muted in place: only the coded frames over a muted span replaced, since AAC's
   noise substitution draws new noise in the decoded samples beside an edit. `mcdonald redact` prints it above the
-  check's lines, so SI 2's option 2 and the card name the same words; `--check` prints it only with `--record`, since
-  without the boxes an unchanged copy is no redaction. The card's button is "View the files", its label above the
+  check's lines, so SI 2's option 3 and the card name the same words; `--check` prints it only where the boxes are
+  known, from `--record` or, for a copy made with other software, from `--box` and `--track` (2026-12-04; `--check`
+  had ignored them, and counted the pixels inside such a copy's boxes as changed outside them), since without the
+  boxes an unchanged copy is no redaction. The card's button is "View the files", its label above the
   ticks "Metadata in the file, tick to remove:".
 
 test_redact holds these with 17 more checks (71): a file with a place, a title, a time and a chapter; `--drop place`,
@@ -17948,7 +17950,13 @@ no frequency and no level.
   (a line-up tone's -20 dB is the nearest size one spectral line takes); 3 s, half a second and -12 dB for a long
   span; 10 ms and 150 ms for PCM's changes of size. Each is a constant at the top of `redact.py`.
 
-test_redact holds these with 37 more checks (113): the tone over a span decoded again, its size, frequency and what
+The card's label above its box for the note is "Describe what was redacted, for the note released with the copy:"
+(the maintainer, 2026-12-04), the words of SI 2's step. SI 2 gained an option before the others on that day, for
+commercial forensic software, which ends on the check: with `--box`, `--check` holds another program's copy to its
+boxes (tried on a copy in FFV1 with its frame times and sound kept, which passes; in Matroska the container's 1-ms
+clock moves the frame times, and the check says so). test_redact holds that with 4 checks (117 in all).
+
+test_redact holds the sound's choice with 37 more checks (113 then): the tone over a span decoded again, its size, frequency and what
 is left besides; the record, the note and the check's words; a copy held to its record both ways; `--tone all` and
 `--mute all` with no box; the quiet body of a long span; a sound that starts late, one delayed by a long packet and
 one stored first; coded frames' times in seconds; frames of coded silence inside a tone, sound that is mostly such

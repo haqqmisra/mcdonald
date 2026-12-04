@@ -625,6 +625,29 @@ def main():
               "a copy with the same pixels but another pixel shape: said so",
               next((l.strip() for l in out.splitlines() if "aspect" in l), "")[:120])
 
+        # a redaction made with other software has no record: the check takes its boxes on the command line. Here a
+        # copy in another lossless codec and container (FFV1 in QuickTime), its frames' times and its sound kept
+        other = td / "other_software.mov"
+        ff("-i", src, "-map", "0:v", "-map", "0:a", "-vf", "drawbox=x=40:y=60:w=100:h=40:color=black:t=fill",
+           "-c:a", "copy", "-c:v", "ffv1", "-fps_mode", "passthrough", "-enc_time_base", "demux",
+           "-video_track_timescale", "30000", other)
+        rc, out, _ = mcdonald("redact", "--check", src, other, "--box", "40,60,100,40")
+        check(rc == 0 and out.startswith("✓ Redaction successful. Pixels inside the boxes are black, pixels outside are "
+                                         "original.") and "inside them, 100.0% of the pixels are black" in out
+              and "each at its own time" in out and "bit for bit" in out,
+              "--check with --box: a copy made by other software, in another lossless codec, is checked against its boxes",
+              out[:150].replace("\n", " | "))
+        rc, out, _ = mcdonald("redact", "--check", src, other, "--box", "40,60,60,40")
+        check(out.startswith("⚠ The copy differs") and "pixel values changed outside the boxes" in out,
+              "... and a box smaller than the one drawn is found out: pixels changed outside it",
+              next((l.strip() for l in out.splitlines() if "Picture" in l), "")[:140])
+        rc, out, err = mcdonald("redact", "--check", src, other, "--box", "40,60,100,40", "--record",
+                                next(Path(td / "out").glob("*_redaction.json")))
+        check(rc != 0 and "not from both" in err, "--check with both --box and --record is refused with a sentence",
+              err.strip()[-120:])
+        rc, out, err = mcdonald("redact", "--check", src, other, "--box", "40,60")
+        check(rc != 0 and "--box takes X,Y,W,H" in err, "... and a box that is not one, too", err.strip()[-120:])
+
         print("\nframes not evenly spaced")
         gap = td / "gap.mp4"
         ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=2", "-vf", r"select=lt(n\,20)+gt(n\,20)",

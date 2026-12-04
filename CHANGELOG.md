@@ -66,6 +66,9 @@ stored bytes, then its samples); a mute in a file with its sound stored before i
 be encoded again; a span was looked for late in a sound that starts late or is delayed by one long packet, as
 Twitter's files are (times are now placed by the decoded frames' own); and `--mute` stopped at sound coded as
 silence, whose frames were a byte smaller than the silent frame it wrote. test_redact 113 checks, drive_redact 55.
+`--check ORIGINAL COPY --box X,Y,W,H` holds a copy made with other software to its boxes and gives the verdict
+(`--check` had ignored `--box`); the card asks "Describe what was redacted, for the note released with the copy:"
+(the maintainer, 2026-12-04). test_redact 117.
 
 ## Unreleased: `mcdonald capture` records a camera and a microphone (branch `capture`, 2026-12-02)
 

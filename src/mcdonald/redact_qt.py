@@ -21,7 +21,7 @@ before it lists what the check found, what else the file carries, and where the 
   once it is checked, so a copy made before stays until a new one replaces it.
 - Above Redact (Jacob, 2026-12-03, for SI 2 of the audio paper): what else the file carries, each with a tick that
   leaves it out of the copy (`redact.carried_items`; a place and a data stream start ticked); a box for what was
-  redacted, in the person's own words, for the note released with the copy (part 3, step 8 of SI 2); and a tick for a
+  redacted, in the person's own words, for the note released with the copy (option 4, step 8 of SI 2); and a tick for a
   smaller copy for viewing (`redact.viewing_copy`), since the lossless copy is about ten times the original's size
   and the players built into Windows and macOS may not play it. The record and the note
   (`<tag>_redaction_note.txt`) are written as they go out with the copy (`redact.released`): files by name only, and
@@ -262,7 +262,7 @@ class RedactCard(QtWidgets.QFrame):
             self.ticks.append(tick)
             lay.addWidget(row)
         self.also.setVisible(bool(self.carried_))
-        self.note_label = _small("What was redacted, for the note released with the copy:", None)
+        self.note_label = _small("Describe what was redacted, for the note released with the copy:", None)
         lay.addWidget(self.note_label)
         self.note = QtWidgets.QPlainTextEdit()
         self.note.setPlaceholderText("For example: Box 1 hides the sensor's position.")

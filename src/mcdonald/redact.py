@@ -1760,7 +1760,8 @@ def main():
                     help="also write a smaller copy for watching (_redacted_viewing_copy.mp4): H.264, not exact")
     ap.add_argument("--codec", choices=sorted(CODECS), help="the lossless encoder (default: the source's family)")
     ap.add_argument("--check", action="store_true", help="compare ORIGINAL and COPY and say what the copy changed")
-    ap.add_argument("--record", help="with --check: the redaction's record (_redaction.json), for its boxes")
+    ap.add_argument("--record", help="with --check: the redaction's record (_redaction.json), for its boxes; for a "
+                                     "copy made by other software, give its boxes with --box instead")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--json", action="store_true", help="print the result as JSON on stdout")
     args = ap.parse_args()
@@ -1774,11 +1775,20 @@ def main():
             if not b.exists():
                 raise Stop(f"{b} is not there")
             record = json.loads(Path(args.record).read_text()) if args.record else None
+            if args.box or args.track:                    # a copy made by other software has no record: its boxes
+                if record:
+                    raise Stop("--check takes its boxes from --record or from --box and --track, not from both")
+                try:
+                    record = {"boxes": [Box.parse(s).spec() for s in args.box]
+                              + [TrackBox.parse(s).spec() for s in args.track]}
+                except ValueError as e:
+                    raise Stop(str(e))
             for spec in (record or {}).get("boxes", []):       # a released record names a track by its file alone
                 if "track" in spec and not Path(spec["track"]).exists():
                     spec["track"] = str(Path(args.record).parent / Path(spec["track"]).name)
             found = check(a, b, record)
-            if record:                                    # the boxes known: the window's sentence first (Jacob)
+            if record:                                    # the boxes known: the window's sentence first (Jacob),
+                # then, where no box was given (a record of the sound's or the tags' redaction alone), nothing more
                 ok, first = concluded(found.fields)
                 print(("✓ " if ok else "⚠ ") + first)
             print(f"{b.name} against {Path(a).name}:")
