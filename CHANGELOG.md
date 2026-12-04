@@ -3,6 +3,75 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+- **With a field of view, the headline's speeds are built on the rate against the background, where that rate passes
+  a check of its own** (`layers.carries`, `report.Case.blocks_speeds`; method section 146; IDEAS.md SP1-SP9; open
+  question E26, the maintainer's choice (a) of 2026-11-29). Since 0.6.0 the report gives an object's rate against the
+  background where whole blocks of frames read the background moving across most of the track. But with a field of
+  view, the turn across the view and every speed after it were still built on the motion in the picture as the camera
+  held it. Now, where the blocks' rate passes its check, they are built on the rate against the background: with a
+  field of view alone, at each distance; with a distance, the least speed and its label; with a farthest range, the
+  most. The card, the checklist's row, the table of variables, the admissible region and the "within reach of the
+  speed of sound" test follow it. The check has four parts, each set from a null or from drawn faults: the blocks read
+  80 % or more of the track; enough read blocks lie under the track that one misread block cannot move the rate
+  (10 or more); where single frames read the background too (5 or more pairs inside read blocks), they agree with the
+  blocks; and the rate holds with any one block left out, and with the background taken to change smoothly between
+  blocks. The bottom line says which part failed, or that all passed. Where it fails, and in a case file made before
+  this, the report is as before. A rate against the background has not yet been held against aircraft of known speed,
+  and the bottom line says so where it gives such a speed. None of the 15 reference case files has a field of view on
+  an object whose blocks were read, so no reference report and no exercise page changes. Of the 15 objects in them
+  whose report gives a rate against the background, 3 pass the check. On PR41 with its field of view
+  (1,923 pixels a degree, from its north marker), the headline now reads "The object crossed the view at about 0.43° a
+  second against the background", where it read 0.00017° a second as the camera held it, and each kind of object gets
+  a speed at its distance ("As a bird (0.2–2 m), it would be 1.8 km–18 km away and moving at least 13–130 m/s across
+  the line of sight"), where 0.6.0 gave none. PR135 with its sensor's field of view fails on its 3 blocks: its headline
+  is as before, and its bottom line says why.
+  The new sentences (the rest of the report is unchanged):
+  - the first line, with a field of view: "The object crossed the view at about N° a second against the background.
+    Whole blocks of frames read the background crossing the picture at about N pixels a second. As the camera held it,
+    the object crossed the view at about N° a second." (it was "The object crossed the view at about N° a second, as
+    the camera held it. Against the background, it moved about N pixels a second. Whole blocks of frames read that
+    background crossing the picture at about N pixels a second."), and each kind of object "... and moving at least
+    N m/s across the line of sight";
+  - with a distance: "It moves at least N m/s across the line of sight against the background" (it was "... as the
+    camera held it"), and "A rate read from whole blocks of frames has not yet been held against aircraft of known
+    speed." in place of the sentence on aircraft of known speed;
+  - with a farthest range: "at most N m/s in its typical second, and N m/s in its fastest" from the blocks' rate,
+    with "And the rate is the one against the background, read from whole blocks of frames.";
+  - where the check passed: "The headline's speeds are built on the rate against the background, which passed a check
+    of its own. The blocks read N% of the track. The rate stayed within its own spread with any one block left out,
+    and with the background taken to change smoothly between blocks." and, with 5 or more pairs, "Where the match
+    between single frames read the background too, its speed was N times the blocks'.";
+  - where it failed: "The headline's speeds stay the ones as the camera held it. The blocks' rate failed its own
+    check: " and one of "the blocks read only N% of the track, and it needs N%", "only N blocks were read along the
+    track, so one misread block could move the rate (it needs 10)", "where single frames also read the background,
+    they gave N times the blocks' speed, N° off their direction", "the rate moves beyond its own spread if the
+    background changes smoothly between blocks", "the rate moves beyond its own spread when any one block is left
+    out", "the picture's pixels are not square, so that rate has no one angle";
+  - in the bottom line, "At a distance of R meters, it would move at least N × R meters a second across the line of
+    sight, against the background." where it ended "as the camera held it.", in a case file made from now on whether
+    the check passes or not (PR135 too): its number was the blocks' turn already;
+  - the checklist's row "the field of view gives how fast it crosses the view, about N° a second against the
+    background" (two figures under a degree, where 0.6.0's "about 0° a second" stays for a turn as the camera held
+    it), and a row of the table of variables, "angular rate against the background", ω_bg.
+  The layers step's `against_blocks` field gains `blocks_used`, `smooth_median`, `without_one` and `templates`; its rate
+  and its lines are the same.
+- **`mcdonald drift --plant` on the route from the ranges (the Yemen clip's)** (`fliers.plant_line`; method section
+  147; IDEAS.md FL2; open question E23 (a)). Where the wind test runs from the slant and horizontal ranges and the
+  bearings, `--plant` answered that planting was not built yet. Now it plants bodies on the fitted line, moving with
+  the air plus an airspeed in eight directions from the aircraft's heading. Each is read at the case's own frames with
+  the case's own misses about its line, and goes through the same fit and the same wind test. After the verdict the
+  stage says the slowest flier the test excludes straight across the heading, and that along the heading it excludes
+  none. On the Yemen clip: "On this geometry and these winds, a body flying 30 m/s or more straight across the
+  aircraft's heading would have failed the wind test. Flying along the heading, no planted body failed at any speed:
+  there the test reads only the airspeed the aircraft would need." (it was "No bodies were planted: fliers are planted
+  only where the wind test runs from lines of sight, and this case's runs from the ranges, where planting is not built
+  yet."). A drifter planted there passes 32 times in 32. The verdict, every test and every other field are the same with
+  `--plant` and without, and nothing of 0.5.9 moves: the drift stage is run by neither `run` nor `report`. The line's
+  fit takes `resamples` (300, as before); a plant uses none, since the wind test does not read the bootstrap, so 288
+  plants take 5 seconds.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
