@@ -397,10 +397,12 @@ def test_vertical(slant, horiz, own=None, fps=30.0):
     return dict(out, outcome=PASS, reading=f"it climbs at {climb:+.1f} +- {err:.1f} m/s, as a sounding balloon does"), delta
 
 
-def fit_line(slant, horiz, bearings, fps, rng, t0=None):
+def fit_line(slant, horiz, bearings, fps, rng, t0=None, resamples=300):
     """A straight line in space, r(t) = r0 + v t (east, north, up; the object relative to the aircraft), fitted to the
     slant ranges (|r|), the horizontal ranges (|r_h|) and the bearings (degrees true), each timed to the frame. Errors
-    from the fit's covariance scaled by its reduced chi-square, checked by a bootstrap over the readings."""
+    from the fit's covariance scaled by its reduced chi-square, checked by a bootstrap over the readings (`resamples`
+    of them: the speed's and the direction's spread, which T2 does not read; `fliers.plant_line` fits its planted
+    readings with none, since 2026-12-04, and their speed_err_m_s and toward_err_deg are then None)."""
     from scipy.optimize import least_squares
     fs, S, es = slant
     fg, Gm, eg = horiz
@@ -434,7 +436,7 @@ def fit_line(slant, horiz, bearings, fps, rng, t0=None):
     cov = np.linalg.inv(fit.jac.T @ fit.jac) * max(1.0, chi2 / dof)
     err = np.sqrt(np.diag(cov))
     boots = []
-    for _ in range(300):
+    for _ in range(resamples):
         pick = lambda L: [L[i] for i in rng.integers(0, len(L), len(L))]
         try:
             boots.append(least_squares(resid, fit.x, args=(pick(Sd), pick(Gd), pick(Bd)), x_scale=xs).x)
@@ -1968,8 +1970,9 @@ def measure(fps, L=None, remains=None, pieces=(), delta_deg=None, comotion=None,
     camera's pointing is known beforehand. `fps` is read only by the inputs that are timed by a video's frames, and
     may be None without them; `when` is, by default, the mean time of rays whose times are absolute. `plant`, where
     asked for (a dict of `fliers.plant_track`'s options, which may be empty), plants fliers on the case's own geometry
-    and winds, from an aircraft's lines of sight or from cameras', and puts what T2 made of them in the field
-    `planted_fliers`; nothing else of the result moves with it."""
+    and winds, from an aircraft's lines of sight or from cameras' (`fliers.plant_track`), or from the ranges
+    (`fliers.plant_line`, since 2026-12-04), and puts what T2 made of them in the field `planted_fliers`; nothing else of
+    the result moves with it."""
     rng = np.random.default_rng(seed)
     track = None
     by_rays = sight is not None or (platform is not None and los is not None)
@@ -2003,7 +2006,7 @@ def measure(fps, L=None, remains=None, pieces=(), delta_deg=None, comotion=None,
     if f is not None and f["band_range_s"] is not None:
         t4b.update(band_range_s=round(f["band_range_s"], 2), band_nugget_px=round(f["band_nugget_px"], 3),
                    band_light=f["band_light"], bootstrap_block_s=round(BLOCK / fps, 2))
-    line = None
+    line = samples = None
     if by_rays:                                                     # T2 from the aircraft's own track, or the cameras'
         own_w = aircraft_wind(platform, fps) if sight is None else None    # cameras on the ground fly through no wind
         tw = test_wind_track(track, track_winds(track["height_m"], ground_m, winds, when, observed_winds, own_w)
@@ -2026,7 +2029,8 @@ def measure(fps, L=None, remains=None, pieces=(), delta_deg=None, comotion=None,
         if line is not None and heading_deg is not None and winds and own is not None:
             air_m = float(np.mean(own[1]))
             obj_m = air_m - float(t1.get("height_below_m") or 0)
-            tw = test_wind(line, heading_deg, wind_samples(winds, obj_m, air_m), speeds, air_min_kn, air_max_kn)
+            samples = wind_samples(winds, obj_m, air_m)
+            tw = test_wind(line, heading_deg, samples, speeds, air_min_kn, air_max_kn)
             tw.update(object_height_m=round(obj_m, 0), aircraft_height_m=round(air_m, 0))
         elif line is not None:
             tw = dict(test="T2", question="does its motion relative to the aircraft fit the winds?", source="ranges",
@@ -2046,12 +2050,14 @@ def measure(fps, L=None, remains=None, pieces=(), delta_deg=None, comotion=None,
         fields["relative_line"] = {k: line[k] for k in ("speed_m_s", "speed_err_m_s", "toward_deg", "toward_err_deg",
                                                        "v_m_s", "v_err_m_s", "r0_m", "t0_frame", "chi2_dof",
                                                        "range_rms_m")}
-    if plant is not None:                           # planted fliers (method section 67): what T2 could have caught here
+    if plant is not None:                           # planted fliers (method sections 67, 147): what T2 could have caught here
         from . import fliers
         fields["planted_fliers"] = fliers.plant_track(
             R, track, dict(ground_m=ground_m, model=winds, when=when, observed=observed_winds, own=own_w),
             dict(sig=los_sigma, ground_m=ground_m, az_ref_err=az_ref_err, pointing_err=pointing_err), case_t2=tw,
-            **dict(dict(seed=seed), **plant)) if by_rays else fliers.none(fliers.NO_RANGES, route="ranges")
+            **dict(dict(seed=seed), **plant)) if by_rays else fliers.plant_line(
+            slant, horiz, bearings, fps, line, heading_deg, samples, case_t2=tw, test_speeds=speeds, air_min_kn=air_min_kn,
+            air_max_kn=air_max_kn, **dict(dict(seed=seed), **plant))
     files = []
     if out:
         p = Path(f"{out}_drift.json")
