@@ -610,6 +610,15 @@ def focus_step(clip, trk, band, masks, rows=None, dark=False, pupil=None, focus_
                + _flags(band=band, pupil=pupil, focus=focus_at, dark=bool(dark), ground_scale=ground_scale))
 
 
+def link_dark(track_csv):
+    """The polarity a link's own track file gives (`autolink.detector_of`): True for a dark object, False for a bright
+    one, None for a track that does not say. The camera stage's tau from a template link's own picture takes its outline
+    with it (method section 145)."""
+    from . import autolink
+    got = autolink.detector_of(track_csv) if track_csv else None
+    return got[1] if got else None
+
+
 def field_of(fields, track):
     """The field the fields give at the track's first frame inside them: the scale stage's field of view, an
     assumption as any given field is. None where there is no track or no stretch holds it."""
@@ -1802,7 +1811,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         from . import autolink, camera as cam
         tpl = autolink.template_of(track)
         try:
-            tcheck = cam.template_check(clip, trk, tpl, masks, rows) if tpl else None
+            tcheck = cam.template_check(clip, trk, tpl, masks, rows, dark=link_dark(track)) if tpl else None
             record_scale = bool(curve) and not (checked and checked["verdict"] == "disagrees")   # as `camera.measure` decides
             if tcheck and tcheck["verdict"] == "zoom" and not fields and not record_scale:
                 trk_one, tzoomed = cam.zoomed_out(trk, tcheck["zoom"], clip.W, clip.H), True

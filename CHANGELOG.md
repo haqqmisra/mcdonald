@@ -3,6 +3,19 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+### An approach's time to contact from the object's own picture (method section 145)
+
+Some objects are followed by their own picture, and some of those grow while the scene round them holds its scale.
+Their time to contact is now read from that picture on each frame, not from the followed box. The box carried a margin
+of sky and a template refreshed from recent frames. On drawn solid bodies coming nearer, the box's time to contact was
+within 10 % of the truth on 62 % of its readings. Its error held the truth on 58 % of them, where 95 % would be right.
+The object's own picture is within 10 % on 79 %, and within two of its errors on 92 %. A reading also needs the
+outline's shape to hold, as an approach's does. Its error now allows for misses that run on from frame to frame. Of
+1,070 drawn bodies that did not approach, none was said to. No reference report changes, because none of them follows
+an object by its own picture.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`

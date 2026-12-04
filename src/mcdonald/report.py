@@ -311,9 +311,21 @@ def template_extent(tc):
                   "nearer is not measured")
 
 
+def tau_source(ta):
+    """Where a measured tau (`Case.tau`) comes from, for the summary's time-to-contact row: its size along the track, and
+    for an object followed by its own picture, how that size is read (method section 145); "given" for one a caller gave."""
+    if ta.get("from") == "given":
+        return "given"
+    own = ("; its size on each frame is its own picture's scale against one frame's, matched with no sky in it"
+           if ta.get("stage") == "camera" else "")
+    return ("from its size along the track, which grows as a straight approach draws it (the looming law, its blur's share "
+            f"taken out), at its last frame{own}; R / |Ṙ| with no range or field of view")
+
+
 def template_tau(tc):
     """The tau reading of an object followed by its own picture (`camera.template_check`, method section 120): where the
-    scene round it held its scale, `kinematics.tau_of` on its box's size; otherwise none, with why, and `said`, the
+    scene round it held its scale, its own picture's size on each frame (`approach.tau_own`, method section 145);
+    otherwise none, with why, and `said`, the
     checklist's line. A growth the scene shared is the camera's zoom, and one not set against the scene is neither a
     zoom nor an approach: nothing reads a time to contact from it."""
     if tc["verdict"] == "own":
@@ -985,8 +997,7 @@ class Case:
         ta, tr = self.tau(), self.tau_reading()
         if ta:
             rows.append(("time to contact", "τ = R / |Ṙ|", f"{pm(abs(ta['tau_s']), ta.get('tau_err_s'))} s, " + ("closing" if ta["tau_s"] > 0 else "receding"),
-                         ("from its size along the track, which grows as a straight approach draws it (the looming law, its blur's "
-                          f"share taken out), at its last frame; R / |Ṙ| with no range or field of view" if ta.get("from") != "given" else "given")
+                         tau_source(ta)
                          + ("" if self.omega_last() is None else
                             f"; with ω at the last frame, tan θ = ω τ: θ = {aspect_from_tau(self.omega_last(), ta['tau_s']):.0f}°")))
         elif tr:
@@ -1479,7 +1490,8 @@ class Case:
 
     def tau_reading(self):
         """The object's tau reading (`kinematics.tau_of`, method section 33): for a track followed by its own picture, its
-        box's size as the camera stage read it against the scene round it (`template_tau`); else the flicker stage's, the
+        own picture's size as the camera stage read it, where the scene round it held its scale (`template_tau`); else the
+        flicker stage's, the
         track named "object", else the first; None where neither read one."""
         tc = self.template()
         if tc:
