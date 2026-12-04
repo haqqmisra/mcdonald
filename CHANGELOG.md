@@ -67,7 +67,7 @@ and whether there is anything to warn of, and opens the recording as a video or 
 was cut off is offered to be finished, and closing the window mid-recording stops it and keeps the file. A microphone
 unplugged since the list was read is now refused: the sound server would quietly record another one under its name.
 
-## 0.6.0 (2026-12-02)
+## 0.6.0 (2026-12-03)
 
 Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind
 test, the size, the speed and the beat. Footage of known objects goes in by one route and is run blind, AARO's resolved

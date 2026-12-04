@@ -33,7 +33,7 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   sentence.
 - **In 0.5.11 (2026-11-29):** Python 3.10 and 3.11 work again (a tester's report): measuring had stopped there since
   0.5.0, and the window would have closed itself after a few minutes with the newest PySide6. Nothing else changed.
-- **In 0.6.0 (2026-12-02):** known answers at scale. The triangulated objects as a standing test (item 1) and one route
+- **In 0.6.0 (2026-12-03):** known answers at scale. The triangulated objects as a standing test (item 1) and one route
   in for footage of known objects, AARO's cases first (item 2); Find's development round against a held-out third of
   the labelled clips; the card and the CPU the same to the bit; the amateur round (each frame's own clock, `edits`,
   `stars` and a blind plate solve, `sky`, satellites, the object as its own template, the zoom's scale, the hand-held
