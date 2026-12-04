@@ -214,7 +214,7 @@ class RedactCard(QtWidgets.QFrame):
                 self.carried_ = redact.carried_items(self.picture.info, redact.main_video(self.picture.info))
             except (vclip.Stop, KeyError, ValueError):
                 self.carried_ = []
-        self.also = _small("Also in the file. What is ticked is left out of the copy:", None)
+        self.also = _small("Metadata in the file, tick to remove:", None)
         lay.addWidget(self.also)
         for item in self.carried_:
             row, tick = _tick(item["said"] + (f": {item['values']}" if item["values"] else ""), item["first"],
