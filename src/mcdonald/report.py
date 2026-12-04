@@ -860,8 +860,8 @@ class Case:
                      else "needs k"))
         bs = self.blocks_speeds()                       # the turn against the background, from the blocks (E26; method 146)
         if bs:
-            rows.append(("angular rate against the background", "ω_bg", f"{bs['omega']:.2f} rad/s ({math.degrees(bs['omega']):.0f}°/s)"
-                         if bs["omega"] >= 0.01 else f"{bs['omega']:.2g} rad/s ({math.degrees(bs['omega']):.2g}°/s)",
+            rows.append(("angular rate against the background", "ω_bg",          # two figures at least: PR088's 0.0115 rad/s
+                         (f"{bs['omega']:.2f}" if bs["omega"] >= 0.1 else f"{bs['omega']:.2g}") + f" rad/s ({_deg(bs['omega'])}/s)",
                          "from the rate against whole blocks of frames and k; it passed its own check (method 146), so the "
                          "speeds below are built on it, not on ω"))
         p, p_how = self.extent()
@@ -3271,8 +3271,9 @@ class Case:
                 add("real", "kinematics", PARTLY, f"at most {_two(top):,g} m/s across the line of sight, with nothing beyond "
                                                   f"{_far(kf['range_max_m'], two=False)}" + guess)
             elif om is not None:
-                add("real", "kinematics", PARTLY, f"the field of view gives how fast it crosses the view, about {math.degrees(om):.0f}° a second"
-                                                  + (" against the background" if bs else "") + "; the distance to it would give the rest" + guess)
+                add("real", "kinematics", PARTLY, "the field of view gives how fast it crosses the view, about "
+                                                  + (f"{_deg(om)} a second against the background" if bs else f"{math.degrees(om):.0f}° a second")
+                                                  + "; the distance to it would give the rest" + guess)
             else:
                 need = [w for sym, w in (("k", "the camera's field of view"), ("R", "the distance to the object"))
                         if (ledger.get(sym) or {}).get("status", "missing") in ("missing", "bounded")]

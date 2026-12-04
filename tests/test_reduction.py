@@ -5201,7 +5201,12 @@ def test_with_blocks_that_pass_their_check_the_speeds_are_against_the_background
           "95% of the track." in bottom and "its speed was 0.99 times the blocks'." in bottom
           and "it would move at least 0.20 × R meters a second across the line of sight, against the background." in bottom
           and rows["real"]["said"].startswith("the field of view gives how fast it crosses the view, about 12° a second against the background")
-          and any(r[1] == "ω_bg" and r[2] == "0.20 rad/s (12°/s)" for r in c.summary()),
+          and {r["key"]: r for r in case(dict(good, median=8.304, p16=7.59, p84=9.29, min=7.0, max=9.5, smooth_median=8.26,
+                                              without_one=[8.12, 8.45])).checklist()}["real"]["said"].startswith(
+              "the field of view gives how fast it crosses the view, about 0.12° a second against the background")   # not "0°"
+          and any(r[1] == "ω_bg" and r[2] == "0.20 rad/s (12°/s)" for r in c.summary())
+          and any(r[1] == "ω_bg" and r[2] == "0.002 rad/s (0.12°/s)" for r in case(dict(
+              good, median=8.304, p16=7.59, p84=9.29, min=7.0, max=9.5, smooth_median=8.26, without_one=[8.12, 8.45])).summary()),
           "the bottom line says what passed, the checklist's row and the table of variables carry the turn against the background",
           rows["real"]["said"][:120])
     # with a distance: the least speed, and the label it gives
