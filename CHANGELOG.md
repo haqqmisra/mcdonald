@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## 0.6.0 (2026-12-02)
+## 0.6.0 (2026-12-03)
 
 Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind
 test, the size, the speed and the beat. Footage of known objects goes in by one route and is run blind, AARO's resolved
