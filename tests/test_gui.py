@@ -5341,7 +5341,7 @@ def drive_redact(td):
         copy, record = folder / "street_redacted.mp4", folder / "street_redaction.json"
         view, note = folder / "street_redacted_viewing_copy.mp4", folder / "street_redaction_note.txt"
         lines = card.lines()
-        check(bool(lines) and lines[0].startswith("✓ Only the boxes changed"),
+        check(bool(lines) and lines[0].startswith("✓ Redaction successful."),
               "what was concluded comes first: only the boxes changed", lines[0] if lines else "nothing said")
         check("Frames: all 60 kept, each at its own time." in lines and any(
               ln.startswith("Picture: outside the boxes, every pixel of every frame is the original's; inside them, 100.0%")
@@ -5356,7 +5356,7 @@ def drive_redact(td):
               and any(view.name in ln for ln in lines),
               "a smaller copy for viewing is written beside it, and said", view.name)
         ntext = note.read_text() if note.exists() else ""
-        check(said_note in ntext and "Only the boxes changed." in ntext and "40.7128" not in ntext and str(home) not in ntext
+        check(said_note in ntext and "Redaction successful." in ntext and "40.7128" not in ntext and str(home) not in ntext
               and any(note.name in ln for ln in lines),
               "the note to release with it holds what was redacted in the person's words, and no folder or place",
               note.name)
@@ -5424,7 +5424,7 @@ def drive_redact(td):
         card.go.click()
         finished(card)
         lines = card.lines()
-        check(lines and lines[0].startswith("✓ Only the boxes changed") and "Left out" not in lines[0]
+        check(lines and lines[0].startswith("✓ Redaction successful.") and "Left out" not in lines[0]
               and "location" in tags_of(copy) and any("Look at these" in ln for ln in lines)
               and any("a place in its tags" in ln and "40.7128" in ln for ln in lines),
               "not ticked, the place is kept as it was, and said as something to look at before the copy goes out")
@@ -5477,7 +5477,7 @@ def drive_redact(td):
             out[y0:y1, x0:x1] = False
             ok = (up is not None and up.shape == a.shape and (up[:, y0:y1, x0:x1] == 16).all() and (up[:, out] == a[:, out]).all()
                   and stored.shape[1:] == (180, 320))
-            check(card.boxes == [want] and ok and card.lines()[0].startswith("✓ Only the boxes changed"),
+            check(card.boxes == [want] and ok and card.lines()[0].startswith("✓ Redaction successful."),
                   "a phone's video stored on its side: the copy, turned upright as it plays, is black where the box was "
                   "drawn and nowhere else, and keeps its turn", f"box {want}, copy {None if up is None else up.shape}")
             shut(w)

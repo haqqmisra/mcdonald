@@ -399,7 +399,7 @@ def main():
               "it says what was left out, what is kept, and what was redacted in the person's words")
         sums = {R.sha256(tagged), R.sha256(red5)} if red5.exists() else set()
         check(npath.exists() and note in ntext and all(h in ntext for h in sums) and "Left out of the copy: a place" in ntext
-              and "Only the boxes changed." in ntext and str(td) not in ntext and "40.7128" not in ntext,
+              and "Redaction successful." in ntext and str(td) not in ntext and "40.7128" not in ntext,
               "the note in plain words: what was redacted, each file and its SHA-256, what was left out, the check, "
               "and no folder or value", npath.name)
         view = td / "leave" / "tagged_redacted_viewing_copy.mp4"

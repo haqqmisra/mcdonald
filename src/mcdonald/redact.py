@@ -1187,16 +1187,16 @@ def said(f):
 
 
 def concluded(f):
-    """(whether only the boxes changed, the sentence that says so first): for the window's card and the note."""
+    """(whether only the boxes changed, the sentence that says so first): for the window's card and the note. The
+    sentence is Jacob's (2026-12-03); it is said only when every frame's time, the sound and the other streams are the
+    original's too, and the check's lines under it say so one by one."""
     pic = f.get("picture") or {}
     sound_kept = all(s.get("coded_frames_identical") for s in f.get("sound", []))
     others_kept = all(o["state"] != "changed" for o in f.get("other_streams", []))
     ok = bool(f.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
               and pic.get("share_black_inside_boxes") == 1.0 and sound_kept and others_kept and not f.get("tags_changed"))
     if ok:
-        return True, ("Only the boxes changed. Inside them every pixel is black; outside them every pixel"
-                      + (", each frame's time and the sound are" if f.get("sound") else " and each frame's time are")
-                      + " the original's.")
+        return True, "Redaction successful. Pixels inside the boxes are black, pixels outside are original."
     return False, "The copy differs from the original in more than the boxes. Read what the check found, below."
 
 
