@@ -1406,6 +1406,9 @@ def test_known_answers_class():
                for oid in recs if (run / "obj" / oid / "g" / "class.rc").exists()}
         check(len(made) == len(recs) and set(rcs.values()) == {"0"},
               "the class step ran `rank --records` against the table and the held-out reading on every object", f"{len(made)}, {rcs}")
+        said = (json.loads((run / "obj" / "air05" / "g" / "rank_class" / "rank.json").read_text())["summary"].get("still") or {})
+        check(said.get("given") == 4 and "still_camera" not in json.loads((kit / "kit.json").read_text()),
+              "the kit's cameras stand still, so G gives rank the word --still-camera (KA8, method section 142)", str(said))
         c0 = made["air05"]["clips"][0]
         own_n, held_n = c0["object"]["ps"]["aircraft"].get("n"), c0["held"]["ps"]["aircraft"].get("n")
         check(made["air05"]["shares_night"] and made["air05"]["n_held"]["aircraft"] == 43 and own_n is not None
