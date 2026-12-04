@@ -18159,6 +18159,15 @@ the drones' 76 faint tracks allow. Five objects alike at the top of the drones' 
 than at five unusual objects (RK2). The one left, pr44#6, is unlike all three classes that could tell (airplanes 0.029,
 drones 0.015, helicopters 0.042).
 
+**What moves where `rank`'s output is read.** Clip by clip through the class step (the base code with the installed
+class, Cannon 66180451, against the branch with the new class, 66178213), at 0.05: of the 142 aircraft clips, 2 cross
+into "unlike the aircraft" and 3 out of it (3 stay under, 134 over); of the 12 clouds, 5 cross in and none out (3 stay
+under, 4 over); of the 437 other objects with a p-value both times, 147 cross in and 1 out (2 more gain a p-value).
+The three usable flyers cross nothing (0.056, 0.639, 0.25 -> 0.056, 0.069, 0.306). The PURSUE list ranked against the
+staged controls table is the list ranked against the installed one: `rank.tsv` is the same file, and the page differs
+only in the line naming the table (camelot 83968). No test and no exercise page reads either installed table, so
+installing them moves no number a test or a page holds.
+
 **What moves.** KA8 moves nothing on the PURSUE list (no word) and nothing in the labelled classes or AARO's checks.
 The 15 reference case files cannot move: `run`, `report` and the stages do not import `rank`, and the change touches
 nothing else of the package. A `rank` page given the word has one new paragraph, under "How to read it": "It was given
