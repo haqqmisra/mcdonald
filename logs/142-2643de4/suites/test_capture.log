@@ -1,0 +1,40 @@
+
+the device lists, from what ffmpeg prints
+  PASS  Video4Linux: compressed and raw formats with their sizes, a name with colons in it (YUYV 4:2:2) read whole  {'mjpeg': (True, ['640x480', '1280x720', '1920x1080', '3264x2448']), 'yuyv422': (False, ['640x480', '800x600', '1920x1080'])}
+  PASS  a node that is no camera (a UVC camera's metadata) has no formats
+  PASS  PulseAudio: every source, the default starred  [('alsa_input.usb-IPEVO_V4K-02.mono-fallback', 'IPEVO V4K Mono', False), ('alsa_output.usb-Schiit_Modi_5-00.analog-stereo.monitor', 'Monitor of Modi 5 Analog Stereo', False), ('alsa_input.usb-Shure_MVX2U-01.mono-fallback', 'Shure MVX2U GEN 2 Mono', True)]
+  PASS  AVFoundation: cameras and microphones by number, the screens left out  [Source(kind='video', via='avfoundation', name='0', label='FaceTime HD Camera', default=False, plays=False, formats=None), Source(kind='audio', via='avfoundation', name='0', label='MacBook Pro Microphone', default=False, plays=False, formats=None), Source(kind='audio', via='avfoundation', name='1', label='Shure MVX2U GEN 2', default=False, plays=False, formats=None)]
+  PASS  DirectShow as ffmpeg 5 on prints it: each device with its kind, the alternative names left out  [Source(kind='video', via='dshow', name='Integrated Camera', label='Integrated Camera', default=False, plays=False, formats=None), Source(kind='audio', via='dshow', name='Microphone Array (Realtek(R) Audio)', label='Microphone Array (Realtek(R) Audio)', default=False, plays=False, formats=None)]
+  PASS  DirectShow as ffmpeg 4 prints it: under its headings  [Source(kind='video', via='dshow', name='USB2.0 HD UVC WebCam', label='USB2.0 HD UVC WebCam', default=False, plays=False, formats=None), Source(kind='audio', via='dshow', name='Microphone (Realtek High Definition Audio)', label='Microphone (Realtek High Definition Audio)', default=False, plays=False, formats=None)]
+
+choosing a device
+  PASS  the microphones numbered before what the computer plays  ['IPEVO V4K Mono', 'Shure MVX2U GEN 2 Mono', 'Monitor of Modi 5']
+  PASS  by its number in the list
+  PASS  `default`: the one the system marks
+  PASS  by part of its name, any case
+  PASS  `test`: ffmpeg's test tone and pattern
+  PASS  'mono' refused, with why  2 microphones are named like 'mono': give its number from `mcdonald capture --list`
+  PASS  '9' refused, with why  there is no microphone 9: the list has 3 (`mcdonald capture --list`)
+  PASS  'zoom' refused, with why  no microphone is named like 'zoom' (`mcdonald capture --list` shows them, numbered)
+  PASS  no camera at all: said so, and the test pattern offered  no camera was found on this computer (`mcdonald capture --list` says what ffmpeg sees); `-
+  PASS  the list as a person reads it  Cameras: |    1  IPEVO V4K   (/dev/video0, sends compressed frames, kept as sent) |    2  Raw Cam   (/dev/video2) | Microphones: |    1  IPEVO V4K Mono |    2  Shure MVX2U GEN 2 Mono   (the default) |
+
+the plan: the file and the ffmpeg command
+  PASS  a picture: capture-<UTC time>.mkv, recorded into its .part.mkv  capture-20261202-183012Z.mkv
+  PASS  sound alone, into a folder: .flac  /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-loeugqhp/capture-20261202-183012Z.flac
+  PASS  a name with no ending gets one
+  PASS  refused with why: .mkv  a recording with a picture is saved as .mkv, not .flac
+  PASS  refused with why: say what  say what to record: --video, --audio or both
+  PASS  refused with why: WIDTHxHEIGHT  --size: give it as WIDTHxHEIGHT, such as 1920x1080, not '1920'
+  PASS  refused with why: frames a second  --rate: give frames a second, such as 30 or 30000/1001, not 'fast'
+  PASS  refused with why: above zero  --seconds: give a time above zero
+  PASS  a camera that sends Motion JPEG: asked for it at 1920x1080 on this computer's clock, and its frames copied  the camera's own frames, as it sent them (mjpeg)
+  PASS  PulseAudio asked for 48,000 a second and two channels; the times kept; FLAC to the file, 16-bit to the levels
+  PASS  every frame kept at its own time (-fps_mode passthrough)
+  PASS  raw frames: encoded once  raw frames, encoded once (H.264 at CRF 12, near lossless)
+  PASS  a Mac: camera and microphone as one input, at 30 a second  -thread_queue_size 1024 -f avfoundation -framerate 30 -i 0:1
+  PASS  Windows: camera and microphone as one DirectShow input  video=Integrated Camera:audio=Microphone (Realtek)
+  PASS  a Mac's camera with the test tone: refused, with why  on a Mac a camera and a microphone are recorded together, or the test sources al
+
+a recording of the test pattern and tone, in time
+nothing was recorded: Option thread_queue_size (set the maximum number of queued packets per stream on the muxer) cannot be applied to input url testsrc2=size=640x360:rate=30,realtime,settb=AVTB,setpts=PTS+1796415251.954731/TB -- you are trying to apply an input option to an output file or vice versa. Move this option before the file it belongs to.; Error parsing options for input file testsrc2=size=640x360:rate=30,realtime,settb=AVTB,setpts=PTS+1796415251.954731/TB.; Error opening input files: Invalid argument

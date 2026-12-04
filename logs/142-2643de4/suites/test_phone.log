@@ -1,0 +1,87 @@
+test_the_record_found_by_its_key_and_read
+  PASS  the file's tracks as it describes them: three timed-metadata tracks after the picture, the record's key in the second  [(1, 'jpeg', {}), (2, 'mebx', {1: 'com.apple.quicktime.video-orientation'}), (3, 'mebx', {1: 'com.apple.quicktime.live-photo-info'}), (4, 'mebx', {1: 'com.apple.quicktime.scene-illuminance'})]
+  PASS  found by its key, not by a stream's number: ffmpeg's stream index of the track whose key table names it  (2, 1)
+  PASS  a record for every frame, numbered as the frames are extracted  80 records
+  PASS  the zoom (field 8) and the camera's shift (fields 4 and 5) read back as written, through ffmpeg alone
+  PASS  the 136-byte values read in ExifTool's layout, 27 fields
+  PASS  the zoom's range and where it moves  {'least': 4.0, 'most': 6.0, 'usual': 6.0, 'share_at_usual': 0.7, 'frames_moving': 20, 'runs': [(31, 40), (46, 55)]}
+  PASS  the light from the illuminance track, in lux (thousandths, big-endian)  2500.1
+  PASS  <tag>_phone.csv holds the zoom on every frame, exactly
+  PASS  a phone held upright (ffmpeg's rotation 270, a quarter turn clockwise for display): the content moves +field 5 across and -field 4 up and down, as the clouds did on the clip the fields were read from
+  PASS  with no turn the content moves against the camera's shift
+test_no_power_with_why
+  PASS  a clip with no timed-metadata track: no power, and why  no timed-metadata track: a camera other than an iPhone, or a copy made again by an app or a converter, which drops it
+  PASS  a copy made again (ffmpeg to MP4) drops the track: no power  no timed-metadata track: a camera other than an iPhone, or a copy made again by an app or a converter, which drops it
+  PASS  values too short for the layout known: no power, an unknown layout, nothing guessed  stream 2 holds com.apple.quicktime.live-photo-info, but none of its values reads in the one layout known (values of 40 bytes): an unknown layout, so nothing is read
+  PASS  a timed-metadata track with other keys only: no power, another layout  the file has 1 timed-metadata track (mebx), and none holds com.apple.quicktime.live-photo-info: another phone's, or another version's, layout
+  PASS  the stage's own call says no power for the phone's record
+  PASS  only a phone's clip (its own tags or a timed-metadata track) is asked for the record
+  PASS  a zoom of 900 reads outside the layout known: refused, not read
+test_provenance_and_k
+  PASS  the device, the lens and the 35-mm tag, from the container's own keys  {"make": "Apple", "model": "iPhone 15", "lens": "iPhone 15 back camera 6.0mm f/1.6", "focal_35mm": 26.0}
+  PASS  a file written hours after the phone's own creation time is said to be a copy written later  the file was written 9.9 h after the phone's own creation time (2026-01-02T17:00:00.000000Z;2026-01-02T17:00:00Z against 2026-01-02T03:04:05-0400): a copy writt
+  PASS  a creation time read twice and joined (ffprobe 8 and later) is read from its first value; nothing readable, none  2026-01-02 17:00:00+00:00
+  PASS  the 35-mm tag against the zoom record: the tag at the lowest zoom (4.0), so 39 mm at the usual 6.0
+  PASS  k from the lens and the zoom: the tag at the lowest zoom, times the zoom at the frame, over the diagonal  216.3 px/rad, to within 10%
+  PASS  at a frame of the slip, k in the record's zoom there
+  PASS  no 35-mm tag: no k from the record
+test_the_check_on_drawn_sizes
+  PASS  sizes that follow the record: it agrees  the object's size follows the record's zoom: slope 1.01 +- 0.03, r 0.982, over 42 tracked frames as the zoom went 4 to 6
+  PASS  sizes that hold while the record says x1.5: it disagrees  the object's size does not follow the record's zoom: slope 0.02 +- 0.04, r 0.086, over 42 tracked frames as the zoom went 4 to 6, where 1 is the picture following it
+  PASS  a record 25 frames late against its pictures: its slope's interval is wholly outside 1 +- the margin, so it disagrees  the object's size does not follow the record's zoom: slope -0.24 +- 0.18, r -0.483, over 34 tracked frames as the zoom went 4 to 6, where 1 is the picture following it
+  PASS  a record whose zoom holds: no power to check it  the record's zoom holds at 6 on every tracked frame, so the pictures cannot check it
+  PASS  sizes too noisy to tell: no power  the object's size is too unsteady to check the record by: slope 0.69 +- 0.54, r 0.197, over 42 tracked frames as the zoom went 4 to 6
+  PASS  an object under the blur at the lowest zoom: no power  the object is 2.0 px long at the lowest zoom, under 1.5 times the picture's 4-px blur, which then sets its size
+  PASS  the record's zoom taken out about the frame's centre: a still point holds still  20 steps, spread 1.1e-13 px
+  PASS  a record the pictures disagree with: no step applied
+test_the_camera_stage_on_the_clip
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_the_camera_stage_on_the_clip/img_0006_camera.png  (7.500 x 8.400 in at 200 dpi)
+  PASS  the right record: the blob's size follows it, and it is used  the object's size follows the record's zoom: slope 0.96 +- 0.01, r 1.000, over 42 tracked frames as the zoom went 4 to 6
+  PASS  the track on one scale: the blob, still in the sky, holds still once the record's zoom is out  raw spread 11.3 px, one scale 0.000 px
+  PASS  the stage says the record and its check
+  PASS  a record that is not this clip's zoom: the pictures disagree, it is said so and not used  the object's size does not follow the record's zoom: slope -0.96 +- 0.01, r -1.000, over 42 tracked frames as the zoom went 4 to 6, where 1 is the picture following it
+test_run_case
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_camera.png  (7.500 x 8.400 in at 200 dpi)
+  PASS  run: a phone's clip has its record read at ingest, into <tag>_phone.csv
+  PASS  run: k from the phone's record, checked on the pictures, sourced and not assumed  the phone's record: the lens's 35-mm equivalent, 26 mm (the file's tag, read at the record's lowest zoom 4), times the z
+  PASS  the unknowns ledger: k constrained, by the phone's record
+  PASS  run: the kinematics stage's track put on one scale first, and said
+  PASS  run: the camera stage takes the zoom on every frame and the same k
+  PASS  run: the camera stage's command says --phone
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_case.{md,json}
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_track_frame.png  (7.400 x 5.910 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_size_speed.png  (7.400 x 6.068 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7/img_0007_case.{md,json}
+  PASS  a range given afterwards: the phone's k and the one-scale track again, the rate as before
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7b/img_0007_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7b/img_0007_camera.png  (7.500 x 8.400 in at 200 dpi)
+  PASS  run --no-phone: the record refused and said so, no k from it
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7p/plain7_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/phone_wr15o83t/test_run_case/case7p/plain7_camera.png  (7.500 x 8.400 in at 200 dpi)
+  PASS  a clip with no phone's tags: no phone row anywhere, its case as it was
+test_a_copy_with_no_record_says_how_it_was_written
+
+a copy with no record: what its container says of how it was written
+  PASS  an Apple export: Core Media wrote it without an iPhone camera's tags, its time is the copy's, and what to ask for  Apple's own video software (Core Media) wrote this file, without the maker, model and creation tags an iPhone's camera w
+  PASS  an ffmpeg-based editing app: its maker mark, its profile, its blank credits list and its dropped sound, and the ask  A program built on the ffmpeg libraries wrote this file, as many editing apps are: its video track carries ffmpeg's own maker mark, "FFMP".;
+  PASS  another encoder (a transcoder's, as DVIDS' files carry): named, its time the copy's, and no phone's photo library asked for
+  PASS  a camera's own tags: not called a copy, its time said as it is  ['Its creation time is 2026-01-02 17:00 UTC.']
+  PASS  written by a phone or consumer software: a camera's tags, Apple's Core Media, an editing app's blank credits list; not a transcoder's, nor ffmpeg alone (a pipeline's)
+  PASS  `mcdonald phone` with no record: no power for the record, as before, and the file's history and the ask printed  to ask for: The one request that would change this most is the original file from the phone's photo 
+  PASS  a clip with its record: nothing added, its phone row as it was
+  PASS  run on a drawn clip with nothing drawn on it, written by ffmpeg alone: no history kept, its case as it was
+  PASS  the same written by Apple's Core Media: the history kept at ingest, the video a consumer camera's, and the copy's line in the report  This file is a copy, not the camera's original: Apple's own software wrote it without the camera's t
+test_a_pointer_on_a_phones_video_must_be_a_displays
+  PASS  a burned-in display on a phone's video: the pointer on all 20 frames read, 67 px out, turning 1 degree a second, passes; the display holds, and every reading is as without the test  {'drawn_share': 0.0, 'least': 0.001, 'pointer': {'share': 1.0, 'radius_sd_share': 0.005378793889174962, 'resid_deg': 0.16852109392608697, 'rate_deg_s': 0.949778013809425, 'passed': True, 'why': None}, 'holds': True}; rate 0.949778013809425
+  PASS  a colored patch on a third of the frames: read as a pointer, as before, where the video is not a phone's  7/20, 7/20 frames solved (chroma); radius 69.36 +/- 8.37 px
+  PASS  on a phone's video it is no display's pointer: no rotation, the stage says why, and no display holds across the clip  it was found on 7 of 20 frames, not most of them; its distance from the center is not steady; its angle jumps by 73 degrees about a steady turn
+  PASS  nothing colored and no masks: the hue method finds no pointer either way, and on a phone's video no display holds  {'drawn_share': None, 'least': 0.001, 'pointer': None, 'holds': False}
+  PASS  the test's parts: most frames, a steady distance from its center, a steady turn
+test_run_keeps_a_phones_clip_with_no_display_in_the_population
+  PASS  Apple's file with a colored patch on a third of its frames: no display holds, the history is kept, and it is a phone's clip with the copy's line  {'drawn_share': 0.0, 'least': 0.001, 'pointer': {'share': 0.35, 'radius_sd_share': 0.12066112025497827, 'resid_deg': 72.
+  PASS  the same written by ffmpeg alone (not a phone's or a consumer program's): read as before, no test, no history  chroma, 7/20
+  PASS  Apple's file of a burned-in display that holds: not a phone's clip  {'drawn_share': 0.011888020833333334, 'least': 0.001, 'pointer': {'share': 1.0, 'radius_sd_share': 0.005378793889174962,
+
+all passed
