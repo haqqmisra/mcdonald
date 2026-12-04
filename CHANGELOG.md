@@ -8,7 +8,9 @@ Every version that went out, newest first. The version is written in one place,
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
 records a camera and a microphone into a file the package can measure, with a record of how it was made.
 `mcdonald redact` hides part of a video so that it can be released, making only the change a redaction needs, and
-checks the copy against the original. Nothing a report says has changed.
+checks the copy against the original. Two readings change. `mcdonald audio` also reads a quiet recording raised for
+speech, as the audio paper's code of record does. `mcdonald versions` tells a frame rate converted by repeating frames
+from one that was only relabelled.
 
 ### `mcdonald redact`, the smallest change a redaction needs (2026-12-02 to 2026-12-04)
 
@@ -130,6 +132,19 @@ record is now also read raised: what its gate hears there that the as-recorded g
 marked as raised. A voice mixed into the Argyle recordings is heard from −70 dBFS (none below −50 before); the
 development word errors are unchanged; the cost is a few words on birds and other sounds (3 of 120 AeroSonicDB
 backgrounds, 1 of 946 Argyle files). `--speech-raise off` reads as before (method §11, "Speech: what was said").
+
+### `mcdonald versions` tells a converted frame rate from a relabelled one (2026-12-01)
+
+A copy whose header gave another frame rate for the same frames was always said to be "relabelled, not resampled, and
+its times are off by the ratio". That is wrong for a copy converted by repeating frames, which keeps its running time.
+FLIR1's official copies are such copies: 30 frames a second against the 2007 copy's 30000/1001, with a frame repeated
+at 985 and at 1986. Two rates 1001 to 1000 apart call for 2.28 repeated frames over 2287, and the copy has 2.
+
+`versions.rate_change` now sets the frames the two rates call for against the frames the copy's lag steps add up to.
+Where they agree within a frame, on a clip long enough to call for one, the copy is said to be converted: its times
+hold to within a frame, and each repeated frame is a one-frame stop in anything measured from frame to frame. Otherwise
+the old note stands. Each copy's case file field `rate_change` carries the verdict and both counts. The method's
+section 24, the module's account of FLIR1 and the two tests say so (test_camera 4 more checks, test_golden 1 more).
 
 ## 0.6.0 (2026-12-03)
 
