@@ -17,6 +17,9 @@
 # 5,712 PASS; golden 317, job 82134; the four exercise pages), 2026-12-03. test_measurement 853 as on main: its two
 # checks of a caller's and a person's worker count run only with 3 CPUs or more, so a whole run on 4 (82116: 855)
 # has them and the lanes (1 or 2 CPUs a part) do not; they are not ffmpeg 8/9 checks.
+# test_redact 113 and test_gui 985 (branch redact-gui, 2026-12-04): the tone in place of silence (--tone, `all`), the
+# card's Sound in the copy (Full sound, Mute, Tone), the check's measure of each silent or tone span, PCM by its bytes,
+# and the check's defects found on real recordings (stream numbers, time bases, a long first packet).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -32,7 +35,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	317	0
 test_gpu	206	1
-test_gui	971	1
+test_gui	985	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	853	0
@@ -41,7 +44,7 @@ test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	65	0
-test_redact	76	0
+test_redact	113	0
 test_reduction	809	0
 test_satellites	128	0
 test_share	32	0

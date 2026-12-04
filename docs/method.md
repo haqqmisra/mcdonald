@@ -17835,7 +17835,7 @@ Information 2, which walks a person who redacts in a presentation program throug
   track's file stays as given on the command line, where `--check --record` finds it. `_redaction_note.txt`
   (`note_text`) says in plain words what part 3, step 8 of SI 2 asks a note to say: what was redacted, in the person's
   own words (`--note`; the card's box above Redact), each file with its SHA-256, the boxes, what was left out, the sound
-  silenced, the check's lines, and the versions of mcdonald and ffmpeg.
+  silenced or covered by a tone, the check's lines, and the versions of mcdonald and ffmpeg.
 - *A copy for viewing* (`viewing_copy`, `--viewing-copy`; the card's tick, ticked to start with). Lossless H.264 is the
   High 4:4:4 Predictive profile, which the players built into Windows and macOS may not play, and the copy is about ten
   times the original's size. The viewing copy is H.264 at CRF 18 in 4:2:0, High profile, each frame at the redacted
@@ -17857,14 +17857,117 @@ test_redact holds these with 17 more checks (71): a file with a place, a title, 
 and the note hold no folder and no value; the viewing copy's profile, size, times and label; `--drop tags`; a stale
 viewing copy removed; an unknown word refused; the ticks' starting state. drive_redact holds the card's side.
 
-test_gui's `drive_redact` (40 checks; 32 before the ticks, the note and the viewing copy) drags boxes at two zooms and checks them to the pixel against its own working,
+**The sound: full, silent, or a tone in its place** (2026-12-04; `mute(tone=)`, `aac_tone`, `tone_line`,
+`tone_envelope`, `tone_left`, `sound_refusal`; `--tone`, `all`; the card's "Sound in the copy"). The maintainer asked
+whether the card mutes the sound, for a tone "as SWGDE recommends", and for the card to choose between full sound, mute
+and tone. The card did not mute: it copied the sound as it was, and `--mute` was the command line's alone. SWGDE's
+Video and Audio Redaction Guidelines (18-M-001, version 2.2, section 9) say that "Silence is generally not a
+recommended method of redaction", because silence "can be confused with original content that contains silence". They
+ask for a signal that is "consistent and distinct but not distracting", a "single tone or set of tones", and, for a
+span "greater than two to three seconds", a quieter signal between distinct signals at its start and end. They give
+no frequency and no level.
+
+- *The tone in AAC* is written as silence is: into the coded frames where they lie, each at its own size, so the
+  file's tables do not change. Each frame holds one spectral line, j, at +1 or -1 (codebook 1), and nothing else, so
+  nothing of the sound that was there survives. Block k decodes to c_k cos(Ω(n + 512.5)) with Ω = π(j + ½)/1024,
+  under a sine window; in the 1024 samples two blocks share, with θ = π(n + ½)/2048 and φ = Ω(n + 512.5), the sum is
+  a sin θ cos φ + b cos θ sin φ, where a = c_k and b = -(-1)^j c_(k-1). With the same sign in every frame for even
+  j, and the sign turned from each frame to the next for odd j, b = -a and the sum is a sin(θ - φ): one sine at
+  j × rate / 2048 Hz, of constant size. j is the line nearest 1000 Hz (48 kHz: 43, 1007.8 Hz; 44.1 kHz: 46, 990.5 Hz;
+  8 kHz: 256, 1000 Hz). At scale factor 187 its peak is 2^((187 - 100)/4 - 25) = 0.105 of full scale, -19.6 dB. A
+  frame of it is some 8 bytes for one channel and 14 for two, before the fill elements that make up the size; the bass
+  channel of 5.1 is silent. Decoded with ffmpeg 7.1 at each of AAC's twelve sampling rates, in 1, 2 and 6 channels,
+  a run of such frames is that sine with under 1e-7 besides.
+- *A long span.* In a span longer than 3 s the tone is a quarter of its size (8 scale-factor steps, -12 dB) between
+  the span's first and last half second, reached a step a frame (0.17 s at 48 kHz).
+- *Coded silence.* A frame of coded silence is 6 to 9 bytes for two channels and cannot hold the tone. Encoders
+  start or end with one, and real recordings hold a few where the sound was silent (10 of 1,486 frames in one file of
+  the field set, 4 of 1,612 in another). Such a frame is made silent and counted in the record (`frames_silent`), and
+  the tone dips for that frame, 21 ms at 48 kHz. Where more than half the span's frames are such, `--tone` is refused
+  with a sentence: the tone would be silent most of the time (a silent track from Core Media Audio: 2,310 of 2,310).
+  The half is a judgement call. `--mute` now takes such sound: the silent frame is also written as the format's
+  smallest (a pair's two channels sharing one window description: 6 bytes, as ffmpeg's encoder writes it), where a
+  6-byte frame had stopped `--mute`.
+- *PCM* takes a 1000 Hz sine over the span's samples, the same in every channel (`tone_envelope`): rising and falling
+  over 10 ms at the ends as a raised cosine, and changing between its two sizes over 150 ms.
+- *`all`* in place of T0-T1 takes the whole sound, with either option, and needs no box. Two spans that overlap are
+  refused, since the one written second would undo the first.
+- *The check measures the span.* It had compared the coded frames outside the spans and taken the spans on trust.
+  Now, for each span the record names, it measures the copy's decoded samples inside (an AAC frame in from each
+  end; in PCM past the rise and fall too). For silence, the largest sample. For a tone, the largest sample left once
+  the tone is fitted and taken out (`tone_left`), and the tone's peak, which must lie between half its quiet size
+  and one and a half times its full size. In AAC the fit is exact. From the sum above, one frame's samples are
+  ½(a - b) sin(θ - φ) + ½(a + b) sin(θ + φ): two sines, at line j and at line j + 1, whatever the sizes of the two
+  blocks. So four functions fitted to each coded frame's 1024 samples, on the grid of the frames' own times, leave
+  the decoder's rounding: 2.5e-8 over a 5-s tone with both changes of size and a silent last frame. A 440 Hz sine
+  under the tone is left whole, and so is white noise; only what lies within some 50 Hz of the two lines goes with
+  the fit. PCM is fitted in pieces of 3 ms, each with a sine whose size and start may drift evenly; the largest
+  leftover of its own copies is 2.8e-5 in 16-bit samples (whose rounding step is 3e-5) and 1.2e-5 in 24-bit ones,
+  where the tone changes size.
+- *The threshold*, `TONE_CLEAN`, is 1e-4 of full scale (-80 dB), set above those leftovers; for integer PCM it is at
+  least 8 rounding steps. Two earlier measures were dropped. A three-sample notch at the tone passed only 1.6 % of
+  a 300 Hz sound, so speech under the tone could have gone unseen. Pieces of 3 ms in AAC too left 9.7e-4 of the
+  tone's own changes of size at the worst alignment, against a threshold then of 1e-3.
+- *Times.* The check had taken a time t to be decoded sample t × rate. That fails for a sound that starts late, and
+  for a file that delays its sound with one long packet (Twitter's: its first two packets last 5,839 and 1,435
+  samples and decode to 1,024 each), where a span was looked for 0.1 s late. It now reads each decoded frame's time
+  and length (`decoded_frames`, ffprobe) and places a time among the copy's samples by those.
+- *Three more defects of the check, found on real recordings* (ten files of the field set and one of PURSUE's; a
+  plain `--mute` met each defect too). A record numbers a stream as the copy does, picture first, and
+  the check looked its spans up by the original's number: a mute in a file with its sound stored first (Google's
+  2007 files, QuickTime's) was said to have failed. Coded frames were compared at their time stamps as integers, so
+  a copy that keeps them in another time base (1/441000 s to 1/44100 s) was said to be encoded again; they are now
+  compared in seconds (`packet_hashes`). And the long first packet above. With these, `--tone all`, `--tone 2-7`,
+  `--mute all` and `--mute 1-1.5` each leave the sound as the record says on every AAC-LC file tried: the tone alone
+  with 2.5e-8 besides, in sound written by Vireo Ears, Twitter-vork, Google's and ETI's tools and three unnamed ones.
+  HE-AAC is refused, and the PCM file takes both.
+- *Not the sound's, and not fixed here* (the check is right that these copies differ; the picture's and the tags'
+  side of `redact`, for the maintainer). A picture that starts at a time that is not a whole millisecond comes back
+  with every frame up to half a millisecond off, and the check says "only 0 at their own time": the MP4 muxer writes
+  the start as an edit in its 1-ms movie timescale (a Twitter file's 9028/90000 s became 0.1 s; any file made without
+  an edit list and with B-frames does it). A `creation_time` of zero (1970) is not written to the copy, and is called
+  a changed tag. A QuickTime file's `com.apple.quicktime.*` keys and `keywords` are not carried, and are called
+  changed tags.
+- *The record and the words.* A mute's record says `how` ("tone"), `tone_s`, `tone_hz`, `tone_db`, `tone_quiet_db`
+  and `frames_silent`. The note says "Sound covered by a tone of 1,008 Hz at -20 dB relative to full scale: ...". The
+  check says "From 0.981 to 1.515 s it holds only the tone (1,008 Hz)." or "... it is silent.", and the conclusion
+  needs every span to hold what its record says: a silent span where a tone is recorded is no success, nor a tone
+  where silence is.
+- *PCM compared by its bytes* (a defect found on the way). PCM has no coded frames: a demuxer cuts its samples into
+  packets where the file's chunks lie. A copy of a 44.1 kHz PCM sound came back in other packets with every sample
+  kept, and any redaction of such a video, a box alone included, was said to have failed ("58 of 375 coded frames
+  replaced; 0 samples changed"). PCM is now compared by the MD5 of its stored bytes whole (`stream_md5`), then sample
+  by sample, and the check says "every stored sample is the original's, bit for bit". `_samples` also reads whole
+  moments: with six channels each chunk had dropped four values.
+- *The card.* "Sound in the copy:" has three buttons, Full sound, Mute and Tone, for the whole video's sound, and
+  starts at Full sound. With Mute or Tone chosen, Redact needs no box. Where the sound cannot be changed in place
+  (not AAC-LC or PCM; a copy that would be a Matroska file) Mute and Tone are greyed and each says why when the
+  pointer rests on it (`sound_refusal`); a video with no sound has no such row. A span of the sound stays the command
+  line's.
+- *Judgement calls*, since the guideline gives no numbers: 1000 Hz (the usual censor and line-up tone); -19.6 dB
+  (a line-up tone's -20 dB is the nearest size one spectral line takes); 3 s, half a second and -12 dB for a long
+  span; 10 ms and 150 ms for PCM's changes of size. Each is a constant at the top of `redact.py`.
+
+test_redact holds these with 37 more checks (113): the tone over a span decoded again, its size, frequency and what
+is left besides; the record, the note and the check's words; a copy held to its record both ways; `--tone all` and
+`--mute all` with no box; the quiet body of a long span; a sound that starts late, one delayed by a long packet and
+one stored first; coded frames' times in seconds; frames of coded silence inside a tone, sound that is mostly such
+refused for the tone and taken by `--mute`; overlapping spans; the tone's frames at twelve rates and three layouts;
+frames of any sizes, some silent, against `tone_left`; PCM with both, and a box alone on 44.1 kHz PCM; AC-3 refused,
+and `sound_refusal`'s clauses. drive_redact holds the card's side with 14 more (55): the three buttons and their
+start, Tone and Mute runs decoded again, the command lines, no box needed, the greyed buttons and their reasons, no
+row with no sound.
+
+test_gui's `drive_redact` (55 checks; 32 before the ticks, the note and the viewing copy, 41 before the sound's choice) drags boxes at two zooms and checks them to the pixel against its own working,
 removes one, redacts a segment's video with sound and a place in its tags, decodes the copy again and finds black
 inside the box in all 60 frames and every other pixel the original's, cancels a second run and finds the first copy
 byte for byte, redacts a phone video stored on its side and finds the black where it was drawn once the copy is turned
 upright, and shows two refusals in the card.
 
-**What it cannot do.** Spans of frames, boxes that follow a track, `--mute` and leaving out a stream the card does not
-list (an audio stream) are the command line's only.
+**What it cannot do.** Spans of frames, boxes that follow a track, a span of the sound (`--mute T0-T1`, `--tone
+T0-T1`; the card takes the whole sound) and leaving out a stream the card does not list (an audio stream) are the
+command line's only. The tone cannot go into sound that is mostly coded as silence, nor into sound that is not
+AAC-LC or PCM, nor into a Matroska copy.
 A video ffmpeg turns by other than a quarter turn is refused in the card. The lossless copy of a long 1080p video is
 several GB and takes minutes to encode on a laptop; the card says the copy's size. `clear.set_aside` (File -> Start
 this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they

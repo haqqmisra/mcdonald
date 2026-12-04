@@ -15,8 +15,12 @@ This command makes the smallest change a redaction needs:
   the original's value exactly. The file is larger: lossless coding keeps the sensor's noise.
 - **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames and each frame's time
   stamp are the original's, however unevenly the frames are spaced (a missing frame, a phone's variable rate).
-- **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To silence a
-  span of the sound, such as a voice, `--mute` replaces only the coded sound frames that cover it, in place.
+- **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To hide a
+  span of the sound, such as a voice, `--tone` replaces only the coded sound frames that cover it, in place, with a
+  steady tone, and `--mute` with silence; `all` in place of the span takes the whole sound. A tone tells a listener
+  that something was redacted, where silence can pass for a quiet moment of the recording: the forensic guideline's
+  advice (SWGDE 18-M-001, section 9). The tone is near 1000 Hz at a tenth of full scale; in a span longer than 3 s it
+  falls to a quarter of that between the span's first and last half second.
 - **Everything else, listed.** It says what else the file carries (metadata tags such as a location, a data stream,
   chapters), because a redaction can leak there. It leaves out what `--drop` names: a stream, `place` (a location in
   the tags), `tags` (every tag of the content), `tag:NAME` (one tag) or `chapters`. A thumbnail picture is always left
@@ -43,8 +47,10 @@ more than 8 bits, which changes pixels, so those frames go through a pipe and ar
 What it cannot do: decide what must be hidden; keep the original's coded bytes for the picture where there are boxes
 (each frame is coded again, losslessly; with no box the picture is copied); keep uneven frame times in a grey picture
 or one of more than 8 bits (the pipe stamps the frames again at the frame rate); fill a picture format outside
-`PLANAR`; mute sound that is not AAC-LC or PCM, or that is not in an MP4 or MOV file.
+`PLANAR`; mute or put a tone over sound that is not AAC-LC or PCM, or that is not in an MP4 or MOV file.
 """
+import bisect
+import functools
 import hashlib
 import json
 import math
@@ -89,6 +95,21 @@ CONTAINER_TAGS = ("encoder", "major_brand", "minor_version", "compatible_brands"
 LOCATION_TAGS = ("location", "com.apple.quicktime.location.iso6709", "location-eng", "©xyz", "gps")
 STREAM_TAGS_OWN = ("language", "handler_name", "vendor_id", "encoder")   # a stream's tags that say how it is stored
 DROP_WORDS = ("place", "tags", "chapters")      # what --drop takes besides streams, and tag:NAME
+# The tone that covers a redacted span of sound (`--tone`; SWGDE 18-M-001 section 9: "a single tone", "consistent and
+# distinct but not distracting", and for a span of more than two to three seconds a quieter signal between distinct
+# ones at its start and end). The guideline gives no numbers: these are choices, not measurements.
+TONE_HZ = 1000                                 # the common censor tone; AAC takes the nearest line of its own
+TONE_SF = 187                                  # AAC: the scale factor at which one spectral line of 1 is TONE_LEVEL
+TONE_LEVEL = 2.0 ** ((TONE_SF - 100) / 4 - 25)  # the tone's peak, of full scale: 0.105, -19.6 dB (a line-up tone's -20)
+TONE_QUIET = 8                                 # scale-factor steps down inside a long span: a quarter, -12 dB,
+#                                                reached a step a frame in AAC (0.17 s at 48 kHz)
+TONE_LONG, TONE_EDGE = 3.0, 0.5                # a span longer than LONG s is quieter but for its first and last EDGE s
+TONE_RAMP = (0.010, 0.150)                     # PCM: s to rise and fall at the span's ends, and between the two levels
+TONE_CLEAN = 1e-4                              # the check: at most this of full scale (-80 dB) besides the tone, or in
+#                                                silence. The tone's own copies leave 1e-7 (AAC) and 1.3e-5 (PCM, where
+#                                                it changes size); any sound left under it would leave itself
+TONE_FIT = 0.003                               # the check, PCM: the tone is fitted, and taken out, over pieces this long (s)
+PCM = r"pcm_([suf])(\d+)(le|be)?"              # the PCM codecs written in place: signed, unsigned or float, 8 to 64 bits
 VIEWING = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-profile:v", "high"]
 
 
@@ -146,8 +167,10 @@ def packet_times(path, index):
 
 
 def packet_hashes(path, index, with_tb=False):
-    """[(pts, md5 of the coded packet)] for stream `index`: its coded frames, compared without decoding them. With
-    `with_tb`, (time base of the pts, that list)."""
+    """[(time in seconds, md5 of the coded packet)] for stream `index`: its coded frames, compared without decoding
+    them. The time is a Fraction, the packet's pts in the time base ffmpeg reads it in: a copy can keep every packet
+    at its time in another time base (a Twitter file's sound in 1/441000 s came back in 1/44100 s, and every frame
+    was called replaced). With `with_tb`, (that time base, the list)."""
     out = _run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}", "-c", "copy",
                 "-f", "framemd5", "-"], f"ffmpeg could not read the packets of {path}")
     tb, rows = None, []
@@ -158,8 +181,33 @@ def packet_hashes(path, index, with_tb=False):
         if line.startswith("#") or not line.strip():
             continue
         f = [x.strip() for x in line.split(",")]
-        rows.append((int(f[2]), f[-1]))
+        rows.append((int(f[2]) * tb if tb else int(f[2]), f[-1]))
     return (tb, rows) if with_tb else rows
+
+
+def decoded_frames(path, index):
+    """[(the time in seconds of a decoded frame's first sample, a Fraction; its samples)] for sound stream `index`, as
+    ffmpeg decodes it: where each decoded sample lies in time. Times alone do not say: some files delay their sound
+    with one long packet (a Twitter file's first two packets last 5839 and 1435 samples and decode to 1024 each), and
+    a decoder leaves out what the file says to skip at the start. None when a frame has no time."""
+    out = _run(["ffprobe", "-v", "error", "-select_streams", str(index), "-show_entries",
+                "stream=time_base:frame=pts,best_effort_timestamp,nb_samples", "-of", "json", str(path)],
+               f"ffprobe could not decode the sound of {path}")
+    got = json.loads(out)
+    try:
+        tb = Fraction(got["streams"][0]["time_base"])
+        rows = [(int(q["pts"] if q.get("pts") not in (None, "N/A") else q["best_effort_timestamp"]) * tb,
+                 int(q["nb_samples"])) for q in got.get("frames", [])]
+    except (KeyError, IndexError, ValueError, ZeroDivisionError):
+        return None
+    return rows or None
+
+
+def stream_md5(path, index):
+    """The MD5 of stream `index`'s coded bytes, one packet after another, however they are cut into packets."""
+    out = _run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}", "-c", "copy", "-f", "md5",
+                "-"], f"ffmpeg could not read the packets of {path}")
+    return out.decode().strip()
 
 
 def packets(path, index):
@@ -562,7 +610,8 @@ def ffmpeg_version():
 
 def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None, stop=None, note=""):
     """Write `out_path`: `video` with `boxes` filled black, losslessly, every frame at its own time, every other
-    stream copied, `mutes` [(t0, t1) seconds] silenced in place. Returns the record (a dict) that `check` reads.
+    stream copied, `mutes` [(t0, t1) seconds, or (t0, t1, "tone")] silenced or covered by a tone in place (t1 None:
+    to the sound's end). Returns the record (a dict) that `check` reads.
 
     Where drawbox fills the picture in place (DRAWBOX), one ffmpeg decodes, draws and encodes, and each frame keeps
     its own time stamp however the frames are spaced. Otherwise the frames go through a pipe and are filled here, then
@@ -606,7 +655,14 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
         key, suffix = choose_codec(v, pix_fmt, codec, suffix)
     out_path = out_path.with_suffix(suffix)
     if mutes and suffix not in MP4_LIKE:
-        raise Stop("--mute works on MP4 and MOV files, whose coded sound frames lie whole in the file", EXIT_USAGE)
+        raise Stop("the sound can be silenced or covered by a tone (--mute, --tone) only in MP4 and MOV files, whose "
+                   "coded sound frames lie whole in the file", EXIT_USAGE)
+    spans = sorted((Fraction(m[0]), None if m[1] is None else Fraction(m[1])) for m in mutes)
+    for (a0, a1), (b0, b1) in zip(spans, spans[1:]):      # one span written over another would undo it
+        if a1 is None or b0 < a1:
+            def words(t0, t1):
+                return f"{float(t0):g} s to " + ("the end" if t1 is None else f"{float(t1):g} s")
+            raise Stop(f"two spans of sound to silence or cover overlap: {words(a0, a1)} and {words(b0, b1)}", EXIT_USAGE)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     part = out_path.with_name(out_path.stem + ".part" + suffix)   # ffmpeg reads the container from the last suffix
     _cancel(stop)
@@ -722,8 +778,8 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
     try:
         _cancel(stop)
         muted = []
-        for t0, t1 in mutes:
-            muted += mute(part, t0, t1)
+        for m in mutes:
+            muted += mute(part, m[0], m[1], tone=len(m) > 2 and m[2] == "tone")
         _cancel(stop)
     except BaseException:
         part.unlink(missing_ok=True)
@@ -760,32 +816,87 @@ class _Bits:
 AAC_ELEMENTS = {1: ["SCE"], 2: ["CPE"], 3: ["SCE", "CPE"], 4: ["SCE", "CPE", "SCE"], 5: ["SCE", "CPE", "CPE"],
                 6: ["SCE", "CPE", "CPE", "LFE"], 8: ["SCE", "CPE", "CPE", "CPE", "LFE"]}
 _ID = {"SCE": 0, "CPE": 1, "LFE": 3, "FIL": 6, "END": 7}
+# Where each scale-factor band of a long window starts, in spectral lines, by sampling rate (ISO/IEC 14496-3, the
+# tables of swb_offset_long_window; copied from FFmpeg 7.1's aactab.c and held by test_redact's decoded tones).
+_B96 = (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 156, 172, 188,
+        212, 240, 276, 320, 384, 448, 512, 576, 640, 704, 768, 832, 896, 960, 1024)
+_B64 = (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 64, 72, 80, 88, 100, 112, 124, 140, 156, 172, 192, 216,
+        240, 268, 304, 344, 384, 424, 464, 504, 544, 584, 624, 664, 704, 744, 784, 824, 864, 904, 944, 984, 1024)
+_B48 = (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 88, 96, 108, 120, 132, 144, 160, 176, 196, 216, 240,
+        264, 292, 320, 352, 384, 416, 448, 480, 512, 544, 576, 608, 640, 672, 704, 736, 768, 800, 832, 864, 896, 928, 1024)
+_B32 = _B48[:-1] + (960, 992, 1024)
+_B24 = (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 52, 60, 68, 76, 84, 92, 100, 108, 116, 124, 136, 148, 160, 172, 188,
+        204, 220, 240, 260, 284, 308, 336, 364, 396, 432, 468, 508, 552, 600, 652, 704, 768, 832, 896, 960, 1024)
+_B16 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 100, 112, 124, 136, 148, 160, 172, 184, 196, 212, 228, 244, 260,
+        280, 300, 320, 344, 368, 396, 424, 456, 492, 532, 572, 616, 664, 716, 772, 832, 896, 960, 1024)
+_B8 = (0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132, 144, 156, 172, 188, 204, 220, 236, 252, 268, 288, 308, 328, 348,
+       372, 396, 420, 448, 476, 508, 544, 580, 620, 664, 712, 764, 820, 880, 944, 1024)
+AAC_BANDS = {96000: _B96, 88200: _B96, 64000: _B64, 48000: _B48, 44100: _B48, 32000: _B32, 24000: _B24, 22050: _B24,
+             16000: _B16, 12000: _B16, 11025: _B16, 8000: _B8}
+# Spectral codebook 1 (four lines to a code, each -1, 0 or 1): the code, of 5 bits, for one line at +1 or -1 and the
+# other three at zero, by (the line's place among the four, its sign). Four zeros are the single bit 0.
+_AAC_ONE = {(0, 1): 0x10, (0, -1): 0x11, (1, 1): 0x13, (1, -1): 0x17, (2, 1): 0x16, (2, -1): 0x15, (3, 1): 0x14,
+            (3, -1): 0x12}
 
 
-def aac_silence(channels, size):
-    """One AAC-LC frame (a raw_data_block, ISO/IEC 14496-3) of exactly `size` bytes that decodes to silence: every
-    channel with no scale-factor bands (max_sfb = 0), so every spectral line is zero, then fill elements to make up
-    the size. Written to the same length as the frame it replaces, so the file's tables of frame sizes and positions
-    are unchanged; None when `size` is too small to hold one."""
+def _ics_none(b):
+    """An individual_channel_stream with no scale-factor bands (max_sfb = 0), so every spectral line is zero: 22 bits."""
+    b.put(100, 8)                                 # global_gain (any value: no band uses it)
+    b.put(0, 1); b.put(0, 2); b.put(0, 1)         # ics_reserved_bit, window_sequence ONLY_LONG, window_shape sine
+    b.put(0, 6); b.put(0, 1)                      # max_sfb = 0, predictor_data_present
+    b.put(0, 1); b.put(0, 1); b.put(0, 1)         # pulse, tns, gain control: none
+
+
+def _ics_line(b, bands, line, sign, sf):
+    """An individual_channel_stream whose one spectral line `line` is +1 or -1 (`sign`) at scale factor `sf`, and every
+    other line zero: the bands below the line's in a section of the zero codebook, its own band in codebook 1."""
+    band = max(i for i in range(len(bands) - 1) if bands[i] <= line)
+    b.put(sf, 8)                                  # global_gain: the band's scale factor
+    b.put(0, 1); b.put(0, 2); b.put(0, 1)         # ics_reserved_bit, window_sequence ONLY_LONG, window_shape sine
+    b.put(band + 1, 6); b.put(0, 1)               # max_sfb, predictor_data_present
+    n = band
+    if n:                                         # a section of `band` bands in codebook 0: its length in 5-bit
+        b.put(0, 4)                               # pieces, 31 meaning "and more"
+        while n >= 31:
+            b.put(31, 5)
+            n -= 31
+        b.put(n, 5)
+    b.put(1, 4); b.put(1, 5)                      # a section of one band in codebook 1
+    b.put(0, 1)                                   # its scale factor: no difference from global_gain
+    b.put(0, 1); b.put(0, 1); b.put(0, 1)         # pulse, tns, gain control: none
+    for q in range(bands[band], bands[band + 1], 4):
+        if q <= line < q + 4:
+            b.put(_AAC_ONE[(line - q, sign)], 5)
+        else:
+            b.put(0, 1)
+
+
+def _aac_frame(channels, size, ics=None):
+    """One AAC-LC frame (a raw_data_block, ISO/IEC 14496-3) of exactly `size` bytes: each channel written by
+    `ics(bits, element)`, then fill elements to make up the size. Written to the same length as the frame it replaces,
+    so the file's tables of frame sizes and positions are unchanged; None when `size` is too small to hold it.
+
+    With no `ics`, the smallest silent frame the format has: a pair's two channels share one window description
+    (common_window), with no scale-factor bands. It is what an encoder writes for silence, 6 bytes for two channels."""
     if channels not in AAC_ELEMENTS:
         return None
-
-    def ics(b):                                   # individual_channel_stream with max_sfb = 0: 22 bits
-        b.put(100, 8)                             # global_gain (any value: no band uses it)
-        b.put(0, 1); b.put(0, 2); b.put(0, 1)     # ics_reserved_bit, window_sequence ONLY_LONG, window_shape sine
-        b.put(0, 6); b.put(0, 1)                  # max_sfb = 0, predictor_data_present
-        b.put(0, 1); b.put(0, 1); b.put(0, 1)     # pulse, tns, gain control: none
-
     b, tags = _Bits(), {}
     for el in AAC_ELEMENTS[channels]:
         b.put(_ID[el], 3)
         b.put(tags.get(el, 0), 4)
         tags[el] = tags.get(el, 0) + 1
-        if el == "CPE":
+        if el == "CPE" and ics is None:
+            b.put(1, 1)                           # common_window = 1: one ics_info for the pair
+            b.put(0, 1); b.put(0, 2); b.put(0, 1); b.put(0, 6); b.put(0, 1)   # as in _ics_none: max_sfb = 0
+            b.put(0, 2)                           # ms_mask_present: none
+            for _ in range(2):
+                b.put(100, 8)                     # global_gain
+                b.put(0, 1); b.put(0, 1); b.put(0, 1)     # pulse, tns, gain control: none
+        elif el == "CPE":
             b.put(0, 1)                           # common_window = 0
-            ics(b); ics(b)
+            ics(b, el); ics(b, el)
         else:
-            ics(b)
+            (ics or (lambda b_, el_: _ics_none(b_)))(b, el)
     room = 8 * size - (len(b.bits) + 3)           # bits left after the elements and ID_END
     if room < 0:
         return None
@@ -807,14 +918,144 @@ def aac_silence(channels, size):
     return out if len(out) == size else None
 
 
-def mute(path, t0, t1):
+@functools.lru_cache(maxsize=None)
+def aac_silence(channels, size):
+    """One AAC-LC frame of exactly `size` bytes that decodes to silence: every channel with no scale-factor bands
+    (max_sfb = 0), so every spectral line is zero. None when `size` is too small to hold one: under 4 bytes for one
+    channel, 6 for two (a frame of coded silence, as encoders write it, is replaced by one of its own size)."""
+    return _aac_frame(channels, size, lambda b, el: _ics_none(b)) or _aac_frame(channels, size)
+
+
+def tone_line(rate):
+    """(the spectral line, its frequency in Hz) of the tone in AAC at sampling rate `rate`: the line nearest TONE_HZ.
+    A run of frames with line j alone, the same in every frame when j is even and its sign turned from each frame to
+    the next when j is odd, decodes to a steady sine at j * rate / 2048 Hz exactly: in the overlap of two frames one
+    frame's half window falls as a cosine and the next's rises as a sine, and line j's two waves there are a quarter
+    turn apart, so their sum is one sine of constant size (measured: test_redact, at every rate of AAC_BANDS)."""
+    line = round(TONE_HZ * 2 * AAC_FRAME / rate)
+    return line, line * rate / (2 * AAC_FRAME)
+
+
+@functools.lru_cache(maxsize=None)
+def aac_tone(channels, size, rate, sign=1, quiet=0):
+    """One AAC-LC frame of exactly `size` bytes for a run that decodes to the tone (`tone_line`): one spectral line at
+    +1 or -1 (`sign`) in every channel but the bass (LFE), which is silent, at TONE_LEVEL, or `quiet` scale-factor
+    steps under it (each a factor 2 ** -0.25; TONE_QUIET of them a quarter). None when `size` is too small (under 8
+    bytes for one channel, 14 for two, 38 for six) or the rate has no table."""
+    bands = AAC_BANDS.get(rate)
+    if bands is None:
+        return None
+    line, _ = tone_line(rate)
+    sf = TONE_SF - int(quiet)
+    return _aac_frame(channels, size, lambda b, el: _ics_none(b) if el == "LFE" else _ics_line(b, bands, line, sign, sf))
+
+
+def tone_left(x, hz, rate, frame=None, start=0):
+    """The largest sample left of `x` (one row a moment, one column a channel) once the tone at `hz` is taken out of
+    it: what is there besides the tone. The tone is fitted to each piece of `x` by least squares and the fit taken
+    away, so its size and start need not be known, and may change from piece to piece.
+
+    AAC (`frame` its length in samples, 1024, and `start` the row of `x` at which a frame starts): in a run of the
+    tone's frames (`aac_tone`), whatever the size of each, the samples of one frame are exactly the sum of two sines,
+    at the tone's line and at the coder's next line (half the sampling rate over `frame` higher), which sounds only
+    while the tone changes size. Each frame is fitted with those two, and the tone's own copies leave the decoder's
+    rounding, 1e-7. Anything else is left whole, but for what lies within some 50 Hz of the two lines.
+
+    PCM (no `frame`): pieces of TONE_FIT s, each fitted with a sine at hz whose size and start may drift evenly
+    across the piece. A steady tone leaves its rounding, and `tone_envelope`'s slow change of size 1.3e-5; the fit
+    takes with it what lies within some 200 Hz of the tone."""
+    x = np.asarray(x, np.float64)
+    x = x[:, None] if x.ndim == 1 else x
+    w = 2 * np.pi * hz / rate
+    if frame:
+        n, t = int(frame), np.arange(int(frame))
+        A = np.stack([np.cos(w * t), np.sin(w * t), np.cos((w + np.pi / n) * t), np.sin((w + np.pi / n) * t)], 1)
+        first = int(start) % n
+    else:
+        n = max(16, round(TONE_FIT * rate))
+        t = np.arange(n) - (n - 1) / 2
+        A = np.stack([np.cos(w * t), np.sin(w * t), t / n * np.cos(w * t), t / n * np.sin(w * t)], 1)
+        first = 0
+    k = max(0, len(x) - first) // n
+    left = 0.0
+    if k:
+        X = x[first:first + k * n].reshape(k, n, -1)
+        left = float(np.abs(X - A @ (np.linalg.pinv(A) @ X)).max())
+    for part in (x[:first], x[first + k * n:]):    # a part of a frame at either end: the same sines span it
+        if len(part) >= 2 * A.shape[1]:
+            Ap = A[:len(part)]
+            left = max(left, float(np.abs(part - Ap @ (np.linalg.pinv(Ap) @ part)).max()))
+    return left
+
+
+def tone_envelope(t, t0, t1):
+    """The tone's size (of full scale) at times `t` (s) in a span from t0 to t1, for PCM: TONE_LEVEL, a quarter of it
+    between the first and the last TONE_EDGE s of a span longer than TONE_LONG, and rising from nothing and falling to
+    it over TONE_RAMP[0] s at the span's ends (a raised cosine), so that the tone starts and stops without a click."""
+    t = np.asarray(t, float)
+
+    def step(x, w):                               # 0 below 0, 1 above w, half a cosine between
+        return 0.5 - 0.5 * np.cos(np.pi * np.clip(x / w, 0.0, 1.0))
+    ramp = min(TONE_RAMP[0], (t1 - t0) / 4)
+    env = step(t - t0, ramp) * step(t1 - t, ramp)
+    if t1 - t0 > TONE_LONG:
+        body = step(t - (t0 + TONE_EDGE), TONE_RAMP[1]) * step((t1 - TONE_EDGE) - t, TONE_RAMP[1])
+        env = env * (1.0 - (1.0 - 2.0 ** (-TONE_QUIET / 4)) * body)
+    return TONE_LEVEL * env
+
+
+def _pcm_bytes(x, kind, bits, big):
+    """Samples `x` (-1 to 1; one row a moment, one column a channel) as PCM: signed or unsigned whole numbers or
+    floats (`kind` s, u, f) of `bits` bits, the high byte first with `big`."""
+    if kind == "f":
+        return np.ascontiguousarray(x.astype((">" if big else "<") + f"f{bits // 8}")).tobytes()
+    v = np.rint(x * (2 ** (bits - 1) - 1)).astype(np.int64) + (2 ** (bits - 1) if kind == "u" else 0)
+    raw = v.astype("<i8").reshape(-1).view(np.uint8).reshape(-1, 8)[:, :bits // 8]
+    return np.ascontiguousarray(raw[:, ::-1] if big else raw).tobytes()
+
+
+def sound_refusal(info, suffix, tone=False):
+    """Why the sound of a file probed as `info`, copied to a file ending `suffix`, cannot be silenced (or, with `tone`,
+    covered by a tone) in place: a short clause for a sentence (the window's "not here, since ..."), or None where it
+    can. `mute` raises for the same cases."""
+    sound = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
+    if not sound:
+        return "it has no sound"
+    if suffix not in MP4_LIKE:
+        return f"the sound of a {suffix} file cannot be changed where it lies"
+    for s in sound:
+        codec = s.get("codec_name", "")
+        if codec == "aac":
+            if s.get("profile") != "LC":
+                return f"its sound is {s.get('profile')} AAC, which is not written here"
+            if int(s.get("channels") or 0) not in AAC_ELEMENTS:
+                return f"its sound has {s.get('channels')} channels, a layout not written here"
+            if tone and int(s.get("sample_rate") or 0) not in AAC_BANDS:
+                return f"the tone is not written for sound sampled at {s.get('sample_rate')} Hz"
+        elif not re.fullmatch(PCM, codec):
+            return f"its sound is stored as {codec}, not as AAC-LC or PCM"
+    return None
+
+
+def mute(path, t0, t1, tone=False):
     """Silence [t0, t1) seconds of every sound stream of `path` (an MP4 or MOV), in place, changing only the bytes
-    of the coded frames that carry it. Returns, for each stream, what was changed and what is now silent.
+    of the coded frames that carry it; with `tone`, a steady tone in place of silence. `t1` None is the sound's end.
+    Returns, for each stream, what was changed and what is now silent (`silent_s`) or the tone alone (`tone_s`).
 
     AAC overlaps each frame with the next: a frame's coded block sounds over its own 1024 samples and the next 1024.
     So the frames over [t0, t1) and the one before are replaced, the span sounds as exact zeros, and the samples
     changed run from one frame before it to the end of the frame that holds t1 (at most 21 ms either side at 48 kHz).
-    PCM is set to zero over the span alone."""
+    PCM is set to zero over the span alone.
+
+    The tone (TONE_HZ, TONE_LEVEL, and the quieter body of a long span) is, in AAC, one spectral line a frame
+    (`aac_tone`), which nothing of the sound that was there survives; over the frame before the span and the frame
+    after it, the tone rises and falls as the original fades, and inside a long span it falls to its quieter size a
+    scale-factor step a frame. A coded frame too small to hold the tone is coded silence (6 to 9 bytes for two
+    channels, where the tone needs 14): an encoder starts or ends with one, and real recordings hold a few where the
+    sound was silent (10 of 1,486 frames in one of the field set's files). Such a frame is made silent and counted
+    (`frames_silent`), and the tone dips for that frame, 21 ms at 48 kHz. Where more than half the span's frames are
+    such, the tone is refused: it would be silent most of the time, and silence is what it is there not to be mistaken
+    for. In PCM it is a sine written over the span's samples (`tone_envelope`), the same in every channel."""
     info = probe(path)
     done = []
     with open(path, "r+b") as f:
@@ -826,7 +1067,8 @@ def mute(path, t0, t1):
             pk = packets(path, s["index"])
             if not pk:
                 continue
-            a, b = Fraction(t0) / tb, Fraction(t1) / tb
+            end = max(p + d for p, d, _, _ in pk)
+            a, b = Fraction(t0) / tb, (end if t1 is None else Fraction(t1) / tb)
             if codec == "aac":
                 if s.get("profile") != "LC":
                     raise Stop(f"stream {s['index']} is {s.get('profile')} AAC; --mute writes AAC-LC frames only")
@@ -834,37 +1076,79 @@ def mute(path, t0, t1):
                 if not hit:
                     continue
                 idx = list(range(max(0, hit[0] - 1), hit[-1] + 1))
-                for i in idx:
-                    p, d, pos, size = pk[i]
-                    frame = aac_silence(ch, size)
-                    if frame is None:
-                        raise Stop(f"stream {s['index']}: the coded frame at {float(p * tb):.3f} s is too short "
-                                   f"({size} bytes) to hold a silent frame")
-                    f.seek(pos)
-                    f.write(frame)
                 first, last = pk[idx[0]], pk[idx[-1]]
                 silent = (pk[idx[1]][0] if len(idx) > 1 else last[0] + last[1], last[0] + last[1])
                 changed = (first[0], last[0] + 2 * last[1])
-                done.append(dict(stream=s["index"], codec="aac", frames_replaced=len(idx),
-                                 silent_s=[float(silent[0] * tb), float(silent[1] * tb)],
-                                 changed_s=[float(changed[0] * tb), float(changed[1] * tb)]))
-            elif codec.startswith("pcm_"):
-                m = re.fullmatch(r"pcm_([suf])(\d+)(le|be)?", codec)
-                if not m:
-                    raise Stop(f"stream {s['index']} is {codec}, which --mute does not write")
-                width = int(m.group(2)) // 8
-                zero = bytes([0x80]) if m.group(1) == "u" and width == 1 else bytes(width)
+                long = tone and (silent[1] - silent[0]) * tb > TONE_LONG
+                frame_s = Fraction(AAC_FRAME, rate)
+                if tone:
+                    if rate not in AAC_BANDS:
+                        raise Stop(f"stream {s['index']} is sampled at {rate} Hz, a rate --tone is not written for")
+                    if sorted(d for _, d, _, _ in pk)[len(pk) // 2] * tb * rate != AAC_FRAME:
+                        raise Stop(f"stream {s['index']}: its coded frames are not {AAC_FRAME} samples long, and --tone "
+                                   "writes such frames only")
+                    line, hz = tone_line(rate)
+                small, writes = 0, []
+                for k, i in enumerate(idx):
+                    p, d, pos, size = pk[i]
+                    if tone:                      # the sign turns with an odd line; inside a long span, away from its
+                        deep = min((p - silent[0]) * tb, (silent[1] - p - d) * tb) - TONE_EDGE    # ends, a step
+                        quiet = min(TONE_QUIET, int(deep // frame_s) + 1) if long and deep >= 0 else 0   # quieter a frame
+                        frame = aac_tone(ch, size, rate, -1 if line % 2 and k % 2 else 1, quiet)
+                        if frame is None and aac_silence(ch, size) is not None:
+                            frame = aac_silence(ch, size)     # too small for the tone (coded silence, or the frame
+                            small += 1                        # an encoder starts or ends with): silent, and counted
+                    else:
+                        frame = aac_silence(ch, size)
+                    if frame is None:
+                        raise Stop(f"stream {s['index']}: the coded frame at {float(p * tb):.3f} s is too short "
+                                   f"({size} bytes) to hold a {'frame of the tone' if tone else 'silent frame'}")
+                    writes.append((pos, frame))
+                if 2 * small > len(idx):
+                    raise Stop(f"stream {s['index']}: most of the sound there ({small} of {len(idx)} coded frames) is "
+                               "coded as silence, in frames too short to hold the tone; it can be muted instead, or "
+                               "left as it is")
+                for pos, frame in writes:         # nothing is written unless every frame can be
+                    f.seek(pos)
+                    f.write(frame)
+                span = [float(silent[0] * tb), float(silent[1] * tb)]
+                rec = dict(stream=s["index"], codec="aac", frames_replaced=len(idx),
+                           changed_s=[float(changed[0] * tb), float(changed[1] * tb)])
+                if tone:
+                    rec["frames_silent"] = small
+            elif re.fullmatch(PCM, codec):
+                kind, bits, order = re.fullmatch(PCM, codec).groups()
+                width = int(bits) // 8
+                zero = _pcm_bytes(np.zeros((1, 1)), kind, int(bits), order == "be")
+                lo_s, hi_s = float(a * tb), float(b * tb)
+                hz = float(TONE_HZ)
                 for p, d, pos, size in pk:
                     lo, hi = max(a, p), min(b, p + d)
                     if hi <= lo:
                         continue
                     s0, s1 = math.ceil((lo - p) * tb * rate), math.ceil((hi - p) * tb * rate)
+                    s1 = min(s1, size // (width * ch))
+                    if s1 <= s0:
+                        continue
                     f.seek(pos + s0 * width * ch)
-                    f.write(zero * ((s1 - s0) * ch))
-                done.append(dict(stream=s["index"], codec=codec, silent_s=[float(t0), float(t1)],
-                                 changed_s=[float(t0), float(t1)]))
+                    if tone:
+                        t = float(p * tb) + np.arange(s0, s1) / rate
+                        x = tone_envelope(t, lo_s, hi_s) * np.sin(2 * np.pi * TONE_HZ * (t - lo_s))
+                        f.write(_pcm_bytes(np.repeat(x[:, None], ch, 1), kind, int(bits), order == "be"))
+                    else:
+                        f.write(zero * ((s1 - s0) * ch))
+                span = [lo_s, hi_s]
+                rec = dict(stream=s["index"], codec=codec, changed_s=[lo_s, hi_s])
             else:
                 raise Stop(f"stream {s['index']} is {codec}; --mute writes AAC-LC and PCM only")
+            if tone:
+                level = 20 * math.log10(TONE_LEVEL)
+                rec.update(how="tone", tone_s=span, tone_hz=hz, tone_db=round(level, 1),
+                           tone_quiet_db=round(level - 5 * TONE_QUIET * math.log10(2), 1)
+                           if span[1] - span[0] > TONE_LONG else None)
+            else:
+                rec.update(silent_s=span)
+            done.append(rec)
     return done
 
 
@@ -876,12 +1160,13 @@ def _decode(path, index, pix_fmt):
                             stdout=subprocess.PIPE)
 
 
-def _samples(path, index, chunk=1 << 20):
+def _samples(path, index, ch=1, chunk=1 << 20):
+    """Stream `index` decoded, as 32-bit floats, in chunks of whole moments (`ch` values each)."""
     p = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", f"0:{index}",
                           "-f", "f32le", "-c:a", "pcm_f32le", "-"], stdout=subprocess.PIPE)
     try:
         while True:
-            b = p.stdout.read(chunk * 4)
+            b = p.stdout.read(chunk // ch * ch * 4)
             if not b:
                 break
             yield np.frombuffer(b[:len(b) // 4 * 4], "<f4")
@@ -951,11 +1236,24 @@ def compare_pictures(a, b, va, vb, boxes, progress=None, stop=None):
                 share_black_inside_boxes=round(in_black / in_px, 6) if in_px else None)
 
 
-def compare_sound(a, b, sa, sb, mutes=(), stop=None):
+def compare_sound(a, b, sa, sb, mutes=(), stop=None, held=()):
     """The two sound streams: coded frames alike (none decoded), else their samples, where they differ. `mutes` are
     the record's [start, end) spans of samples it changed (seconds): differences outside them are counted apart, with
     their largest size, because a decoder can differ there although the coded frames are the original's (AAC's
-    noise substitution draws random noise, and its draws shift after an edit)."""
+    noise substitution draws random noise, and its draws shift after an edit).
+
+    PCM has no coded frames: a demuxer cuts its samples into packets where the file's chunks lie, and a copy's chunks
+    can lie elsewhere (a sound resampled to 44.1 kHz came back in other packets, with every sample kept). So PCM is
+    compared by its stored bytes whole, then sample by sample (as 32-bit floats: exact to 24 bits).
+
+    Times are turned into decoded samples by the copy's decoded frames (`decoded_frames`).
+
+    `held` are the record's spans that are silent or the tone alone ({how, s, hz}): what the copy holds in each is
+    measured, an AAC frame in from either end (in PCM, past the tone's rise and fall too). For silence, the largest
+    sample. For a tone, the largest sample left once the tone is taken out (`tone_left`; in AAC frame by frame, on the
+    grid of the coded frames' times): what is there besides the tone. `ok` is at most TONE_CLEAN of either (for PCM
+    of few bits, its rounding), and for a tone a peak between half its quiet level and one and a half times its
+    level."""
     res = dict(stream=sa["index"], codec=[sa.get("codec_name"), sb.get("codec_name")],
                sample_rate_hz=[int(sa["sample_rate"]), int(sb["sample_rate"])],
                channels=[int(sa["channels"]), int(sb["channels"])])
@@ -964,13 +1262,16 @@ def compare_sound(a, b, sa, sb, mutes=(), stop=None):
                   and res["sample_rate_hz"][0] == res["sample_rate_hz"][1] and res["channels"][0] == res["channels"][1])
     res["coded_frames"] = [len(ha), len(hb)]
     res["coded_frames_identical"] = same_setup and ha == hb
-    if same_setup and len(ha) == len(hb):
+    if same_setup and re.fullmatch(PCM, sa.get("codec_name") or ""):
+        res["pcm"] = True
+        res["coded_frames_identical"] = bool(ha == hb or stream_md5(a, sa["index"]) == stream_md5(b, sb["index"]))
+    elif same_setup and len(ha) == len(hb):
         res["coded_frames_replaced"] = sum(x != y for x, y in zip(ha, hb))
         if mutes and tba:                         # replaced frames that start more than an AAC frame from every mute
             pad = Fraction(2 * AAC_FRAME, int(sa["sample_rate"]))
             res["coded_frames_replaced_outside_mutes"] = sum(
                 1 for x, y in zip(ha, hb) if x != y
-                and not any(Fraction(t0) - pad <= x[0] * tba <= Fraction(t1) + pad for t0, t1 in mutes))
+                and not any(Fraction(t0) - pad <= x[0] <= Fraction(t1) + pad for t0, t1 in mutes))
     if res["coded_frames_identical"]:
         res.update(samples_changed=0, changed_spans_s=[])
         return res
@@ -981,13 +1282,65 @@ def compare_sound(a, b, sa, sb, mutes=(), stop=None):
     gap = rate // 100                             # differences closer than 10 ms are one span
     na = nb = changed = 0                         # samples (per channel) in each, and those that differ
     spans = []
-    edits = [(round(t0 * rate), round(t1 * rate)) for t0, t1 in mutes]
+    pcm = re.fullmatch(PCM, sb.get("codec_name") or "")
+    # where a time lies among the copy's decoded samples (rows): from its decoded frames' own times and lengths
+    frames = None
+    if mutes or held:
+        try:
+            frames = decoded_frames(b, sb["index"])
+        except Stop:
+            pass
+    if frames:
+        at = [float(t) for t, _ in frames]
+        first = np.concatenate([[0], np.cumsum([n for _, n in frames])]).tolist()
+
+        def row(t):
+            k = bisect.bisect_right(at, float(t)) - 1
+            if k < 0:
+                return 0
+            return first[k] + min(frames[k][1], max(0, round((float(t) - at[k]) * rate)))
+    else:                                         # no frame times: the first row sounds at the stream's start
+        try:
+            t_first = Fraction(int(sb.get("start_pts") or 0)) * Fraction(sb.get("time_base") or 1)
+        except (ValueError, ZeroDivisionError):
+            t_first = Fraction(0)
+
+        def row(t):
+            return round((Fraction(t) - t_first) * rate)
+    edits = [(row(t0), row(t1)) for t0, t1 in mutes]
     outside, outside_peak = 0, 0.0
+    grid = None                                   # AAC: a row at which a coded frame's samples start
+    if sb.get("codec_name") == "aac" and any(sp.get("how") == "tone" for sp in held):
+        if frames:
+            grid = first[min(1, len(frames) - 1)] % AAC_FRAME
+        else:
+            try:
+                grid = row(packets(b, sb["index"])[0][0] * Fraction(sb["time_base"])) % AAC_FRAME
+            except (Stop, IndexError, KeyError, ValueError, ZeroDivisionError):
+                pass
+    inside = []
+    for sp in held:
+        how = sp.get("how") or "silence"
+        trim = AAC_FRAME + (math.ceil((TONE_RAMP[0] + TONE_FIT) * rate) if pcm and how == "tone" else 0)
+        inside.append(dict(how=how, s=list(sp["s"]), hz=sp.get("hz"), samples=0, peak=0.0, left=0.0,
+                           frames_silent=sp.get("frames_silent", 0),
+                           rows=(row(sp["s"][0]) + trim, row(sp["s"][1]) - trim)))
     from itertools import zip_longest
-    for xa, xb in zip_longest(_samples(a, sa["index"]), _samples(b, sb["index"])):
+    for xa, xb in zip_longest(_samples(a, sa["index"], ch), _samples(b, sb["index"], ch)):
         _cancel(stop, CHECK_STOPPED)
         xa = np.zeros(0, "<f4") if xa is None else xa
         xb = np.zeros(0, "<f4") if xb is None else xb
+        for sp in inside:                         # the copy's samples inside a silent or tone span
+            lo, hi = max(sp["rows"][0], nb) - nb, min(sp["rows"][1], nb + len(xb) // ch) - nb
+            if hi - lo < 3:
+                continue
+            y = xb[:len(xb) // ch * ch].reshape(-1, ch)[lo:hi].astype(np.float64)
+            sp["samples"] += hi - lo
+            sp["peak"] = max(sp["peak"], float(np.abs(y).max()))
+            if sp["how"] == "tone" and grid is not None:
+                sp["left"] = max(sp["left"], tone_left(y, sp["hz"], rate, AAC_FRAME, grid - (nb + lo)))
+            elif sp["how"] == "tone":
+                sp["left"] = max(sp["left"], tone_left(y, sp["hz"], rate))
         k = min(len(xa), len(xb)) // ch * ch      # the chunks are the same length until one stream ends
         dk = np.abs(xa[:k].reshape(-1, ch) - xb[:k].reshape(-1, ch)).max(1)
         rows = np.nonzero(dk > 0)[0] + na
@@ -1012,6 +1365,17 @@ def compare_sound(a, b, sa, sb, mutes=(), stop=None):
         nb += len(xb) // ch
     if edits:
         res.update(samples_changed_outside_mutes=outside, largest_change_outside_mutes=outside_peak)
+    clean = max(TONE_CLEAN, 8 * 2.0 ** -int(pcm.group(2))) if pcm and pcm.group(1) != "f" else TONE_CLEAN
+    for sp in inside:
+        del sp["rows"]
+        if sp["how"] == "tone":
+            sp["ok"] = bool(sp["samples"] == 0 or (sp["left"] <= clean and TONE_LEVEL * 2.0 ** (-TONE_QUIET / 4) / 2
+                                                   <= sp["peak"] <= 1.5 * TONE_LEVEL))
+        else:
+            sp["ok"] = bool(sp["peak"] <= clean)
+            del sp["left"], sp["hz"], sp["frames_silent"]
+    if inside:
+        res["spans"] = inside
     res.update(samples=[na, nb], samples_changed=changed,
                changed_spans_s=[[round(s / rate, 6), round((e + 1) / rate, 6)] for s, e in spans])
     return res
@@ -1054,10 +1418,15 @@ def check(original, copy, record=None, progress=None, stop=None):
     # sound: the n-th sound stream of each
     sa = [s for s in ia["streams"] if s.get("codec_type") == "audio"]
     sb = [s for s in ib["streams"] if s.get("codec_type") == "audio"]
-    muted = {}
+    muted, held = {}, {}
     for m in (record or {}).get("mutes", []):
         muted.setdefault(m["stream"], []).append(tuple(m["changed_s"]))
-    f["sound"] = [compare_sound(original, copy, x, y, muted.get(x["index"], ()), stop=stop) for x, y in zip(sa, sb)]
+        held.setdefault(m["stream"], []).append(dict(how=m.get("how", "silence"), hz=m.get("tone_hz"),
+                                                     s=m.get("tone_s") or m.get("silent_s") or m["changed_s"],
+                                                     frames_silent=m.get("frames_silent", 0)))
+    # (a record numbers a stream as the copy does: the copy puts the picture first, where an original may not)
+    f["sound"] = [compare_sound(original, copy, x, y, muted.get(y["index"], ()), stop=stop,
+                                held=held.get(y["index"], ())) for x, y in zip(sa, sb)]
     f["sound_streams"] = [len(sa), len(sb)]
     # every other stream: kept as it was, changed, or left out
     others = []
@@ -1106,6 +1475,38 @@ def boxes_partial(record, n, rate):
     return out
 
 
+def _db(x):
+    return f"{20 * math.log10(x):.0f} dB relative to full scale" if x > 0 else "nothing at all"
+
+
+def spans_said(s):
+    """(what was done to one sound stream's muted spans, in a few words; what the check measured inside them, as
+    sentences): silence, the tone, or both."""
+    spans = s.get("spans", [])
+    kinds = {sp["how"] for sp in spans} or {"silence"}
+    if s.get("pcm"):
+        did = ("the muted span's samples set to silence" if kinds == {"silence"} else "the muted span's samples replaced "
+               "by a tone" if kinds == {"tone"} else "the muted spans' samples set to silence or replaced by a tone")
+    else:
+        did = ("silencing the muted span" if kinds == {"silence"} else "putting a tone over the muted span"
+               if kinds == {"tone"} else "silencing or putting a tone over the muted spans")
+    held = []
+    for sp in spans:
+        if not sp.get("samples"):
+            continue
+        t = f"From {sp['s'][0]:.3f} to {sp['s'][1]:.3f} s it "
+        if sp["how"] == "tone":
+            small = sp.get("frames_silent")
+            dips = (f" ({small} of its coded frames, too small to hold the tone, {'was' if small == 1 else 'were'} made "
+                    "silent)" if small else "")
+            held.append(t + (f"holds only the tone ({sp['hz']:,.0f} Hz){dips}." if sp["ok"] else "does not hold the "
+                             f"tone alone: with a {sp['hz']:,.0f} Hz sine taken out, {_db(sp['left'])} is left, and its "
+                             f"peak is {_db(sp['peak'])}{dips}."))
+        else:
+            held.append(t + ("is silent." if sp["ok"] else f"is not silent: its peak is {_db(sp['peak'])}."))
+    return did, " ".join(held)
+
+
 def said(f):
     """The check, for a person: one line for each thing that a redaction could have changed."""
     lines = []
@@ -1143,7 +1544,8 @@ def said(f):
                          f"{p['largest_change_outside_boxes']} levels, over x,y {p['changed_area_outside_boxes']}).")
     for s in f["sound"]:
         if s.get("coded_frames_identical"):
-            lines.append(f"Sound (stream {s['stream']}): every coded frame is the original's, bit for bit.")
+            lines.append(f"Sound (stream {s['stream']}): every " + ("stored sample" if s.get("pcm") else "coded frame")
+                         + " is the original's, bit for bit.")
         elif s.get("resampled") is not None:
             lines.append(f"Sound (stream {s['stream']}): encoded again, {s['codec'][0]} at {s['sample_rate_hz'][0]} Hz "
                          f"-> {s['codec'][1]} at {s['sample_rate_hz'][1]} Hz ({s['coded_frames'][0]} -> "
@@ -1152,6 +1554,17 @@ def said(f):
         else:
             spans = ", ".join(f"{a:.3f}-{b:.3f} s" for a, b in s.get("changed_spans_s", [])[:6])
             rep = s.get("coded_frames_replaced")
+            did, held = spans_said(s)
+            if s.get("pcm"):                          # no coded frames to count: its samples, in the span and outside
+                if "samples_changed_outside_mutes" in s:
+                    n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
+                    lines.append(f"Sound (stream {s['stream']}): {did}; outside it "
+                                 + ("no sample changed." if not n_out else f"{n_out:,} samples changed, the largest by "
+                                    f"{_db(peak)}.") + (" " + held if held else ""))
+                else:
+                    lines.append(f"Sound (stream {s['stream']}): {s['samples_changed']:,} samples changed"
+                                 + (f", over {spans}." if spans else "."))
+                continue
             if "samples_changed_outside_mutes" in s and s.get("coded_frames_replaced_outside_mutes"):
                 n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
                 lines.append(f"Sound (stream {s['stream']}): {rep} of {s['coded_frames'][0]} coded frames replaced, "
@@ -1162,10 +1575,11 @@ def said(f):
             elif "samples_changed_outside_mutes" in s:
                 n_out, peak = s["samples_changed_outside_mutes"], s["largest_change_outside_mutes"]
                 lines.append(f"Sound (stream {s['stream']}): {rep} of {s['coded_frames'][0]} coded frames replaced, "
-                             f"silencing the muted span; outside it " + ("no sample changed." if not n_out else
+                             f"{did}; outside it " + ("no sample changed." if not n_out else
                              f"{n_out:,} samples differ, the largest by {20 * math.log10(peak):.0f} dB relative to "
                              "full scale, where the coded frames are the original's: the decoder's own noise (AAC's "
-                             "noise substitution draws new random noise after an edit), not a change to the recording."))
+                             "noise substitution draws new random noise after an edit), not a change to the recording.")
+                             + (" " + held if held else ""))
             else:
                 lines.append(f"Sound (stream {s['stream']}): " + (f"{rep} of {s['coded_frames'][0]} coded frames "
                              "replaced; " if rep is not None else "encoded again; ") + f"{s['samples_changed']:,} "
@@ -1192,9 +1606,11 @@ def concluded(f):
     original's too, and the check's lines under it say so one by one."""
     pic = f.get("picture") or {}
     # a sound is kept when its coded frames are the original's, or muted in place: only the frames over a muted span
-    # replaced (the decoded samples beside it may still differ by AAC's noise substitution, which draws new noise)
-    sound_kept = all(s.get("coded_frames_identical") or s.get("coded_frames_replaced_outside_mutes") == 0
-                     for s in f.get("sound", []))
+    # replaced (the decoded samples beside it may still differ by AAC's noise substitution, which draws new noise),
+    # and the span itself silent, or the tone and nothing else, as the record says (`compare_sound`'s spans)
+    sound_kept = all((s.get("coded_frames_identical") or s.get("coded_frames_replaced_outside_mutes") == 0
+                      or (s.get("pcm") and s.get("samples_changed_outside_mutes") == 0))
+                     and all(sp.get("ok", True) for sp in s.get("spans", [])) for s in f.get("sound", []))
     others_kept = all(o["state"] != "changed" for o in f.get("other_streams", []))
     black = pic.get("share_black_inside_boxes")          # None: no box (a redaction of the sound or the tags alone)
     ok = bool(f.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
@@ -1266,10 +1682,21 @@ def viewing_copy(copy, out_path, progress=None, stop=None, of=None):
                 codec="libx264 crf 18 yuv420p")
 
 
+def sound_said(m):
+    """One of a record's `mutes`, in words: "Sound silenced: 1.003 to 1.515 s (stream 1)", or covered by a tone."""
+    a, b = m.get("tone_s") or m["silent_s"]
+    if m.get("how") == "tone":
+        quiet = (f", {m['tone_quiet_db']:.0f} dB between its first and last {TONE_EDGE:g} s" if m.get("tone_quiet_db")
+                 is not None else "")
+        return (f"Sound covered by a tone of {m['tone_hz']:,.0f} Hz at {m['tone_db']:.0f} dB relative to full scale"
+                f"{quiet}: {a:.3f} to {b:.3f} s (stream {m['stream']})")
+    return f"Sound silenced: {a:.3f} to {b:.3f} s (stream {m['stream']})"
+
+
 def note_text(rec):
     """The note to release beside the copy, in plain words, from a record (`released` first: names only, no values):
     what was redacted in the person's words, the files and their SHA-256, the boxes, what was left out, the sound
-    silenced, the check's findings, and the tools."""
+    silenced or covered by a tone, the check's findings, and the tools."""
     rec = released(rec)
     f = rec.get("check") or {}
     lines = ["A redaction that changes only its boxes", ""]
@@ -1289,8 +1716,10 @@ def note_text(rec):
                                             if "thumbnail" in why]
     lines += ["", "Left out of the copy: " + ("; ".join(gone) if gone else "nothing")]
     for m in rec.get("mutes", []):
-        lines.append(f"Sound silenced: {m['silent_s'][0]:.3f} to {m['silent_s'][1]:.3f} s (stream {m['stream']}), "
-                     f"{m['frames_replaced']} coded frames replaced in place")
+        small = m.get("frames_silent")
+        lines.append(sound_said(m) + (f", {m['frames_replaced']} coded frames replaced in place"
+                                      if "frames_replaced" in m else ", its samples replaced in place")
+                     + (f" ({small} of them too small to hold the tone, made silent)" if small else ""))
     if rec.get("carried"):
         lines.append("Also in the file, kept as it was: " + "; ".join(rec["carried"]))
     if f:
@@ -1316,7 +1745,11 @@ def main():
                     help="a W x H box that follows a track (frame, x, y), filled from its first frame to its last "
                          "only: the track must reach every frame where the object shows")
     ap.add_argument("--mute", action="append", default=[], metavar="T0-T1",
-                    help="silence the sound from T0 to T1 seconds, replacing only the coded frames that carry it")
+                    help="silence the sound from T0 to T1 seconds, replacing only the coded frames that carry it; "
+                         "`all` for the whole sound")
+    ap.add_argument("--tone", action="append", default=[], metavar="T0-T1",
+                    help="as --mute, with a steady tone in place of silence, which tells a listener that something "
+                         "was redacted (the forensic guideline's advice, SWGDE 18-M-001); `all` for the whole sound")
     ap.add_argument("--drop", action="append", default=[], metavar="WHAT",
                     help="leave out a stream (its index, 2; its type, a, s, d or t; or type:number, a:1), a place in "
                          "the tags (place), every tag (tags), one tag (tag:NAME) or the chapters (chapters). Repeat "
@@ -1357,15 +1790,19 @@ def main():
             try:
                 boxes = [Box.parse(s) for s in args.box] + [TrackBox.parse(s) for s in args.track]
                 mutes = []
-                for s in args.mute:
-                    m = re.fullmatch(r"\s*([\d.]+)-([\d.]+)\s*", s)
-                    if not m or float(m.group(2)) <= float(m.group(1)):
-                        raise ValueError(f"--mute takes T0-T1 in seconds with T1 > T0, not {s!r}")
-                    mutes.append((Fraction(m.group(1)), Fraction(m.group(2))))
+                for flag, how, given in (("--mute", "silence", args.mute), ("--tone", "tone", args.tone)):
+                    for s in given:
+                        if s.strip().lower() == "all":
+                            mutes.append((Fraction(0), None, how))
+                            continue
+                        m = re.fullmatch(r"\s*([\d.]+)-([\d.]+)\s*", s)
+                        if not m or float(m.group(2)) <= float(m.group(1)):
+                            raise ValueError(f"{flag} takes T0-T1 in seconds with T1 > T0, or all, not {s!r}")
+                        mutes.append((Fraction(m.group(1)), Fraction(m.group(2)), how))
             except (ValueError, OSError) as e:
                 raise Stop(str(e), EXIT_USAGE)
             if not boxes and not mutes and not args.drop:
-                ap.error("nothing to redact: give --box, --track, --mute or --drop")
+                ap.error("nothing to redact: give --box, --track, --mute, --tone or --drop")
             path, tag, _ = vf.resolve(args.videos[0])
             path = Path(path)
             prefix = vclip.out_prefix(args.out, tag)
@@ -1377,6 +1814,12 @@ def main():
             for s, why in rec["streams_left_out"]:
                 print(f"left out stream {s}: {why}")
             for m in rec["mutes"]:
+                if m.get("how") == "tone":
+                    print(f"tone over stream {m['stream']}: {m['tone_hz']:,.0f} Hz alone {m['tone_s'][0]:.3f}-"
+                          f"{m['tone_s'][1]:.3f} s, samples changed {m['changed_s'][0]:.3f}-{m['changed_s'][1]:.3f} s"
+                          + (f"; {m['frames_silent']} coded frames too small to hold the tone, made silent"
+                             if m.get("frames_silent") else ""))
+                    continue
                 print(f"muted stream {m['stream']}: silent {m['silent_s'][0]:.3f}-{m['silent_s'][1]:.3f} s, samples "
                       f"changed {m['changed_s'][0]:.3f}-{m['changed_s'][1]:.3f} s")
             for c in rec["left_out"]:

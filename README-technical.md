@@ -459,6 +459,10 @@ mcdonald versions BASE.mp4 RENDITION_1080.mp4 --width 1920      # at the smaller
 # video export is not frame for frame (a 33-ms frame clock, another size) and its sound is resampled
 mcdonald redact CLIP.mp4 --box 180,484,460,28 --track bird.csv:24x24 --mute 30-31
 mcdonald redact --check ORIGINAL.mp4 COPY.mp4 --record clip_redaction.json
+# ... a steady tone over that second in place of silence, which could pass for a quiet part of the recording; or over
+# the whole sound, with no box (--mute all silences it)
+mcdonald redact CLIP.mp4 --box 180,484,460,28 --tone 30-31
+mcdonald redact CLIP.mp4 --tone all
 # ... leaving out the place in the tags and the KLV data stream, with a note on what was redacted and a smaller copy to
 # watch: writes CLIP_redacted.mp4, CLIP_redacted_viewing_copy.mp4, and the record and note that go out with them
 mcdonald redact CLIP.mp4 --box 180,484,460,28 --drop place --drop d --note "Box 1 hides the sensor's position." --viewing-copy

@@ -27,6 +27,14 @@ before it lists what the check found, what else the file carries, and where the 
   (`<tag>_redaction_note.txt`) are written as they go out with the copy (`redact.released`): files by name only, and
   what the file carries without its values.
 
+- "Sound in the copy" (Jacob, 2026-12-04): Full sound, Mute or Tone, for the whole video's sound. Full sound copies it
+  as it is, and is how the card starts. Mute makes it silent and Tone puts a steady tone in its place, both by
+  replacing its coded frames where they lie (`redact.mute`; `mcdonald redact --mute all`, `--tone all`). A tone tells
+  a listener that the sound was redacted, where silence can pass for a quiet recording: the forensic guideline's
+  advice (SWGDE 18-M-001, section 9). With Mute or Tone chosen, Redact works with no box drawn. A sound that cannot be
+  changed in place (`redact.sound_refusal`) leaves the two greyed, each saying why when the pointer rests on it; a
+  video with no sound has no such row.
+
 The video is shown upright, and a phone's video is stored on its side (`clip.rotation`: ffmpeg turns its frames as
 it decodes them, and `redact` fills the frames as stored). `Picture` turns a box drawn on the upright picture into
 the stored pixels `redact` fills, and back, so that it lands where it was drawn.
@@ -121,9 +129,17 @@ def video_folder(window):
     return base.parent if segments.NAME.match(base.name) else base
 
 
-def command_line(video, boxes, folder, drop=(), viewing=False, note=""):
+# the sound of the copy: (what `sound()` gives, the button's words, its tooltip). Jacob's words (2026-12-04): "full
+# sound, mute, and tone"
+SOUND = (("keep", "Full sound", "the sound is copied as it is, bit for bit"),
+         ("mute", "Mute", "the whole video's sound is silent in the copy"),
+         ("tone", "Tone", "a steady tone replaces the whole video's sound, to show that it was redacted"))
+
+
+def command_line(video, boxes, folder, drop=(), viewing=False, note="", sound="keep"):
     """The same job from a terminal, as a person would type it there."""
     args = ["mcdonald", "redact", str(video)] + [a for b in boxes for a in ("--box", f"{b.x},{b.y},{b.w},{b.h}")]
+    args += {"mute": ["--mute", "all"], "tone": ["--tone", "all"]}.get(sound, [])
     args += [a for d in drop for a in ("--drop", d)] + (["--viewing-copy"] if viewing else [])
     args += (["--note", note] if note else []) + ["--out", str(folder)]
     return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
@@ -207,6 +223,29 @@ class RedactCard(QtWidgets.QFrame):
         self.list_box.setContentsMargins(0, 0, 0, 0)
         self.list_box.setSpacing(2)
         lay.addLayout(self.list_box)
+        # the sound of the copy: as it is, silent, or a tone in its place (Jacob, 2026-12-04); no row with no sound
+        self.sound_label = _small("Sound in the copy:", None)
+        lay.addWidget(self.sound_label)
+        self.sound_row = QtWidgets.QWidget()
+        h = QtWidgets.QHBoxLayout(self.sound_row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(12)
+        self.sound_why = self._sound_refusals(refused)
+        self.sound_buttons, self.sound_group = {}, QtWidgets.QButtonGroup(self)
+        for key, words, tip in SOUND:
+            b = QtWidgets.QRadioButton(words)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            why = (self.sound_why or {}).get(key)
+            b.setToolTip(f"not here, since {why}" if why else tip)
+            b.setChecked(key == "keep")
+            b.toggled.connect(lambda on=False: on and self._changed())
+            self.sound_group.addButton(b)
+            self.sound_buttons[key] = b
+            h.addWidget(b)
+        h.addStretch(1)
+        lay.addWidget(self.sound_row)
+        for w in (self.sound_label, self.sound_row):
+            w.setVisible(self.sound_why is not None and not refused)
         # what else the file carries, each with a tick that leaves it out; what was redacted; a copy for viewing
         self.carried_, self.ticks = [], []
         if not refused:
@@ -244,7 +283,7 @@ class RedactCard(QtWidgets.QFrame):
             w.setVisible(not refused)
         self.go = QtWidgets.QPushButton("Redact")
         self.go.setStyleSheet(PRIMARY)
-        self.go.setToolTip("write a copy of the whole video with the boxes filled black, then check it")
+        self.go.setToolTip("write a copy of the whole video with what is chosen here, then check it")
         self.go.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.go.setAutoDefault(False)
         self.go.setMinimumHeight(32)
@@ -254,6 +293,32 @@ class RedactCard(QtWidgets.QFrame):
         self.done.connect(self._done)
         self._look(False)
         self._say_boxes()
+
+    def _sound_refusals(self, refused):
+        """{"mute": why the sound cannot be made silent in place, or None; "tone": the same for the tone}, or None
+        when the video has no sound (or cannot be redacted at all). The copy's file type is the one `redact` chooses
+        when there are boxes: a picture only FFV1 takes goes to a Matroska file, whose sound is not changed here."""
+        if refused or self.picture is None:
+            return None
+        info = self.picture.info
+        if not any(s.get("codec_type") == "audio" for s in info.get("streams", [])):
+            return None
+        suffix = self.video.suffix.lower() or ".mp4"
+        try:
+            _, suffix = redact.choose_codec(redact.main_video(info), self.picture.pix_fmt, None, suffix)
+        except vclip.Stop:
+            pass
+        return {"mute": redact.sound_refusal(info, suffix), "tone": redact.sound_refusal(info, suffix, tone=True)}
+
+    def sound(self):
+        """What the copy's sound is to be: "keep" (as it is), "mute" or "tone"."""
+        if not self.sound_why:
+            return "keep"
+        return next((k for k, b in self.sound_buttons.items() if b.isChecked() and not self.sound_why.get(k)), "keep")
+
+    def set_sound(self, key):
+        """Choose Full sound, Mute or Tone, as a click on its button does."""
+        self.sound_buttons[key].click()
 
     # -- the look: teal while there is something to do, a tick and grey once the copy is written and checked
     def _look(self, finished):
@@ -333,9 +398,11 @@ class RedactCard(QtWidgets.QFrame):
         n = len(self.boxes)
         for w in (*self.ticks, self.viewing, self.note):
             w.setEnabled(not self.running())
+        for key, b in self.sound_buttons.items():     # greyed where this video's sound cannot be changed in place
+            b.setEnabled(not self.running() and not (self.sound_why or {}).get(key))
         self.draw_button.setText("Draw another box" if n else "Draw a box")
         self.draw_button.setEnabled(not self.refused and not self.running())
-        self.go.setEnabled(bool(n) and not self.refused and not self.running())
+        self.go.setEnabled((bool(n) or self.sound() != "keep") and not self.refused and not self.running())
 
     # -- the job
     def running(self):
@@ -356,18 +423,22 @@ class RedactCard(QtWidgets.QFrame):
     def start(self):
         """Redact: the whole original file, in a thread, behind a wait's card that counts its frames."""
         from .mark_qt import BusyCard, show_busy
-        if self.running() or not self.boxes or self.refused:
+        sound = self.sound()
+        if self.running() or (not self.boxes and sound == "keep") or self.refused:
             return None
         self.window_.stop_boxing()
         folder, out, passing, record = self.paths()
         boxes = [self.picture.box(b) for b in self.boxes]
         drop, viewing, note = self.chosen()
+        mutes = {"mute": [(0, None, "silence")], "tone": [(0, None, "tone")]}.get(sound, [])
         view, note_path = folder / f"{out.stem}_viewing_copy.mp4", folder / f"{record.stem}_note.txt"
-        self.command = command_line(self.video, boxes, folder, drop, viewing, note)
+        self.command = command_line(self.video, boxes, folder, drop, viewing, note, sound)
         n = len(boxes)
-        self.busy = BusyCard(self.window_, "Redacting",
-                             f"Filling {n} box{'es' if n != 1 else ''} on every frame of {self.video.name}, and writing a "
-                             "copy that keeps every other pixel. Then the copy is checked against the original.",
+        heard = {"mute": " Its sound is made silent.", "tone": " A tone takes the place of its sound."}.get(sound, "")
+        doing = (f"Filling {n} box{'es' if n != 1 else ''} on every frame of {self.video.name}, and writing a copy that "
+                 f"keeps every other pixel.{heard}" if n else
+                 f"Writing a copy of {self.video.name} with its picture as it is.{heard}")
+        self.busy = BusyCard(self.window_, "Redacting", f"{doing} Then the copy is checked against the original.",
                              0, fmt="%v of %m frames", command="redact")
         self.busy.cancel_button.setToolTip("stop, and write nothing")
         self.busy.cancel_button.clicked.connect(self.stop)
@@ -380,7 +451,7 @@ class RedactCard(QtWidgets.QFrame):
         def job():
             try:
                 folder.mkdir(parents=True, exist_ok=True)
-                rec = redact.redact(video, boxes, passing, drop=drop, note=note,
+                rec = redact.redact(video, boxes, passing, mutes=mutes, drop=drop, note=note,
                                     progress=lambda k, m: step.emit(0, k, m), stop=stop)
                 made = Path(rec["output"])
                 try:
@@ -491,6 +562,9 @@ class RedactCard(QtWidgets.QFrame):
         only the boxes changed and open when not (its sentence sends the reader to them): what the check found, line by
         line; what else the file carries; where the copy and its record are, and how big the copy is; the command."""
         ok, first = conclusion(fields)
+        hows = {m.get("how", "silence") for m in rec.get("mutes", [])}
+        if ok and hows:                               # the sound, as chosen: silent, or a tone in its place
+            first += " A tone is in place of the sound." if hows == {"tone"} else " The sound is silent."
         if ok and rec.get("left_out"):
             first += " Left out, as ticked: " + "; ".join(rec["left_out"]) + "."
         lines = [(ln, None) for ln in redact.said(fields)]

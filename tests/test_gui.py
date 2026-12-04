@@ -5196,7 +5196,8 @@ def drive_redact(td):
     writes a copy of the whole video (not the segment open) where `mcdonald redact` writes it, and the card says first
     that only the boxes changed, then the check's lines, what else the file carries and where the copy is; the black is
     where it was drawn on a phone's video stored on its side; a video it cannot redact says why in the card; Cancel
-    leaves nothing, and a copy made before is kept."""
+    leaves nothing, and a copy made before is kept. The sound of the copy is a choice of three (Jacob, 2026-12-04): Full
+    sound, as the card starts; Mute; Tone, a steady tone in its place. With Mute or Tone, Redact needs no box."""
     print("\nredacting: black boxes, and a copy that changes nothing else")
     import re
     from PySide6 import QtCore, QtTest, QtWidgets
@@ -5260,6 +5261,12 @@ def drive_redact(td):
 
     def labels(card):
         return [lab for lab in card.findChildren(QtWidgets.QLabel)]
+
+    def heard(path, ch=1):
+        """The sound of `path` as ffmpeg decodes it: one row a moment."""
+        out = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0", "-f", "f32le",
+                              "-c:a", "pcm_f32le", "-"], capture_output=True).stdout
+        return np.frombuffer(out, "<f4").reshape(-1, ch)
 
     plain = lambda text: not any(re.search(pat, text, re.I if pat != r"\bDN\b" else 0) for pat in TRADE_WORDS)
     keep = mark_qt.choose_range, mark_qt.complain
@@ -5335,6 +5342,13 @@ def drive_redact(td):
               "; ".join(t[:60] for t in rows if "place" in t))
         check(card.note.isVisible() and card.note.placeholderText() and card.viewing.isChecked(),
               "a box for what was redacted, for the note released with the copy, and a tick for a copy to watch, ticked")
+        sb = card.sound_buttons
+        check(card.sound_row.isVisible() and card.sound_label.isVisible() and card.sound_label.text() == "Sound in the copy:"
+              and [b.text() for b in sb.values()] == ["Full sound", "Mute", "Tone"] and sb["keep"].isChecked()
+              and all(b.isEnabled() and b.toolTip() and tip_breaks(b.toolTip()) is None for b in sb.values())
+              and card.sound() == "keep",
+              "the sound of the copy is a choice of three -- Full sound, Mute, Tone -- and the card starts at Full sound, "
+              "which copies it as it is (Jacob, 2026-12-04)", ", ".join(b.text() for b in sb.values() if b.isChecked()))
         said_note = "Box 1 hides the corner of the test picture."
         card.note.setPlainText(said_note)
 
@@ -5391,6 +5405,7 @@ def drive_redact(td):
         words = [lab.text() for lab in labels(card) if lab.objectName() != "technical"]
         words += [b.text() for b in card.findChildren(QtWidgets.QPushButton)] + [card.go.toolTip(), card.draw_button.toolTip()]
         words += [card.note.placeholderText(), card.note.toolTip(), card.viewing.toolTip()] + [t.toolTip() for t in card.ticks]
+        words += [t for b in card.sound_buttons.values() for t in (b.text(), b.toolTip())]
         check(all(plain(t) for t in words), "in plain words: a video, pixels, frames",
               "; ".join(t[:50] for t in words if not plain(t)))
         shown = [lab.text() for lab in card.result_box.findChildren(QtWidgets.QLabel) if lab.isVisible()]
@@ -5456,6 +5471,64 @@ def drive_redact(td):
               and not list(folder.glob("*redacting*")) and not list(folder.glob("*.part*")) and w.busy_slot.count() == 0,
               "Cancel stops it: its card goes, nothing is left, and the copy made before is as it was",
               lines[0] if lines else "")
+
+        # 5b. the sound of the copy (Jacob, 2026-12-04): a tone in its place, or silence; with either, no box is needed
+        x = heard(video)
+        card.set_sound("tone")
+        check(card.sound() == "tone" and sb["tone"].isChecked() and not sb["keep"].isChecked()
+              and card.head.text() == "Redact this video" and not card.result_box.isVisible() and card.go.isEnabled(),
+              "Tone chosen: the card is one to do again")
+        card.go.click()
+        doing = card.busy.label.text() if card.busy is not None else ""
+        check("A tone takes the place of its sound." in doing and all(not b.isEnabled() for b in sb.values()),
+              "the wait says what happens to the sound, and the choice is greyed while it runs", doing[:110])
+        finished(card)
+        lines = card.lines()
+        tech = [lab for lab in labels(card) if lab.objectName() == "technical"]
+        rec = json.loads(record.read_text()) if record.exists() else {}
+        y = heard(copy)
+        hz = R_.tone_line(48000)[1]
+        mid = y[4096:-8192]
+        check(bool(lines) and lines[0].startswith("✓ Redaction successful.") and "A tone is in place of the sound." in lines[0]
+              and any("it holds only the tone (1,008 Hz)" in ln for ln in lines),
+              "Redact with Tone: the conclusion says a tone is in place of the sound, and the check that the sound holds "
+              "only the tone", lines[0][-70:] if lines else "")
+        check(len(y) == len(x) and R_.tone_left(y, hz, 48000, 1024, 0) < 1e-6 and abs(np.abs(mid).max() / R_.TONE_LEVEL - 1) < 0.01
+              and R_.tone_left(x, hz, 48000, 1024, 0) > 0.05,
+              "decoded again here: the whole sound is one steady tone of 1,008 Hz, a tenth of full scale, with under "
+              "-120 dB besides, where the original leaves its own 440 Hz sound",
+              f"left {R_.tone_left(y, hz, 48000, 1024, 0):.1e}, peak {np.abs(mid).max():.4f}")
+        check(bool(tech) and "--tone all" in tech[0].text() and [m.get("how") for m in rec.get("mutes", [])] == ["tone"]
+              and all(b.isEnabled() for b in sb.values()),
+              "the same job from a terminal has --tone all, the record says a tone, and the choice can be made again",
+              tech[0].text()[-60:] if tech else "")
+        QtTest_wait(lambda: False, 0.5)
+        if shot:
+            w.grab().save(str(Path(shot).with_name(Path(shot).stem + "-tone" + Path(shot).suffix)))
+        while card.boxes:
+            card.remove(0)
+        check(not card.boxes and card.go.isEnabled(), "with Tone or Mute chosen, Redact needs no box")
+        card.set_sound("mute")
+        card.go.click()
+        doing = card.busy.label.text() if card.busy is not None else ""
+        finished(card)
+        lines = card.lines()
+        tech = [lab for lab in labels(card) if lab.objectName() == "technical"]
+        y = heard(copy)
+        check("with its picture as it is. Its sound is made silent." in doing and bool(lines)
+              and lines[0].startswith("✓ Redaction successful. Every pixel is original.") and "The sound is silent." in lines[0]
+              and len(y) == len(x) and not y.any() and R_.packet_hashes(video, 0) == R_.packet_hashes(copy, 0),
+              "Mute with no box: the copy's sound decodes to zeros throughout, its picture's coded frames are the "
+              "original's, and the conclusion says both", lines[0][:110] if lines else "")
+        check(bool(tech) and "--mute all" in tech[0].text() and "--box" not in tech[0].text() and "--tone" not in tech[0].text(),
+              "and its command line has --mute all and no box", tech[0].text()[-60:] if tech else "")
+        need = card.heightForWidth(card.width())
+        QtTest_wait(lambda: False, 0.5)
+        check(abs(card.height() - card.heightForWidth(card.width())) <= 1 and not too_tall(w),
+              "the card is still as tall as what it says", f"{card.height()} for {card.heightForWidth(card.width())}")
+        card.set_sound("keep")
+        check(card.sound() == "keep" and not card.go.isEnabled() and card.head.text() == "Redact this video",
+              "Full sound again, and no box: there is nothing to redact, and Redact waits")
         shut(w)
         w = None
 
@@ -5504,6 +5577,24 @@ def drive_redact(td):
               and not list((home / "cases" / "grey_gap").glob("*redact*")),
               "a grey video with a missing frame is refused: the sentence is in the card, and nothing is written",
               lines[0][:90] if lines else "")
+        check(not card.sound_row.isVisible() and not card.sound_label.isVisible() and card.sound() == "keep",
+              "a video with no sound has no choice of sound on its card")
+        shut(w)
+        w = None
+        ac3 = make("ac3.mp4", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",
+                   "sine=frequency=440:sample_rate=48000:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "ac3")
+        w = opened(ac3, (1, 20), "frames_ac3")
+        w.acts["redact"].trigger()
+        card = w.redact_card
+        sb = card.sound_buttons
+        tips = [sb["mute"].toolTip(), sb["tone"].toolTip()]
+        check(card.refused is None and card.sound_row.isVisible() and sb["keep"].isChecked() and sb["keep"].isEnabled()
+              and not sb["mute"].isEnabled() and not sb["tone"].isEnabled() and card.sound() == "keep" and not card.go.isEnabled()
+              and all(t.startswith("not here, since its sound is stored as ac3") and tip_breaks(t) is None and plain(t) for t in tips),
+              "a sound that cannot be changed where it lies (here AC-3): Mute and Tone are greyed, each saying why when "
+              "the pointer rests on it, and Full sound stays", tips[0])
+        card.set_sound("tone")
+        check(card.sound() == "keep" and sb["keep"].isChecked(), "and a greyed choice cannot be made")
         shut(w)
         w = None
         two = make("two.mkv", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",

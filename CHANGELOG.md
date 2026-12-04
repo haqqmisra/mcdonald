@@ -10,7 +10,8 @@ A released video often needs part of its picture hidden. The released UAP videos
 presentation's video export leaves them. `mcdonald redact` makes only the change a redaction needs. Its boxes are
 filled solid black, never blurred; the frames are encoded again losslessly, so every pixel outside the boxes keeps its
 value; every frame keeps its time; every other stream is copied. `--mute` silences a span of AAC-LC or PCM sound by
-replacing only the coded frames that carry it, at their own sizes, in place. It lists what else the file carries (a
+replacing only the coded frames that carry it, at their own sizes, in place (and `--tone` covers it with a steady
+tone: below). It lists what else the file carries (a
 place in its tags, a data stream, subtitles), leaves out what `--drop` names, and always leaves out a thumbnail, which
 is a frame of the unredacted video. `--check ORIGINAL COPY` says what any copy changed: frames and their times, pixels
 outside the boxes, the sound's coded frames and samples, the other streams and the tags. The boxes are drawn by
@@ -43,6 +44,28 @@ first line, is Jacob's: "Redaction successful. Pixels inside the boxes are black
 no box, "Every pixel is original"); `mcdonald redact` prints it first too, and `--check` does when `--record` gives the
 boxes. A sound muted in place counts as kept, when only the coded frames over its span were replaced. The card's button
 is "View the files" and its label "Metadata in the file, tick to remove:". test_redact 76 checks, drive_redact 40.
+
+**The sound: full, silent, or a tone in its place** (2026-12-04). A forensic guideline for redaction (SWGDE's Video and
+Audio Redaction Guidelines, 18-M-001, section 9) advises against silence, which a listener can take for a quiet part
+of the recording, and for a steady tone. `--tone T0-T1` puts one over a span of the sound as `--mute` puts silence: by
+replacing only the coded frames that carry the span, each at its own size, in place. In AAC each frame of the tone holds
+one spectral line and nothing else, so nothing of the sound that was there is left; it decodes to one steady sine near
+1000 Hz (1,008 Hz at 48 kHz) at a tenth of full scale, and in a span longer than 3 s it is a quarter of that between
+the span's first and last half second. PCM takes a 1000 Hz sine over its samples. `all` in place of the span takes the
+whole sound, with `--mute` or `--tone`, and needs no box. The check now measures each span itself and holds the copy
+to its record: a silent span must be silent, and a tone span must hold the tone with at most -80 dB of anything else.
+In the window, the card has "Sound in the copy:" with Full sound, Mute and Tone for the whole video's sound; it starts
+at Full sound, which copies the sound as it is, and with Mute or Tone it needs no box. The guideline gives no
+frequency or level: 1000 Hz, -20 dB, and the 3 s, half second and -12 dB of a long span are this tool's choices.
+A frame of coded silence inside the span is too small to hold the tone: it is made silent and counted, and where
+most of the span is such the tone is refused. Tried on eleven real recordings, which found defects of the check
+that a plain `--mute` met too, now fixed: any redaction of a video with 44.1 kHz PCM sound was said to
+have failed, because a copy's PCM packets can be cut elsewhere with every sample kept (PCM is now compared by its
+stored bytes, then its samples); a mute in a file with its sound stored before its picture was said to have failed
+(the record numbers streams as the copy does); a copy that keeps its coded frames in another time base was said to
+be encoded again; a span was looked for late in a sound that starts late or is delayed by one long packet, as
+Twitter's files are (times are now placed by the decoded frames' own); and `--mute` stopped at sound coded as
+silence, whose frames were a byte smaller than the silent frame it wrote. test_redact 113 checks, drive_redact 55.
 
 ## Unreleased: `mcdonald capture` records a camera and a microphone (branch `capture`, 2026-12-02)
 

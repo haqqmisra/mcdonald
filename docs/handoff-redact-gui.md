@@ -36,6 +36,35 @@ test_capture test_redact`), suite_counts.tsv's comment lines (each on its own li
    file's thread is (`clear.KEEP`)? Not changed.
 3. SI 2: a line on the card, once it ships (the handoff's rule: ask first).
 
+## The sound's choice (2026-12-04, on `redact-gui`, not yet in rel-0.6.1)
+
+Jacob: "add a tone option to --mute, as SWGDE recommends ... allow toggle between full sound, mute, and tone redact".
+`redact-gui` was moved up to rel-0.6.1 (61c1d76) and holds one commit more:
+- `--tone T0-T1`, and `all` for the whole sound with `--mute` or `--tone` (`redact.mute(tone=)`, `aac_tone`);
+- the card's "Sound in the copy:" Full sound (as it starts), Mute, Tone (`redact_qt.SOUND`, `RedactCard.sound`);
+- the check measures each silent or tone span (`tone_left`, `TONE_CLEAN`), PCM is compared by its bytes, and
+  `--mute` takes coded silence. Method 137 has a block on all of it, with the judgement calls.
+- Tried on ten real recordings (the field set, seven encoders): the check's defects with real sound are fixed
+  (method 137: stream numbers, time bases, a long first packet, PCM's packets, coded silence).
+- test_redact 113, test_gui 985 (drive_redact 55).
+
+**Found on those recordings and NOT fixed** (the picture's and tags' side; the check is right that the copies
+differ, so the card says "The copy differs from the original in more than the boxes" for a redaction of any kind):
+1. A picture that starts at a time that is not a whole millisecond comes back up to half a millisecond off in every
+   frame ("Frames: all 839 kept, but only 0 at their own time"): the MP4 muxer writes the start as an edit in its
+   1-ms movie timescale. Twitter's files (fs063: 9028/90000 s became 0.1 s), and any file made without an edit list
+   and with B-frames: `ffmpeg ... -c:v libx264 -use_editlist 0` makes one. `-movie_timescale` may be the cure; it
+   would change the ffmpeg command SI 2 prints.
+2. A `creation_time` of zero (1970-01-01, fs081) is not written to the copy: "Tags changed: creation_time".
+3. A QuickTime file's `com.apple.quicktime.*` keys and `keywords` (fs022, from Final Cut) are not carried: "Tags
+   changed: ...". `-movflags use_metadata_tags` may carry them.
+
+Open, for Jacob: look at the card (`redact-card-sound*.png` beside the other screenshots, or the branch's window);
+the tone's numbers (1000 Hz, -20 dB; -12 dB inside a span longer than 3 s, but for its first and last half second)
+are choices of mine, not the guideline's; SI 2 would need a line on the choice (his manuscript). Then the commit
+goes into rel-0.6.1 (the 0.6.1 session offered to merge it and rerun the counts), and test_redact runs on Cannon's
+ffmpeg 9.0.2 as before.
+
 ## Next: to finalize and merge (as of 2026-12-03 evening)
 
 **Done late 2026-12-03** (Jacob: "go ahead and merge"). 0.6.0 is released (v0.6.0 8942b54; main = rel-0.6 = a566d2b with
@@ -179,7 +208,8 @@ mention the window; add a line there only once the card ships, and ask Jacob fir
 
 - **A one-file Windows installer** (no pip, ffmpeg found or bundled). That is what removes the last terminal step for
   someone who uses PowerPoint. Scope it separately, with Jacob.
-- Spans of frames, boxes that follow a track, and `--mute` in the card.
+- Spans of frames, boxes that follow a track, and a span of the sound in the card (the whole sound is there since
+  2026-12-04: Full sound, Mute, Tone).
 - Merging `redact` into main and releasing it (needed before SI 2 goes out).
 
 ## Done when

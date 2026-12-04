@@ -14,7 +14,23 @@ sound and frames bear the marks of a presentation's video export (the `mcdonald 
 - with no box, the picture's coded frames are the original's, byte for byte;
 - the sound's coded frames are the original's, byte for byte; `--mute` replaces only the coded frames that carry the
   span, at their own sizes, and the samples change only from one AAC frame before it to one after;
-- a silent AAC frame of any size from 7 bytes up decodes to exact zeros (1, 2 and 6 channels);
+- a silent AAC frame of any size from 7 bytes up decodes to exact zeros (1, 2 and 6 channels), and so does the
+  smallest the format has (6 bytes for two channels: how an encoder codes silence), so coded silence can be replaced;
+- `--tone` does the same with a steady tone in place of silence (Jacob, 2026-12-04; SWGDE 18-M-001 section 9): the
+  span decodes to one sine and nothing of the sound that was there, at the coder's line nearest 1000 Hz, in frames of
+  the original's sizes; the check measures the span itself, and holds a copy to what its record says (silence where a
+  tone is recorded is no success, nor a tone where silence is);
+- `all` in place of a span takes the whole sound, with no box too; in a span longer than 3 s the tone is a quarter of
+  its size between the span's first and last half second;
+- a run of the tone's frames decodes to a sine of constant size at every sampling rate AAC has a table for (1, 2 and
+  6 channels, the bass channel silent), each frame exactly the size asked;
+- PCM sound takes the tone and silence over its samples, and no sample outside the span changes; PCM is compared by
+  its stored bytes and its samples, not by its packets, which a copy can cut elsewhere;
+- sound stored otherwise (AC-3) is refused, and `sound_refusal` says so beforehand, for the window;
+- the check finds a span among the decoded samples by the decoded frames' own times (a sound that starts late; one
+  delayed by a long first packet), pairs a record's stream with the copy's (sound stored first), and compares coded
+  frames at their times in seconds; a frame of coded silence inside a tone is silent and counted, and sound that is
+  mostly such is refused for the tone;
 - what else the file carries is said (a place in its tags, a subtitle stream), kept unless `--drop` names it, and a
   thumbnail picture is always left out;
 - `--drop place`, `tag:NAME`, `tags` and `chapters` leave out the place, one tag, every tag of the content and the
@@ -35,6 +51,7 @@ Portable: needs ffmpeg with libx264 and the AAC encoder, and no video data.
 """
 import csv
 import json
+from fractions import Fraction
 import os
 import shutil
 import subprocess
@@ -74,10 +91,17 @@ def times(path):
     return [ln.strip().rstrip(",") for ln in out.split()]
 
 
-def samples(path):
+def samples(path, ch=2):
     out = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0", "-f", "f32le",
                           "-c:a", "pcm_f32le", "-"], capture_output=True).stdout
-    return np.frombuffer(out, "<f4").reshape(-1, 2)
+    return np.frombuffer(out, "<f4").reshape(-1, ch)
+
+
+def without(x, hz, rate):
+    """The largest sample left of `x` (one row a moment) once a sine at `hz` is taken out: x[n+1] - 2 cos(w) x[n] +
+    x[n-1] is zero for a sine at w of any size and start, and passes anything else."""
+    x = np.asarray(x, float)
+    return float(np.abs(x[2:] - 2 * np.cos(2 * np.pi * hz / rate) * x[1:-1] + x[:-2]).max())
 
 
 def packet_sizes(path, sel="a:0"):
@@ -257,7 +281,296 @@ def main():
             z = np.frombuffer(p.stdout, "<f4")
             ok &= (not p.stderr) and len(z) == len([f for f in frames_ if f]) * 1024 * ch and not z.any()
         check(ok, "each is exactly its size and decodes to zeros, with no decoder error (1, 2, 6 channels)")
-        check(R.aac_silence(2, 6) is None, "a frame too small to hold one is refused, not mangled")
+        small = {1: 4, 2: 6, 6: 19}                       # the smallest the format has: a pair shares one window
+        ok = all(R.aac_silence(ch, n - 1) is None and len(R.aac_silence(ch, n) or b"") == n for ch, n in small.items())
+        for ch, n in small.items():
+            p = subprocess.run(["ffmpeg", "-v", "error", "-f", "aac", "-i", "-", "-f", "f32le", "-c:a", "pcm_f32le", "-"],
+                               input=b"".join(_adts(R.aac_silence(ch, n + k % 2), ch) for k in range(8)), capture_output=True)
+            z = np.frombuffer(p.stdout, "<f4")
+            ok &= (not p.stderr) and len(z) == 8 * 1024 * ch and not z.any()
+        check(ok, "the smallest silent frames (4 bytes for one channel, 6 for two, as an encoder codes silence, 19 for "
+              "six) decode to zeros too, and a smaller frame is refused, not mangled",
+              str({ch: len(R.aac_silence(ch, n) or b"") for ch, n in small.items()}))
+
+        print("\na tone over a span of the sound, in place (SWGDE 18-M-001, section 9)")
+        rc, out, err = mcdonald("redact", src, "--box", "0,0,8,8", "--tone", "1.0-1.5", "--out", td / "tone", "--json")
+        env = as_json(out)
+        check(rc == 0 and env is not None, "the command ran", f"exit {rc}: {err[-300:]}")
+        red_t = Path(env["results"]["output"])
+        trec_path = next(Path(td / "tone").glob("*_redaction.json"))
+        m = json.loads(trec_path.read_text())["mutes"][0]
+        line, hz = R.tone_line(rate)
+        check(m.get("how") == "tone" and (line, round(hz, 2)) == (43, 1007.81) and m.get("tone_hz") == hz
+              and m.get("tone_db") == -19.6 and m.get("tone_quiet_db") is None,
+              "the record says a tone, its frequency (the coder's line 43 at 48 kHz: 1007.8 Hz) and its size, -19.6 dB",
+              f"{m.get('how')}, {m.get('tone_hz')} Hz, {m.get('tone_db')} dB")
+        y = samples(red_t)
+        s0, s1 = round(m["tone_s"][0] * rate), round(m["tone_s"][1] * rate)
+        c0, c1 = round(m["changed_s"][0] * rate), round(m["changed_s"][1] * rate)
+        seg = y[s0:s1]
+        check(len(x) == len(y) and s0 <= 1.0 * rate and s1 >= 1.5 * rate,
+              "no sample is added or lost, and the span that holds the tone alone covers 1.0-1.5 s", f"{m['tone_s']}")
+        left, was = without(seg, hz, rate), without(x[s0:s1], hz, rate)
+        size = float(np.sqrt(2 * (seg.astype(float) ** 2).mean()))
+        fit, fit_was = R.tone_left(seg, hz, rate, 1024, -s0), R.tone_left(x[s0:s1], hz, rate, 1024, -s0)
+        check(left < 1e-5 and was > 1e-3 and abs(size / R.TONE_LEVEL - 1) < 0.01 and np.array_equal(seg[:, 0], seg[:, 1]),
+              "the span decodes to one sine of that frequency and size in both channels and nothing else: with a sine of "
+              "that frequency cancelled sample by sample, under -100 dB is left (of the 440 Hz sound that was there, -55 dB)",
+              f"left {left:.1e} (the original's span: {was:.1e}), size {size:.4f} for {R.TONE_LEVEL:.4f}")
+        check(fit < 1e-6 and 0.08 < fit_was < 0.1,
+              "the check's own measure (`tone_left`: the tone fitted to each coded frame's samples and taken out) leaves "
+              "under -120 dB of the tone, and the 440 Hz sound, 0.088 of full scale, that was there whole",
+              f"{fit:.1e}, {fit_was:.3f}")
+        d = np.abs(x - y).max(1)
+        check(not d[:c0].any() and d[c1:].max() < 1e-3,
+              "outside the span the record gives the sound is the original's (after it, the decoder's substituted noise)",
+              f"{d[c1:].max():.1e}")
+        check(packet_sizes(src) == packet_sizes(red_t)
+              and sum(p != q for p, q in zip(hs, R.packet_hashes(red_t, 1))) == m["frames_replaced"],
+              "every coded sound frame keeps its size, and only the frames the record names are replaced",
+              f"{m['frames_replaced']}")
+        st = env["results"]["sound"][0]
+        sp = (st.get("spans") or [{}])[0]
+        check("✓ Redaction successful." in err and sp.get("how") == "tone" and sp.get("ok") and sp.get("left", 1) < 1e-5
+              and "putting a tone over the muted span" in err and "it holds only the tone (1,008 Hz)" in err,
+              "the check measures the span itself: it holds only the tone, and the redaction is successful",
+              next((ln.strip()[-110:] for ln in err.splitlines() if "Sound (stream" in ln), err[-200:]))
+        note = next(Path(td / "tone").glob("*_redaction_note.txt")).read_text()
+        check("Sound covered by a tone of 1,008 Hz at -20 dB relative to full scale: " in note
+              and "coded frames replaced in place" in note, "the note says a tone covers the sound, and where",
+              next((ln for ln in note.splitlines() if ln.startswith("Sound")), ""))
+        f1 = R.check(src, red2, json.loads(trec_path.read_text())).fields      # silence, where the record says a tone
+        f2 = R.check(src, red_t, json.loads(rec_path.read_text())).fields      # a tone, where the record says silence
+        check(not R.concluded(f1)[0] and any("does not hold the tone alone" in ln for ln in R.said(f1)),
+              "a copy whose span is silent where its record says a tone is no success, and the check says what it holds")
+        check(not R.concluded(f2)[0] and any("is not silent: its peak is -20 dB" in ln for ln in R.said(f2)),
+              "nor is a copy with a tone where its record says silence")
+
+        print("\nthe whole sound: --tone all and --mute all, with no box")
+        src5 = td / "five.mp4"                            # 5 s of sound: longer than the 3 s past which the tone is quieter
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=5", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=5", "-map", "0", "-map", "1", "-ac", "2", "-c:v", "libx264",
+           "-c:a", "aac", "-b:a", "128k", src5)
+        x5, h5 = samples(src5), R.packet_hashes(src5, 1)
+        rc, out, err = mcdonald("redact", src5, "--tone", "all", "--out", td / "tone_all", "--json")
+        env = as_json(out)
+        red_a = Path(env["results"]["output"]) if env else None
+        m = json.loads(next(Path(td / "tone_all").glob("*_redaction.json")).read_text())["mutes"][0] if env else {}
+        check(rc == 0 and red_a is not None and R.packet_hashes(src5, 0) == R.packet_hashes(red_a, 0)
+              and "✓ Redaction successful. Every pixel is original." in err,
+              "--tone all with no box: the picture's coded frames are the original's, and it says every pixel is",
+              f"exit {rc}: {err[-200:]}" if rc else "")
+        y = samples(red_a)
+        check(len(y) == len(x5) and m.get("tone_s", [1])[0] == 0 and m["tone_s"][1] >= 5.0
+              and packet_sizes(src5) == packet_sizes(red_a) and len(h5) - 1 <= m["frames_replaced"] <= len(h5),
+              "the tone runs from the sound's start to its end, in frames of the original's sizes",
+              f"{m.get('tone_s')}, {m.get('frames_replaced')} of {len(h5)} frames")
+        peak = lambda a, b: float(np.abs(y[round(a * rate):round(b * rate)]).max())     # noqa: E731
+        check(m.get("tone_quiet_db") == -31.6 and abs(peak(0.05, 0.45) / R.TONE_LEVEL - 1) < 0.01
+              and abs(peak(1.0, 4.0) / R.TONE_LEVEL - 0.25) < 0.01 and abs(peak(4.6, 4.95) / R.TONE_LEVEL - 1) < 0.01,
+              "longer than 3 s, it is a quarter of its size (-12 dB) between its first and last half second, as the "
+              "guideline suggests for a long span", f"{peak(0.05, 0.45):.4f}, {peak(1.0, 4.0):.4f}, {peak(4.6, 4.95):.4f}")
+        whole = max(R.tone_left(y[:len(x5)], hz, rate, 1024, off) for off in (0,))
+        sp = (env["results"]["sound"][0].get("spans") or [{}])[0]
+        check(whole < 1e-6 and sp.get("ok") and sp.get("left", 1) < 1e-6 and "From 0.000 to" in err
+              and "it holds only the tone" in err,
+              "all of it is the tone alone, at its two sizes and falling and rising between them a step a frame: frame "
+              "by frame, under -120 dB is left besides (the check's threshold is -80 dB), and the check says so",
+              f"{whole:.1e}; the check's own {sp.get('left', 1):.1e}")
+        check(m.get("frames_silent") == 1 and "(1 of its coded frames, too small to hold the tone, was made silent)" in err,
+              "the encoder's last frame, 7 bytes, is too small for the tone: made silent, counted, and said",
+              f"{m.get('frames_silent')}")
+        rc, out, err = mcdonald("redact", src5, "--mute", "all", "--out", td / "mute_all", "--json")
+        env = as_json(out)
+        y = samples(env["results"]["output"]) if env else np.ones((1, 2))
+        check(rc == 0 and len(y) == len(x5) and not y.any() and "it is silent." in err
+              and "✓ Redaction successful. Every pixel is original." in err,
+              "--mute all: the whole sound decodes to exact zeros, and the check says it is silent", err[-200:] if rc else "")
+
+        late = td / "late.mp4"                            # its sound starts half a second into the video
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=5", "-itsoffset", "0.5", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=4", "-map", "0", "-map", "1", "-ac", "2", "-c:v", "libx264",
+           "-c:a", "aac", "-b:a", "128k", late)
+        t_late = float(R.probe(late)["streams"][1].get("start_time") or 0)
+        rc, out, err = mcdonald("redact", late, "--tone", "2.0-3.0", "--mute", "1.0-1.5", "--out", td / "late_out", "--json")
+        env = as_json(out)
+        sps = env["results"]["sound"][0].get("spans", []) if env else []
+        xl, yl = samples(late), samples(env["results"]["output"]) if env else np.ones((1, 2))
+        i0, i1 = round((1.0 - t_late) * rate) + 1024, round((1.5 - t_late) * rate) - 1024
+        check(rc == 0 and t_late > 0.4 and len(xl) == len(yl) and not yl[i0:i1].any() and np.abs(yl[i0 - 4096:i0 - 2048]).max() > 0.02
+              and len(sps) == 2 and all(sp["ok"] for sp in sps) and max(sp.get("left", 0) for sp in sps) < 1e-6
+              and "✓ Redaction successful." in err,
+              "a sound that starts half a second into the video: the spans are found by the file's times, 1.0-1.5 s "
+              "silent and 2.0-3.0 s the tone, and the check measures both where they are",
+              f"sound from {t_late:.3f} s; " + ", ".join(f"{sp['how']} {sp['s'][0]:.3f}-{sp['s'][1]:.3f} ok {sp['ok']}" for sp in sps))
+        noedit = td / "noedit.mp4"                        # its sound delayed by one long packet, with no edit list
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=3", "-itsoffset", "0.1", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=3", "-map", "0", "-map", "1", "-ac", "2", "-c:v", "libx264",
+           "-bf", "0", "-c:a", "aac", "-b:a", "128k", "-use_editlist", "0", noedit)
+        pk = R.packets(noedit, 1)
+        fr = R.decoded_frames(noedit, 1)
+        rc, out, err = mcdonald("redact", noedit, "--tone", "1.0-1.5", "--mute", "2.0-2.5", "--out", td / "noedit_out", "--json")
+        env = as_json(out)
+        sps = env["results"]["sound"][0].get("spans", []) if env else []
+        check(pk[0][1] > 2 * 1024 and fr[0][1] == 1024 and fr[1][0] == Fraction(pk[1][0], rate),
+              "a file can delay its sound with one long packet (as Twitter's files do): the packet lasts several frames "
+              "and decodes to one, so a time is not a count of samples", f"packet 1 lasts {pk[0][1]} samples, decodes to {fr[0][1]}")
+        check(rc == 0 and len(sps) == 2 and all(sp["ok"] for sp in sps) and max(sp.get("left", 0) for sp in sps) < 1e-6
+              and "✓ Redaction successful." in err,
+              "... and the check finds the spans among the decoded samples by the decoded frames' own times: the tone "
+              "alone in one, silence in the other (they were looked for 0.1 s late)",
+              ", ".join(f"{sp['how']} {sp['s'][0]:.3f}-{sp['s'][1]:.3f} ok {sp['ok']}" for sp in sps) or err[-200:])
+        first = td / "first.mp4"                          # its sound is stream 0, its picture stream 1
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=3", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=3", "-map", "1", "-map", "0", "-ac", "2", "-c:v", "libx264",
+           "-c:a", "aac", "-b:a", "128k", first)
+        rc, out, err = mcdonald("redact", first, "--mute", "1.0-1.5", "--out", td / "first_out", "--json")
+        env = as_json(out)
+        sps = env["results"]["sound"][0].get("spans", []) if env else []
+        check(rc == 0 and R.probe(first)["streams"][0]["codec_type"] == "audio" and len(sps) == 1 and sps[0]["ok"]
+              and "✓ Redaction successful." in err and "Sound (stream 0)" in err and "silencing the muted span" in err,
+              "a file with its sound stored first: the record numbers the stream as the copy does, picture first, and "
+              "the check pairs them (a mute in such a file was said to have failed)",
+              next((ln.strip()[:120] for ln in err.splitlines() if "Sound (stream" in ln), err[-200:]))
+        ts = [t_ for t_, _ in R.packet_hashes(src, 1)[:3]]
+        check(all(isinstance(t_, Fraction) for t_ in ts) and ts[1] - ts[0] == ts[2] - ts[1] == Fraction(1024, rate),
+              "coded frames are compared at their times in seconds, whatever each file's time base (a copy that keeps "
+              "them in another was said to be encoded again)", ", ".join(str(t_) for t_ in ts))
+        gap = td / "gap.mp4"                              # 0.3 s of exact silence inside its sound: frames of 6 bytes
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=4", "-f", "lavfi", "-i",
+           "aevalsrc='if(between(t,1.0,1.3),0,0.1*sin(2*PI*440*t))':s=48000:d=4", "-map", "0", "-map", "1", "-ac", "2",
+           "-c:v", "libx264", "-c:a", "aac", "-b:a", "128k", gap)
+        small = sum(1 for n in packet_sizes(gap) if n < 14)
+        rc, out, err = mcdonald("redact", gap, "--tone", "all", "--out", td / "gap_out", "--json")
+        env = as_json(out)
+        m = json.loads(next(Path(td / "gap_out").glob("*_redaction.json")).read_text())["mutes"][0] if env else {}
+        yg = samples(env["results"]["output"]) if env else np.ones((1, 2))
+        sp = (env["results"]["sound"][0].get("spans") or [{}])[0] if env else {}
+        check(rc == 0 and small >= 10 and m.get("frames_silent") == small and sp.get("ok") and sp.get("left", 1) < 1e-6
+              and not yg[round(1.1 * rate):round(1.2 * rate)].any()
+              and abs(np.abs(yg[round(0.5 * rate):round(0.6 * rate)]).max() / R.TONE_LEVEL - 1) < 0.01
+              and f"({small} of its coded frames, too small to hold the tone, were made silent)" in err
+              and "✓ Redaction successful." in err,
+              "real sound holds frames of coded silence here and there (6 bytes; the tone needs 14): each is made "
+              "silent and counted, the tone dips there, and the check still finds the tone alone, frame by frame",
+              f"{small} small frames, {m.get('frames_silent')} counted, left {sp.get('left', 1):.1e}")
+        null = td / "null.mp4"                            # coded silence: frames of 6 bytes, too small for the tone
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=2", "-f", "lavfi", "-i",
+           "anullsrc=r=48000:cl=stereo:d=2", "-map", "0", "-map", "1", "-c:v", "libx264", "-c:a", "aac", null)
+        rc, out, err = mcdonald("redact", null, "--tone", "all", "--out", td / "null_out")
+        check(rc != 0 and "coded as silence, in frames too short to hold the tone" in err
+              and not list((td / "null_out").glob("*redacted*")),
+              "sound coded as silence in most of its frames cannot hold the tone: refused with a sentence, nothing written",
+              err[-160:])
+        rc, out, err = mcdonald("redact", null, "--mute", "all", "--out", td / "null_mute", "--json")
+        env = as_json(out)
+        yn = samples(env["results"]["output"]) if env else np.ones((1, 2))
+        check(rc == 0 and min(packet_sizes(null)) == 6 and packet_sizes(null) == packet_sizes(env["results"]["output"])
+              and not yn.any() and "✓ Redaction successful." in err,
+              "--mute all takes it: a 6-byte frame of coded silence is replaced by a silent frame of 6 bytes (a pair's "
+              "two channels sharing one window)", f"exit {rc}: {err[-200:]}" if rc else f"{min(packet_sizes(null))} bytes")
+        rc, out, err = mcdonald("redact", src5, "--tone", "all", "--mute", "1.0-1.5", "--out", td / "overlap")
+        check(rc != 0 and "two spans of sound to silence or cover overlap: 0 s to the end and 1 s to 1.5 s" in err
+              and not list((td / "overlap").glob("*redacted*")),
+              "two spans that overlap are refused, since the one written second would undo the first", err[-160:])
+
+        print("\nframes of the tone")
+        rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000]   # ADTS's order
+        ok, worst, off = sorted(R.AAC_BANDS) == sorted(rates), 0.0, 0.0
+        for r_ in rates:
+            line, hz_ = R.tone_line(r_)
+            ok &= abs(hz_ - 1000) <= r_ / 4096
+            for ch, sizes in ((1, (8, 9, 23, 126, 300)), (2, (14, 15, 23, 126, 300)), (6, (38, 39, 60, 126, 300))):
+                sizes = sizes * 12
+                fr = [R.aac_tone(ch, n, r_, -1 if line % 2 and k % 2 else 1) for k, n in enumerate(sizes)]
+                ok &= all(f is not None and len(f) == n for f, n in zip(fr, sizes))
+                p = subprocess.run(["ffmpeg", "-v", "error", "-f", "aac", "-i", "-", "-f", "f32le", "-c:a", "pcm_f32le", "-"],
+                                   input=b"".join(_adts(f, ch, rates.index(r_)) for f in fr if f), capture_output=True)
+                z = np.frombuffer(p.stdout, "<f4").reshape(-1, ch)
+                ok &= (not p.stderr) and len(z) == len(sizes) * 1024
+                mid = z[20 * 1024:50 * 1024].astype(float)
+                if ch == 6:                               # decoded as front left, right, centre, bass, back left, right
+                    ok &= not mid[:, 3].any()
+                    mid = np.delete(mid, 3, 1)
+                worst = max(worst, without(mid, hz_, r_))
+                off = max(off, float(np.abs(np.sqrt(2 * (mid ** 2).mean(0)) / R.TONE_LEVEL - 1).max()))
+        check(ok and worst < 1e-5 and off < 0.01,
+              "at each of AAC's twelve sampling rates a run of them decodes to one sine within half a line of 1000 Hz, of "
+              "the tone's size, with under -100 dB besides (1, 2 and 6 channels, the bass silent), each frame its size",
+              f"largest left {worst:.1e}, size off by {off:.2%}")
+        quiet = [R.aac_tone(2, 40, 48000, -1 if k % 2 else 1, R.TONE_QUIET) for k in range(40)]
+        p = subprocess.run(["ffmpeg", "-v", "error", "-f", "aac", "-i", "-", "-f", "f32le", "-c:a", "pcm_f32le", "-"],
+                           input=b"".join(_adts(f, 2) for f in quiet), capture_output=True)
+        z = np.frombuffer(p.stdout, "<f4").reshape(-1, 2)[10 * 1024:30 * 1024].astype(float)
+        check(abs(np.sqrt(2 * (z ** 2).mean()) / R.TONE_LEVEL - 0.25) < 0.003,
+              "the quiet frames of a long span decode to a quarter of that size", f"{np.sqrt(2 * (z ** 2).mean()):.4f}")
+        check(R.aac_tone(1, 6, 48000) is None and R.aac_tone(2, 12, 48000) is None and R.aac_tone(2, 40, 7350) is None,
+              "a frame too small to hold one, or a rate with no table, is refused, not mangled")
+        rng = np.random.default_rng(7)                    # frames of any sizes, some silent: what `tone_left` rests on
+        worst, kept = 0.0, 1.0
+        for r_ in (48000, 44100, 8000):
+            line, hz_ = R.tone_line(r_)
+            steps = rng.integers(0, 12, 60)
+            fr = [R.aac_silence(2, 40) if q > 8 else R.aac_tone(2, 40, r_, -1 if line % 2 and k % 2 else 1, int(q))
+                  for k, q in enumerate(steps)]
+            p = subprocess.run(["ffmpeg", "-v", "error", "-f", "aac", "-i", "-", "-f", "f32le", "-c:a", "pcm_f32le", "-"],
+                               input=b"".join(_adts(f, 2, rates.index(r_)) for f in fr), capture_output=True)
+            z = np.frombuffer(p.stdout, "<f4").reshape(-1, 2)[1024:].astype(float)
+            worst = max(worst, R.tone_left(z, hz_, r_, 1024, 0), R.tone_left(z[300:], hz_, r_, 1024, -300))
+            other = 0.05 * np.sin(2 * np.pi * 300 * np.arange(len(z)) / r_)[:, None]
+            kept = min(kept, R.tone_left(z + other, hz_, r_, 1024, 0) / 0.05)
+        check(worst < 1e-6 and kept > 0.9,
+              "a run of the tone's frames at any sizes, some silent, taken frame by frame: each frame's samples are two "
+              "sines (the tone's line and the next), and `tone_left` leaves under -120 dB; a 300 Hz sound under it is "
+              "left whole", f"left {worst:.1e}; of the other sound {kept:.2f}")
+
+        print("\nPCM sound: the tone and silence over its samples")
+        mov = td / "pcm.mov"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=3", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=3", "-map", "0", "-map", "1", "-ac", "2", "-ar", "44100",
+           "-c:v", "libx264", "-c:a", "pcm_s24be", mov)
+        rc, out, err = mcdonald("redact", mov, "--box", "0,0,8,8", "--out", td / "pcm_box")
+        check(rc == 0 and "✓ Redaction successful." in out + err
+              and "every stored sample is the original's, bit for bit" in out + err,
+              "a box alone: every stored sample is the original's, however the copy's packets are cut (resampled to 44.1 "
+              "kHz, the copy's packets are not the original's, and it was called changed)", (out + err)[-200:] if rc else "")
+        rc, out, err = mcdonald("redact", mov, "--mute", "2.0-2.5", "--tone", "1.0-1.5", "--out", td / "pcm_tone", "--json")
+        env = as_json(out)
+        xp, yp = samples(mov), samples(env["results"]["output"]) if env else np.ones((1, 2))
+        r_ = 44100
+        i0, i1, j0, j1 = round(1.0 * r_), round(1.5 * r_), round(2.0 * r_), round(2.5 * r_)
+        keep = np.ones(len(xp), bool)
+        keep[i0:i1] = keep[j0:j1] = False
+        check(rc == 0 and len(xp) == len(yp) and np.array_equal(xp[keep], yp[keep]),
+              "PCM, a tone over one span and silence over another: every sample outside the two is the original's",
+              f"exit {rc}: {err[-200:]}" if rc else "")
+        tone = yp[i0:i1].astype(float)
+        check(not yp[j0:j1].any() and R.tone_left(tone[600:-600], 1000, r_) < 1e-5
+              and abs(np.abs(tone).max() / R.TONE_LEVEL - 1) < 0.01 and abs(tone[0]).max() < 1e-6 and abs(tone[-1]).max() < 1e-3,
+              "the silent span is zeros, and the other a 1000 Hz sine of the tone's size that rises from nothing and falls "
+              "to it over 10 ms", f"left {R.tone_left(tone[600:-600], 1000, r_):.1e}, peak {np.abs(tone).max():.4f}")
+        check("✓ Redaction successful." in err and "the muted spans' samples set to silence or replaced by a tone; outside "
+              "it no sample changed." in err and "From 2.000 to 2.500 s it is silent." in err
+              and "From 1.000 to 1.500 s it holds only the tone (1,000 Hz)." in err,
+              "the check says so in PCM's own words: samples, not coded frames",
+              next((ln.strip()[-150:] for ln in err.splitlines() if "Sound (stream" in ln), err[-200:]))
+
+        print("\nsound it cannot change in place")
+        ac3 = td / "ac3.mp4"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=1", "-map", "0", "-map", "1", "-c:v", "libx264", "-c:a", "ac3", ac3)
+        rc, out, err = mcdonald("redact", ac3, "--tone", "all", "--out", td / "ac3_out")
+        check(rc != 0 and "AAC-LC and PCM only" in err and not list((td / "ac3_out").glob("*redacted*")),
+              "sound stored otherwise (here AC-3) is refused with a sentence, and nothing is written", err[-160:])
+        why = [R.sound_refusal(R.probe(ac3), ".mp4"), R.sound_refusal(R.probe(src), ".mkv"),
+               R.sound_refusal(R.probe(src), ".mp4"), R.sound_refusal(R.probe(src), ".mp4", tone=True),
+               R.sound_refusal(R.probe(mov), ".mov", tone=True)]
+        check("ac3" in (why[0] or "") and ".mkv" in (why[1] or "") and why[2:] == [None, None, None],
+              "and `sound_refusal` says why beforehand, for the window: AC-3 sound, a Matroska copy; AAC-LC and PCM in "
+              "MP4 or MOV can be changed", f"{why[0]}; {why[1]}")
+        rc, out, err = mcdonald("redact", src, "--tone", "5", "--out", td / "bad_span")
+        check(rc != 0 and "--tone takes T0-T1 in seconds with T1 > T0, or all" in err, "a span that is neither T0-T1 nor "
+              "all is refused", err[-120:])
 
         print("\nwhat else the file carries")
         thumb = td / "thumb.mp4"
