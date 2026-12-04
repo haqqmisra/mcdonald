@@ -984,6 +984,10 @@ def test_known_answers_rank():
               "the aircraft's clips: three found, one a defect (added), one with no power, one with power")
         check(got[("G rank", "air", "unlike every class at 0.05")][:2] == (1, 1) and got[("G rank", "air", "unlike airplanes at 0.05")][:2] == (1, 1),
               "the aircraft drawn far out: unlike every class, and unlike the airplanes")
+        one = dict(p_max=0.01, classes_with_power=1, ps=dict(airplane=dict(p=0.01), bird=dict(p=None)))
+        check(ka.unlike(one) is False and ka.unlike(dict(one, classes_with_power=2)) is True
+              and ka.unlike(dict(one, ps=dict(aircraft=dict(p=0.01)))) is True,
+              "unlike every class needs two classes that could tell, or the one class of a one-class table (RK1, as rank)")
         check(got[("G no power", "fliers", "airplane: frame rate")][:2] == (1, 2) and got[("G no power", "fliers", "bird: frame rate")][:2] == (1, 2)
               and got[("G no power", "fliers", "airplane: power")][:2] == (1, 2) and got[("G no power", "fliers", "airplane: width")][:2] == (0, 2),
               "NO POWER counted class by class with its reason: the 60-fps clip refused by each class for the frame rate, the 30-fps one not",

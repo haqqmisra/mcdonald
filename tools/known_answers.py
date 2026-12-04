@@ -938,12 +938,18 @@ def g_clips(got, mem):
     return out, n
 
 
+ENOUGH = 2   # rank.ENOUGH (RK1): "unlike every class" needs two classes that could tell, or every class of a smaller table
+
+
 def unlike(r, cls=None, at=G_AT):
-    """Whether a rank reading (`object` or `letgo`) is unlike every class with power at `at` (or unlike `cls`)."""
+    """Whether a rank reading (`object` or `letgo`) is unlike every class with power at `at` (or unlike `cls`); as
+    `rank.p_every`, enough classes must have power (RK1)."""
     if not r:
         return None
     if cls is None:
-        return None if r.get("p_max") is None else r["p_max"] <= at
+        if r.get("p_max") is None:
+            return None
+        return r["p_max"] <= at and r.get("classes_with_power", 0) >= min(ENOUGH, len(r.get("ps") or {}))
     p = ((r.get("ps") or {}).get(cls) or {}).get("p")
     return None if p is None else p <= at
 

@@ -18029,7 +18029,7 @@ this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record wi
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
 
-## 142. `rank` on a camera that stood still, and "unlike every class" from one class (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`; `tools/known_answers.py` G_STILL; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
+## 142. `rank` on a camera that stood still, and "unlike every class" from two classes (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`, `enough`, `p_every`; `tools/known_answers.py` G_STILL, `unlike`; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
 
 **Why it exists.** Two things `rank` (section 64) said at 0.6.0 that its controls did not support.
 
@@ -18113,6 +18113,20 @@ widths a second) and nothing else. The other 368 rows are the installed rows byt
 frames a second, so no labelled class can tell for them and no p-value of any object moves. Staged beside the class
 (sha256 86cec86a...), not installed.
 
+**What RK1 is.** "Unlike every class that could tell" now needs at least `ENOUGH` = 2 classes that could tell, or every
+class of a table with fewer (`enough(k, n_classes)`; the KA7 class step's table has one class, and its one class is
+enough). An object one class alone sets apart keeps its place in the list (still ordered by its largest p-value,
+`least_unlike`) and its p-value against that class. It is not counted unlike every class: `p_every` gives it 1, so it
+counts as 1 under Benjamini-Hochberg and Benjamini-Yekutieli, by contrast, by grade and by release, and with `--apart`.
+`summary()["too_few"]` counts such objects and those of them at or under each level, and the page says how many are
+unlike the one class that could tell. `checks()` marks each known object `enough`, and the page lists a known object
+one class alone set apart beside those unlike every class. `tools/known_answers.py`'s `unlike` follows the same rule
+for measure G's counts (`ENOUGH`, the classes counted from the reading's own p-values).
+
+The intersection-union argument (section 64) is unchanged: an object called unlike every class is unlike each of at
+least two classes at the level, so if it belongs to any one of them, that class's p-value is valid. The rule makes the
+claim rarer; it cannot raise the false-alarm rate on objects of a class.
+
 **RK1 measured** (the 0.6.0 reference table, 373 rows; the PURSUE catalog's records of the s23 rank strand after its
 look; the held-out list of tools/sweep/holdout.tsv not read, no `--apart`). Four readings at 0.05 (and 0.10): the
 null, each labelled track held out with its video against all four classes (section 64's calibration); the 21 usable
@@ -18124,7 +18138,7 @@ each end instead of a tenth; not widened; cut to the class's middle 90 %.
 | width range | "unlike every class" needs | null | known objects: with a p / unlike | a class left out | PURSUE: with a p / unlike |
 |---|---|---|---|---|---|
 | a tenth (as it was) | one class | 7 of 314 (17) | 12 / 2, the two balloons | 17 of 300 (39) | 298 / 6 (13) |
-| a tenth | **two classes (recommended)** | 5 of 296 (14) | 9 / 0 | 15 of 277 (36) | 251 / 1 (6) |
+| a tenth | **two classes (built)** | 5 of 296 (14) | 9 / 0 | 15 of 277 (36) | 251 / 1 (6) |
 | a pixel or a tenth, the wider | one class | 6 of 315 (16) | 13 / 0 | 18 of 308 (43) | 328 / 9 (17) |
 | a quarter | one class | 6 of 314 (17) | 13 / 0 | 18 of 307 (42) | 336 / 6 (13) |
 | a quarter | two classes | 5 of 303 (16) | 13 / 0 | 15 of 278 (36) | 280 / 1 (5) |
@@ -18153,9 +18167,29 @@ still in the picture, so an object's speed across the picture is its speed again
 for M of them." and, where the pixels disagreed, "On K, the background was seen moving across the picture, so the given
 word was not used."
 
+RK1 moves the counts and adds sentences, never an object's row, rank or p-values (`rank.tsv` is the same file). On the
+PURSUE list (0.6.0's table, the s23 records after the look), pr100#2, pr133#6, pr134#9, pr148#10 and pr22#5 leave
+"unlike every class" at 0.05, each judged by one class alone: 6 -> 1 of 298 at 0.05, 13 -> 6 at 0.10; none remain by
+Benjamini-Hochberg before or after. The page's sentences that change, before -> after:
+
+- New, under "How to read it": "An object is called unlike every class only where at least 2 classes could tell. A
+  single class can set an object apart for a reason of its own, such as a width at the edge of its tracks' widths."
+- "12 had a p-value against at least one class, and 2 of them came out unlike every class at 0.05." -> "... and 0 of
+  them ...", then, new: "2 more came out unlike the one class that could tell, at 0.05. One class is too few to call
+  them unlike every class:"; the two balloons' lines "least unlike drone, p = 0.026" -> "unlike drone alone, p =
+  0.026" (and 0.039).
+- "At 0.05: 6 of 298 objects are unlike every class that could tell (2 %; 1 % to 4 % ...)" -> "1 of 298 (0 %; 0 % to
+  1 % ...)"; "At 0.10: 13 of 298 (4 %; 2 % to 7 %)" -> "6 of 298 (2 %; 0 % to 4 %)".
+- New: "5 more objects are unlike the one class that could tell, at 0.05. One class is too few to call an object
+  unlike every class, so they are not counted here."
+- The counts at 0.05 by contrast (4, 2 -> 0, 1), by grade (Low 6 -> 1) and by release (01 2 -> 1; 04, 05 1 -> 0; 06
+  2 -> 0).
+
 **Judgement calls, to be calibrated.**
 - The word, not the pixels, decides where the speed is read (above). A case's own word counts only where its pixels
   agree with it.
+- `ENOUGH` = 2. The null cannot set it (every rule holds the null under the level); the known objects and the edge of
+  the classes did. Three would change nothing more here (pr44#6 has three).
 
 **Not done.** The labelled set's frame rate still refuses the flyers (60 frames a second against 30, E5): with the word
 their speed is an axis against the KA7 class, but not against the labelled classes. A batch of mixed cameras needs a

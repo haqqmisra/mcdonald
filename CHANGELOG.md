@@ -18,7 +18,20 @@ out by night calls 5 of its 142 aircraft clips unlike it at 0.05 (6 before), 8 o
 drift at a quarter of their width a second, the aircraft at 2.6), and none of the three usable Galileo flyers. The
 standing test's measure G gives the word for the Galileo Project's fixed cameras, and the controls table reads the
 five flyers with it. The class and the flyers' rows of the controls table were made again with this code and wait,
-staged, for the maintainer's word. Method section 142. test_rank 81 checks (65), test_controls 205 (204).
+staged, for the maintainer's word. Method section 142.
+
+### `mcdonald rank`: "unlike every class" needs two classes (RK1, 2026-12-04)
+
+At 0.6.0 two ordinary balloons (AARO PR-006 object 2 and the Middle East Red Balloon) came out unlike every class,
+each judged by the drone class alone: the airplanes and the birds refused them for their width, the helicopters had
+too few tracks of their contrast. "Unlike every class" now needs at least two classes that could tell (or the one class
+of a one-class table, as the standing test's own class of aircraft). An object that one class alone sets apart keeps
+its place and its p-value in the list, and the page counts it apart. Measured on the 0.6.0 table: the labelled tracks
+held out stay under the level (5 of 296 at 0.05, 7 of 314 before), no known object of another kind is called unlike
+every class (2 of 12 before), and on the PURSUE list 1 object of 298 is, not 6. Widening each class's range of widths
+instead freed the balloons too, but let other objects be judged by one class at the edge of its wider range. The
+rank page's counts change and it has three new sentences; no row, rank or p-value moves, and no case report changes.
+Method section 142. test_rank 87 checks (65 at 0.6.1), test_controls 206 (204).
 
 ## 0.6.1 (2026-12-04)
 

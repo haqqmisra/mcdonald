@@ -13,6 +13,8 @@ Drawn populations, no video (docs/method.md section 64):
 - **a camera that stood still** (KA8, method section 142): given `--still-camera` (or the case's own word), a rate read in
   the picture is the rate against the background, unless the pixels show the background moving; a planted speed is
   then told apart, and without the word nothing is read or added;
+- **two classes to say "unlike every class"** (RK1, method section 142): one class alone that sets an object apart is
+  too few; the object keeps its p-value and is counted apart (a one-class table's class is enough);
 - **rows to objects**: a row on another's track is folded into it; the defects (no track, a failed stage, integrity's
   failure, the overlay, a blend, a scene feature, a track not held on its spot, held pictures) each fire on their own
   drawn record and not on a clean one, and a defect is never ranked;
@@ -263,6 +265,46 @@ def test_still_camera():
           f"p {p_word['p']:.3f} ({p_word['axis']})")
     check(p_none["p"] > 0.05 and "rate_scene_w" not in p_none["axes"],
           "without the word its speed is not read, and it is not told apart", f"p {p_none['p']:.3f}")
+
+
+def _object(key, video, ps):
+    """A ranked object as `rank.rank` leaves it, with these p-values (None: the class could not tell)."""
+    o = dict(key=key, video=video, kind="single", defects=[], also=[], stratum=0, release="01", grade="Low",
+             ps={c: dict(p=p, score=1.0) if p is not None else dict(p=None, why="too few") for c, p in ps.items()})
+    o["p_max"], o["nearest"], o["classes_with_power"] = rank.least_unlike(o["ps"])
+    return o
+
+
+def test_two_classes_to_say_unlike_every_class():
+    """RK1 (method section 142): "unlike every class" needs two classes that could tell, or every class of a table with
+    fewer; an object that one class alone sets apart keeps its place and its p-value, and is counted apart."""
+    check(not rank.enough(1, 4) and rank.enough(2, 4) and rank.enough(1, 1) and not rank.enough(0, 1),
+          "two of four classes are enough, one is not; the one class of a one-class table is")
+    cls = ["a", "b", "c", "d"]
+    objs = [_object("one#1", "v1", dict(a=0.02, b=None, c=None, d=None)),      # one class alone, under 0.05
+            _object("two#1", "v2", dict(a=0.02, b=0.04, c=None, d=None)),      # two classes, both under 0.05
+            _object("mix#1", "v3", dict(a=0.02, b=0.30, c=None, d=None))]      # two classes, one of them not
+    objs += [_object(f"o{i}#1", f"w{i}", dict(a=0.5, b=0.6, c=None, d=None)) for i in range(20)]
+    s = rank.summary(dict(objects=objs, classes=cls, edges=[]))
+    lv = s["levels"]["0.05"]
+    check(lv["raw"] == 1 and s["ranked"] == 23, "of three objects under 0.05 against some class, only the one two classes "
+          "set apart is unlike every class; all three keep their p-value", f"{lv['raw']} of {s['ranked']}")
+    check(s["too_few"] == {"n": 1, "le_0.05": 1, "le_0.10": 1} and "one#1" not in lv["bh"] and "one#1" not in lv["by"],
+          "the object one class alone sets apart is counted apart, and never by Benjamini-Hochberg or -Yekutieli", str(s["too_few"]))
+    check(s["by_stratum"]["0"]["le05"] == 1 and s["by_grade"]["Low"]["le05"] == 1, "the counts by contrast and by grade follow")
+    one = [_object(f"k{i}#1", f"u{i}", dict(aircraft=p)) for i, p in enumerate([0.01] + [0.5] * 19)]
+    s1 = rank.summary(dict(objects=one, classes=["aircraft"], edges=[]))
+    check(s1["levels"]["0.05"]["raw"] == 1 and s1["too_few"]["n"] == 0, "against a one-class table (KA7's), its one class is enough")
+    chk = [dict(key="ball#1", source="aaro", cls="balloon", video="x", p_max=0.026, nearest="a", classes_with_power=1,
+                enough=rank.enough(1, 4), ps={}),
+           dict(key="kite#1", source="aaro", cls="kite", video="y", p_max=0.03, nearest="b", classes_with_power=2,
+                enough=rank.enough(2, 4), ps={})]
+    md = rank.markdown(dict(objects=objs, classes=cls, edges=[]), s, dict(own={}, cross={}), chk)
+    check("only where at least 2 classes could tell" in md and "1 more object is unlike the one class that could tell" in md
+          and "1 of them came out unlike every class" in md and "unlike a alone, p = 0.026" in md,
+          "the page says the rule, counts the object apart, and lists a known object one class alone set apart")
+    md1 = rank.markdown(dict(objects=one, classes=["aircraft"], edges=[]), s1, dict(own={}, cross={}), [])
+    check("classes could tell" not in md1 and "one class that could tell" not in md1, "and says nothing of it for a one-class table")
 
 
 def test_objects_and_defects():
