@@ -1,0 +1,191 @@
+
+the exact bound a control's outcome gives (B28)
+  PASS  no false alarm in four negative controls bounds the rate only under 60 %  0 of 4: under 60.2 %
+  PASS  one silent negative control bounds it under 97.5 %  97.5 %
+  PASS  the labelled set's 11 of 286 non-bird clips called (2026-10-19) gives 1.9-6.8 %  1.94-6.78 %
+  PASS  none in 286 bounds a false-alarm rate only under 1.04 % (exact, one-sided 95 %): no count on about 300 tracks shows "under 1 %"  1.04 %
+  PASS  agreement corrected for chance (Cohen's kappa) is lower than raw agreement on a rare call  raw 0.90, kappa 0.62
+
+the controls, judged again from their saved curves (no video)
+  SKIP  sv_bird_distant: D:\a\mcdonald\data\mcdonald\controls\curves\sv_bird_distant.json.gz is not on this computer
+  SKIP  sv_bird_medium: D:\a\mcdonald\data\mcdonald\controls\curves\sv_bird_medium.json.gz is not on this computer
+  SKIP  sv_bird_close: D:\a\mcdonald\data\mcdonald\controls\curves\sv_bird_close.json.gz is not on this computer
+  SKIP  sv_bird_miss: D:\a\mcdonald\data\mcdonald\controls\curves\sv_bird_miss.json.gz is not on this computer
+  SKIP  sv_no_power: D:\a\mcdonald\data\mcdonald\controls\curves\sv_no_power.json.gz is not on this computer
+  SKIP  sv_drone_distant: D:\a\mcdonald\data\mcdonald\controls\curves\sv_drone_distant.json.gz is not on this computer
+  SKIP  sv_drone_close: D:\a\mcdonald\data\mcdonald\controls\curves\sv_drone_close.json.gz is not on this computer
+  SKIP  sv_airplane_distant: D:\a\mcdonald\data\mcdonald\controls\curves\sv_airplane_distant.json.gz is not on this computer
+  SKIP  sv_airplane_medium: D:\a\mcdonald\data\mcdonald\controls\curves\sv_airplane_medium.json.gz is not on this computer
+  SKIP  sv_helicopter_distant: D:\a\mcdonald\data\mcdonald\controls\curves\sv_helicopter_distant.json.gz is not on this computer
+  SKIP  sv_helicopter_close: D:\a\mcdonald\data\mcdonald\controls\curves\sv_helicopter_close.json.gz is not on this computer
+  SKIP  sv_airplane_064: D:\a\mcdonald\data\mcdonald\controls\curves\sv_airplane_064.json.gz is not on this computer
+  SKIP  sv_drone_059: D:\a\mcdonald\data\mcdonald\controls\curves\sv_drone_059.json.gz is not on this computer
+  SKIP  sv_helicopter_043: D:\a\mcdonald\data\mcdonald\controls\curves\sv_helicopter_043.json.gz is not on this computer
+  SKIP  sv_helicopter_024: D:\a\mcdonald\data\mcdonald\controls\curves\sv_helicopter_024.json.gz is not on this computer
+  SKIP  flyer1: D:\a\mcdonald\data\mcdonald\controls\curves\flyer1.json.gz is not on this computer
+  SKIP  flyer2: D:\a\mcdonald\data\mcdonald\controls\curves\flyer2.json.gz is not on this computer
+  SKIP  flyer3: D:\a\mcdonald\data\mcdonald\controls\curves\flyer3.json.gz is not on this computer
+  SKIP  flyer4: D:\a\mcdonald\data\mcdonald\controls\curves\flyer4.json.gz is not on this computer
+  SKIP  flyer5: D:\a\mcdonald\data\mcdonald\controls\curves\flyer5.json.gz is not on this computer
+  SKIP  pr135_flock: D:\a\mcdonald\data\mcdonald\controls\curves\pr135_flock.json.gz is not on this computer
+  SKIP  pr23: D:\a\mcdonald\data\mcdonald\controls\curves\pr23.json.gz is not on this computer
+  SKIP  pr055: D:\a\mcdonald\data\mcdonald\controls\curves\pr055.json.gz is not on this computer
+  SKIP  pr071: D:\a\mcdonald\data\mcdonald\controls\curves\pr071.json.gz is not on this computer
+  SKIP  wa9ony5: D:\a\mcdonald\data\mcdonald\controls\curves\wa9ony5.json.gz is not on this computer
+  SKIP  v054: D:\a\mcdonald\data\mcdonald\controls\curves\v054.json.gz is not on this computer
+  SKIP  v030: D:\a\mcdonald\data\mcdonald\controls\curves\v030.json.gz is not on this computer
+
+the labelled set's sample against the whole-set table
+  SKIP  D:\a\mcdonald\data\mcdonald\controls\svanstrom_tracks.csv is not on this computer
+
+the rates of record: the labelled set's whole-set table (432 tracks)
+  SKIP  D:\a\mcdonald\data\mcdonald\controls\svanstrom_tracks.csv is not on this computer
+
+which golden checks are controls, and which are regressions that follow the tool (B28)
+  PASS  every test_golden check is called a control or a regression  46 checks
+  PASS  every exercise page is called a control or a regression  ['01', '02', '03', '04']
+        controls (21): pr113_two_clicks, wa9ony5_no_beat, wa9ony5_swing, pr016_a_row_of_birds_is_not_symbology, audio_cases, flyover_cases, pr051_zoom_with_no_blank, pr051_scene_path_against_the_data_bar, puerto_rico_k_from_the_data_bar, puerto_rico_lanterns_tau_against_their_range, puerto_rico_lanterns_over_the_doubling, yemen_line_of_sight_against_the_laser, flir1_frame_rate, flir1_zoom_and_release, flir1_readout, flir1_events, flir1_fields, flir1_versions, atflir_navy, svanstrom_helicopter_lights, held_pictures_known_cadences
+        regressions (25): pr144_window, pr144_full, pr058_a_sea_streaked_along_its_motion_and_a_magenta_pointer, pr43_streak_by_motion, pr43_speed_band, checklist_on_the_case_files, the_birds_bands_held_to_their_tracks, projective_held_to_the_jitter, flyer5_wingbeat, galileo_flyers_beat, pr135_flock, pr23_no_bird, pr071_string, pr055_nothing_tied, pr004_companion_and_no_pendulum, pr105_companion_is_not_followed_away, no_pendulum_on_the_birds, nothing_tied_leaves_nothing_in_the_record, channels_cases, pr051_released_track_against_the_scene, flir1_glyphs, pr43_dash_fitted_whole, aaro_blind, pr051_drift_from_the_aircrafts_own_track, exercises
+        the exercise pages: all four answers follow the tool -- they find a change, not an error
+
+the exotica list (T9): one of everything the harness should hold
+        held      a flapping bird, still camera, 60 fps: flyer1, flyer2, flyer3, flyer4, flyer5
+        held      a flock, members out of step: pr135_flock
+        held      a bird of the labelled set, distant (under 5 px), medium and close: sv_bird_distant, sv_bird_medium, sv_bird_close
+        held      a bird the test does not hear (gliding, most likely): sv_bird_miss
+        held      a drone, distant and close: sv_drone_distant, sv_drone_close
+        held      an airplane, distant and medium: sv_airplane_distant, sv_airplane_medium
+        held      a helicopter, distant and close: sv_helicopter_distant, sv_helicopter_close
+        held      an anti-collision strobe's train: v054, v030
+        held      a propeller's line folded into the band: sv_airplane_064 (a candidate, not a finding)
+        held      held pictures' own rhythm heard as a beat (one frame in three held: fps/3): sv_drone_059 (named a bird until 2026-11-13; a cadence in most of its blocks since, the band's top under the rhythm)
+        held      a track that hops over a body wider than the disc (put down to a background crossing behind it until 2026-11-17): sv_helicopter_043 (named a bird until the track's own jitter was read (method section 69))
+        held      a helicopter's own modulation heard in the capped point disc, over the floor: sv_helicopter_024
+        held      a balloon whose payload swings: wa9ony5 (and test_golden's swing)
+        held      an object lost against a hot roof: pr23
+        held      unidentified: a sphere among clouds, an object with a line below it: pr055, pr071
+        held      a track the stage cannot decide (NO POWER): sv_no_power
+        elsewhere a codec's cadence, held pictures (test_golden's held_pictures_known_cadences; no saved beat curve yet)
+        elsewhere sky lanterns (flames), infrared, airborne (test_golden's Puerto Rico lanterns (tau, range); no saved beat curve yet)
+        elsewhere a helicopter hovering, its rotor's held beat (test_drift's Santa Barbara UH-1H; no saved beat curve yet)
+        missing   a balloon with its payload resolved, in the thermal infrared (a sounding-balloon launch filmed in the infrared)
+        missing   a flare: illumination (minutes, under a canopy) and decoy (seconds, falling) (footage with a known flare)
+        missing   an insect near the lens (a clip with the insect known (Galileo flyer 1's insect is a candidate))
+        missing   a gliding or soaring bird, known to glide (the labelled set's misses looked at by eye, or a known glider)
+        missing   a drone with its light at night, and its own flash rate (footage taken for it)
+        missing   a visible-band airplane at night, with ADS-B (aircraft near an airport, filmed for it)
+        missing   an airborne helicopter and aircraft, from the flyers' cameras (expected from the Galileo cameras)
+        missing   a wind farm's obstruction lights, in step (a clip that shows them)
+        missing   a satellite or a star (autokinesis) (a known pass)
+        missing   sea glint; a ship's lights (a clip with a known ship)
+        missing   the sensor's own: fixed-pattern defects, overlay strokes (the codec's and the display's, saved as curves)
+  PASS  every control on the list is in the manifest, and every one in the manifest on it  16 kinds held here, 3 elsewhere, 11 missing
+
+the held-out third: the ledger of looks, and agreement as a difference (B17)
+  PASS  the ledger of looks: date, commit, gates, set, who, what was seen; the look of 2026-10-18 on ffa9f3f entered  8 lines
+  PASS  a difference held out minus tuning, with its interval resampling videos, holds the true difference  12.5 % against 5.0 %, +5.4 to +9.6 points
+
+the Find benchmark's rule (tools/find_bench.py), on a drawn object
+  PASS  a row on the grown box's edge (4 px beyond the label, each way) is on the object
+  PASS  a row a hundredth of a pixel beyond it is not
+  PASS  7 of 10 shared frames on the object is not more than 70 %; 8 of 10 is, and those 8 are its frames on it
+  PASS  a row sharing only 2 frames with the track is not on it, whatever else it does
+  PASS  a point track (a Galileo flyer) is held within 10 px
+  PASS  an object on the third row of a list whose first three are shown is in the shortlist, not first  shortlist, rank 3, shortlist 3
+  PASS  and the first row is said to be on nothing, both scores kept, the object's 20 frames covered
+  PASS  the first row's positions on nothing are counted, the 6 frames of the short untracked object left out  34 positions, 1.0 a frame
+  PASS  the shortlist's positions on nothing add the second row's 3; two rows of the shortlist are on nothing
+  PASS  on the fourth row, under a quarter of the best: below the shortlist
+  PASS  a first row on the object: first, no position on nothing
+  PASS  on no row: how near the nearest row came is said  30.0 px
+  PASS  the held-out third is refused without --holdout-once-at-release; the dev part needs nothing
+  PASS  a judged row held as an object: its gaps filled along a line, a box of at least 3 px either side
+  PASS  a first row on a listed mover is still on no labelled object, and its 34 positions are on the mover  34 on nothing, 34 of them on the mover
+  PASS  the shortlist's second row, elsewhere, stays output on nothing: 3 positions, one row
+  PASS  on the mover's box grown by 4 px (3 + 4 px off) a row is on it; a hundredth of a pixel further it is not
+  PASS  with no list, all output on no labelled object is output on nothing, as before
+
+the judged rows of Find's list on no labelled object (tools/find_bench_movers.tsv)
+  PASS  every judged row is of a development clip: none of the held-out third was looked at  519 rows, 212 clips
+  PASS  each has a verdict of the rule (mover, scenery, cant_tell), who judged it and when, its track whole, and a mover says what it is
+  PASS  the movers are what the benchmark holds besides the labels  62 movers
+
+Find's list made again from a capture (tools/find_replay.py), on a drawn clip
+  PASS  Find lists both drawn movers  2 rows
+  PASS  the capture keeps every raw chain, each peak asked what its frame says of it (none left unasked)  266 chains, 5792 peaks
+  PASS  the list made again is Find's, every field of every row to the bit, its points borrowed from the capture  2 rows
+  PASS  with a pool of two the capture and the list made again are the same, to the bit
+  PASS  written from a file as look's JSON, with what to type to take a row, and read back by the benchmark
+  PASS  beside it the capture's Find time
+  PASS  a change to the order gives another list, and the check says so  first row's velocity +2.0 -> -1.5 px a frame
+
+the standing test of known answers (tools/known_answers.py), on a drawn kit
+  PASS  the kit is read: five objects, one object's three clips in order
+  PASS  one camera alone: the camera that read most (ties: the first by name), all of its readings and no other's
+  PASS  the score part is refused without --release
+  PASS  one object of the score part may be checked, to see the runner work on it (no outcome is read)
+  PASS  the runner's drift: the drawn drifter, two cameras 9 km apart, passes T1 and T2 and is called drifting  drifting, T2 passes
+  PASS  the drawn flier at 63 m/s fails T2: not drifting  not drifting, T2 fails
+  PASS  one camera alone, standing still: the path gate refuses it and drift cannot say
+  PASS  the fitted height and velocity against the truth given  height off by 0.01 %, velocity by 0.02 m/s
+  PASS  the scorecard counts the fliers' and the drifter's verdicts; the unknown is shown and never scored  (0, 2, '')
+  PASS  an object with no rays has no verdict, and is counted as such
+  PASS  one camera: nothing but cannot say, of the two fliers and drifters run; the unknown is not asked
+  PASS  the beat: one clip of three called, so the object has a beat on a clip
+  PASS  two cameras at once: the first clip (the longest track) is the one-camera answer
+  PASS  the speed: 1.04 and 0.70 of the truth, one within 5 %, the steady range's alone 1.04, the fisheye clip left out
+  PASS  the size: one clip of two with a size printed (the other the default spot), 1.29 times the aircraft's
+  PASS  none of 70: under 5.1 % at 95 % (exact)  5.13 %
+  PASS  a run compared with itself: nothing moved
+  PASS  objects dealt to tasks costliest first  [['a'], ['b', 'c', 'd']]
+
+the standing test's measure G: rank on the known objects (tools/known_answers.py), drawn
+  PASS  rank and the runner's matching snippet run on each object's drawn batch  []
+  PASS  each clip's known object is the batch object on the detector's boxes; the one beside it is another object  cam-1_10#1, on 300, others 1
+  PASS  at 60 frames a second against classes filmed at 30, every class has NO POWER, for the frame rate  outside the class's range: fps 60 outside the class's 30-30
+  PASS  with the frame rate let go (a reading, not rank's), the drawn aircraft is least unlike the airplanes  0.8780487804878049
+  PASS  the aircraft's clips: three found, one a defect (added), one with no power, one with power
+  PASS  the aircraft drawn far out: unlike every class, and unlike the airplanes
+  PASS  NO POWER counted class by class with its reason: the 60-fps clip refused by each class for the frame rate, the 30-fps one not  (1, 2, '')
+  PASS  the frame rate let go: both aircraft clips with no defect have power, one unlike every class
+  PASS  the cloud drawn like the birds: power, not unlike every class, least unlike the birds
+  PASS  the scorecard says the frame rate's reading is not rank's answer
+  PASS  a run compared with itself moves nothing; a p-value changed is found  0, 1
+  PASS  --check finds G's file for every object with a clip  []
+  PASS  a step's output is there only with content, and a JSON file only where it parses (a dead node leaves names)
+
+the route in for sets of known objects (tools/known_set.py), on a drawn table
+  PASS  a drawn table read whole: 13 clips of 12 objects, its segment, count, marks and inputs  13 clips, 12 objects
+  PASS  a table that is not whole is refused: a row with no sha256, no rule, no rule for the labels it does not name, a known size with no source, a known number with no tolerance, an order without disagree, no sha256 column
+  PASS  the seal's draw: the same for the same seed, another for another; a third of each class's blocks held; a group held or open whole  {'bird': [False, False, True, False], 'balloon': [True, False, False], 'aircraft': [False, False, False, True]}
+  PASS  the seal file: the table's sha256, the seed, the draw (4 held, 8 open); a second seal refused
+  PASS  a clip of the held part is not pressed without --held; an open one goes on to its video  1 object(s) of the held part (obj01): it is pressed once, for its one reading at a release (--held)
+  PASS  a table changed after its seal is refused  t.tsv has changed since it was sealed on 2026-11-28 (its sha256 is not the seal's): a table is fixed before any run. Put a new set in as a new table
+  PASS  the scorecard by the table's rule: a bird's beat on a bird agrees, on a balloon disagrees; a run's disagreement wins; an object beside the described one does not count; none on it is Find failed; a weak object is not scored  {}
+  PASS  the numbers: within the tolerance plus the truth's error (59 m/s on 50 +- 2 within 20 %; 40 m on 30 within a factor of 1.5); a range given is not scored; no number is said  {'range': {'got': 9000.0, 'truth': 9000.0, 'outcome': 'within'}, 'size': {'got': 40.0, 'truth': 30.0, 'outcome': 'within'}, 'speed': {'got': 59.0, 'truth': 50.0, 'outcome': 'within'}} {'range': {'got': 4000.0, 'truth': 4000.0, 'outcome': 'given'}, 'speed': {'got': None, 'truth': 10.0, 'outcome': 'no number'}}
+  PASS  an object folder not judged is not scored  c05 first object-2 is not judged: `known_set.py judge` lists what is still to judge
+  PASS  the held part: left out of a score of the open part, refused without --read-held-once, read once with it (the reading recorded in the seal file), a second reading refused  exits 0, 2, 0, 2; reading {'when': '2026-12-03T22:53:08+00:00', 'part': 'all', 'by': 'test', 'scorecard_sha256': '353ff4148d413d92c41aa0f14f9c5c3a41b7d830dd7e4acf102524fc71ad96a9'}
+  PASS  judge lists the object folders still to judge, with the row of Find's list each came from  [('c00', 'marked', 'object-1', 'row 2 of 5')]
+  PASS  the one press's commands (method section 46): look over the segment, a mark for row 1 and each row not weak, run --each with the skip and the inputs; a second run marks the table's marks  ['run', 'v.mp4', '--each', 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\tmpkmlsmvui\\p', '--n0', '10', '--n1', '99', '--skip', 'layers,integrity', '--fov', '2.5', '--json']
+  PASS  AARO's table: its rule gives tools/aaro_blind.py's verdict of record on 11 labels and 14 classes, and its seal fixes the table (17 videos of 16 cases) and holds nothing back (every case was read on 2026-11-07)  []
+
+the standing test's own class of aircraft (KA7, tools/known_answers.py --make-class, --class), drawn
+  PASS  G's records and matches made for every drawn object (the real rank command and the runner's snippet)  []
+  PASS  --make-class: the set part's 47 single aircraft clips with no defect are the class, by night; the two clouds are checks; the defect is kept and marked  {'rows': 50, 'usable': 47, 'nights': 12, 'missing': [], 'checks': 2, 'marked': 1, 'median_contrast': 40.0, 'made': []}
+  PASS  the table keeps every axis exactly as G measured it, under a header that says it is private
+  PASS  the class is never made from the score part: --part score, an --only of it and the function itself refuse  [True, True, True]
+  PASS  the class step ran `rank --records` against the table and the held-out reading on every object  17, {'air00': '0', 'air01': '0', 'air02': '0', 'air03': '0', 'air04': '0', 'air05': '0', 'air06': '0', 'air07': '0', 'air08': '0', 'air09': '0', 'air10': '0', 'air11': '0', 'cloud0': '0', 'cloud1': '0', 'like': '0', 'far': '0', 'slow': '0'}
+  PASS  on the set part the held-out reading leaves the object's own night (its 4 clips) out of the class  24 -> 22
+  PASS  on a night the class does not hold (the score part) rank's own answer and the held-out reading are the same  [(0.9166666666666666, 0.9166666666666666), (0.041666666666666664, 0.041666666666666664), (None, None)]
+  PASS  an aircraft drawn like the class is not unlike it; one drawn far out is, by the measure planted; one at 30 frames a second has NO POWER for the frame rate  0.9166666666666666, 0.041666666666666664 (light_over_bg), outside the class's range: fps 30 outside the clas
+  PASS  the clouds drawn apart are unlike the aircraft, held out by night  [0.043478260869565216, 0.043478260869565216]
+  PASS  rank's page names the class and its checks in words
+  PASS  the scorecard counts the set part's held-out reading: 47 single aircraft clips, both clouds unlike the class  (2, 46)
+  PASS  on the score part: the far one unlike the class, the 30-frame one with no power, rank's answer the held-out one  (1, 2)
+  PASS  --check asks for the class step's file only with --class; --compare finds a moved class p-value  [], ['obj\\like\\g\\known_class.json'], [], 0, 1
+
+the rotor sentence's count: the table of record's
+  SKIP  D:\a\mcdonald\data\mcdonald\controls's table and set are not on this computer
+
+95 PASS, 0 FAIL, 30 SKIP
+ALL PASS (30 skipped: sv_bird_distant, sv_bird_medium, sv_bird_close, sv_bird_miss, sv_no_power, sv_drone_distant, sv_drone_close, sv_airplane_distant, sv_airplane_medium, sv_helicopter_distant, sv_helicopter_close, sv_airplane_064, sv_drone_059, sv_helicopter_043, sv_helicopter_024, flyer1, flyer2, flyer3, flyer4, flyer5, pr135_flock, pr23, pr055, pr071, wa9ony5, v054, v030, the whole-set table, the rates of record, the rotor sentence's count)
