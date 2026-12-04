@@ -108,8 +108,18 @@ Tests on that tree:
   PASS, job 83287; golden 317, job 83286; all four exercise pages pass.
 - Cannon's lanes (ffmpeg 9.0.2, run 20261204-115706, before the last creation-time change) pass but for test_gpu's
   usual stand-in check; test_redact 126 passes there on the final code (job 66149289).
-- Mac and Windows CI: 2643de4 pushed to macos-ci and windows-ci (results in the session's report and in the ci-logs
-  branch, watched by sha).
+- Mac and Windows CI: runs 142/143 on 2643de4 FAILED test_capture, test_redact and test_gui on both runners, all
+  from ffmpeg 9.1 (Homebrew's, gyan.dev's) or Windows. 865e42c fixes them:
+  - capture: ffmpeg 9.1 takes `-thread_queue_size` for an output only and refuses a command that gives it before an
+    input, so nothing was recorded; `capture.input_queue()` asks ffmpeg once;
+  - the window: "saves to <folder>" under the right column is a FolderLabel, which wraps after "\" as Qt already does
+    after "/" (a Windows temp folder widened the column past the window; the redaction card's width check caught it);
+  - test_redact on Windows printed "⚠" into a cp1252 log (its main guard and test_capture's now write UTF-8, as
+    test_cli's does); on the Mac, 9.1's AAC encoder does not end on a 7-byte frame, so the check counts the frames
+    too small for the tone from the file.
+  Runs 144 (macOS) and 145 (Windows) on 865e42c PASS every suite (test_gui 931 and 880, test_capture 79, test_redact
+  126). arthur's release test of 865e42c was queued behind other sessions' arrays at 23:10 UTC (run
+  20261204-161557-rel-0.6.1-865e42c).
 
 Left, Jacob's: look at the window on rel-0.6.1 (`cd /hugespace/models/mcdonald-rel061; PYTHONPATH=$PWD/src python3
 -m mcdonald.gui`); if he releases on another day, move the date in the four places (as 8942b54 did); the tag, main
