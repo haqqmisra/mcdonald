@@ -1,0 +1,13 @@
+
+clip: opening without extracting
+  PASS  it knows the clip without having extracted a frame  30000/1001 fps
+  PASS  and says nothing is extracted yet
+  PASS  asked to stop, it stops, and is not fooled afterwards
+  PASS  left alone, it extracts the window  20 frames
+  PASS  under their absolute frame numbers, and no others
+  PASS  and the ordinary way of opening it finds them there
+  PASS  a window whose ends are on disk but not all between is not taken for extracted  6 of 20 from its start
+  PASS  and extracting it fills the gap
+  FAIL  asked to stop while ffmpeg writes, with a shim in front of it (on Windows one that starts ffmpeg as a child, as Chocolatey's does): it is back within 3 s, and nothing writes a frame afterwards  stopped at 12 frames, back 19.53 s later with 600, 600 1.5 s after that
+
+1 FAILED: asked to stop while ffmpeg writes, with a shim in front of it (on Windows one that starts ffmpeg as a child, as Chocolatey's does): it is back within 3 s, and nothing writes a frame afterwards

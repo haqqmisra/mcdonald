@@ -1,0 +1,2 @@
+wg1_parts 24 s
+test_gui 581 s
