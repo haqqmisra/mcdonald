@@ -128,6 +128,8 @@ def main():
             return 1
         res = env["results"]
         red = Path(res["output"])
+        check("✓ Redaction successful. Pixels inside the boxes are black, pixels outside are original." in err,
+              "it says the window's sentence first: the redaction successful", err[-300:])
         rec = json.loads(next(Path(td / "out").glob("*_redaction.json")).read_text())
         check(red.exists() and red.suffix == ".mp4", "the redacted copy is written beside its record", red.name)
         check(rec.get("drawn_by") == "drawbox", "8-bit YUV: the boxes drawn by ffmpeg's drawbox, in one pass",
@@ -188,6 +190,8 @@ def main():
         env = as_json(out)
         check(rc == 0 and env is not None, "the command ran", f"exit {rc}: {err[-300:]}")
         red2 = Path(env["results"]["output"])
+        check("✓ Redaction successful." in err, "a mute in place still counts as successful: only its span's frames replaced",
+              err[-300:])
         m = json.loads(next(Path(td / "mute").glob("*_redaction.json")).read_text())["mutes"][0]
         x, y = samples(src), samples(red2)
         rate = 48000
@@ -226,6 +230,11 @@ def main():
               and "decoder's own noise" not in said_out,
               "a sound encoded again with the span silenced is said to be encoded again, not decoder noise",
               f"{r.get('coded_frames_replaced_outside_mutes')} frames away from the span")
+        check(said_out.startswith("⚠ The copy differs"), "and the check of that copy, given the record, says first that it "
+              "differs in more than the boxes", said_out[:120])
+        rc, said_out, _ = mcdonald("redact", "--check", src, again)
+        check("Redaction successful" not in said_out and "⚠" not in said_out,
+              "without the record (no boxes known) the check gives no verdict line, only what it found", said_out[:120])
 
         rc, out, err = mcdonald("redact", src, "--mute", "1.0-1.5", "--out", td / "mute_only", "--json")
         env = as_json(out)
@@ -234,6 +243,8 @@ def main():
               and env["results"]["every_frame_at_its_time"],
               "with no box, the picture's coded frames are the original's, byte for byte, each at its time",
               f"exit {rc}: {err[-200:]}" if rc else "")
+        check("✓ Redaction successful. Every pixel is original." in err,
+              "and with no box it says every pixel is original, not that boxes are black", err[-300:])
 
         print("\nsilent AAC frames")
         ok = True

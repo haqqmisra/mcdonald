@@ -38,8 +38,11 @@ with the copy: they name files alone, never their folders, and what the file car
 gives what was redacted in the person's own words (`--note`, the card's box), each file's SHA-256, the boxes, what was
 left out, the check and the tools. `--viewing-copy` (the card's tick, ticked to start with) also writes a smaller H.264
 copy that ordinary players play, each frame at its time, labelled as a viewing copy, since the lossless copy (High
-4:4:4 Predictive) may not play in the players built into Windows and macOS. The card's conclusion for a video with no
-sound now reads "every pixel and each frame's time are the original's". test_redact 71 checks, drive_redact 40.
+4:4:4 Predictive) may not play in the players built into Windows and macOS. The card's conclusion, and the note's
+first line, is Jacob's: "Redaction successful. Pixels inside the boxes are black, pixels outside are original." (with
+no box, "Every pixel is original"); `mcdonald redact` prints it first too, and `--check` does when `--record` gives the
+boxes. A sound muted in place counts as kept, when only the coded frames over its span were replaced. The card's button
+is "View the files" and its label "Metadata in the file, tick to remove:". test_redact 76 checks, drive_redact 40.
 
 ## 0.6.0 (2026-12-02)
 

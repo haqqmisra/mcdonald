@@ -1191,12 +1191,17 @@ def concluded(f):
     sentence is Jacob's (2026-12-03); it is said only when every frame's time, the sound and the other streams are the
     original's too, and the check's lines under it say so one by one."""
     pic = f.get("picture") or {}
-    sound_kept = all(s.get("coded_frames_identical") for s in f.get("sound", []))
+    # a sound is kept when its coded frames are the original's, or muted in place: only the frames over a muted span
+    # replaced (the decoded samples beside it may still differ by AAC's noise substitution, which draws new noise)
+    sound_kept = all(s.get("coded_frames_identical") or s.get("coded_frames_replaced_outside_mutes") == 0
+                     for s in f.get("sound", []))
     others_kept = all(o["state"] != "changed" for o in f.get("other_streams", []))
+    black = pic.get("share_black_inside_boxes")          # None: no box (a redaction of the sound or the tags alone)
     ok = bool(f.get("every_frame_at_its_time") and pic.get("pixels_changed_outside_boxes") == 0
-              and pic.get("share_black_inside_boxes") == 1.0 and sound_kept and others_kept and not f.get("tags_changed"))
+              and black in (1.0, None) and sound_kept and others_kept and not f.get("tags_changed"))
     if ok:
-        return True, "Redaction successful. Pixels inside the boxes are black, pixels outside are original."
+        return True, ("Redaction successful. Pixels inside the boxes are black, pixels outside are original."
+                      if black is not None else "Redaction successful. Every pixel is original.")
     return False, "The copy differs from the original in more than the boxes. Read what the check found, below."
 
 
@@ -1340,6 +1345,9 @@ def main():
                 if "track" in spec and not Path(spec["track"]).exists():
                     spec["track"] = str(Path(args.record).parent / Path(spec["track"]).name)
             found = check(a, b, record)
+            if record:                                    # the boxes known: the window's sentence first (Jacob)
+                ok, first = concluded(found.fields)
+                print(("✓ " if ok else "⚠ ") + first)
             print(f"{b.name} against {Path(a).name}:")
             for ln in said(found.fields):
                 print("  " + ln)
@@ -1389,6 +1397,8 @@ def main():
             npath.write_text(note_text(rec), encoding="utf-8")
             found.files += [str(out), str(rpath), str(npath)] + ([str(view)] if args.viewing_copy else [])
             found.fields = dict(found.fields, output=str(out))
+            ok, first = concluded(found.fields)           # the window's sentence first, as SI 2 option 2 says (Jacob)
+            print(("✓ " if ok else "⚠ ") + first)
             print(f"{out.name}: {rec['frames']} frames, " + ("the picture copied as it was coded" if rec["codec"] == "copy"
                   else f"{rec['frames_with_boxes']} with a box, {rec['codec']} lossless"))
             for ln in said(found.fields):

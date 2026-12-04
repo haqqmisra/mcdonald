@@ -10,6 +10,7 @@
 # final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP).
 # test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 921 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82096, 2026-12-03).
 # test_redact 71 and test_gui 929: the card's ticks for what to leave out, its note and its viewing copy (--drop place/tags/chapters/tag:NAME, --note, --viewing-copy); test_measurement 855 and test_phone 62 are 6314fb0's ffmpeg 8/9 checks, not counted then (job 82116, 2026-12-03: 35 suites, 5,589 PASS and 2 SKIP).
+# test_redact 76: the command prints the card's sentence first, a mute in place counts as kept, and --check gives the verdict only with --record (run on its own, 2026-12-03; the next full job confirms it).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -33,7 +34,7 @@ test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	65	0
-test_redact	71	0
+test_redact	76	0
 test_reduction	809	0
 test_satellites	128	0
 test_share	32	0

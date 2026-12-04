@@ -17646,8 +17646,15 @@ Information 2, which walks a person who redacts in a presentation program throug
   copy's time, turned upright, the sound copied (AAC where MP4 does not take it); its comment tag and its name say it
   is a viewing copy, smaller and not exact. On flyer 1: 7.2 MB, beside the lossless copy's 70.3 MB. A viewing copy left
   from an earlier redaction is removed when a new one is made without, since it would not match.
-- *Words.* The card's conclusion for a video with no sound read "every pixel, each frame's time are the original's";
-  it is now "every pixel and each frame's time are" (`redact.concluded`, shared by the card and the note).
+- *Words* (Jacob, 2026-12-03). The conclusion (`redact.concluded`, shared by the card, the note and the command) is
+  "Redaction successful. Pixels inside the boxes are black, pixels outside are original.", or "Every pixel is
+  original." with no box (a redaction of the sound or the tags alone). It is said only when every frame keeps its
+  time, no pixel outside the boxes changed, the boxes are all black, every other stream and tag is kept (or left out
+  as asked), and each sound is kept or muted in place: only the coded frames over a muted span replaced, since AAC's
+  noise substitution draws new noise in the decoded samples beside an edit. `mcdonald redact` prints it above the
+  check's lines, so SI 2's option 2 and the card name the same words; `--check` prints it only with `--record`, since
+  without the boxes an unchanged copy is no redaction. The card's button is "View the files", its label above the
+  ticks "Metadata in the file, tick to remove:".
 
 test_redact holds these with 17 more checks (71): a file with a place, a title, a time and a chapter; `--drop place`,
 `tag:title` and `chapters` leave out those and nothing else; the check still finds only the boxes changed; the record
