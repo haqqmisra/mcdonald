@@ -17923,13 +17923,60 @@ no frequency and no level.
   `--mute all` and `--mute 1-1.5` each leave the sound as the record says on every AAC-LC file tried: the tone alone
   with 2.5e-8 besides, in sound written by Vireo Ears, Twitter-vork, Google's and ETI's tools and three unnamed ones.
   HE-AAC is refused, and the PCM file takes both.
-- *Not the sound's, and not fixed here* (the check is right that these copies differ; the picture's and the tags'
-  side of `redact`, for the maintainer). A picture that starts at a time that is not a whole millisecond comes back
-  with every frame up to half a millisecond off, and the check says "only 0 at their own time": the MP4 muxer writes
-  the start as an edit in its 1-ms movie timescale (a Twitter file's 9028/90000 s became 0.1 s; any file made without
-  an edit list and with B-frames does it). A `creation_time` of zero (1970) is not written to the copy, and is called
-  a changed tag. A QuickTime file's `com.apple.quicktime.*` keys and `keywords` are not carried, and are called
-  changed tags.
+- *Not the sound's: what the MP4 writer changed on its own, fixed 2026-12-04* (the maintainer: "fix the three
+  copy-differs cases first"). The check was right that these copies differed, so the card said "The copy differs" for
+  any redaction of such a file. Each now ends in "Redaction successful" (fs063, fs081, fs022), and test_redact holds
+  each on a drawn file:
+  - *A picture that starts off a whole millisecond.* The copy came back with every frame up to half a millisecond
+    off ("only 0 at their own time"). A file with B-frames and no edit list starts its picture after its sound: a
+    Twitter file's at 9028/90000 s. The copy, with no B-frames, needs an empty edit for that start, and the MP4 writer
+    times edits on its movie clock, 1 ms by default, so 9028/90000 s became 0.1 s. `mp4_clock` now sets the movie's
+    clock (`-movie_timescale`, beside `-video_track_timescale`) so that every stream's start is a whole number of its
+    ticks: the least common multiple of 1000 and the starts' denominators (45000 for fs063), in the copy and in the
+    viewing copy. A copy with no box (the picture copied as coded) moved the same way, and is fixed the same way. The
+    picture's own clock, tried first, is not enough: on Cannon's ffmpeg 9.0.2 a sound that starts at 22976/48000 s
+    then moved by a fraction of a sample (1/15360 s is 3.125 samples), and test_redact's late sound failed there,
+    though not on arthur's ffmpeg 7.1.5. Of the field set's 94 files two have a stream that starts after 0 (fs056,
+    fs063); the others keep the default clock. Any ffmpeg command meant to keep each frame's time in MP4 needs both
+    options when a stream starts late.
+  - *A creation time of exactly 1970-01-01T00:00:00* (QuickTime's 2082844800; fs081, an old Lavf file). ffmpeg's MP4
+    writer stores times in whole seconds and takes that one as none, writing 0, which a reader takes as no time at
+    all: the copy lost its tag. No `-metadata` value gets it written. `keep_created` writes it into the copy's movie,
+    track and media header boxes after ffmpeg, in place, where ffmpeg wrote 0, as `--mute` writes its frames. It is
+    not written when the tag is left out (`--drop tag:creation_time`, `tags`).
+  - *QuickTime's keys* (`com.apple.quicktime.*`, `keywords`; fs022, from Final Cut). ffmpeg writes a file's tags as
+    such keys (`mdta`) only with `-movflags use_metadata_tags`, and without it leaves out the ones it has no other
+    place for. `stores_keys` reads whether the original keeps its tags so (a `keys` box in its movie's `meta`), and
+    only then is the option given. An ordinary MP4's tags stay where players read them (iTunes-style `ilst`), not
+    made keys. With the option, ffmpeg writes every tag as a key, the creation time too, which is also in the header
+    boxes; ffmpeg 7's reader gives it once, but ffmpeg 9's gives both values, and on Cannon's 9.0.2 the check called
+    fs022's creation time changed. So a time the original holds in its header boxes alone (its key names, read by
+    `key_names`, have no creation_time) is kept out of the keys (`-metadata creation_time=`) and written into the
+    header boxes after ffmpeg by `keep_created`, as for 1970; a time the original holds as a key stays a key, in the
+    key's own form ("…10Z", where the header boxes read back "…10.000000Z"). One difference remains that the check, reading tags
+    as ffprobe does, cannot see: fs022's title was also a QuickTime text item (`©nam` in `udta`), and in the copy it
+    is a key named `title` instead, because ffmpeg writes no text items when it writes keys. A player that reads only
+    `©nam` would show no title there; the com.apple.quicktime.* keys, the title among them, are as they were.
+  - *Two more, found redacting the whole field set again.* (1) *A WMV* (the Navy's GIMBAL and GOFAST files, fs006
+    and fs007). Its copy was lossless H.264 in WMV's ASF container, which keeps no time for an H.264 frame, so the
+    check could not read the copy ("a frame has no time stamp"). H.264 and H.265 copies now go into Matroska wherever
+    the original's container is not one that keeps their frames' times (`TIMED`: MP4, MOV, Matroska, MPEG-TS). ASF's
+    clock is 1 ms, as Matroska's is, so every frame keeps its time. Matroska writes tag names in capitals (WMV's
+    `IsVBR` comes back `ISVBR`), so the check now compares tag names whatever their case. (2) *A picture of odd
+    height* in 4:2:0 (a 1956 film's 320 x 241, fs085), which x264 and x265 refuse ("Invalid argument"). Such a picture
+    is now copied in FFV1. From an MP4, an FFV1 copy goes into QuickTime (`.mov`), which keeps the original's clock
+    (1/30 s here; Matroska's 1 ms would move the frames) and takes `--mute` in place; before, it went into Matroska.
+  - *The field set again, on the final code* (all 94 files, 2026-12-04; a box with a viewing copy, and for each MP4
+    and MOV a mute of 1-2 s with no box: 183 redactions). 178 end in "Redaction successful". Four are refused, as
+    they should be: two files whose own frames carry no time stamps (fs004, an MPEG program stream; fs078, an AVI),
+    an MP3 with no picture (fs093), and a mute of HE-AAC sound (fs066), which `--mute` does not write. One differs:
+    fs054 (NBC News) gives 98 pairs of its frames one time stamp each. A copy cannot keep two frames at one time, so
+    the check rightly finds only 763 of 2,082 frames at their own time; that is the original's fault, not fixed here.
+  - *Two versions of ffmpeg.* test_redact (126) passes on arthur's ffmpeg 7.1.5 and on Cannon's 9.0.2, and fs022,
+    fs056, fs063 and fs081 end in "Redaction successful" on both. The two differ where these fixes touch them: ffmpeg
+    9 keeps fs063's late start even on the 1-ms clock (the fault was 7's), and only 9 reads a creation time written
+    both as a key and in the header boxes as two values. Each check was seen to fail with its fix taken out, on the
+    version where the fault shows.
 - *The record and the words.* A mute's record says `how` ("tone"), `tone_s`, `tone_hz`, `tone_db`, `tone_quiet_db`
   and `frames_silent`. The note says "Sound covered by a tone of 1,008 Hz at -20 dB relative to full scale: ...". The
   check says "From 0.981 to 1.515 s it holds only the tone (1,008 Hz)." or "... it is silent.", and the conclusion

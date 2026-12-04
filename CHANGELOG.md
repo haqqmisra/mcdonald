@@ -70,6 +70,28 @@ silence, whose frames were a byte smaller than the silent frame it wrote. test_r
 (`--check` had ignored `--box`); the card asks "Describe what was redacted, for the note released with the copy:"
 (the maintainer, 2026-12-04). test_redact 117.
 
+Three files of the field set showed the MP4 writer changing a copy on its own, so the card said "The copy differs"
+for any redaction of them. All three are fixed (the maintainer, 2026-12-04):
+- **A picture that starts off a whole millisecond** (Twitter's files, and any file with B-frames and no edit list):
+  every frame came back up to half a millisecond off. The writer timed the picture's late start on a 1-ms clock; the
+  copy now uses a clock on which every stream's start is exact (`-movie_timescale`). The viewing copy is fixed the
+  same way.
+- **A creation time of exactly 1970-01-01T00:00:00**: ffmpeg takes it as none and wrote none. It is now written into
+  the copy's headers after ffmpeg, unless it is left out.
+- **A QuickTime file's own keys** (`com.apple.quicktime.*`, `keywords`, as Final Cut writes them): left out before,
+  now carried as keys, with the creation time where the original kept it (ffmpeg would also write it as a key, which
+  ffmpeg 9 reads back as two values). An ordinary MP4's tags stay as players read them.
+- **Two more, found redacting the whole field set again.** A WMV (the Navy's GIMBAL and GOFAST files): its copy
+  could not be checked, because WMV's container keeps no time for the lossless H.264 picture. Such a copy now goes
+  into Matroska (`.mkv`), and the check compares tag names whatever their case, as Matroska writes them in capitals.
+  A picture of odd height (a 1956 film's 320 x 241), which the H.264 encoder refuses: it is now copied in FFV1, and
+  from an MP4 into QuickTime (`.mov`), which keeps each frame's time where Matroska would round it to the millisecond.
+
+Redacted again with these fixes, the field set's 94 files gave 178 successful redactions of 183. Four were refused,
+as they should be: two files whose frames carry no time stamps, an MP3, and HE-AAC sound for `--mute`. One copy
+differs because its original gives 98 pairs of frames one time stamp each, which no copy can keep. test_redact 126
+checks, passing on ffmpeg 7.1 and 9.0.
+
 ## Unreleased: `mcdonald capture` records a camera and a microphone (branch `capture`, 2026-12-02)
 
 A recording can now be made with the package itself, and measured like any other file. `mcdonald capture` records a

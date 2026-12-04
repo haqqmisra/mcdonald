@@ -38,6 +38,14 @@ sound and frames bear the marks of a presentation's video export (the `mcdonald 
   it does not know is refused (Jacob, 2026-12-03, for the window's ticks);
 - the record and the note (`_redaction_note.txt`) can go out with the copy: files by name only, what was left out and
   what is kept named without its values, the person's own words on what was redacted, and each file's SHA-256;
+- the MP4 writer changes nothing on its own (three of the field set's files, 2026-12-04): a picture that starts off a
+  whole millisecond (B-frames with no edit list, as Twitter's files) keeps every frame's time, on a movie clock that
+  holds every stream's start exactly (a sound that starts late too, on ffmpeg 9); a creation time of exactly
+  1970-01-01T00:00:00 is carried, though ffmpeg writes it as none; and a QuickTime file's keys (com.apple.quicktime.*,
+  keywords) are carried as keys, an ordinary MP4's tags left as they are; a WMV's copy goes into Matroska, whose times a
+  check can read (ASF keeps none for an H.264 frame), its tags the same though Matroska names them in capitals; a
+  picture of odd height in 4:2:0 is copied in FFV1, in QuickTime when the original is an MP4 (Matroska's 1-ms clock
+  would move its frames);
 - `--viewing-copy` writes a smaller H.264 copy (High profile, 4:2:0) of the redacted copy, every frame at its time,
   labelled as a viewing copy; without it, a viewing copy left from an earlier redaction is removed;
 - `--check` says when a copy is not frame for frame (another rate), when pixels changed outside the boxes (a lossy
@@ -664,6 +672,127 @@ def main():
                   f"{what}: every frame at its own time, every pixel outside the box kept",
                   f"exit {rc}: {err[-200:]}" if rc else f"{len(times(red4))} frames")
 
+        print("\nwhat the MP4 writer would change on its own (three of the field set's files, 2026-12-04)")
+        # a picture that starts after its sound by a time that is not a whole millisecond: B-frames in a file with no
+        # edit list (Twitter's files: 9028/90000 s), which an edit on the writer's 1-ms movie clock moved to 0.1 s
+        late = td / "late_start.mp4"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=2", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=2", "-c:v", "libx264", "-bf", "2", "-c:a", "aac",
+           "-use_editlist", "0", "-video_track_timescale", "90000", late)
+        first = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_pts",
+                                "-of", "csv=p=0", str(late)], capture_output=True, text=True).stdout.strip()
+        rc, out, err = mcdonald("redact", late, "--box", "10,10,40,20", "--viewing-copy", "--out", td / "late",
+                                "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_late = Path(r.get("output", td / "none"))
+        vc = next(iter((td / "late").glob("*_viewing_copy.mp4")), td / "none")
+        check(rc == 0 and int(first or 0) % 90 != 0 and times(late) == times(red_late)
+              and r.get("every_frame_at_its_time") and times(vc) == times(late),
+              "a picture that starts off a whole millisecond (B-frames, no edit list): every frame of the copy and of "
+              "the viewing copy at its own time, on a movie clock that holds every stream's start exactly",
+              f"first at {first}/90000 s")
+        rc, out, err = mcdonald("redact", late, "--mute", "0.5-1", "--out", td / "late_mute", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        check(rc == 0 and times(late) == times(Path(r.get("output", td / "none"))) and r.get("every_frame_at_its_time"),
+              "... and so with no box, the picture copied as it was coded", f"exit {rc}: {err[-160:]}" if rc else "")
+
+        # a creation time of exactly 1970-01-01T00:00:00, which ffmpeg's MP4 writer takes as none (fs081): stamped
+        # here into every header box by hand, as such a file carries it
+        stamped = td / "stamped_1970.mp4"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-c:v", "libx264", stamped)
+        _stamp_1970(stamped)
+        tag = lambda f: (R.probe(f)["format"].get("tags") or {}).get("creation_time")
+        rc, out, err = mcdonald("redact", stamped, "--box", "10,10,40,20", "--out", td / "stamped", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_st = Path(r.get("output", td / "none"))
+        check(tag(stamped) == "1970-01-01T00:00:00.000000Z" and rc == 0 and tag(red_st) == tag(stamped)
+              and r.get("tags_changed") == [],
+              "a creation time of 1970-01-01T00:00:00 is carried (written into the copy's header boxes after ffmpeg, "
+              "which writes it as none)", f"{tag(stamped)} -> {tag(red_st)}; changed {r.get('tags_changed')}")
+        rc, out, err = mcdonald("redact", stamped, "--box", "10,10,40,20", "--drop", "tag:creation_time",
+                                "--out", td / "stamped_out", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        check(rc == 0 and tag(Path(r.get("output", td / "none"))) is None and r.get("tags_changed") == [],
+              "... and left out when asked, not written back", f"exit {rc}")
+
+        # QuickTime's keys (com.apple.quicktime.*, keywords: Final Cut's, fs022), which ffmpeg writes only when asked
+        keyed, plain_tags = td / "keyed.mov", td / "plain_tags.mp4"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-c:v", "libx264", "-metadata",
+           "com.apple.quicktime.title=A drawn clip", "-metadata", "keywords=drawn, test", "-metadata",
+           "title=A drawn clip", "-metadata", "creation_time=2026-02-09T21:20:10Z", "-movflags", "+use_metadata_tags",
+           keyed)
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-c:v", "libx264", "-metadata",
+           "title=A drawn clip", plain_tags)
+        keys_of = lambda f: (R.probe(f)["format"].get("tags") or {})
+        rc, out, err = mcdonald("redact", keyed, "--box", "10,10,40,20", "--out", td / "keyed", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_k = Path(r.get("output", td / "none"))
+        check(R.stores_keys(keyed) and rc == 0 and r.get("tags_changed") == [] and R.stores_keys(red_k)
+              and keys_of(red_k).get("com.apple.quicktime.title") == "A drawn clip"
+              and keys_of(red_k).get("keywords") == "drawn, test"
+              and keys_of(red_k).get("creation_time") == keys_of(keyed).get("creation_time")
+              and "2026-02-09T21:20:10" in (keys_of(keyed).get("creation_time") or ""),   # ffmpeg 9 reads two values
+              "a QuickTime file that keeps its tags as keys: every key carried, as keys, and its creation time once "
+              "(written as a key, it stays one)", f"{sorted(keys_of(red_k))}; {keys_of(red_k).get('creation_time')}")
+        # as Final Cut writes them (fs022): keys, and the creation time in the header boxes alone, which ffmpeg would
+        # write as a key too, and ffmpeg 9 then read back twice
+        boxed = td / "keyed_time_in_boxes.mov"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-c:v", "libx264", "-metadata",
+           "com.apple.quicktime.title=A drawn clip", "-movflags", "+use_metadata_tags", boxed)
+        _stamp_1970(boxed, 2082844800 + 1770672010)               # 2026-02-09T21:20:10Z
+        rc, out, err = mcdonald("redact", boxed, "--box", "10,10,40,20", "--out", td / "boxed", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_b = Path(r.get("output", td / "none"))
+        check(keys_of(boxed).get("creation_time") == "2026-02-09T21:20:10.000000Z" and "creation_time" not in
+              (R.key_names(boxed) or {"creation_time"}) and rc == 0 and r.get("tags_changed") == []
+              and keys_of(red_b).get("creation_time") == keys_of(boxed).get("creation_time")
+              and "creation_time" not in (R.key_names(red_b) or {"creation_time"})
+              and keys_of(red_b).get("com.apple.quicktime.title") == "A drawn clip",
+              "... and one whose creation time is in its header boxes alone keeps it there, not made a key as well "
+              "(which ffmpeg 9 reads back as two values)",
+              f"{keys_of(boxed).get('creation_time')} -> {keys_of(red_b).get('creation_time')}; "
+              f"keys {sorted(R.key_names(red_b) or [])}")
+        rc, out, err = mcdonald("redact", plain_tags, "--box", "10,10,40,20", "--out", td / "plain_tags", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_p = Path(r.get("output", td / "none"))
+        check(not R.stores_keys(plain_tags) and rc == 0 and not R.stores_keys(red_p) and r.get("tags_changed") == []
+              and keys_of(red_p).get("title") == "A drawn clip",
+              "... while an ordinary MP4's tags stay where players read them, not made keys", f"exit {rc}")
+
+        # a WMV (the Navy's GIMBAL and GOFAST files are): its container keeps no time for an H.264 frame, so the copy
+        # goes into Matroska, as FFV1's does
+        wmv = td / "navy_like.wmv"
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=44100:duration=1", "-c:v", "wmv2", "-c:a", "wmav2", "-metadata",
+           "comment=A drawn clip", wmv)
+        rc, out, err = mcdonald("redact", wmv, "--box", "10,10,40,20", "--out", td / "wmv", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_w = Path(r.get("output", td / "none"))
+        check(rc == 0 and red_w.suffix == ".mkv" and r.get("every_frame_at_its_time") and times(red_w) == times(wmv)
+              and r.get("picture", {}).get("pixels_changed_outside_boxes") == 0 and r.get("tags_changed") == []
+              and "COMMENT" in (R.probe(red_w)["format"].get("tags") or {}),
+              "a WMV's copy goes into Matroska, which keeps each frame's time, and is checked like any other; its "
+              "tags, which Matroska names in capitals, are the same tags",
+              f"exit {rc}: {err[-160:]}" if rc else f"{red_w.name}; changed {r.get('tags_changed')}")
+
+        # a picture of odd height in 4:2:0 (a 1956 film's 320 x 241, fs085), which x264 and x265 refuse; from an MP4
+        # with sound, as that film is, so the copy is QuickTime, which keeps the 1/30-s clock and takes --mute in place
+        odd = td / "odd_height.mp4"                  # testsrc keeps an odd height; testsrc2 rounds it to even
+        ff("-f", "lavfi", "-i", "testsrc=size=160x121:rate=30:duration=2", "-f", "lavfi", "-i",
+           "sine=frequency=440:sample_rate=48000:duration=2", "-pix_fmt", "yuv420p", "-c:v", "mpeg4",
+           "-video_track_timescale", "30", "-c:a", "aac", odd)
+        rc, out, err = mcdonald("redact", odd, "--box", "10,10,40,20", "--mute", "0.5-1", "--out", td / "odd", "--json")
+        r = (as_json(out) or {}).get("results", {})
+        red_o = Path(r.get("output", td / "none"))
+        check(rc == 0 and R.main_video(R.probe(odd)).get("height") == 121 and red_o.suffix == ".mov"
+              and r.get("every_frame_at_its_time") and times(red_o) == times(odd)
+              and r.get("picture", {}).get("pixels_changed_outside_boxes") == 0
+              and R.main_video(R.probe(red_o)).get("codec_name") == "ffv1" and r.get("tags_changed") == []
+              and ((r.get("sound") or [{}])[0].get("spans") or [{}])[0].get("ok"),
+              "a picture of odd height in 4:2:0 is copied in FFV1, which takes it, in QuickTime, which keeps its "
+              "1/30-s clock and its sound's coded frames: every frame at its time, the span muted in place",
+              f"exit {rc}: {err[-160:]}" if rc else red_o.name)
+
         print("\nwhat it refuses")
         grey_gap = td / "grey_gap.mkv"
         ff("-f", "lavfi", "-i", "testsrc2=size=160x128:rate=30:duration=2", "-vf",
@@ -835,6 +964,21 @@ def main():
               "the check counts the frames it has compared, of all of them", f"{steps[:2]} … {steps[-1:]}")
     print(f"\n{'ALL PASS' if not FAIL else 'FAILED: ' + '; '.join(FAIL)}")
     return 1 if FAIL else 0
+
+
+def _stamp_1970(path, seconds=2082844800):
+    """Write 1970-01-01T00:00:00 (2082844800 s from 1904), or `seconds`, as the creation and modification times of every
+    mvhd, tkhd and mdhd box of a small MP4, as some files carry them and as ffmpeg's writer cannot (it takes 1970 as
+    none, and writes a time it is given as a key too)."""
+    b = bytearray(Path(path).read_bytes())
+    for name in (b"mvhd", b"tkhd", b"mdhd"):
+        at = b.find(name)
+        while at >= 0:
+            v = b[at + 4]
+            w = 8 if v == 1 else 4
+            b[at + 8:at + 8 + 2 * w] = seconds.to_bytes(w, "big") * 2
+            at = b.find(name, at + 4)
+    Path(path).write_bytes(bytes(b))
 
 
 def _adts(raw, ch, sr_index=3):

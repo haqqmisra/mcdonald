@@ -297,7 +297,8 @@ class RedactCard(QtWidgets.QFrame):
     def _sound_refusals(self, refused):
         """{"mute": why the sound cannot be made silent in place, or None; "tone": the same for the tone}, or None
         when the video has no sound (or cannot be redacted at all). The copy's file type is the one `redact` chooses
-        when there are boxes: a picture only FFV1 takes goes to a Matroska file, whose sound is not changed here."""
+        when there are boxes: a picture only FFV1 takes goes to a QuickTime file from an MP4, and from other
+        containers to a Matroska file, whose sound is not changed here."""
         if refused or self.picture is None:
             return None
         info = self.picture.info

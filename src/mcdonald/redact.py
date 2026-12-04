@@ -13,8 +13,11 @@ This command makes the smallest change a redaction needs:
   frames, or it follows a track (`--track`).
 - **Nothing else in the picture.** The frames are encoded again losslessly, so every pixel outside the boxes keeps
   the original's value exactly. The file is larger: lossless coding keeps the sensor's noise.
-- **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames and each frame's time
-  stamp are the original's, however unevenly the frames are spaced (a missing frame, a phone's variable rate).
+- **Every frame keeps its time.** No frame is added, dropped or moved. The number of frames and each frame's time stamp
+  are the original's, however unevenly the frames are spaced (a missing frame, a phone's variable rate). An MP4's movie
+  clock is set so that every stream's start is exact on it, since ffmpeg's 1-ms default moves a picture that starts off
+  a whole millisecond; a copy goes into Matroska where the original's container keeps no frame times (a WMV), and an
+  FFV1 copy of an MP4 into QuickTime, whose clock is the original's.
 - **The sound, bit for bit.** Every other stream (sound, subtitles, data) is copied, not encoded again. To hide a
   span of the sound, such as a voice, `--tone` replaces only the coded sound frames that cover it, in place, with a
   steady tone, and `--mute` with silence; `all` in place of the span takes the whole sound. A tone tells a listener
@@ -24,7 +27,8 @@ This command makes the smallest change a redaction needs:
 - **Everything else, listed.** It says what else the file carries (metadata tags such as a location, a data stream,
   chapters), because a redaction can leak there. It leaves out what `--drop` names: a stream, `place` (a location in
   the tags), `tags` (every tag of the content), `tag:NAME` (one tag) or `chapters`. A thumbnail picture is always left
-  out, because it is a frame of the unredacted video.
+  out, because it is a frame of the unredacted video. Every tag not left out is kept, including two that ffmpeg's MP4
+  writer would drop: a creation time of exactly 1970-01-01T00:00:00 and a QuickTime file's own keys.
 - **A note to release beside it.** The record (`_redaction.json`) and a note in plain words (`_redaction_note.txt`)
   give the boxes, what was left out, the tools, the check's findings, each file's SHA-256 and, with `--note`, what was
   redacted in the person's own words. Both name files only, never the folders they were in, and name what else the file
@@ -56,7 +60,9 @@ import json
 import math
 import re
 import shutil
+import struct
 import subprocess
+from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
@@ -90,10 +96,13 @@ CODECS = {
 DRAWBOX = {"yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p"}
 FILTER_INLINE = 32000                          # a longer filter graph (a track's many boxes) is passed in a file
 MP4_LIKE = {".mp4", ".m4v", ".mov"}           # containers whose coded frames lie whole in the file, for --mute in place
+TIMED = MP4_LIKE | {".mkv", ".ts", ".m2ts", ".mts"}   # containers that keep each H.264 or H.265 frame's own time
 AAC_FRAME = 1024                               # samples in one AAC-LC frame
 CONTAINER_TAGS = ("encoder", "major_brand", "minor_version", "compatible_brands")   # the writer's, not the content's
 LOCATION_TAGS = ("location", "com.apple.quicktime.location.iso6709", "location-eng", "©xyz", "gps")
 STREAM_TAGS_OWN = ("language", "handler_name", "vendor_id", "encoder")   # a stream's tags that say how it is stored
+EPOCH_1904 = 2082844800                        # seconds from 1904, QuickTime's zero, to 1970, Unix's (`keep_created`)
+HEADER_BOXES = ("mvhd", "tkhd", "mdhd")        # an MP4's boxes that carry its creation and modification times
 DROP_WORDS = ("place", "tags", "chapters")      # what --drop takes besides streams, and tag:NAME
 # The tone that covers a redacted span of sound (`--tone`; SWGDE 18-M-001 section 9: "a single tone", "consistent and
 # distinct but not distracting", and for a span of more than two to three seconds a quieter signal between distinct
@@ -438,6 +447,152 @@ def drop_parts(drop):
     return streams, meta
 
 
+def _boxes(b, start, end):
+    """(type, offset, size, header size) of each MP4 box in b[start:end]."""
+    off = start
+    while off + 8 <= end:
+        size, typ = struct.unpack(">I4s", b[off:off + 8])
+        hdr = 8
+        if size == 1:
+            size, hdr = struct.unpack(">Q", b[off + 8:off + 16])[0], 16
+        elif size == 0:
+            size = end - off
+        if size < hdr or off + size > end:
+            return
+        yield typ.decode("latin1"), off, size, hdr
+        off += size
+
+
+def _movie(path):
+    """An MP4 or MOV file's movie box: (its offset in the file, its bytes), or (None, b"") where there is none."""
+    with open(path, "rb") as f:
+        end, off = f.seek(0, 2), 0
+        while off + 8 <= end:
+            f.seek(off)
+            head = f.read(16)
+            size, typ = struct.unpack(">I4s", head[:8])
+            if size == 1:
+                size = struct.unpack(">Q", head[8:16])[0]
+            elif size == 0:
+                size = end - off
+            if size < 8:
+                break
+            if typ == b"moov":
+                f.seek(off)
+                return off, f.read(size)
+            off += size
+    return None, b""
+
+
+def _movie_boxes(b):
+    """Every box inside a movie box `b` that holds others or matters here, with its path: [(path, offset, size,
+    header size)]. A `meta` box is a full box in ISO files (four bytes of version and flags before its children) and a
+    plain one in QuickTime's movie box; which it is shows by where its first child's header reads as one."""
+    out = []
+
+    def walk(start, end, path):
+        for typ, off, size, hdr in _boxes(b, start, end):
+            here = path + (typ,)
+            out.append((here, off, size, hdr))
+            if typ in ("moov", "trak", "mdia", "udta"):
+                walk(off + hdr, off + size, here)
+            elif typ == "meta":
+                full = (b[off + hdr:off + hdr + 4] == bytes(4)
+                        and b[off + hdr + 8:off + hdr + 12] in (b"hdlr", b"keys", b"ilst"))
+                walk(off + hdr + (4 if full else 0), off + size, here)
+    walk(0, len(b), ())
+    return out
+
+
+def mp4_clock(info, tb, suffix):
+    """The MP4 writer's options that keep each frame's time: the video track's clock the original's, and the movie's
+    one on which every stream's start is a whole number of ticks. The movie's clock times an edit, and a stream that
+    starts after 0 (a picture later than its sound, B-frames in a file with no edit list; a sound started late) starts
+    with an empty edit. On the writer's default 1-ms clock a picture's start of 9028/90000 s became 0.1 s and every
+    frame moved by 0.3 ms (Twitter's files, field set fs063, 2026-12-04). The picture's own clock is not enough
+    either: ffmpeg 9 then moved a sound that starts at 22976/48000 s by a fraction of a sample (1/15360 s is 3.125
+    samples). So the movie's clock is the least common multiple of 1000 (the default) and the starts' denominators
+    (here 750): with no stream starting late, the default."""
+    if suffix not in MP4_LIKE:
+        return []
+    clock = 1000
+    for s in info.get("streams", []):
+        try:
+            start = int(s["start_pts"]) * Fraction(s["time_base"])
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        if start > 0:
+            clock = math.lcm(clock, start.denominator)
+    opts = ["-video_track_timescale", str(tb.denominator)]
+    if 1000 < clock < 2 ** 31:                          # the box holds 32 bits; past it the default stands
+        opts += ["-movie_timescale", str(clock)]
+    return opts
+
+
+def stores_keys(path):
+    """Whether an MP4 or MOV file keeps its tags as QuickTime's keys (`mdta`: a `keys` box, as Apple's cameras and
+    Final Cut write com.apple.quicktime.* and keywords). ffmpeg writes such keys only with `-movflags
+    use_metadata_tags`, and without it leaves them out of a copy (field set fs022, 2026-12-04)."""
+    return key_names(path) is not None
+
+
+def key_names(path):
+    """The names of an MP4 or MOV file's QuickTime keys (its movie's `meta`/`keys` box), or None if it has none."""
+    if Path(path).suffix.lower() not in MP4_LIKE:
+        return None
+    _, b = _movie(path)
+    for p, off, size, hdr in (_movie_boxes(b) if b else []):
+        if p[-1] == "keys" and "meta" in p:
+            names, at, end = set(), off + hdr + 8, off + size     # after the version, flags and count
+            while at + 8 <= end:
+                n = int.from_bytes(b[at:at + 4], "big")
+                if n < 8:
+                    break
+                names.add(b[at + 8:at + n].decode("utf-8", "replace"))
+                at += n
+            return names
+    return None
+
+
+def _seconds_1904(value):
+    """A creation_time tag as whole seconds from 1904-01-01, QuickTime's zero, as MP4's header boxes hold it; None for
+    none, or for a time they cannot hold."""
+    try:
+        t = int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()) + EPOCH_1904
+    except (ValueError, OverflowError, TypeError):
+        return None
+    return t if 0 < t < 2 ** 63 else None
+
+
+def keep_created(path, seconds):
+    """Write `seconds` (from 1904) as the creation and modification times of an MP4's movie, tracks and media where
+    they were written as 0, in place; returns how many boxes. ffmpeg's writer leaves them 0 in two cases: (1) a
+    creation_time of exactly 1970-01-01T00:00:00 (QuickTime's 2082844800), which it takes as none, so a copy of a file
+    stamped so lost its tag (field set fs081, 2026-12-04); (2) a file whose tags are written as QuickTime's keys, where
+    `redact` keeps a time the original holds only in its header boxes out of the keys (`-metadata creation_time=`),
+    because ffmpeg writes it there as well, and ffmpeg 9's reader then gives both values, a changed tag (fs022 on
+    Cannon's ffmpeg 9.0.2). A time the original holds as a key stays a key."""
+    at, b = _movie(path)
+    if at is None:
+        return 0
+    n = 0
+    with open(path, "r+b") as f:
+        for p, off, size, hdr in _movie_boxes(b):
+            if p[-1] not in HEADER_BOXES:
+                continue
+            v = b[off + hdr]
+            w = 8 if v == 1 else 4
+            if w == 4 and seconds >= 2 ** 32:
+                continue                                  # a 32-bit box cannot hold it: left as it is
+            fields = off + hdr + 4
+            if any(b[fields:fields + 2 * w]):
+                continue                                  # written with a time: left as it is
+            f.seek(at + fields)
+            f.write(seconds.to_bytes(w, "big") * 2)
+            n += 1
+    return n
+
+
 def plan_streams(info, video, drop):
     """(kept stream indices, [(index, why left out)]) for every stream but the one redacted."""
     kept, left = [], []
@@ -537,8 +692,14 @@ def carried(info, kept):
 
 def choose_codec(video, pix_fmt, asked, suffix):
     """(codec key, output suffix): `asked` if given; else the source's family (H.265 for H.265, else H.264), and
-    FFV1 in Matroska for a format neither takes."""
+    FFV1 for a format neither takes, or a picture of odd width or height whose colour is halved across it (x264 and
+    x265 refuse 320 x 241 in 4:2:0: field set fs085, a 1956 film). FFV1 goes into QuickTime (.mov) from an MP4, which
+    keeps the original's clock as Matroska's 1-ms clock would not, and into Matroska from a container that cannot hold
+    it. H.264 and H.265 go into Matroska where the original's container keeps no time for their frames (`TIMED`): a
+    WMV's ASF, whose clock is 1 ms and whose own tags Matroska keeps (fs006 and fs007, 2026-12-04)."""
     have = _run(["ffmpeg", "-hide_banner", "-encoders"], "ffmpeg could not list its encoders").decode()
+    sub = PLANAR.get(pix_fmt, (1, 8, 0, 0, 1))
+    odd = (sub[2] and int(video.get("width", 0)) % 2) or (sub[3] and int(video.get("height", 0)) % 2)
     ok = lambda k: re.search(rf"\b{CODECS[k][0]}\b", have) is not None and pix_fmt in CODECS[k][2]  # noqa: E731
     if asked:
         if not ok(asked):
@@ -548,12 +709,18 @@ def choose_codec(video, pix_fmt, asked, suffix):
         order = ["x265", "x264", "ffv1"] if video.get("codec_name") == "hevc" else ["x264", "x265", "ffv1"]
         if pix_fmt.startswith("gray"):            # ffmpeg decodes a 4:0:0 H.264 or H.265 picture as 4:2:0
             order = ["ffv1"]
+        if odd:                                   # x264 and x265 take no odd width or height in 4:2:0 or 4:2:2
+            order = ["ffv1"]
         key = next((k for k in order if ok(k)), None)
         if key is None:
             raise Stop(f"this ffmpeg has no lossless encoder for {pix_fmt}", EXIT_MISSING)
+    if key == "ffv1" and suffix in (".mp4", ".m4v"):
+        suffix = ".mov"                               # QuickTime keeps the original's clock; Matroska's is 1 ms
     if key == "ffv1" and suffix not in (".mkv", ".mov", ".avi", ".nut"):
         suffix = ".mkv"
-    return key, suffix
+    if key in ("x264", "x265") and suffix not in TIMED:
+        suffix = ".mkv"                               # WMV's ASF (the Navy's GIMBAL and GOFAST files) and AVI keep no
+    return key, suffix                                # H.264 frame's time: the copy could not be checked
 
 
 class Cancelled(Stop):
@@ -638,6 +805,9 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
     _, meta = drop_parts(drop)
     no_chapters = meta["chapters"] and bool(info.get("chapters"))
     items = carried_items(info, v, drop)
+    gone_all = {k for ks in gone_tags.values() for k in ks}
+    created = (None if "creation_time" in gone_all
+               else _seconds_1904((info.get("format", {}).get("tags") or {}).get("creation_time")))
     full = pix_fmt.startswith("yuvj") or v.get("color_range") == "pc"
     suffix, key = out_path.suffix.lower(), None
     if not boxes:
@@ -663,6 +833,10 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
             def words(t0, t1):
                 return f"{float(t0):g} s to " + ("the end" if t1 is None else f"{float(t1):g} s")
             raise Stop(f"two spans of sound to silence or cover overlap: {words(a0, a1)} and {words(b0, b1)}", EXIT_USAGE)
+    names = key_names(video) if suffix in MP4_LIKE else None
+    keys = names is not None
+    lone = keys and "creation_time" not in names          # the time in the header boxes, not among the keys
+    stamp = suffix in MP4_LIKE and created is not None and (lone or created == EPOCH_1904)   # `keep_created`
     out_path.parent.mkdir(parents=True, exist_ok=True)
     part = out_path.with_name(out_path.stem + ".part" + suffix)   # ffmpeg reads the container from the last suffix
     _cancel(stop)
@@ -686,7 +860,8 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
                    "-map_chapters", "-1" if no_chapters else str(src)]
                 + [a for n, ks in gone_tags.items() for k in ks
                    for a in (("-metadata", f"{k}=") if n is None else (f"-metadata:s:{n}", f"{k}="))]
-                + (["-video_track_timescale", str(tb.denominator)] if suffix in MP4_LIKE else [])
+                + mp4_clock(info, tb, suffix) + (["-movflags", "+use_metadata_tags"] if keys else [])
+                + (["-metadata", "creation_time="] if stamp and lone else [])
                 + (["-tag:v", "hvc1"] if key == "x265" and suffix in MP4_LIKE else [])
                 + [str(part)])
 
@@ -777,6 +952,8 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
 
     try:
         _cancel(stop)
+        if stamp:
+            keep_created(part, created)
         muted = []
         for m in mutes:
             muted += mute(part, m[0], m[1], tone=len(m) > 2 and m[2] == "tone")
@@ -1441,9 +1618,10 @@ def check(original, copy, record=None, progress=None, stop=None):
                                              for t in same_kind) else "changed")
         others.append(dict(stream=s["index"], kind=s.get("codec_type"), codec=s.get("codec_name"), state=state))
     f["other_streams"] = others
-    tga = (ia.get("format", {}).get("tags") or {})
-    tgb = (ib.get("format", {}).get("tags") or {})
-    asked = set((record or {}).get("tags_left_out", []))   # left out as the redaction was asked to: not a change
+    # a tag's name is compared whatever its case: Matroska writes names in capitals (WMV's IsVBR comes back ISVBR)
+    tga = {k.lower(): v for k, v in (ia.get("format", {}).get("tags") or {}).items()}
+    tgb = {k.lower(): v for k, v in (ib.get("format", {}).get("tags") or {}).items()}
+    asked = {k.lower() for k in (record or {}).get("tags_left_out", [])}   # left out as asked: not a change
     f["tags_left_out"] = sorted(k for k in tga if k in asked and k not in tgb and k not in CONTAINER_TAGS)
     f["tags_changed"] = sorted(k for k in set(tga) | set(tgb) if tga.get(k) != tgb.get(k) and k not in CONTAINER_TAGS
                                and k not in f["tags_left_out"])
@@ -1660,16 +1838,21 @@ def viewing_copy(copy, out_path, progress=None, stop=None, of=None):
     W, H = int(v["width"]), int(v["height"])
     even = ["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"] if W % 2 or H % 2 else []
     label = f"A viewing copy of {of or copy.name}: smaller, and not exact."
+    names, created = key_names(copy), _seconds_1904((info.get("format", {}).get("tags") or {}).get("creation_time"))
+    keys, lone = names is not None, names is not None and "creation_time" not in names
     part = out_path.with_name(out_path.stem + ".part.mp4")
     cmd = (["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(copy), "-map", f"0:{v['index']}", *a, *even, *VIEWING,
-            "-fps_mode", "passthrough", "-enc_time_base:v:0", "demux", "-video_track_timescale", str(tb.denominator),
-            "-map_metadata", "0", "-map_chapters", "-1", "-metadata", f"comment={label}", "-movflags", "+faststart",
-            str(part)])
+            "-fps_mode", "passthrough", "-enc_time_base:v:0", "demux", *mp4_clock(info, tb, ".mp4"),
+            "-map_metadata", "0", "-map_chapters", "-1", "-metadata", f"comment={label}",
+            *(["-metadata", "creation_time="] if lone and created is not None else []),
+            "-movflags", "+faststart" + ("+use_metadata_tags" if keys else ""), str(part)])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         code, err = _watched(cmd, len(pts), progress, stop)
         if code:
             raise Stop(f"ffmpeg failed while writing {out_path.name}: {err.strip()[-400:]}")
+        if created is not None and (lone or created == EPOCH_1904):
+            keep_created(part, created)
         vb = main_video(probe(part))
         tv = Fraction(vb["time_base"])
         got = packet_times(part, vb["index"])

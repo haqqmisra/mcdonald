@@ -52,16 +52,37 @@ Jacob: "add a tone option to --mute, as SWGDE recommends ... allow toggle betwee
   software (so the window is option 2, the command option 3, plain ffmpeg option 4). For that option `--check` takes
   `--box` and `--track` for a copy that has no record. test_redact 117; test_gui stays 985.
 
-**Found on those recordings and NOT fixed** (the picture's and tags' side; the check is right that the copies
-differ, so the card says "The copy differs from the original in more than the boxes" for a redaction of any kind):
-1. A picture that starts at a time that is not a whole millisecond comes back up to half a millisecond off in every
-   frame ("Frames: all 839 kept, but only 0 at their own time"): the MP4 muxer writes the start as an edit in its
-   1-ms movie timescale. Twitter's files (fs063: 9028/90000 s became 0.1 s), and any file made without an edit list
-   and with B-frames: `ffmpeg ... -c:v libx264 -use_editlist 0` makes one. `-movie_timescale` may be the cure; it
-   would change the ffmpeg command SI 2 prints.
-2. A `creation_time` of zero (1970-01-01, fs081) is not written to the copy: "Tags changed: creation_time".
-3. A QuickTime file's `com.apple.quicktime.*` keys and `keywords` (fs022, from Final Cut) are not carried: "Tags
-   changed: ...". `-movflags use_metadata_tags` may carry them.
+**Found on those recordings, fixed 2026-12-04** (the maintainer: "fix the three copy-differs cases first, then
+proceed with the rest"; method 137, "Not the sound's"). Each had made the card say "The copy differs from the original
+in more than the boxes" for any redaction of the file; each now ends in "Redaction successful", and test_redact (126)
+holds each on a drawn file, every new check seen to fail on the code before:
+1. A picture that starts off a whole millisecond (fs063, Twitter; B-frames and no edit list): `mp4_clock` sets the
+   movie's clock so every stream's start is a whole number of ticks (`-movie_timescale`, the least common multiple of
+   1000 and the starts' denominators; 45000 for fs063), in the copy, the viewing copy and a copy with no box. The
+   picture's own clock, tried first, moved a late sound by a fraction of a sample on Cannon's ffmpeg 9.0.2 (test_redact
+   failed there, not on arthur's 7.1.5). **SI 2's plain ffmpeg command (step 4) needs `-movie_timescale M` when a
+   stream starts after 0** (Jacob's manuscript, not changed here).
+2. A creation time of exactly 1970-01-01T00:00:00 (fs081): ffmpeg writes it as none; `keep_created` writes it into the
+   copy's mvhd, tkhd and mdhd after ffmpeg, unless the tag is left out.
+3. QuickTime's keys (fs022, Final Cut): `-movflags +use_metadata_tags` when the original has a `keys` box
+   (`stores_keys`), and only then. SI 2's plain command would need it for such a file. ffmpeg then writes the creation
+   time as a key as well as in the header boxes, and ffmpeg 9 reads back both (fs022 "differs" on Cannon): a time
+   held in the header boxes alone is kept out of the keys and written into the boxes by `keep_created`; one held as a
+   key stays a key. Left, unseen by the check: fs022's title text
+   item (`©nam`) comes out as a key named `title`, since ffmpeg writes no text items with keys (its
+   com.apple.quicktime.title key is carried as it was).
+4. Found redacting all 94 field files again: a WMV's copy (fs006, fs007, the Navy's GIMBAL and GOFAST) was H.264 in
+   ASF, which keeps no frame times, so it could not be checked: such copies go into Matroska (`TIMED`), and the check
+   compares tag names whatever their case (Matroska writes them in capitals).
+5. Also found then: a picture of odd height in 4:2:0 (fs085, 320 x 241), which x264 refuses: copied in FFV1, and from
+   an MP4 into QuickTime, which keeps the original's clock (Matroska's 1 ms would move the frames).
+
+All 94 field files redacted again on the final code (183 redactions: a box with a viewing copy, and a mute with no
+box for each MP4 and MOV; /scratch/mcdonald/redact-copydiffers-2026-12-04/, summary_final3.txt): 178 successful;
+refused as they should be: fs004 and fs078 (their own frames carry no time stamps), fs093 (an MP3), fs066's mute
+(HE-AAC); **open, not fixed:** fs054 (NBC News) gives 98 pairs of its frames one time stamp each, which no copy can
+keep, and the check says so ("only 763 at their own time"). test_redact 126 passes on arthur's ffmpeg 7.1.5 and
+Cannon's 9.0.2; each new check was seen to fail with its fix taken out, on the version where the fault shows.
 
 Open, for Jacob: look at the card (`redact-card-sound*.png` beside the other screenshots, or the branch's window);
 the tone's numbers (1000 Hz, -20 dB; -12 dB inside a span longer than 3 s, but for its first and last half second)
