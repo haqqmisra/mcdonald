@@ -21,6 +21,8 @@
 # card's Sound in the copy (Full sound, Mute, Tone), the check's measure of each silent or tone span, PCM by its bytes,
 # and the check's defects found on real recordings (stream numbers, time bases, a long first packet).
 # test_redact 117 (2026-12-04): --check takes --box for a copy made with other software (SI 2's option 1).
+# test_redact 126 (2026-12-04, 7b09fe4): what the MP4 writer changed on its own (a late start, a 1970 creation time,
+# QuickTime's keys), a WMV's copy and an odd-height picture (0.6.1's release test, arthur job 83287; ffmpeg 7.1 and 9.0).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -45,7 +47,7 @@ test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	65	0
-test_redact	117	0
+test_redact	126	0
 test_reduction	809	0
 test_satellites	128	0
 test_share	32	0

@@ -90,7 +90,29 @@ are choices of mine, not the guideline's; SI 2 would need a line on the choice (
 goes into rel-0.6.1 (the 0.6.1 session offered to merge it and rerun the counts), and test_redact runs on Cannon's
 ffmpeg 9.0.2 as before.
 
-## Next: to finalize and merge (as of 2026-12-03 evening)
+## 0.6.1, ready for Jacob's look and the tag (2026-12-04)
+
+`rel-0.6.1` (worktree /hugespace/models/mcdonald-rel061), local only, not pushed but to the CI branches:
+- 7b09fe4 fixes the three copy-differs cases and two more (above, "Found on those recordings, fixed");
+- 2643de4 is version 0.6.1 dated 2026-12-04 in the seven places, the CHANGELOG's two Unreleased entries made one
+  `## 0.6.1` entry with a short summary and the two as sections;
+- then the counts (test_redact 126) and this section.
+
+Tests on that tree:
+- arthur's release test (run 20261204-140729-rel-0.6.1-33516bb-wip, the same files as 2643de4): 36 suites, 5,776
+  PASS, job 83287; golden 317, job 83286; all four exercise pages pass.
+- Cannon's lanes (ffmpeg 9.0.2, run 20261204-115706, before the last creation-time change) pass but for test_gpu's
+  usual stand-in check; test_redact 126 passes there on the final code (job 66149289).
+- Mac and Windows CI: 2643de4 pushed to macos-ci and windows-ci (results in the session's report and in the ci-logs
+  branch, watched by sha).
+
+Left, Jacob's: look at the window on rel-0.6.1 (`cd /hugespace/models/mcdonald-rel061; PYTHONPATH=$PWD/src python3
+-m mcdonald.gui`); if he releases on another day, move the date in the four places (as 8942b54 did); the tag, main
+(fast-forward to rel-0.6.1 with his window closed) and PyPI; then the version DOI in CITATION.cff. SI 2's option 4,
+the plain ffmpeg command, needs `-movie_timescale` when a stream starts late and `-movflags +use_metadata_tags` for a
+file that keeps QuickTime keys (his manuscript).
+
+## Before: to finalize and merge (as of 2026-12-03 evening)
 
 **Done late 2026-12-03** (Jacob: "go ahead and merge"). 0.6.0 is released (v0.6.0 8942b54; main = rel-0.6 = a566d2b with
 its DOI). `rel-0.6.1` is in worktree /hugespace/models/mcdonald-rel061, cut from e2e6847:
