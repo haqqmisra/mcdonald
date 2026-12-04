@@ -96,7 +96,12 @@ ffmpeg 9.0.2 as before.
 - 7b09fe4 fixes the three copy-differs cases and two more (above, "Found on those recordings, fixed");
 - 2643de4 is version 0.6.1 dated 2026-12-04 in the seven places, the CHANGELOG's two Unreleased entries made one
   `## 0.6.1` entry with a short summary and the two as sections;
-- then the counts (test_redact 126) and this section.
+- then the counts (test_redact 126) and this section (be5eb03);
+- then, on Jacob's word relayed by session mcdonald-e0 (2026-12-04: the audio paper's code of record and versions-rate
+  INTO 0.6.1 before the tag): 844ff46 merges audio-paper 86f52a4 (quiet speech read raised; test_audio 419), fb23ae8
+  merges versions-rate 52be343 (a converted frame rate; test_camera 175, test_golden 318). Their CHANGELOG lines are
+  sections of 0.6.1's entry. The release test on fb23ae8 (run 20261204-144920-rel-0.6.1-fb23ae8): 36 suites, 5,786
+  PASS (job 83293), golden 318 (job 83292), the four exercise pages; every count as recorded.
 
 Tests on that tree:
 - arthur's release test (run 20261204-140729-rel-0.6.1-33516bb-wip, the same files as 2643de4): 36 suites, 5,776

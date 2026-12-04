@@ -26,7 +26,8 @@
 # test_redact 126 (2026-12-04, 7b09fe4): what the MP4 writer changed on its own (a late start, a 1970 creation time,
 # QuickTime's keys), a WMV's copy and an odd-height picture (0.6.1's release test, arthur job 83287; ffmpeg 7.1 and 9.0).
 # test_camera +4 and test_golden +1 with versions-rate (52be343: a frame rate converted by repeating frames is said as
-# converted, not relabelled), merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04).
+# converted, not relabelled), merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04). Confirmed by 0.6.1's release
+# test on fb23ae8 (with audio-paper's test_audio 419): arthur job 83293, 36 suites, 5,786 PASS; golden 318, job 83292.
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
