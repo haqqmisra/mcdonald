@@ -3,6 +3,47 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased: `mcdonald redact`, the smallest change a redaction needs (branch `redact`, 2026-12-02)
+
+A released video often needs part of its picture hidden. The released UAP videos show far more change than that: the
+`mcdonald audio` paper finds frames drawn again on a 33-ms clock and sound cut into 20-s pieces and resampled, as a
+presentation's video export leaves them. `mcdonald redact` makes only the change a redaction needs. Its boxes are
+filled solid black, never blurred; the frames are encoded again losslessly, so every pixel outside the boxes keeps its
+value; every frame keeps its time; every other stream is copied. `--mute` silences a span of AAC-LC or PCM sound by
+replacing only the coded frames that carry it, at their own sizes, in place. It lists what else the file carries (a
+place in its tags, a data stream, subtitles), leaves out what `--drop` names, and always leaves out a thumbnail, which
+is a frame of the unredacted video. `--check ORIGINAL COPY` says what any copy changed: frames and their times, pixels
+outside the boxes, the sound's coded frames and samples, the other streams and the tags. The boxes are drawn by
+ffmpeg's drawbox filter in the one ffmpeg that decodes and encodes, so each frame keeps its own time stamp however
+unevenly the frames are spaced (a missing frame; PowerPoint for Mac's frames 19 and 20 ticks of 1/600 s apart): the
+plain ffmpeg command a person can run, which the audio paper's Supplementary Information 2 walks through, and the
+same output, frame for frame, as the first version's pipe on Galileo flyer 1 and the PowerPoint test video. drawbox
+would convert a grey picture or one of more than 8 bits, so those still go through the pipe, which stamps the frames
+again at the frame rate and refuses uneven frame times. With no box (`--mute` or `--drop` only) the picture is copied
+as it was coded. The pixels keep their shape: the pipe had written no aspect ratio, and `--check` now says when a
+copy's changed. It names every box that covers only some frames: a box that follows a track covers only the track's frames, and
+on Galileo flyer 1 the published track starts at 11.0 s, two seconds after the bird first shows. `--check` takes a
+frame rate from the frames' own times when the header misstates it (PowerPoint for Mac stores frames on a 1/600-s
+clock), and says so. A sound encoded again with a span silenced (ffmpeg's nearest equivalent of `--mute`) is said
+to be encoded again: the check counts the replaced coded frames away from the muted span, and calls differences
+outside it the decoder's noise only when there are none. New suite `test_redact` (54 checks then, portable).
+
+**In the window** (File → Redact this video…, 2026-12-03), for the people who redact: they would otherwise drag a black rectangle over a slide. The card makes the next drag on the video a box, drawn black as the copy will have it, on the picture's colour grid, at any zoom; it lists the boxes, each with a way to remove it; and its one button, Redact, writes a copy of the whole video, not only the segment open, where `mcdonald redact` writes it. Then it says whether only the boxes changed; what the check found, what else the file carries, where the copy is and how big fold under More. A phone's video, stored on its side, is filled where the box was drawn on the upright picture. Cancel stops the job and leaves nothing: the copy is written under a passing name and named only once it is whole and checked, so a copy made before stays. A video it cannot redact says why in the card. Method section 137; test_gui's `drive_redact`.
+
+**Leaving out, the note, and a copy for viewing** (2026-12-03, for the audio paper's Supplementary Information 2).
+`--drop` also takes `place`, `tags`, `tag:NAME` and `chapters`; the check counts a tag left out as asked as no change,
+and says which. The card lists what else the file carries above Redact with a tick each that leaves it out, a place
+and a data stream ticked to start with. The record and a new note in plain words, `_redaction_note.txt`, can go out
+with the copy: they name files alone, never their folders, and what the file carries without its values, and the note
+gives what was redacted in the person's own words (`--note`, the card's box), each file's SHA-256, the boxes, what was
+left out, the check and the tools. `--viewing-copy` (the card's tick, ticked to start with) also writes a smaller H.264
+copy that ordinary players play, each frame at its time, labelled as a viewing copy, since the lossless copy (High
+4:4:4 Predictive) may not play in the players built into Windows and macOS. The card's conclusion, and the note's
+first line, is Jacob's: "Redaction successful. Pixels inside the boxes are black, pixels outside are original." (with
+no box, "Every pixel is original"); `mcdonald redact` prints it first too, and `--check` does when `--record` gives the
+boxes. A sound muted in place counts as kept, when only the coded frames over its span were replaced. The card's button
+is "View the files" and its label "Metadata in the file, tick to remove:". test_redact 76 checks, drive_redact 40.
+
 ## 0.6.0 (2026-12-02)
 
 Known answers at scale (ROADMAP 0.6). The Galileo Project's triangulated objects are now a standing test of the wind

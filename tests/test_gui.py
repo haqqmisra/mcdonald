@@ -841,7 +841,7 @@ def drive_plain_words(rig):
         d.close()
 
 
-CARDS = ("busy", "step", "auto", "report", "shared", "sound")   # the framed boxes of the right column, by objectName
+CARDS = ("busy", "step", "auto", "report", "shared", "sound", "redact")   # the framed boxes of the right column, by objectName
 
 
 def too_tall(window):
@@ -4035,7 +4035,7 @@ def drive(target):
                                  (drive_the_add_on, (td,)), (drive_measuring, (td,)), (drive_several, (td,)),
                                  (drive_sharing, (td,)), (drive_remembered_folders, (td,)), (drive_one_button, (td,)),
                                  (drive_same_object, (td,)), (drive_what_is_known, (td,)), (drive_sound, (td,)),
-                                 (drive_collector, ())):
+                                 (drive_redact, (td,)), (drive_collector, ())):
                 driver(*args)
                 tips(driver.__name__)
             check(len(CARDS_READ) >= 6 and not CARDS_SEEN,
@@ -5187,6 +5187,340 @@ def drive_sound(td):
         w.close()
     finally:
         mark_qt.choose_range, speaker.available, speaker.command = keep
+
+
+def drive_redact(td):
+    """File -> Redact this video… (Jacob, 2026-12-03; docs/handoff-redact-gui.md): for someone who would otherwise drag a
+    black rectangle over a slide. Held here: the card opens in the right column, and the next drag on the video is a box,
+    drawn black as the copy will have it, on the colour grid, at any zoom; boxes are listed and can be removed; Redact
+    writes a copy of the whole video (not the segment open) where `mcdonald redact` writes it, and the card says first
+    that only the boxes changed, then the check's lines, what else the file carries and where the copy is; the black is
+    where it was drawn on a phone's video stored on its side; a video it cannot redact says why in the card; Cancel
+    leaves nothing, and a copy made before is kept."""
+    print("\nredacting: black boxes, and a copy that changes nothing else")
+    import re
+    from PySide6 import QtCore, QtTest, QtWidgets
+    from PySide6.QtCore import Qt as _Qt
+    from mcdonald import mark_qt
+    from mcdonald import redact as R_
+
+    def tags_of(path):
+        return R_.probe(path).get("format", {}).get("tags", {}) or {}
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    home = Path(td) / "redact"
+    home.mkdir()
+
+    def make(name, *args):
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *map(str, args), str(home / name)], check=True)
+        return home / name
+
+    def luma(path, upright=True):
+        """Every frame's brightness plane, as ffmpeg decodes it (4:2:0, its Y values as stored, black 16): turned upright
+        unless `upright` is False."""
+        info = vf.probe(path)
+        W, H = (info["width"], info["height"]) if upright else (info["coded_width"], info["coded_height"])
+        out = subprocess.run(["ffmpeg", "-v", "error", *([] if upright else ["-noautorotate"]), "-i", str(path), "-map", "0:v:0",
+                              "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"], capture_output=True).stdout
+        return np.frombuffer(out, np.uint8).reshape(-1, W * H * 3 // 2)[:, :W * H].reshape(-1, H, W)
+
+    def drag(w, a, b):
+        """A drag on the video from image point `a` to `b`, through whole screen pixels; the image points they are."""
+        view = w.view
+        pa, pb = view.to_view(*a).toPoint(), view.to_view(*b).toPoint()
+        QtTest.QTest.mousePress(view.viewport(), _Qt.MouseButton.LeftButton, pos=pa)
+        QtTest.QTest.mouseMove(view.viewport(), pb)
+        QtTest.QTest.mouseRelease(view.viewport(), _Qt.MouseButton.LeftButton, pos=pb)
+        return view.to_image(pa), view.to_image(pb)
+
+    def expected(fa, fb, W, H):
+        """The box a drag between image points covers, worked out here: every pixel the rectangle touches (pixel x
+        covers x - 0.5 to x + 0.5), grown outward to even numbers, the colour grid of 4:2:0."""
+        x0, x1 = sorted((fa.x(), fb.x()))
+        y0, y1 = sorted((fa.y(), fb.y()))
+        x0, y0 = math.floor(x0 + 0.5) // 2 * 2, math.floor(y0 + 0.5) // 2 * 2
+        x1, y1 = min(W, -(-math.ceil(x1 + 0.5) // 2) * 2), min(H, -(-math.ceil(y1 + 0.5) // 2) * 2)
+        return (x0, y0, x1, y1)
+
+    def finished(card, seconds=60):
+        QtTest_wait(lambda: not card.running() and card.busy is None, seconds)
+
+    def opened(path, n0n1, frames):
+        mark_qt.choose_range = lambda clip, parent=None, **_: n0n1
+        w = mark_qt.open_session(str(path), workdir=str(home / frames), cases=str(home / "cases"))
+        w.resize(1300, 900)
+        w.show()
+        QtTest_wait(lambda: w.clip is not None, 30)
+        return w
+
+    def shut(w):
+        w._closing = True
+        w.close()
+
+    def labels(card):
+        return [lab for lab in card.findChildren(QtWidgets.QLabel)]
+
+    plain = lambda text: not any(re.search(pat, text, re.I if pat != r"\bDN\b" else 0) for pat in TRADE_WORDS)
+    keep = mark_qt.choose_range, mark_qt.complain
+    said = []
+    mark_qt.complain = lambda parent, text: said.append(text)
+    w = None
+    try:
+        # 1. a video with sound and a place in its tags, a segment of it open; boxes drawn at two zooms
+        video = make("street.mp4", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=2", "-f", "lavfi", "-i",
+                     "sine=frequency=440:sample_rate=48000:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                     "-metadata", "location=+40.7128-074.0060/")
+        w = opened(video, (1, 24), "frames")
+        check("segment-1-24" in str(w.out), "a segment of the video is open, in a folder of its own", str(w.out))
+        check(w.acts["redact"].text() == "Redact this video…" and w.acts["redact"].isEnabled(),
+              "File -> Redact this video… is there once a video is open")
+        w.acts["redact"].trigger()
+        card = w.redact_card
+        check(card is not None and card.isVisible() and w.dock.isAncestorOf(card) and card.refused is None
+              and not card.go.isEnabled() and w.view.boxing is not None and not too_tall(w),
+              "it opens a card in the right column, only as tall as it needs; Redact waits for a box, and the next drag is one")
+        check(mark_qt.ACCENT in card.styleSheet() and card.head.text() == "Redact this video",
+              "the card is teal while there is something to do")
+        intro = card.intro.text()
+        check(card.intro.isVisible() and intro.count(". ") == 0 and intro.endswith(".") and len(intro.split()) <= 20,
+              "under its heading, one sentence of grey text, as the other cards have (Jacob, 2026-12-03)", intro)
+        cur = w.view.cursor()
+        check(cur.shape() == _Qt.CursorShape.BitmapCursor and cur.hotSpot() == QtCore.QPoint(11, 11)
+              and not cur.pixmap().isNull(), "while a box is to be drawn the pointer is a cross with a small black box at "
+              "its corner, its hot spot the cross's centre (Jacob, 2026-12-03: not the diagonal double arrow)",
+              f"{cur.shape()}, hot spot {cur.hotSpot()}")
+        marks = w.ms.count()
+        w.view.fit()
+        fa, fb = drag(w, (40.3, 30.2), (99.6, 70.8))
+        want = expected(fa, fb, 320, 240)
+        check(card.boxes == [want] and w.ms.count() == marks and w.view.boxing is None,
+              "a drag is a box, not a mark: every pixel the drag touches, grown to the colour grid (2 pixels)",
+              f"{card.boxes} for {want}")
+        item = card.items[0] if card.items else None
+        r = item.rect() if item else None
+        check(item is not None and item.scene() is w.view.scene() and item.brush().color().black() == 255
+              and (r.x() + 0.5, r.y() + 0.5, r.right() + 0.5, r.bottom() + 0.5) == tuple(float(v) for v in want),
+              "the box is drawn filled black on the video, over the very pixels the copy fills", f"{r}")
+        w.view.zoom_by(3.0, w.view.viewport().rect().center())
+        card.draw_button.click()
+        x0v, x1v, y0v, y1v = w.view.visible()
+        a2 = (x0v + 0.3 * (x1v - x0v), y0v + 0.3 * (y1v - y0v))
+        fa2, fb2 = drag(w, a2, (a2[0] + 9.2, a2[1] + 5.1))
+        want2 = expected(fa2, fb2, 320, 240)
+        check(len(card.boxes) == 2 and card.boxes[1] == want2,
+              "zoomed in three times, a drag is the box under it, to the pixel", f"{card.boxes[1:]} for {want2}")
+        card.draw_button.click()
+        QtTest.QTest.mouseClick(w.view.viewport(), _Qt.MouseButton.LeftButton, pos=w.view.to_view(150, 150).toPoint())
+        check(len(card.boxes) == 2 and w.ms.count() == marks and w.view.boxing is not None
+              and w.view.cursor().shape() == _Qt.CursorShape.BitmapCursor,
+              "a click is not a box, nor a mark while a box is being drawn; the drawing and its pointer stay")
+        w.stop_boxing()
+        check(w.view.cursor().shape() == _Qt.CursorShape.CrossCursor, "the pointer is the marking cross again once no box "
+              "is being drawn")
+        rows = [lab.text() for lab in labels(card) if lab.text().startswith("Box ")]
+        check(rows == [f"Box 1: {want[2] - want[0]} × {want[3] - want[1]} pixels, its top left corner at ({want[0]}, {want[1]})",
+                       f"Box 2: {want2[2] - want2[0]} × {want2[3] - want2[1]} pixels, its top left corner at ({want2[0]}, {want2[1]})"],
+              "the boxes are listed in the card", "; ".join(rows))
+        card.remove(1)
+        check(card.boxes == [want] and len(card.items) == 1 and card.go.isEnabled(), "and one is taken away with its button")
+        w.view.fit()
+
+        # 2. above Redact: what else the file carries, each with a tick that leaves it out (a place starts ticked); a box
+        # for what was redacted; a tick for a smaller copy to watch (Jacob, 2026-12-03, for SI 2 of the audio paper)
+        rows = [lab.text() for lab in labels(card) if lab.isVisible()]
+        check(card.also.isVisible() and len(card.ticks) == 1 and card.ticks[0].isChecked()
+              and any(t.startswith("a place in its tags") and "40.7128" in t for t in rows),
+              "above Redact, what else the file carries is listed with a tick that leaves it out; a place starts ticked",
+              "; ".join(t[:60] for t in rows if "place" in t))
+        check(card.note.isVisible() and card.note.placeholderText() and card.viewing.isChecked(),
+              "a box for what was redacted, for the note released with the copy, and a tick for a copy to watch, ticked")
+        said_note = "Box 1 hides the corner of the test picture."
+        card.note.setPlainText(said_note)
+
+        # 3. Redact: the whole video, where the command line writes it
+        card.go.click()
+        busy = card.busy
+        check(busy is not None and w.busy_slot.indexOf(busy) >= 0 and busy.command.text() == "redact",
+              "Redact runs behind a wait's card at the top of the column, its oval naming the command `redact`")
+        finished(card)
+        folder = home / "cases" / "street"
+        copy, record = folder / "street_redacted.mp4", folder / "street_redaction.json"
+        view, note = folder / "street_redacted_viewing_copy.mp4", folder / "street_redaction_note.txt"
+        lines = card.lines()
+        check(bool(lines) and lines[0].startswith("✓ Redaction successful."),
+              "what was concluded comes first: only the boxes changed", lines[0] if lines else "nothing said")
+        check("Frames: all 60 kept, each at its own time." in lines and any(
+              ln.startswith("Picture: outside the boxes, every pixel of every frame is the original's; inside them, 100.0%")
+              for ln in lines) and any(ln.startswith("Sound (stream 1): every coded frame is the original's") for ln in lines),
+              "then the check: every frame of the whole video (60, not the 24 open) at its time, every pixel outside the box, "
+              "the sound bit for bit", "; ".join(lines[1:4]))
+        check("Left out, as ticked: a place in its tags" in (lines[0] if lines else "")
+              and not any(R_._is_place(k) for k in (tags_of(copy) if copy.exists() else {"location": 1})),
+              "the place ticked is left out of the copy, and the conclusion says so first", lines[0][-90:] if lines else "")
+        vinfo = R_.main_video(R_.probe(view)) if view.exists() else {}
+        check(view.exists() and vinfo.get("codec_name") == "h264" and view.stat().st_size < copy.stat().st_size
+              and any(view.name in ln for ln in lines),
+              "a smaller copy for viewing is written beside it, and said", view.name)
+        ntext = note.read_text() if note.exists() else ""
+        check(said_note in ntext and "Redaction successful." in ntext and "40.7128" not in ntext and str(home) not in ntext
+              and any(note.name in ln for ln in lines),
+              "the note to release with it holds what was redacted in the person's words, and no folder or place",
+              note.name)
+        check(copy.exists() and record.exists() and not list(folder.glob("*redacting*")) and not list(folder.glob("*.part*"))
+              and any(f"{copy.name} (" in ln and str(folder) in ln for ln in lines),
+              "the copy and its record are in the video's own folder, not the segment's, under the command line's names, "
+              "and the card says where and how big", str(folder))
+        rec = json.loads(record.read_text()) if record.exists() else {}
+        check(rec.get("output") == copy.name and rec.get("boxes") == [dict(x=want[0], y=want[1], w=want[2] - want[0],
+              h=want[3] - want[1], frames=None)] and rec.get("check", {}).get("copy") == copy.name
+              and rec.get("note") == said_note and "40.7128" not in record.read_text() and str(home) not in record.read_text(),
+              "the record names the copy (by name alone) and the box, as `mcdonald redact` writes it, with the note and no "
+              "place or folder", str(rec.get("boxes")))
+        a, b = luma(video), luma(copy)
+        x0, y0, x1, y1 = want
+        out = np.ones(a.shape[1:], bool)
+        out[y0:y1, x0:x1] = False
+        check(a.shape == b.shape and (b[:, y0:y1, x0:x1] == 16).all() and (a[:, out] == b[:, out]).all(),
+              "decoded again here: black inside the box in every frame, every other pixel the original's", f"{b.shape}")
+        check(card.head.text() == "✓ Redact this video" and mark_qt.ACCENT not in card.styleSheet() and card.show_it.isVisible(),
+              "then the card is done: a tick, grey, and a button that shows the copy in its folder")
+        tech = [lab for lab in labels(card) if lab.objectName() == "technical"]
+        check(bool(tech) and f"--box {want[0]},{want[1]},{want[2] - want[0]},{want[3] - want[1]}" in tech[0].text(),
+              "with the same job as a command line, for a terminal", tech[0].text()[:120] if tech else "")
+        words = [lab.text() for lab in labels(card) if lab.objectName() != "technical"]
+        words += [b.text() for b in card.findChildren(QtWidgets.QPushButton)] + [card.go.toolTip(), card.draw_button.toolTip()]
+        words += [card.note.placeholderText(), card.note.toolTip(), card.viewing.toolTip()] + [t.toolTip() for t in card.ticks]
+        check(all(plain(t) for t in words), "in plain words: a video, pixels, frames",
+              "; ".join(t[:50] for t in words if not plain(t)))
+        shown = [lab.text() for lab in card.result_box.findChildren(QtWidgets.QLabel) if lab.isVisible()]
+        check(shown == [lines[0]] and card.more is not None and card.more.isVisible() and not card.more.isChecked()
+              and not card.details.isVisible() and card.show_it.isVisible(),
+              "only the conclusion shows under the heading; the rest is folded under More, closed (Jacob, 2026-12-03)",
+              f"{len(shown)} lines shown")
+        QtTest_wait(lambda: False, 0.5)               # laid out again with what it says
+        need = card.heightForWidth(card.width())
+        check(abs(card.height() - need) <= 1 and not too_tall(w) and card.width() <= w.dock.width(),
+              "the card is as tall as what it says, no taller and no shorter, and no wider than the column",
+              f"{card.height()} for {need}, {card.width()} in {w.dock.width()}")
+        shot = os.environ.get("MCDONALD_REDACT_SHOT")
+        if shot:                                      # the card after a redaction, for a person to see
+            w.grab().save(shot)
+        closed = card.height()
+        card.more.click()
+        QtTest_wait(lambda: False, 0.5)
+        need = card.heightForWidth(card.width())
+        check(card.details.isVisible() and all(lab.isVisible() for lab in card.details.findChildren(QtWidgets.QLabel))
+              and card.height() > closed and abs(card.height() - need) <= 1 and not too_tall(w),
+              "More opens the rest -- the check's lines, what the file carries, where the copy is, the command -- and the "
+              "card grows to fit them", f"{closed} -> {card.height()} for {need}")
+        if shot:
+            w.grab().save(str(Path(shot).with_name(Path(shot).stem + "-open" + Path(shot).suffix)))
+        bad = json.loads(json.dumps(rec.get("check", {})))
+        bad.setdefault("picture", {})["pixels_changed_outside_boxes"] = 12
+        card.said(dict(rec, check=bad), bad, record)
+        check(card.lines()[0].startswith("⚠ The copy differs") and card.more.isChecked() and card.details.isVisible(),
+              "a copy that differs in more than the boxes says so first, and its lines are open below, where its "
+              "sentence sends the reader", card.lines()[0][:60])
+
+        # 4. unticked, the place is kept and said as something to look at; with no copy for viewing, an earlier one goes
+        card.ticks[0].setChecked(False)
+        card.viewing.setChecked(False)
+        check(card.head.text() == "Redact this video" and not card.result_box.isVisible(),
+              "a tick changed makes the card one to do again")
+        card.go.click()
+        finished(card)
+        lines = card.lines()
+        check(lines and lines[0].startswith("✓ Redaction successful.") and "Left out" not in lines[0]
+              and "location" in tags_of(copy) and any("Look at these" in ln for ln in lines)
+              and any("a place in its tags" in ln and "40.7128" in ln for ln in lines),
+              "not ticked, the place is kept as it was, and said as something to look at before the copy goes out")
+        check(not view.exists(), "the viewing copy from before is removed, as it would not match the new copy")
+        rec = json.loads(record.read_text()) if record.exists() else {}
+        check(rec.get("carried") and all("40.7128" not in c for c in rec["carried"]) and "40.7128" not in record.read_text(),
+              "the record names the place kept without its value", str(rec.get("carried")))
+        card.ticks[0].setChecked(True)
+
+        # 5. Cancel: nothing left, and the copy made before kept as it was
+        before = copy.read_bytes(), record.read_text()
+        card.draw_button.click()
+        drag(w, (200.0, 150.0), (260.0, 200.0))
+        check(card.head.text() == "Redact this video" and mark_qt.ACCENT in card.styleSheet(),
+              "a new box makes the card teal again")
+        card.go.click()
+        card.busy.cancel_button.click()
+        finished(card)
+        lines = card.lines()
+        check(bool(lines) and lines[0].startswith("Stopped. Nothing was written")
+              and (copy.read_bytes(), record.read_text()) == before
+              and not list(folder.glob("*redacting*")) and not list(folder.glob("*.part*")) and w.busy_slot.count() == 0,
+              "Cancel stops it: its card goes, nothing is left, and the copy made before is as it was",
+              lines[0] if lines else "")
+        shut(w)
+        w = None
+
+        # 6. a phone's video, stored on its side: the black lands where the box was drawn
+        coded = make("coded.mp4", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=1", "-pix_fmt", "yuv420p")
+        try:
+            tall = make("tall.mov", "-display_rotation", "90", "-i", coded, "-c", "copy")
+        except subprocess.CalledProcessError:
+            tall = None
+        if tall is None or not vf.probe(tall).get("rotation"):
+            print("  SKIP  this ffmpeg writes no display rotation (6.0 and newer do)")
+        else:
+            w = opened(tall, (1, 30), "frames_tall")
+            w.acts["redact"].trigger()
+            card = w.redact_card
+            fa, fb = drag(w, (20.0, 200.0), (80.0, 260.0))   # below where the stored frame, 180 tall, ends
+            want = expected(fa, fb, 180, 320)
+            card.go.click()
+            finished(card)
+            copy = home / "cases" / "tall" / "tall_redacted.mov"
+            a = luma(tall)
+            up = luma(copy) if copy.exists() else None
+            stored = luma(copy, upright=False) if copy.exists() else None
+            x0, y0, x1, y1 = want
+            out = np.ones(a.shape[1:], bool)
+            out[y0:y1, x0:x1] = False
+            ok = (up is not None and up.shape == a.shape and (up[:, y0:y1, x0:x1] == 16).all() and (up[:, out] == a[:, out]).all()
+                  and stored.shape[1:] == (180, 320))
+            check(card.boxes == [want] and ok and card.lines()[0].startswith("✓ Redaction successful."),
+                  "a phone's video stored on its side: the copy, turned upright as it plays, is black where the box was "
+                  "drawn and nowhere else, and keeps its turn", f"box {want}, copy {None if up is None else up.shape}")
+            shut(w)
+            w = None
+
+        # 5. videos it cannot redact say why, in the card
+        grey = make("grey_gap.mkv", "-f", "lavfi", "-i", "testsrc2=size=160x128:rate=30:duration=1", "-vf",
+                    r"select=lt(n\,10)+gt(n\,10),format=gray", "-fps_mode", "passthrough", "-c:v", "ffv1")
+        w = opened(grey, (1, 20), "frames_grey")
+        w.acts["redact"].trigger()
+        card = w.redact_card
+        drag(w, (10.0, 10.0), (40.0, 40.0))
+        card.go.click()
+        finished(card)
+        lines = card.lines()
+        check(bool(lines) and lines[0].startswith("It could not be redacted:") and "evenly spaced" in lines[0] and not said
+              and not list((home / "cases" / "grey_gap").glob("*redact*")),
+              "a grey video with a missing frame is refused: the sentence is in the card, and nothing is written",
+              lines[0][:90] if lines else "")
+        shut(w)
+        w = None
+        two = make("two.mkv", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=1", "-f", "lavfi", "-i",
+                   "testsrc=size=160x120:rate=30:duration=1", "-map", "0", "-map", "1", "-c:v", "libx264")
+        w = opened(two, (1, 20), "frames_two")
+        w.acts["redact"].trigger()
+        card = w.redact_card
+        check(bool(card.refused) and "second picture" in card.refused and card.refusal.isVisible() and not card.go.isEnabled()
+              and not card.draw_button.isEnabled() and w.view.boxing is None,
+              "a video with a second picture says at once why it cannot be redacted here, and nothing can be pressed",
+              card.refusal.text()[:90])
+        shut(w)
+        w = None
+    finally:
+        mark_qt.choose_range, mark_qt.complain = keep
+        if w is not None:
+            shut(w)
 
 
 # ---------------------------------------------------------------- the harness

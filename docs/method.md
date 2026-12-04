@@ -17575,3 +17575,122 @@ gate for an aircraft's own track yet):
   gate only) **(recommended)**, until aircraft-borne video of known single bodies with the display's own errors is in
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
+
+## 137. A redaction that changes only its boxes, and its card in the window (`redact.redact`, `redact.check`, `redact.Cancelled`, `redact_qt.RedactCard`, `redact_qt.Picture`, `FrameView.boxing`; added 2026-12-03)
+
+**What was asked.** The audio paper (uap repository, `manuscript/audio/`) finds that many released UAP videos went
+through a presentation's video export: every frame drawn again on a 33-ms clock, and the sound resampled and joined
+every 20 s. A black rectangle drawn on a slide would explain why a video went through a presentation program at all.
+The maintainer (2026-12-02) asked for the smallest change a redaction needs, and (2026-12-03) for it in the window, for
+the people who redact: they most likely work in an office suite and drag a rectangle over the picture, and would skip
+a command line (docs/handoff-redact-gui.md).
+
+**The redaction** (`mcdonald redact`, branch `redact`; the module's docstring has the whole of it). Each box is filled
+solid black in every plane of the picture, grown outward to the chroma grid (`aligned`: 2 pixels for 4:2:0) so that
+every plane is filled over the same area. 8-bit YUV goes through ffmpeg's drawbox in the one ffmpeg that decodes and
+encodes, each frame at its own time stamp however unevenly the frames are spaced; a grey picture or one of more than 8
+bits goes through a pipe and is filled here, and the pipe refuses uneven frame times. The frames are encoded again
+losslessly, so every pixel outside the boxes keeps its value; every other stream is copied. `check` decodes both files
+and counts, frame by frame, the pixels that differ outside the boxes and the share of black inside them, and compares
+the sound's coded frames, the other streams and the tags. On Galileo flyer 1 the copy is 73.7 MB for the original's
+7.2 MB: lossless coding keeps the sensor's noise.
+
+**Stopping it** (the window's Cancel). `redact(stop=Event)` checks the event on each block of ffmpeg's `-progress`
+lines (every half second) in the drawbox path and on each frame in the pipe; set, it kills ffmpeg, removes what was
+written and raises `Cancelled`, a `clip.Stop` with its sentence. The copy is written as `<stem>.part<suffix>` and
+given its own name only when whole, so a copy made before is not lost to one that fails or is stopped. `check(stop=,
+progress=)` stops between frames (every 50) and between chunks of sound, and counts the frames it has compared.
+test_redact holds all of it (54 checks): an unset stop changes nothing; drawbox stopped on the way keeps the earlier
+copy byte for byte; the pipe stopped after a few frames leaves nothing; the check stops and counts.
+
+**The card** (File -> Redact this video…, `redact_qt`). A card in the right column (no pop-up), with one button that
+does the job, and what was concluded first: the maintainer's three rules for the window (2026-10-07).
+
+- *Drawing.* "Draw a box" makes the next drag on the video a box, not a mark (`FrameView.boxing`, beside the ruler's
+  drag). A drag covers every pixel its rectangle touches: the scene's pixel x spans x - 0.5 to x + 0.5, so a drag from
+  scene x0 to x1 is pixels floor(x0 + 0.5) to ceil(x1 + 0.5), exclusive. The box is then grown to the colour grid as
+  `redact` grows it and drawn black as it is dragged (`Blackout`), so the person sees the pixels that will be filled.
+  A drag of under 4 screen pixels is a click and draws nothing. While a box is to be drawn the pointer is a thin
+  cross with a small black box at its corner (`box_cursor`), its hot spot the cross's centre: the maintainer chose
+  it (2026-12-03) over the diagonal double arrow, which reads as resizing a window. The card's grey line under its
+  heading is one sentence, as on the other cards. Every box covers every frame: a box that covers only
+  some frames can leave what it hides showing in the others, and PURSUE redacts fixed elements.
+- *A phone's video.* The window shows frames turned upright (ffmpeg's autorotate, `clip.rotation`) and `redact` fills
+  them as stored (`-noautorotate`). `Picture` turns a box between the two. Measured with ffmpeg 7.1 on a 160 x 96 test
+  pattern with a white block at stored x 10-30, y 4-14, and the display rotation set on a stream copy:
+
+  | `-display_rotation` | `clip.rotation` | upright size | the block, upright | stored from upright |
+  |---|---|---|---|---|
+  | 90 | 90 | 96 x 160 | x 4-14, y 130-150 | x = W - y, y = x |
+  | -90 (a phone held upright) | 270 | 96 x 160 | x 82-92, y 10-30 | x = y, y = H - x |
+  | 180 | 180 | 160 x 96 | x 130-150, y 82-92 | x = W - x, y = H - y |
+
+  The box is grown to the grid in the stored picture and turned back for drawing, so what is drawn is what is filled.
+  Turns other than quarter turns are refused in the card.
+- *Redact* runs `redact` on the whole original file, not the segment open, in a thread behind a wait's card whose bar
+  counts frames (writing, then checking) and whose oval names `redact`. The copy is written as `<tag>_redacting.<ext>`,
+  checked, and only then named `<tag>_redacted.<ext>`, beside `<tag>_redaction.json`, in the video's own results
+  folder (a segment's folder's parent), where `mcdonald redact` writes them. Cancel during the check removes the
+  unchecked copy too.
+- *The result*, under the card's heading: whether only the boxes changed (every frame at its own time, no pixel
+  changed outside the boxes, all black inside, the sound's coded frames and the other streams kept, no tag changed).
+  The rest is folded under More (`folding_button`), closed when only the boxes changed (the maintainer, 2026-12-03) and
+  open when not, since that sentence sends the reader to it: `said`'s lines; then what else the file carries (`carried`: a place in its tags, a data stream, subtitles), as
+  something to look at before the copy goes out; where the copy and its record are, with their sizes; and the same job
+  as a command line, in the stored picture's pixels.
+- *Refusals* come as `clip.Stop` sentences and are shown in the card: at once for a picture format outside `PLANAR`, a
+  second picture stream, or a turn that is not a quarter turn; at Redact for uneven frame times in a grey or
+  more-than-8-bit picture.
+
+**Leaving out, the note, and a copy for viewing** (2026-12-03, the maintainer, for the audio paper's Supplementary
+Information 2, which walks a person who redacts in a presentation program through the card).
+- *Leaving out.* `--drop` takes words besides streams: `place` (the tags that hold a location: `LOCATION_TAGS`),
+  `tags` (every tag of the content, in the file and its streams), `tag:NAME` and `chapters`. Each tag is written empty
+  (`-metadata KEY=`, `-metadata:s:N KEY=`), which ffmpeg takes as none; tested with ffmpeg 7.1 on an MP4 whose place
+  ffprobe reports as both `location` and `location-eng`, and whose time is on the file and on each stream. The writer's
+  own tags (`CONTAINER_TAGS`) and a stream's tags on how it is stored (`STREAM_TAGS_OWN`) are never left out.
+  `check` does not count a tag the record says was left out as a change, so the copy still has only its boxes changed,
+  and it says which tags were left out. `carried_items` lists what else the file carries, one item to each tag, data
+  stream, subtitle stream and the chapters, each with the `--drop` values that leave it out; the card shows them above
+  Redact with a tick each, a place and a data stream (a sensor's KLV metadata) ticked to start with.
+- *The record and the note go out with the copy* (`released`). They name each file alone, never the folder it was in,
+  which carries a person's folders and user name, and name what the file carries without its values: the record had
+  held the original's path as given (absolute from the window) and repeated a place in the tags word for word. A
+  track's file stays as given on the command line, where `--check --record` finds it. `_redaction_note.txt`
+  (`note_text`) says in plain words what part 3, step 8 of SI 2 asks a note to say: what was redacted, in the person's
+  own words (`--note`; the card's box above Redact), each file with its SHA-256, the boxes, what was left out, the sound
+  silenced, the check's lines, and the versions of mcdonald and ffmpeg.
+- *A copy for viewing* (`viewing_copy`, `--viewing-copy`; the card's tick, ticked to start with). Lossless H.264 is the
+  High 4:4:4 Predictive profile, which the players built into Windows and macOS may not play, and the copy is about ten
+  times the original's size. The viewing copy is H.264 at CRF 18 in 4:2:0, High profile, each frame at the redacted
+  copy's time, turned upright, the sound copied (AAC where MP4 does not take it); its comment tag and its name say it
+  is a viewing copy, smaller and not exact. On flyer 1: 7.2 MB, beside the lossless copy's 70.3 MB. A viewing copy left
+  from an earlier redaction is removed when a new one is made without, since it would not match.
+- *Words* (Jacob, 2026-12-03). The conclusion (`redact.concluded`, shared by the card, the note and the command) is
+  "Redaction successful. Pixels inside the boxes are black, pixels outside are original.", or "Every pixel is
+  original." with no box (a redaction of the sound or the tags alone). It is said only when every frame keeps its
+  time, no pixel outside the boxes changed, the boxes are all black, every other stream and tag is kept (or left out
+  as asked), and each sound is kept or muted in place: only the coded frames over a muted span replaced, since AAC's
+  noise substitution draws new noise in the decoded samples beside an edit. `mcdonald redact` prints it above the
+  check's lines, so SI 2's option 2 and the card name the same words; `--check` prints it only with `--record`, since
+  without the boxes an unchanged copy is no redaction. The card's button is "View the files", its label above the
+  ticks "Metadata in the file, tick to remove:".
+
+test_redact holds these with 17 more checks (71): a file with a place, a title, a time and a chapter; `--drop place`,
+`tag:title` and `chapters` leave out those and nothing else; the check still finds only the boxes changed; the record
+and the note hold no folder and no value; the viewing copy's profile, size, times and label; `--drop tags`; a stale
+viewing copy removed; an unknown word refused; the ticks' starting state. drive_redact holds the card's side.
+
+test_gui's `drive_redact` (40 checks; 32 before the ticks, the note and the viewing copy) drags boxes at two zooms and checks them to the pixel against its own working,
+removes one, redacts a segment's video with sound and a place in its tags, decodes the copy again and finds black
+inside the box in all 60 frames and every other pixel the original's, cancels a second run and finds the first copy
+byte for byte, redacts a phone video stored on its side and finds the black where it was drawn once the copy is turned
+upright, and shows two refusals in the card.
+
+**What it cannot do.** Spans of frames, boxes that follow a track, `--mute` and leaving out a stream the card does not
+list (an audio stream) are the command line's only.
+A video ffmpeg turns by other than a quarter turn is refused in the card. The lossless copy of a long 1080p video is
+several GB and takes minutes to encode on a laptop; the card says the copy's size. `clear.set_aside` (File -> Start
+this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they
+start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
+question.

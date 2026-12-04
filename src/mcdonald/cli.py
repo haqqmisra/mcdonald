@@ -42,6 +42,8 @@ COMMANDS = {
     "horizon": ("the sea's horizon as a ruler: a range bound below it, a height above it (no motion, no known size)", "mcdonald.horizon"),
     "camera": ("what the camera did: a zoom inside the track, the rate's steps at its own events, a track let go", "mcdonald.camera"),
     "readout": ("a number the overlay prints, timed to the frame: its ticks, their rate, and what holding still cannot rule out", "mcdonald.readout"),
+    "redact": ("black out boxes in a video and change nothing else: every other pixel, each frame's time, the sound; "
+               "--check says what any copy changed", "mcdonald.redact"),
     "versions": ("several copies of one clip side by side: which keeps the most, where their frames differ", "mcdonald.versions"),
     "events": ("the overlay's own events, found: a readout's changes, a clock's ticks, the gate, the picture's steps", "mcdonald.events"),
     "kinematics": ("v_px -> omega -> what the motion permits (bounds, not a speed)", "mcdonald.kinematics_cli"),

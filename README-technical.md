@@ -142,6 +142,7 @@ python3 tests/test_gpu.py            # a graphics card's arithmetic held to the 
 python3 tests/test_plant.py          # planted objects: where the truth table says, the same file twice, marked as a test video
 python3 tests/test_noise.py          # the noise model: curves read as the stage read them, the centile, the tail, the FDR
 python3 tests/test_rank.py           # the ranking: p-values uniform on drawn classes, every defect rule, NO POWER's reasons
+python3 tests/test_redact.py         # redaction: only the boxes change; each frame's time and the sound's coded frames kept
 ```
 
 Together those are the checks against cases whose answers are known by
@@ -444,6 +445,17 @@ mcdonald symbology CLIP.mp4 --method atflir --clock X0,Y0,X1,Y1 --clock-at 1:5
 # Several copies of one clip: which keeps the most, the frames each holds or drops, a relabelled frame rate
 mcdonald versions COPY1.mpg COPY2.mp4 COPY3.webm --names 2007,dvids,commons
 mcdonald versions BASE.mp4 RENDITION_1080.mp4 --width 1920      # at the smaller copy's full width, not 480
+
+# Redact a video and change nothing else: boxes filled black (one fixed, one following a track), the frames encoded
+# again losslessly at their own times, the sound copied, one second of it silenced in place; then the check, which
+# shows that outside the boxes every pixel is the original's, and names any box that covers only some frames (a
+# track's box covers only the track's frames). --check says what any copy changed: a presentation's
+# video export is not frame for frame (a 33-ms frame clock, another size) and its sound is resampled
+mcdonald redact CLIP.mp4 --box 180,484,460,28 --track bird.csv:24x24 --mute 30-31
+mcdonald redact --check ORIGINAL.mp4 COPY.mp4 --record clip_redaction.json
+# ... leaving out the place in the tags and the KLV data stream, with a note on what was redacted and a smaller copy to
+# watch: writes CLIP_redacted.mp4, CLIP_redacted_viewing_copy.mp4, and the record and note that go out with them
+mcdonald redact CLIP.mp4 --box 180,484,460,28 --drop place --drop d --note "Box 1 hides the sensor's position." --viewing-copy
 
 # Did it drift with the wind? Three main tests and a fourth on other evidence, each passes, fails or cannot say, and a
 # tentative verdict: its height (T1) and the winds (T2) from the ranges, bearings and heading the display prints, its

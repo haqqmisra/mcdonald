@@ -8,6 +8,10 @@
 # round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27);
 # test_audio 389 with round 5's (job 68996, 2026-11-28, on the integration branch integ5c); test_audio 392 on round 5's
 # final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP).
+# test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 921 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82096, 2026-12-03).
+# test_redact 71 and test_gui 929: the card's ticks for what to leave out, its note and its viewing copy (--drop place/tags/chapters/tag:NAME, --note, --viewing-copy); test_measurement 855 and test_phone 62 are 6314fb0's ffmpeg 8/9 checks, not counted then (job 82116, 2026-12-03: 35 suites, 5,589 PASS and 2 SKIP).
+# test_redact 76: the command prints the card's sentence first, a mute in place counts as kept, and --check gives the verdict only with --record (run on its own, 2026-12-03; the next full job confirms it).
+# test_gui 930 on rel-0.6.1 = rel-0.6's 889 (e2e6847) + redact-gui's 41, by sum (merge of redact-gui, 2026-12-03; the next full job confirms it).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -22,15 +26,16 @@ test_edits	64	0
 test_focus	33	0
 test_golden	317	0
 test_gpu	206	1
-test_gui	889	1
+test_gui	930	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	853	0
+test_measurement	855	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	65	0
+test_redact	76	0
 test_reduction	809	0
 test_satellites	128	0
 test_share	32	0
