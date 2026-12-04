@@ -13,7 +13,10 @@
 # test_redact 76: the command prints the card's sentence first, a mute in place counts as kept, and --check gives the verdict only with --record (run on its own, 2026-12-03; the next full job confirms it).
 # test_capture 72, a new suite (branch capture, 2026-12-02/03).
 # test_capture 78 and test_gui 929 with the window's Record page, capture's CP2 (jobs 82115 and 82129, on 138b1df, 2026-12-03).
-# test_gui 971 on rel-0.6.1 = rel-0.6's 889 (e2e6847) + redact-gui's 41 + capture's 41, by sum (merges of redact-gui and capture, 2026-12-03); the next full job confirms it.
+# test_gui 971 on rel-0.6.1 (889 + 41 + 41), confirmed by its release test in lanes on 8e8042c (job 82135, 36 suites,
+# 5,712 PASS; golden 317, job 82134; the four exercise pages), 2026-12-03. test_measurement 853 as on main: its two
+# checks of a caller's and a person's worker count run only with 3 CPUs or more, so a whole run on 4 (82116: 855)
+# has them and the lanes (1 or 2 CPUs a part) do not; they are not ffmpeg 8/9 checks.
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -32,7 +35,7 @@ test_gpu	206	1
 test_gui	971	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	855	0
+test_measurement	853	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0

@@ -38,6 +38,28 @@ test_capture test_redact`), suite_counts.tsv's comment lines (each on its own li
 
 ## Next: to finalize and merge (as of 2026-12-03 evening)
 
+**Done late 2026-12-03** (Jacob: "go ahead and merge"). 0.6.0 is released (v0.6.0 8942b54; main = rel-0.6 = a566d2b with
+its DOI). `rel-0.6.1` is in worktree /hugespace/models/mcdonald-rel061, cut from e2e6847:
+- 7cce903 merges redact-gui (74f8eb8);
+- 8e8042c merges capture (ddb7a3f), with the conflicts resolved as agreed;
+- 49adfcf merges main (the release's date and DOI).
+
+Tests:
+- The release test in lanes on arthur, on 8e8042c, passed: 36 suites, 5,712 PASS, job 82135; golden 317, job 82134; the
+  four exercise pages. test_gui is 971 = 889 + 41 + 41. test_reduction also passed on 49adfcf.
+- Cannon's lanes, on ffmpeg 9.0.2 (job 66009172), passed test_redact 76 and test_capture 78 and gave test_gui 869 with
+  its usual 4 skips. Its one failure, test_gpu's worker count, is the same as on rel-0.6 that morning (01acc3a).
+- mcdonald-test's lanes do not list test_capture and test_redact yet: it adds them to the last lane.
+
+Left for 0.6.1:
+- the version and its date (`__init__.py`, and test_reduction's READMEs, CITATION.cff and CHANGELOG, the two
+  Unreleased entries made one);
+- Mac and Windows CI (pushing macos-ci and windows-ci is Jacob's word);
+- Jacob looks at the window on rel-0.6.1;
+- the tag; main and PyPI are Jacob's.
+
+What was planned:
+
 Jacob has seen the card in the window and approved it (2026-12-03: one grey sentence, the cross-with-a-box pointer,
 the result folded under More, all done). The plan agreed with the capture session holds: **0.6.0 goes out as it is,
 then 0.6.1 = the redaction card + the Record page.** Nothing new goes into 0.6.0, whose release test ran on e6dc1fc.

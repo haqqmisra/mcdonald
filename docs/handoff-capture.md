@@ -70,7 +70,8 @@ quiet Record… on the start page (both live with no video open). A page (`captu
 2. **CP3, `integrity` reading the record** (the SHA-256 against the file, the start, the devices).
 3. The Mac and Windows testers: AVFoundation and DirectShow are built from ffmpeg's printed lists only. The window's
    page is tested on them by CI only once this branch runs there (drive_record records ffmpeg's test sources).
-4. **Integration** (docs/handoff-redact-gui.md on `redact-gui`, "Next: to finalize and merge"): `rel-0.6.1` from v0.6.0,
+4. **Integration, DONE late 2026-12-03:** see docs/handoff-redact-gui.md, "Next: to finalize and merge", for the
+   commits, the tests and what is left for 0.6.1. What was planned: `rel-0.6.1` from v0.6.0,
    `redact-gui` then `capture` merged in on Jacob's word. This branch's `mark_qt.py` edits, kept away from
    redact-gui's: HomePage's open-button tuple and its unpack (`record_button`), `ANYTIME` gains "record", the
    handlers' last line (`"record": self.record`), `record()` right after `open_by_id`, and two lines in `closeEvent`
