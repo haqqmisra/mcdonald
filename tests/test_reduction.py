@@ -5130,6 +5130,130 @@ def test_with_blocks_of_frames_the_rate_is_against_the_background():
           "too fast for the search (PR051's 4X hold)", held.conclusion()[1][:140])
 
 
+def test_with_blocks_that_pass_their_check_the_speeds_are_against_the_background():
+    """Open question E26 (a) (IDEAS SP1-SP4; method section 146; Jacob, 2026-11-29: "the speeds from the blocks' rate in
+    0.6.x behind a check of their own"). Where the rate against whole blocks of frames passes its check (`layers.carries`:
+    the share of the track read, agreement with the templates' own pairs where there are enough, the rate held with the
+    blocks read as a smooth scene and with any one left out, square pixels), the headline's turn across the view and its
+    speeds are built on it: with a scale, the turn against the background and each kind's speed at its distance; with a
+    distance, the least speed and the label; with a farthest range, the most and the label; the card, the checklist's row
+    and the table of variables follow. Where the check fails, the headline is 0.6.0's, and the bottom line says why. A
+    case file from before the check has no readings for it, and reads as 0.6.0 did. With the change taken out, every
+    check of a passing case fails."""
+    print("\nreport: the headline's speeds from the blocks' rate, where it passes its own check")
+    from mcdonald import layers
+    npw = ("layers", "the templates found no motion of the scene even over 30 frames in 98% of pairs, but the scene moved under a pattern "
+                     "fixed on the sensor: whole blocks of frames read it at about 27 px a frame on 13 of 13 blocks (method 41). A background "
+                     "rate from the pairs is the pattern's, not the scene's, so the object's rate against the background is read against "
+                     "the blocks instead (method 129)")
+    good = dict(median=830.4, p16=759.0, p84=929.0, min=700.0, max=950.0, windows=380, read_share=0.95, blocks_read=13,
+                blocks_used=12, smooth_median=826.0, without_one=[812.0, 845.0], templates=dict(pairs=20, ratio=0.99, apart_deg=0.5))
+
+    def case(ab=good, range_m=None, range_max=None, theta=None, aspect=None):
+        c = report.Case("t", "/tmp/x.mp4")
+        c.clip = dict(width=1280, height=720, fps=30.0)
+        c.add("track", {"frames": 600}, fields=dict(frames=600, first=1, last=600, object_size_px=9.0))
+        report.Found("scale", {"k": "4102 px/rad"}, fields=dict(k_px_per_rad=4102.0, fov_deg=15.0,
+                                                               **({"pixel_aspect": aspect} if aspect else {}))).into(c)
+        om = 27.4 / 4102.0                             # the kinematics step's turn: the object in the picture, as the camera held it
+        kf = dict(v_px_per_s=27.4, omega_rad_per_s=om)
+        if range_m:
+            kf.update(range_m=range_m, lower_bound_m_per_s=om * range_m,
+                      relative_speed_m_per_s=om * range_m / math.sin(math.radians(theta or 90.0)), **({"theta_deg": theta} if theta else {}))
+        if range_max:
+            kf.update(range_max_m=range_max, upper_bound_m_per_s=om * range_max)
+        report.Found("kinematics", {"v_px": "27 px/s"}, fields=kf).into(c)
+        sc = dict(blocks=13, read=13, speed_px_frame=dict(median=26.8, min=24.7, max=31.3), velocity_px_frame=[-26.4, -4.9], block_frames=60)
+        f = dict(tracked=True, names={"striated": "striated"}, px_per_s={"all": dict(median=27.4)},
+                 over_track={"all": dict(median=27.4, windows=20, read_share=0.98)},
+                 held_still=dict(over_frames=5, share_of_pairs=0.976, again_over_frames=30, still_again_share=0.976, unmoved_share=0.0),
+                 scene=sc, against_blocks=ab)
+        report.Found("layers", {}, fields=f, no_power=[npw]).into(c)
+        return c
+    # the check itself, part by part
+    old = {k: v for k, v in good.items() if k not in ("blocks_used", "smooth_median", "without_one", "templates")}
+    why = {what: layers.carries(ab, a)[1] for what, ab, a in (
+        ("share", dict(good, read_share=layers.CARRY_SHARE - 0.01), 1.0), ("blocks", dict(good, blocks_used=layers.CARRY_BLOCKS - 1), 1.0),
+        ("templates", dict(good, templates=dict(pairs=layers.AGREE_PAIRS, ratio=0.70, apart_deg=0.5)), 1.0),
+        ("direction", dict(good, templates=dict(pairs=layers.AGREE_PAIRS, ratio=1.0, apart_deg=layers.AGREE_DEG + 1)), 1.0),
+        ("smooth", dict(good, smooth_median=940.0), 1.0), ("one left out", dict(good, without_one=[700.0, 845.0]), 1.0),
+        ("aspect", good, 1.2))}
+    check(layers.carries(good) == (True, None) and layers.carries(old) == (None, None) and all(why.values())
+          and layers.carries(dict(good, templates=dict(pairs=layers.AGREE_PAIRS - 1, ratio=0.5, apart_deg=40.0)))[0] is True
+          and layers.carries(dict(good, read_share=layers.CARRY_SHARE))[0] is True,
+          "the check: passes on readings that agree; each part refuses on its own (the share, the blocks read, the templates' speed and "
+          "direction, the smooth scene, one block left out, a stretched picture); too few template pairs are not weighed; "
+          "a file from before has nothing to weigh", "; ".join(f"{k}: {v}" for k, v in why.items())[:300])
+    # with a scale: the turn against the background, and each kind's speed at its distance
+    c = case()
+    label, head = c.conclusion()
+    check(label == report.INDETERMINATE and head.startswith(
+              "The object crossed the view at about 12° a second against the background. Whole blocks of frames read the background "
+              "crossing the picture at about 804 pixels a second. As the camera held it, the object crossed the view at about 0.38° a "
+              "second.") and "As a bird (0.2–2 m), it would be 91–910 m away and moving at least 18–180 m/s across the line of sight." in head
+          and c.in_short() == "The object crossed the view at about 12° a second against the background."
+          and abs(c.blocks_speeds()["omega"] - 830.4 / 4102.0) < 1e-12,
+          "with a scale: the headline's turn is the blocks' (830 pixels a second over 4,102 a radian, 12° a second), the "
+          "camera's beside it, and each kind of object gets a speed at its distance", head[:200])
+    bottom = c.bottom_line()
+    rows = {r["key"]: r for r in c.checklist()}
+    check("The headline's speeds are built on the rate against the background, which passed a check of its own. The blocks read "
+          "95% of the track." in bottom and "its speed was 0.99 times the blocks'." in bottom
+          and "it would move at least 0.20 × R meters a second across the line of sight, against the background." in bottom
+          and rows["real"]["said"].startswith("the field of view gives how fast it crosses the view, about 12° a second against the background")
+          and any(r[1] == "ω_bg" and r[2] == "0.20 rad/s (12°/s)" for r in c.summary()),
+          "the bottom line says what passed, the checklist's row and the table of variables carry the turn against the background",
+          rows["real"]["said"][:120])
+    # with a distance: the least speed, and the label it gives
+    c, t = case(range_m=2000.0), case(range_m=2000.0, theta=30.0)
+    check(c.conclusion()[0] == report.SUPERSONIC and "It moves at least 400 m/s across the line of sight against the background (Mach 1.2)."
+          in c.conclusion()[1] and c.in_short() == "At the given 2 km, it moves at least 400 m/s across the line of sight (Mach 1.2)."
+          and "That is the least its speed against the background can be" in c.bottom_line()
+          and "A rate read from whole blocks of frames has not yet been held against aircraft of known speed." in c.bottom_line()
+          and t.in_short() == "At the given 2 km, it moves about 810 m/s against the background (Mach 2.4)." and t.conclusion()[0] == report.SUPERSONIC,
+          "with a distance of 2 km: at least 405 m/s across the line of sight against the background, Supersonic motion (as the "
+          "camera held it, 13 m/s: Indeterminate, angle needed); with an angle of 30°, about 810", c.conclusion()[1][-120:])
+    held = case(range_m=2000.0, ab=old)
+    check(held.conclusion()[0] == report.ANGLE_NEEDED and "moves at least 13 m/s across the line of sight as the camera held it" in held.conclusion()[1],
+          "the same with a file from before the check: 13 m/s as the camera held it, angle needed, as in 0.6.0", held.conclusion()[1][-100:])
+    # with a farthest range: the most, in its typical and its fastest second
+    f = case(range_max=1000.0)
+    check(f.conclusion()[0] == report.SUBSONIC and "it moves at most 200 m/s across the line of sight against the background in its typical "
+          "second, and 230 m/s in its fastest." in f.conclusion()[1]
+          and f.in_short() == "No farther than the given 1 km, it moves at most 230 m/s across the line of sight (Mach 0.68)."
+          and "And the rate is the one against the background, read from whole blocks of frames." in f.bottom_line(),
+          "with a farthest range of 1 km: at most 200 m/s in its typical second and 230 in its fastest (950 pixels a second), "
+          "under the speed of sound", f.conclusion()[1][:140])
+    # where the check fails, and in a file from before: 0.6.0's headline
+    for what, c, said in (("the blocks read too little of the track", case(dict(good, read_share=layers.CARRY_SHARE - 0.05)),
+                           "The blocks' rate failed its own check: the blocks read only"),
+                          ("a stretched picture", case(aspect=1.2), "The blocks' rate failed its own check: the picture's pixels are not square"),
+                          ("a case file from before the check", case(old), None)):
+        b = c.bottom_line()
+        check(c.blocks_speeds() is None and c.conclusion()[1].startswith(
+                  "The object crossed the view at about 0.38° a second, as the camera held it. Against the background, it moved about 830 "
+                  "pixels a second.") and "moving at least" not in c.conclusion()[1]
+              and ((said in b and "The headline's speeds stay the ones as the camera held it." in b) if said else
+                   "The headline's speeds" not in b),
+              f"{what}: the headline as in 0.6.0, the angle as the camera held it and no speed at a distance"
+              + (", and the bottom line says why" if said else ", and nothing said of a check"), c.conclusion()[1][:110])
+    # the stage's readings: on a steady scene, read as steps or smoothly, with a block left out, against the templates'
+    trk = {n: (100.0 + 3.0 * n, 200.0) for n in range(1, 361)}
+    blocks = [dict(start=s, frames=60, passed=s != 121, vx=-20.0, vy=0.0, down=1) for s in (1, 61, 121, 181, 241, 301)]
+    tpl = {n: np.array([-600.0, 0.0]) for n in range(1, 300, 7)}
+    got, plain = layers.over_blocks(trk, blocks, 5, 30.0, 1, 360, 15, 24, tpl=tpl), layers.over_blocks(trk, blocks, 5, 30.0, 1, 360, 15, 24)
+    bent = [dict(b, vx=-10.0) if b["start"] in (181, 241) else b for b in blocks]
+    gb = layers.over_blocks(trk, bent, 5, 30.0, 1, 360, 15, 24)
+    check(got["median"] == plain["median"] and abs(got["median"] - 690.0) < 1e-6 and abs(got["smooth_median"] - 690.0) < 1e-6
+          and all(abs(m - 690.0) < 1e-6 for m in got["without_one"])
+          and got["blocks_used"] == 5 and got["templates"]["pairs"] == sum(1 for n in tpl if n <= 120 or n >= 181)
+          and abs(got["templates"]["ratio"] - 1.0) < 1e-9 and got["templates"]["apart_deg"] < 1e-9 and plain["templates"] is None
+          and gb["smooth_median"] != gb["median"] and gb["without_one"][0] < gb["without_one"][1],
+          "the stage: on a steady scene the smooth reading and every block left out give 690 pixels a second, as built; the "
+          "templates' pairs inside read blocks agree to the bit; the rate is the same with them or without; two blocks read "
+          "slower move the smooth reading and the one-left-out range", str({k: got[k] for k in ("median", "smooth_median", "without_one", "templates")}))
+
+
 def test_with_counts_of_record_the_rotor_sentence_is_built():
     """Open question C5 (IDEAS N26; method section 130; Jacob, 2026-11-28: "count again"): the bottom line's sentence for a
     rotor's look quoted "6 of 8 helicopters whose beat would have named a bird showed this, against 1 of 50 birds", a count
