@@ -18028,3 +18028,135 @@ several GB and takes minutes to encode on a laptop; the card says the copy's siz
 this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
+
+## 142. `rank` on a camera that stood still, and "unlike every class" from one class (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`; `tools/known_answers.py` G_STILL; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
+
+**Why it exists.** Two things `rank` (section 64) said at 0.6.0 that its controls did not support.
+
+- *KA8.* `axes_of` took an object's speed (`rate_scene_w`, in its own widths a second, and its spread from second to
+  second, `speed_spread`) only where `report.Case.rate` says "against the background". On a camera that stands still
+  the picture behind the object holds still, so the case says "in the picture, as the camera held it" (section 126)
+  and the speed was left out: 141 of the KA7 class's 144 aircraft clips had none, and the class (section 126, the
+  standing test's own class of aircraft on the Galileo Project's cameras) heard only the size's trend and the
+  brightness. Where the camera is known to have stood still (D1, section 131), a background holding still in the
+  picture is the background, and the speed in the picture is the speed against it.
+- *RK1.* With the controls made again for 0.6.0, two ordinary balloons (AARO PR-006 object 2, p 0.026; the Middle
+  East Red Balloon, p 0.039) came out unlike every class, each judged by the drone class alone: the airplanes and the
+  birds refused them for their width (9 px, over the classes' 6 and 8 px plus the 10 % margin), the helicopters for
+  their contrast stratum's 17 tracks. The maintainer reported it as it is for 0.6.0 (open question R7) and asked for it
+  measured.
+
+**What KA8 is.** `mcdonald rank --still-camera`: the word that every camera of the batch stood still and did not turn.
+With it, or with a case's own word (`run --still-camera`, read from its known quantities by `still_of_case`; `batch`
+cannot give the word to its cases yet, RK4), `axes_of(rec, still)` takes a speed "in the picture, as the camera
+held it" or "across the picture" as the speed against the background (`rate_against`): `rate_scene_w` and
+`speed_spread` are read from the layers step exactly as for "against the background". "Across the picture" (no
+one-second window with a consensus of the layers) is taken too: on a camera that stood still the picture has no motion
+of its own to remove.
+
+Not where the pixels disagree (`still_camera`, `background_moved`): the layers step saw the background move (still
+again on half the frame pairs or fewer, `layers.SCENE_SHARE`), or its blocks read the scene moving under a pattern fixed
+on the sensor (`layers.UNDER_WORDS`). These are the two signs `stages.platform_of` weighs the word against (section
+131). A case whose own word its pixels contradict (`known.still_camera.contradicts`) counts as no word.
+
+The page says, under "How to read it", for how many objects the word was given, for how many it gave the speed, and on
+how many the background was seen moving; `summary()["still"]` holds the three numbers, each object `still` and
+`rate_from_still`, and the envelope's inputs `still_camera`.
+
+*The word, not the pixels.* A camera following its object across an empty sky also holds the picture still
+(`report.Case.behind_held_still`, section 126), and its object's speed in the picture is near zero whatever the object
+does. Taking the speed wherever the picture held still would put that zero into the labelled infrared set's tracks,
+filmed by a ground camera that follows its objects (section 64), and into PURSUE's cameras on aircraft. So only a batch
+or a case said still moves; the labelled set's classes, AARO's checks and the PURSUE list read as before.
+
+*Who gives the word.* `tools/known_answers.py`'s measure G gives `--still-camera` to its rank and class steps
+(`G_STILL`; the Galileo Project's cameras stand on fixed mounts; a kit's `"still_camera": false` turns it off).
+`tools/rank_controls.py` reads the five Galileo flyers with it (`control_rows(..., still=True)`), the labelled set and
+AARO's cases without.
+
+**KA8 measured first** (the standing test's set part only, from rank-ka2's records of measure G, dev-0.6 267c9eb's
+batches, not measured again; the reading's prototype `ka8_axes` gives the built `axes_of` to the bit on all 1,008
+records of the set part and the flyers, with and without the word; the word moves the axes of 958). Held out by night,
+as the class step reads it (`known_answers.CLASS_SNIPPET`, the strata cut again on what is left):
+
+| | before | with the word |
+|---|---|---|
+| aircraft clips with a speed | 3 of 144 | 144 of 144 |
+| the class's own clips at or under 0.05 / 0.10 / 0.50 | 6 / 16 / 72 of 142 (4.2 / 11.3 / 50.7 %) | 5 / 15 / 78 of 142 (3.5 / 10.6 / 54.9 %) |
+| calibration, each night out, strata on the whole class: 0.05 / 0.10 / 0.20 / 0.50 | 4.9 / 8.5 / 22.5 / 51.4 % (Kolmogorov-Smirnov p 0.94) | 4.2 / 7.7 / 19.0 / 52.1 % (p 0.91) |
+| the 12 cloud checks unlike the class at 0.05 / 0.10 | 3 / 4 | 8 / 9 (five set apart by their speed) |
+| an aircraft held out, its speed times 0.1 / 1/3 / 3 / 10: unlike at 0.05 | 0 of 3 (no speed) | 84 / 10 / 21 / 87 of 142 |
+| the three usable flyers (60 frames a second): p | 0.056, 0.639, 0.25 | 0.056, 0.069, 0.306 |
+| the set's other batch objects (not the known aircraft) unlike at 0.05 | 134 of 437 (31 %) | 268 of 439 (61 %) |
+| the labelled airplanes, the frame rate let go (no word) | 4 of 56 | 4 of 56 |
+
+The clouds drift at a median of 0.25 of their width a second (0.12 to 1.3), the aircraft at 2.6, and the class's
+spread from second to second is 0.13 against the clouds' 0.39: the speed is what sets the clouds apart. The flyer that
+moves (0.64 to 0.069) crosses 49 of its widths a second. The class stays valid held out by night (3.5 % at 0.05). The
+rise among the set's other objects (stars, insects, birds, cloud edges and noise the detector found beside the known
+aircraft, never labelled) is power on kinds the class lacks, or false alarms on them; nothing labels them (RK6).
+
+**KA8 made again** with the branch's code (4e25bc5) the way the standing test makes it: on Cannon, the set part's rank
+step again from rank-ka2's batches (not measured again) with the word (`G_STILL`), `--make-class`, the class step and
+the scorecard (job 66178213, 0.2 CPU-hours). The class step's reading is the table above to the count: the aircraft 5 /
+15 / 78 of 142 at or under 0.05 / 0.10 / 0.50, set apart by the size's trend (3) and the speed (2); the clouds 8 / 9 /
+12 of 12, by the speed (5) and the size's trend (3); 268 of the 439 other objects with a p-value unlike the class. The
+new table has the same 176 rows and columns as the installed one; only the speed's three columns (`rate_scene`,
+`rate_scene_w`, `speed_spread`) differ, on the 173 rows that had no speed. It is staged, not installed (the maintainer's
+word): `/scratch/mcdonald/round-062-2026-12-04/rank/stage/`, with a README and its sum.
+
+The controls table (`rank_controls.tsv`): only the five flyers' rows can move (the word is theirs alone), and only
+their speed. The flyers' batch was run again at the round's base (the 0.6.0 batch folders were deleted; nothing a batch
+measures changed between 0.6.0 and it), and `rank_controls.py --masks --galileo` made their rows: with the base code
+they are the installed rows to the character, so the splice is exact; with the word they gain the speed (3.7 to 49
+widths a second) and nothing else. The other 368 rows are the installed rows byte for byte. The flyers are checks at 60
+frames a second, so no labelled class can tell for them and no p-value of any object moves. Staged beside the class
+(sha256 86cec86a...), not installed.
+
+**RK1 measured** (the 0.6.0 reference table, 373 rows; the PURSUE catalog's records of the s23 rank strand after its
+look; the held-out list of tools/sweep/holdout.tsv not read, no `--apart`). Four readings at 0.05 (and 0.10): the
+null, each labelled track held out with its video against all four classes (section 64's calibration); the 21 usable
+known objects of other kinds (AARO's resolved cases and the flyers), each an ordinary object; each class left out of
+the table in turn, its tracks held against the other three (an object of a kind the table lacks); and the PURSUE list.
+The candidates: the rule as it was; two classes; the width's range (E5) widened by a pixel, a quarter or a half at
+each end instead of a tenth; not widened; cut to the class's middle 90 %.
+
+| width range | "unlike every class" needs | null | known objects: with a p / unlike | a class left out | PURSUE: with a p / unlike |
+|---|---|---|---|---|---|
+| a tenth (as it was) | one class | 7 of 314 (17) | 12 / 2, the two balloons | 17 of 300 (39) | 298 / 6 (13) |
+| a tenth | **two classes (recommended)** | 5 of 296 (14) | 9 / 0 | 15 of 277 (36) | 251 / 1 (6) |
+| a pixel or a tenth, the wider | one class | 6 of 315 (16) | 13 / 0 | 18 of 308 (43) | 328 / 9 (17) |
+| a quarter | one class | 6 of 314 (17) | 13 / 0 | 18 of 307 (42) | 336 / 6 (13) |
+| a quarter | two classes | 5 of 303 (16) | 13 / 0 | 15 of 278 (36) | 280 / 1 (5) |
+| a half | one class | 5 of 316 (14) | 14 / 0 | 16 of 309 (40) | 347 / 4 (8) |
+| not widened | one class | 7 of 314 (17) | 12 / 2 | 17 of 300 (39) | 298 / 8 (15) |
+| the class's middle 90 % | one class | 7 of 307 (16) | 12 / 4 | 17 of 295 (40) | 247 / 26 (39) |
+
+Every rule keeps the null under the level (2.2 % or less at 0.05). A wider width range frees the two balloons, but it
+lets other objects be judged by one class at the edge of its widened range, the weakness RK1 names: with a quarter,
+PURSUE's pr100#2, pr148#10 and pr44#6 leave the count and pr090#4, pr37#1 and pr42#3 join it, each judged by one class;
+with a pixel, six join. Cutting the range to the middle 90 % calls four balloons unlike. Two classes frees both
+balloons, removes five of PURSUE's six and adds none, at the cost of fewer objects with a verdict (the known objects
+with a p-value from 12 to 9). Of PURSUE's six at 0.6.0, three (pr100#2, pr133#6, pr148#10) are 9-px objects the drone
+class alone set apart at p 0.026, as it set apart the first balloon. All five are 9 px wide, the drones' widest, where
+the airplanes and the birds refuse for the width; the drones set them apart by three different measures (the beat's
+strength 2, the brightness against the sky beside it 2, its variation 1), each at 2/77, the second-smallest p-value
+the drones' 76 faint tracks allow. Five objects alike at the top of the drones' widths point at the class's edge more
+than at five unusual objects (RK2). The one left, pr44#6, is unlike all three classes that could tell (airplanes 0.029,
+drones 0.015, helicopters 0.042).
+
+**What moves.** KA8 moves nothing on the PURSUE list (no word) and nothing in the labelled classes or AARO's checks.
+The 15 reference case files cannot move: `run`, `report` and the stages do not import `rank`, and the change touches
+nothing else of the package. A `rank` page given the word has one new paragraph, under "How to read it": "It was given
+that the cameras stood still (--still-camera) for N of the objects. On a camera that stood still, the background holds
+still in the picture, so an object's speed across the picture is its speed against the background. That speed was taken
+for M of them." and, where the pixels disagreed, "On K, the background was seen moving across the picture, so the given
+word was not used."
+
+**Judgement calls, to be calibrated.**
+- The word, not the pixels, decides where the speed is read (above). A case's own word counts only where its pixels
+  agree with it.
+
+**Not done.** The labelled set's frame rate still refuses the flyers (60 frames a second against 30, E5): with the word
+their speed is an axis against the KA7 class, but not against the labelled classes. A batch of mixed cameras needs a
+word per video, not per batch (RK5).

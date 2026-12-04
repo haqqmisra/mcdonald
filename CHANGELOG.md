@@ -3,6 +3,23 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+### `mcdonald rank` on cameras that stood still (KA8, 2026-12-04)
+
+`rank` took an object's speed, in its own widths a second, only where the case measured it against the background.
+On a camera that stands still the picture behind the object holds still, so the case says "in the picture, as the
+camera held it", and the speed was left out: 141 of the 144 aircraft clips of the standing test's own class (KA7) had
+none. `mcdonald rank --still-camera` says that every camera of the batch stood still (a fixed mount or a tripod), and
+then the speed in the picture is the speed against the background; a case run with `--still-camera` says so for itself.
+The word is not used where the layers step saw the background move. Only a batch said still changes: the labelled
+classes, AARO's checks and the PURSUE list read as before, and no case report changes. With the word, the class held
+out by night calls 5 of its 142 aircraft clips unlike it at 0.05 (6 before), 8 of the 12 clouds (3 before: clouds
+drift at a quarter of their width a second, the aircraft at 2.6), and none of the three usable Galileo flyers. The
+standing test's measure G gives the word for the Galileo Project's fixed cameras, and the controls table reads the
+five flyers with it. The class and the flyers' rows of the controls table were made again with this code and wait,
+staged, for the maintainer's word. Method section 142. test_rank 81 checks (65), test_controls 205 (204).
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
