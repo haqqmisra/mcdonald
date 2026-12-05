@@ -19,17 +19,19 @@ the cell says "too few to say", and a side with none says "none measured". No ra
 `run --json` and `report --json` carry the same as `rates`. No threshold and no verdict reads the rates. The
 conclusion, the checklist and every number the report gave before are unchanged.
 
-The rates come from 5,668 known objects in 772 videos. The labelled infrared set (432 objects) and visible set (405)
+The answers' rates come from 1,812 known objects. The labelled infrared set (432 objects) and visible set (405)
 and the five Galileo flyers were each run through the whole of `mcdonald run` on their own tracks. AARO's 47 resolved
 objects, the standing test's set part (86 objects, counts only) and objects drawn into PURSUE's video were read from
 their own runs' case files. Method section 141 gives what the rates say. "Beats like a bird" was given to 1 % of the
 known objects that are not birds (0 to 8 % by cell), and to 24 % of the birds (14 to 42 % by cell). So the label is
 seldom wrong on them, and its absence says little. On cameras that turned with their target, the camera's row said
 "Can't tell" on 25 to 93 % by cell. No still camera is known at PURSUE's 30 frames a second. Birds are too few to say
-in five of the nine cells PURSUE's objects fill. No rule was set or moved on these rates.
+in five of the nine cells PURSUE's objects fill. The table also holds how often the search found an object drawn
+into PURSUE's video as a row of its table: 2,098 of 14,274 (15 %), from 7 to 43 % by cell. No report reads that yet.
+No rule was set or moved on these rates.
 
 New: `mcdonald.cells` and its table `cells_rates.tsv`; `tools/cells/` (`run_controls.py`, `extract.py`, `table.py`);
-test_controls' `test_cells` (13 checks); method sections 140-141; IDEAS CE1-CE19.
+test_controls' `test_cells` (14 checks); method sections 140-141; IDEAS CE1-CE19.
 
 ## 0.6.1 (2026-12-04)
 

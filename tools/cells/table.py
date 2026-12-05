@@ -9,7 +9,8 @@ ROWS are `extract.py`'s tables. For every word (a checklist row's answer, the be
 names a bird), every truth it bears on (`cells.ROWS`, and `beating` for the planted objects' beat row), each side of that
 truth ("are": the objects that are what the word says; "not": the objects that are not), and each cell (and "all", every
 cell together), one row: the videos and objects of that side whose report has that row, how many gave that answer, the
-share, and its 95 % interval from BOOT resamples of the videos (a video's objects resampled together, a fixed seed); where
+share, and its 95 % interval from BOOT resamples of the videos (a video's objects resampled together; each row its own
+seed, from SEED and the row's key, so that no row's interval moves with another's objects); where
 none or all gave it, the exact (Clopper-Pearson) bound at the number of videos in place of the degenerate percentile.
 
 Nothing is chosen here: the bins are `cells`', fixed before any rate was read, and every row of every side is written,
@@ -17,6 +18,7 @@ however few its videos (the package says "too few" under `cells.MIN_VIDEOS`)."""
 import argparse
 import csv
 import sys
+import zlib
 from collections import defaultdict
 from pathlib import Path
 
@@ -64,6 +66,12 @@ def interval(units, rng):
     return r, lo, hi
 
 
+def row_rng(*key):
+    """A row's own resampling, seeded by SEED and the row's key: one row's interval does not move when another row's
+    objects are added or taken away (a generator shared by every row moved them all, 2026-12-04)."""
+    return np.random.default_rng([cells.SEED, zlib.crc32("|".join(map(str, key)).encode())])
+
+
 def read(paths, without_heldout=False):
     rows = []
     for p in paths:
@@ -98,7 +106,6 @@ def build(rows):
                 answers[k].add(a)
     answers["label"] = {BIRD}
     out = []
-    rng = np.random.default_rng(cells.SEED)
     for rk in sorted(TRUTHS_OF):
         for truth in TRUTHS_OF[rk]:
             for side, val in (("are", "1"), ("not", "0")):
@@ -118,7 +125,7 @@ def build(rows):
                     srcs = sorted({o["source"] for o in objs})
                     for ans in sorted(answers[rk]):
                         units = [(sum(o["said"][rk] == ans for o in us), len(us)) for us in per.values()]
-                        rate, lo, hi = interval(units, rng)
+                        rate, lo, hi = interval(units, row_rng(rk, ans, truth, side, ck))
                         out.append(dict(row=rk, answer=ans, truth=TRUTH_NAME[truth], side=side, cell=ck,
                                         population=population(objs), sources=",".join(srcs), videos=len(per),
                                         objects=len(objs), said=sum(u[0] for u in units), rate=f"{rate:.4f}",

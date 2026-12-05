@@ -18107,7 +18107,7 @@ with no Find, no size given and nothing chosen by hand, the code of 0.6.1 (2643d
 | AARO's resolved cases (the blind run's files) | 47 | 47 | 0 | its own run |
 | lights drawn into PURSUE's video (2026-11-16) | 747 | 0 | 0 | its own run |
 | the standing test's set part (aircraft and clouds) | 176 | 176 | 0 | Cannon |
-| objects drawn into PURSUE's video, part 1 (strand complete; the search only) | 3,856 | 3,856 | 0 | strand complete |
+| objects drawn into PURSUE's video, run144 (strand complete; the search only) | 14,274 | 14,095 | 0 | strand complete |
 
 A row is one object in one video, and the videos are what is resampled: a labelled clip, a flyer's clip, an AARO case's
 video, the PURSUE video a light was drawn into. The standing test's 176 rows are its 86 objects, each seen in the clips
@@ -18138,7 +18138,8 @@ The labelled sets' "Did the camera move?" counts a clip as turning with its targ
 and the platform with it, so "No" there is not always a miss.
 
 **The rates** (`tools/cells/table.py`). For each answer, truth, side and cell: the videos and objects of that side whose
-report has that row, how many got the answer, the share, and a 95 % interval from 2,000 resamples of the **videos**,
+report has that row, how many got the answer, the share, and a 95 % interval from 2,000 resamples of the **videos**
+(each row its own seed, from 140 and the row's key, so that no row's interval moves with another's objects),
 each video's objects together (E10: a video's objects are not independent; one video of 40 birds that all beat does
 not make 40 independent birds). Where none or all got it the percentile interval is degenerate, and the exact
 (Clopper-Pearson) bound at the number of videos stands in its place. A side with fewer than 10 videos in a cell has no
@@ -18147,7 +18148,7 @@ labelled set asks, `controls.MIN_TRACKS`, counted here in videos). The report th
 it never takes a neighboring cell's rate. The table also has a cell "all" (every cell together, and the known objects
 with no cell), for the method and the controls' own record; the report never reads it.
 
-The table is `src/mcdonald/cells_rates.tsv` (526 rows, 51 kB), package data beside `cells.py`. It names no
+The table is `src/mcdonald/cells_rates.tsv` (562 rows, 56 kB), package data beside `cells.py`. It names no
 clip, object or site.
 
 **What the table says** (the cells that hold PURSUE's objects, all at 27-35 frames a second; each side's share, its
@@ -18155,16 +18156,16 @@ clip, object or site.
 
 | cell (size, contrast) | birds called a bird | others called a bird | turning cameras: camera moved Yes | turning cameras: Can't tell | real objects: Inconsistent | birds: flashes Yes |
 |---|---|---|---|---|---|---|
-| up to 8 px, up to 80 | 12/86: 14 % (7-22), 58 | 3/76: 4 % (0-9), 74 | 32/161: 20 % (12-28), 131 | 86/161: 53 % (44-63), 131 | 7/161: 4 % (1-8), 131 | 0/85: 0 % (0-6), 57 |
-| up to 8 px, 80-120 | 10/51: 20 % (8-31), 39 | 1/79: 1 % (0-4), 76 | 13/129: 10 % (3-18), 114 | 84/129: 65 % (55-75), 114 | 4/129: 3 % (1-7), 114 | 0/51: 0 % (0-9), 39 |
-| up to 8 px, over 120 | 25/60: 42 % (24-57), 45 | 0/122: 0 % (0-3), 120 | 4/179: 2 % (1-5), 163 | 167/179: 93 % (87-98), 163 | 10/179: 6 % (3-9), 163 | 0/60: 0 % (0-8), 45 |
+| up to 8 px, up to 80 | 12/86: 14 % (7-22), 58 | 3/76: 4 % (0-8), 74 | 32/161: 20 % (12-29), 131 | 86/161: 53 % (44-62), 131 | 7/161: 4 % (1-8), 131 | 0/85: 0 % (0-6), 57 |
+| up to 8 px, 80-120 | 10/51: 20 % (8-32), 39 | 1/79: 1 % (0-4), 76 | 13/129: 10 % (3-18), 114 | 84/129: 65 % (55-75), 114 | 4/129: 3 % (1-6), 114 | 0/51: 0 % (0-9), 39 |
+| up to 8 px, over 120 | 25/60: 42 % (24-57), 45 | 0/122: 0 % (0-3), 120 | 4/179: 2 % (1-4), 163 | 167/179: 93 % (87-98), 163 | 10/179: 6 % (2-9), 163 | 0/60: 0 % (0-8), 45 |
 | 8-13 px, up to 80 | few (1 video) | few (6 videos) | few (6 videos) | few (6 videos) | few (6 videos) | few (1 video) |
-| 8-13 px, 80-120 | few (9 videos) | 3/38: 8 % (0-17), 35 | 6/47: 13 % (2-27), 42 | 23/47: 49 % (33-65), 42 | 0/47: 0 % (0-8), 42 | few (9 videos) |
-| 8-13 px, over 120 | 6/23: 26 % (9-50), 17 | 0/87: 0 % (0-5), 78 | 3/98: 3 % (0-7), 90 | 91/98: 93 % (86-98), 90 | 7/99: 7 % (2-12), 91 | 0/22: 0 % (0-21), 16 |
-| over 13 px, up to 80 | few (4 videos) | 0/31: 0 % (0-11), 31 | 14/35: 40 % (25-56), 33 | 18/35: 51 % (34-69), 33 | 4/35: 11 % (3-22), 33 | few (4 videos) |
-| over 13 px, 80-120 | few (6 videos) | 1/72: 1 % (0-4), 60 | 29/76: 38 % (26-50), 61 | 19/76: 25 % (16-36), 61 | 2/76: 3 % (0-7), 61 | few (6 videos) |
-| over 13 px, over 120 | few (3 videos) | 2/119: 2 % (0-4), 96 | 18/106: 17 % (10-25), 95 | 74/106: 70 % (60-79), 95 | 3/106: 3 % (0-6), 95 | few (3 videos) |
-| every cell, and none | 63/258: 24 % (18-31), 137 | 10/807: 1 % (1-2), 619 | 123/837: 15 % (11-18), 650 | 564/837: 67 % (63-72), 650 | 45/1019: 4 % (3-6), 742 | 0/689: 0 % (0-3), 143 |
+| 8-13 px, 80-120 | few (9 videos) | 3/38: 8 % (0-18), 35 | 6/47: 13 % (2-27), 42 | 23/47: 49 % (33-64), 42 | 0/47: 0 % (0-8), 42 | few (9 videos) |
+| 8-13 px, over 120 | 6/23: 26 % (8-50), 17 | 0/87: 0 % (0-5), 78 | 3/98: 3 % (0-7), 90 | 91/98: 93 % (87-98), 90 | 7/99: 7 % (2-12), 91 | 0/22: 0 % (0-21), 16 |
+| over 13 px, up to 80 | few (4 videos) | 0/31: 0 % (0-11), 31 | 14/35: 40 % (26-56), 33 | 18/35: 51 % (34-69), 33 | 4/35: 11 % (3-22), 33 | few (4 videos) |
+| over 13 px, 80-120 | few (6 videos) | 1/72: 1 % (0-4), 60 | 29/76: 38 % (27-51), 61 | 19/76: 25 % (15-35), 61 | 2/76: 3 % (0-7), 61 | few (6 videos) |
+| over 13 px, over 120 | few (3 videos) | 2/119: 2 % (0-4), 96 | 18/106: 17 % (10-25), 95 | 74/106: 70 % (60-78), 95 | 3/106: 3 % (0-6), 95 | few (3 videos) |
+| every cell, and none | 63/258: 24 % (18-32), 137 | 10/807: 1 % (0-2), 619 | 123/837: 15 % (12-18), 650 | 564/837: 67 % (63-71), 650 | 45/1019: 4 % (3-6), 742 | 0/689: 0 % (0-3), 143 |
 
 The columns: "Beats like a bird" on birds (how often a bird gets the label) and on everything else (how often
 something else does); "Did the camera move?" on the labelled sets' turning cameras, "Yes" and "Can't tell";
@@ -18174,9 +18175,9 @@ answered "Yes" on birds. Each entry is how many got it of how many, the share, i
 What it says:
 
 - **"Beats like a bird" is rare on anything else and missing on most birds.** On drones, airplanes, helicopters,
-  balloons, clouds and the rest it is 0 to 8 % in every cell with 10 videos or more, and 1 % (1 to 2 %) over 619
+  balloons, clouds and the rest it is 0 to 8 % in every cell with 10 videos or more, and 1 % (0 to 2 %) over 619
   videos in all. On birds it is 14 % in the smallest, dimmest cell, 20 % at 80-120 gray levels and 42 % over 120;
-  26 % at 8-13 px over 120; 24 % (18 to 31 %) over 137 videos in all. So the label, where given, is seldom wrong on
+  26 % at 8-13 px over 120; 24 % (18 to 32 %) over 137 videos in all. So the label, where given, is seldom wrong on
   these known objects, and its absence says little.
 - **The camera's row on cameras that turned with their target** says "Yes" on 2 to 40 % of them by cell, and
   "Can't tell" on 25 to 93 %: on small, bright objects (the commonest cell in PURSUE) "Can't tell" 93 % of the time.
@@ -18190,15 +18191,17 @@ What it says:
 - **"A regular train of flashes? Yes"** on birds: 0 of 689. On strobes drawn into video, 3 of 14, in 5 videos.
 - **Drawn beats** (lights drawn into PURSUE's video with a beat, 2026-11-16): the label on 141 of 257 (55 %), on steady
   lights 2 of 473; but they lie in 8 PURSUE videos and in no cell, so no report shows them.
-- **The search** (strand `complete`'s part 1, rule 1, objects drawn into 8 PURSUE videos): found as a row of the
-  batch's table on 14 to 18 % of those at up to 80 gray levels, and on 31 to 50 % at more contrast; 775 of 3,856
-  (20 %) in all. Every cell has 8 videos, under the 10 a rate needs: the table keeps them, no report reads them (CE7).
+- **The search** (strand `complete`'s run144: objects drawn into every PURSUE video, 143 videos, two seeds each, the
+  base code's batch, rule 2 and members): found as a row of the batch's table on 7 to 11 % of those at up to 80 gray
+  levels, and on 22 to 43 % at more contrast; 2,098 of 14,274 (15 %, 13 to 16 %) in all. Each of the nine cells PURSUE
+  fills has 82 to 132 videos. No report reads these rates yet (CE7). They replace part 1's (the 0.5.8 plants rescored,
+  rule 1, 8 videos: 775 of 3,856, 20 %, every cell under 10 videos).
 - **Where PURSUE is and the known objects are not.** Birds have under 10 videos in five of the nine cells PURSUE
   fills (8-13 px at up to 120 gray levels, and over 13 px at every contrast): 354 of PURSUE's placed objects lie where
   the bird's hit rate is "too few to say". The cell 8-13 px at up to 80 has at most 6 videos of known objects for any
   answer, beside 67 PURSUE objects (CE18).
-- **The held-out third.** Made without the clips of Find's held-out third (558 videos in place of 772), 2 of the
-  289 rows with 10 videos or more in both tables have a share outside the other's interval. The package's table holds
+- **The held-out third.** Made without the clips of Find's held-out third (693 videos in place of 907), 2 of the
+  309 rows with 10 videos or more in both tables have a share outside the other's interval. The package's table holds
   every clip; `cells_rates_without_heldout.tsv` is kept beside the strand's notes.
 
 **The report** (`Case.cell_rates`, `Case._rates`; after the checklist). Two sentences place the object and say what is
@@ -18214,11 +18217,13 @@ as `rates` (the readings, the cell, and each answer's two sides with their table
 shows the section as the report has it. A case file written before reads the same: the section is made from its
 stage fields and the package's table when the report is written again.
 
-**What is held** (`tests/test_controls.py`, `test_cells`, 13 checks): the bins and their words; the size's order of
+**What is held** (`tests/test_controls.py`, `test_cells`, 14 checks): the bins and their words; the size's order of
 sources; on drawn known objects whose rates are set beforehand, the share and its interval by video, the exact bound
 at the number of videos where none got it (26 % at 12 videos, not 10 % at 36 objects), one video of 40 that all got
 it beside ten of one that did not (80 %, its interval reaching 0), a side of 6 videos too few to say, a cell with none
-of a kind borrowing nothing from its neighbor, the held-out clips left out on request; on a drawn case, the report's
+of a kind borrowing nothing from its neighbor, the held-out clips left out on request, each row's interval its own
+(birds added in another cell move no other cell's interval); on a drawn case, the report's
 section and `cell_rates` from its own cell, the conclusion and the checklist the same with the table and without it,
 the bird's answer given once; and the package's table whole and consistent, naming no clip, object or site. Taken out
-one at a time, resampling by video (2 checks fail), the minimum of videos (3) and the exact bound (1) are each held.
+one at a time, resampling by video (2 checks fail), the minimum of videos (3), the exact bound (1) and each row's own
+seed (2) are each held.

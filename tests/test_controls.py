@@ -1550,7 +1550,7 @@ def test_cells():
     A, B, C, D = "1,1,2", "1,2,2", "0,0,0", "2,2,3"
     rows = (_cells_drawn(A, 1, 20, 2, 24)                       # birds in A: 24 of 40 named (60 %), over 20 videos
             + _cells_drawn(A, 0, 12, 3, 0)                      # non-birds in A: 0 of 36, over 12 videos
-            + _cells_drawn(B, 0, 30, 1, 3)                      # non-birds in B, A's neighbour: 3 of 30
+            + _cells_drawn(B, 0, 30, 1, 3)                      # non-birds in B, A's neighbor: 3 of 30
             + _cells_drawn(C, 0, 6, 4, 2)                       # non-birds in C: 6 videos, too few
             + _cells_drawn(D, 1, 1, 40, 40) + _cells_drawn(D, 1, 10, 1, 0, start=1)   # one video of 40 that say it, ten that do not
             + _cells_drawn(A, 0, 5, 1, 5, start=100, heldout="1"))                   # held-out clips: 5 non-birds named
@@ -1559,6 +1559,9 @@ def test_cells():
         got = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r for r in T.build(T.read([f"{td}/rows.tsv"]))}
         held = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r
                 for r in T.build(T.read([f"{td}/rows.tsv"], without_heldout=True))}
+        _cells_rows(f"{td}/more.tsv", _cells_drawn(C, 1, 15, 2, 5, start=200))     # birds added in another cell
+        more = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r
+                for r in T.build(T.read([f"{td}/rows.tsv", f"{td}/more.tsv"]))}
     num = lambda r: {k: (float(r[k]) if k in ("rate", "lo", "hi") else r[k]) for k in r}
     a_yes = num(got[("beat", "named", "bird", "are", A)])
     check(a_yes["said"] == 24 and a_yes["objects"] == 40 and a_yes["videos"] == 20 and a_yes["rate"] == 0.6
@@ -1577,6 +1580,11 @@ def test_cells():
     check(d_yes["rate"] == 0.8 and d_yes["videos"] == 11 and d_yes["lo"] < T.clopper_pearson(40, 50)[0] - 0.3,
           "one video of 40 birds that all say it, beside ten of one that do not: 80 %, but resampled by video its interval "
           "reaches far below the 66 % that 50 objects would give", f"{d_yes['lo']:.2f}-{d_yes['hi']:.2f}")
+    same = [k for k in got if k[4] != "all" and k[4] != C]
+    check(same and all((got[k]["lo"], got[k]["hi"]) == (more[k]["lo"], more[k]["hi"]) for k in same)
+          and ("beat", "named", "bird", "are", C) in more and ("beat", "named", "bird", "are", C) not in got,
+          "each row's interval is its own: birds added in another cell move no other cell's interval (each row's resampling "
+          "seeded by its own key)", f"{len(same)} rows the same")
     drawn = {}
     for k, r in got.items():
         r = dict(r)
