@@ -55,7 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
-from .clip import EXIT_USAGE, Stop, every_frame
+from .clip import ENDED_WITHIN, EXIT_USAGE, Stop, end, every_frame
 
 # A device ffmpeg can record. kind: "video" or "audio"; via: ffmpeg's input format (v4l2, pulse, alsa, avfoundation,
 # dshow, lavfi); name: what ffmpeg is given; label: what a person is shown; default: the system's own choice;
@@ -90,10 +90,27 @@ def _system():
 
 
 def _run(cmd, timeout=20):
+    """`cmd` run to its end, or for `timeout` s at most: then it is ended with whatever it started (`clip.end`) and
+    taken as having said nothing. Not subprocess.run's timeout: that ends the program alone, and on Windows then waits
+    for its output to close, which Chocolatey's ffmpeg.exe, a shim, leaves to the real ffmpeg it started (IDEAS WG5)."""
     try:
-        return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired):
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+    except OSError:
         return subprocess.CompletedProcess(cmd, 1, "", "")
+    try:
+        out, err = p.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+    except subprocess.TimeoutExpired:
+        end(p, hard=True)
+        try:
+            p.communicate(timeout=ENDED_WITHIN)
+        except subprocess.TimeoutExpired:
+            pass
+        return subprocess.CompletedProcess(cmd, 1, "", "")
+    finally:
+        if p.poll() is None:                    # left by an error: not left to run on
+            end(p, hard=True)
+            p.wait()
 
 
 @lru_cache(maxsize=4)
@@ -569,7 +586,7 @@ def record(plan, stop=None, tick=None, period=0.5, say=None):
                 ask_to_stop()
                 asked_stop = now
             if asked_stop is not None and now - asked_stop > STOP_WAIT_S:
-                proc.terminate()
+                end(proc)                           # with what it started: a shim's ffmpeg records on (WG5)
             peak_db = mean_db = None
             if levels is not None:
                 peak_db, mean_db = levels.take()
@@ -591,12 +608,12 @@ def record(plan, stop=None, tick=None, period=0.5, say=None):
         try:
             proc.wait(STOP_WAIT_S)
         except subprocess.TimeoutExpired:
-            proc.terminate()
+            end(proc)
     finally:
         try:
             proc.wait(STOP_WAIT_S)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            end(proc, hard=True)
             proc.wait()
         for t in readers:
             t.join(5)

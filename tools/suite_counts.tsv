@@ -41,6 +41,8 @@
 # test_gui 988 on s062-wg1 with rel-0.6.1's 9144a5e merged in (the Start over check): measured, arthur job 84492 on
 # 4a73647, 988 PASS and 1 SKIP, 2026-12-05. 173430d has 986 there (0.6.1's release run 84409: 979 PASS and 7 FAIL), so
 # the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
+# test_redact 127 and test_capture 81 (s062-wg5, 2026-12-05, WG5): redact's and capture's stops behind a shim (+1, +2;
+# measured through srun on arthur). test_capture was 79 since 865e42c (0.6.1's 1b58f4b records it; not merged here).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -48,7 +50,7 @@ test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
 test_camera	180	0
-test_capture	78	0
+test_capture	81	0
 test_cli	184	0
 test_controls	206	0
 test_drift	391	0
@@ -65,7 +67,7 @@ test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	88	0
-test_redact	126	0
+test_redact	127	0
 test_reduction	819	0
 test_satellites	128	0
 test_share	32	0

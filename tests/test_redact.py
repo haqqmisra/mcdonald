@@ -963,6 +963,38 @@ def main():
         except R.Cancelled as e:
             got = e
         check(isinstance(got, R.Cancelled), "the check stops too", repr(got))
+        # asked to stop while ffmpeg encodes, ffmpeg is ended with whatever it started (`clip.end`, IDEAS WG5, docs/
+        # method.md section 138). In front of it a shim, as each system has them: on Windows one that starts ffmpeg as a
+        # child of its own and waits for it, as Chocolatey's ffmpeg.exe (the GitHub runner's) does; elsewhere one that
+        # execs it. ffmpeg draws 20 s of frames at their own pace (-re). Before the fix, on Windows, the stop ended the
+        # shim alone and then read ffmpeg's stderr to its end: all 20 s, every frame written
+        import time
+        shim = td / "shim.py"
+        shim.write_text("import os, subprocess, sys\n" + ("sys.exit(subprocess.call(['ffmpeg', *sys.argv[1:]]))\n"
+                                                         if sys.platform == "win32" else "os.execvp('ffmpeg', ['ffmpeg', *sys.argv[1:]])\n"))
+        paced = td / "paced"
+        paced.mkdir()
+        cmd = [sys.executable, str(shim), "-v", "error", "-nostdin", "-y", "-re", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=30",
+               "-t", "20", str(paced / "f%05d.png")]
+        halt, asked = threading.Event(), {}
+
+        def seen(k, n):                               # once five frames are written
+            if k >= 5 and not halt.is_set():
+                asked.update(t=time.monotonic(), n=k)
+                halt.set()
+        try:
+            R._watched(cmd, 600, seen, halt)
+            got = None
+        except R.Cancelled as e:
+            got = e
+        back, n_back = time.monotonic(), len(list(paced.glob("f*.png")))
+        time.sleep(1.5)
+        n_later = len(list(paced.glob("f*.png")))
+        check(isinstance(got, R.Cancelled) and asked and back - asked["t"] < 3 and n_back < 600 and n_later == n_back,
+              "asked to stop while ffmpeg encodes, with a shim in front of it (on Windows one that starts ffmpeg as a "
+              "child, as Chocolatey's does): it is back within 3 s, and nothing writes a frame afterwards",
+              f"{type(got).__name__}: stopped at frame {asked.get('n')}, back {back - asked.get('t', back):.2f} s later "
+              f"with {n_back} written, {n_later} 1.5 s after that")
         steps = []
         R.check(src, first, rec0, progress=lambda k, n: steps.append((k, n)))
         check(bool(steps) and steps[-1][1] == N and all(a < b for (a, _), (b, _) in zip(steps, steps[1:])),

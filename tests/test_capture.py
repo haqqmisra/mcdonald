@@ -335,6 +335,59 @@ def test_sound_alone_and_a_stop_from_another_thread():
           f"{rec['seconds']} s, {rec['stopped']}")
 
 
+def test_a_stop_ffmpeg_does_not_hear():
+    """ffmpeg is ended with whatever it started (`clip.end`, IDEAS WG5, docs/method.md section 138) when it does not
+    close its file STOP_WAIT_S after it is asked to, and when a device list's run passes its time limit (`_run`). In
+    front of it a shim, as each system has them: on Windows one that starts ffmpeg as a child of its own and waits for
+    it, as Chocolatey's ffmpeg.exe (the GitHub runner's) does; elsewhere one that execs it. Before the fix, on Windows,
+    the shim alone was ended: the real ffmpeg recorded on, and `_run` waited for its end."""
+    print("\na stop ffmpeg does not hear, with a shim in front of it")
+    shim = TMP / "shim.py"
+    shim.write_text("import os, subprocess, sys\n" + ("sys.exit(subprocess.call(['ffmpeg', *sys.argv[1:]]))\n"
+                                                     if sys.platform == "win32" else "os.execvp('ffmpeg', ['ffmpeg', *sys.argv[1:]])\n"))
+
+    class Deaf(capture.Plan):                     # ffmpeg reads nothing from its stdin: the "q" that asks it to stop goes unheard
+        def command(self):
+            cmd = super().command()
+            return [sys.executable, str(shim), "-nostdin", *cmd[1:]]
+    plan = Deaf(capture.TEST_VIDEO, None, save=str(TMP / "deaf.mkv"))
+    stop, asked = threading.Event(), {}
+
+    def tick(st):
+        if st["elapsed"] > 1.0 and not stop.is_set():
+            asked["t"] = time.monotonic()
+            stop.set()
+    wait_was, capture.STOP_WAIT_S = capture.STOP_WAIT_S, 1.0
+    try:
+        try:
+            got = capture.record(plan, stop=stop, tick=tick)
+        except capture.Stop as e:
+            got = e
+    finally:
+        capture.STOP_WAIT_S = wait_was
+    back = time.monotonic()
+    files = [f for f in (plan.part, plan.target) if f.exists()]
+    sizes = [f.stat().st_size for f in files]
+    time.sleep(1.5)
+    later = [f.stat().st_size if f.exists() else -1 for f in files]
+    check(asked and back - asked["t"] < 10 and sizes == later,
+          "asked to stop, an ffmpeg that does not hear it is ended a stop-wait later with what it started (on Windows "
+          "the real ffmpeg behind a shim): back within 10 s, and no file grows afterwards",
+          f"back {back - asked.get('t', back):.1f} s after the stop; {[f.name for f in files]} {sizes} then {later}; "
+          f"{got.get('stopped') if isinstance(got, dict) else got}")
+    paced = TMP / "paced"
+    paced.mkdir()
+    t0 = time.monotonic()
+    got = capture._run([sys.executable, str(shim), "-v", "error", "-nostdin", "-y", "-re", "-f", "lavfi", "-i",
+                        "testsrc=size=160x90:rate=30", "-t", "20", str(paced / "f%05d.png")], timeout=2)
+    back, n_back = time.monotonic() - t0, len(list(paced.glob("f*.png")))
+    time.sleep(1.5)
+    n_later = len(list(paced.glob("f*.png")))
+    check(got.returncode == 1 and got.stdout == "" and back < 5 and 0 < n_back < 600 and n_later == n_back,
+          "a device list's run past its time limit is ended with what it started: back within 5 s of 20, nothing "
+          "written afterwards", f"code {got.returncode}, back in {back:.1f} s with {n_back} frames, {n_later} 1.5 s later")
+
+
 def test_the_windows_view_of_the_camera():
     print("\nthe window's view of the camera while it records (`Plan.preview`)")
     found = _found()
