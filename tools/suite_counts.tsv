@@ -31,7 +31,7 @@ test_camera	171	0
 test_capture	78	0
 test_cli	184	0
 test_controls	204	0
-test_drift	387	0
+test_drift	391	0
 test_edits	64	0
 test_focus	33	0
 test_golden	317	0
@@ -46,7 +46,7 @@ test_plant	83	0
 test_published	32	0
 test_rank	65	0
 test_redact	117	0
-test_reduction	809	0
+test_reduction	819	0
 test_satellites	128	0
 test_share	32	0
 test_sky	108	0
