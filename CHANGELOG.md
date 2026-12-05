@@ -21,9 +21,10 @@ The window's test of this (test_gui) fails again on Windows when the saving is n
 elsewhere. New checks hold that nothing saves a frame once the wait is over, and that no sound plays on after a stop.
 
 `mcdonald redact` and `mcdonald capture` had the same fault, and use the same fix (WG5, 2026-12-05). A redaction
-cancelled on Windows waited for ffmpeg to finish the whole copy. A recording whose ffmpeg did not close its file when
-asked could have gone on recording after the package stopped waiting for it. Reading the list of cameras and
-microphones could also wait past its 20-s limit. The copies and recordings made are unchanged.
+cancelled on Windows waited for ffmpeg to finish the whole copy, and a long one could wait with no end (method 138). A
+recording whose ffmpeg did not close its file when asked could have gone on recording after the package stopped waiting
+for it. Reading the list of cameras and microphones could also wait past its 20-s limit. The copies and recordings made
+are unchanged.
 
 ## 0.6.1 (2026-12-04)
 
