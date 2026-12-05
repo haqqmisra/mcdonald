@@ -144,7 +144,9 @@ unplugged since the list was read is now refused: the sound server would quietly
 
 Also in the window: the line under the right column that says where a video's files are saved now wraps at the
 folder's separators. A long Windows folder was one unbroken word to Qt, which breaks after "/" but not after "\\", and
-it widened the column past the window. Copying the line still gives the folder as it is.
+it widened the column past the window. Copying the line still gives the folder as it is. And after a measuring was
+stopped or ended, Start over could stay grey: the window asked whether the measuring was still under way while its
+thread was still returning, and nothing asked again (seen once, in a release test on a busy computer).
 
 ### `mcdonald audio`: quiet speech read raised (2026-12-03; the audio paper's code of record)
 
