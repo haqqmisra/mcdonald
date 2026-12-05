@@ -216,8 +216,8 @@ def tau_own(clip, track, tpl, frames, dark=None):
     fr = sorted(got["size"])
     own = dict(refs=got["refs"], r0=got["r0"], tie=got["tie"], edge=got["edge"],
                score=float(np.median(list(got["score"].values()))) if got["score"] else None)
-    if not fr:
-        out = kin.tau_of([], [], cap=None)
+    if not fr:                                          # no size at all: tau_of takes no empty list of sizes
+        out = kin.tau_of([], None, cap=None)
         out.update(why=got["why"], own=own)
         return out
     t = list(seconds(clip.fps, fr))

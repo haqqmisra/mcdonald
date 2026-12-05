@@ -18148,25 +18148,58 @@ on 48 %.
 **A zoom.** The object's own picture grows with a zoom exactly as with an approach (its trend reads 13-15 sigmas at the
 95th percentile on the drawn zooms with the zoom left in): only the scene round the object tells the two apart (section
 120). The zooms read "zoom" or "not measured", and none gives a tau. Clip D (one of the seven phone clips, its zoom
-bursts the known non-approach of section 120): the verdict stays "zoom" (slope 1.07), and no tau is read. CLIPD_NUMBERS
+bursts the known non-approach of section 120): with the branch's code (arthur job 84041) the verdict stays "zoom" (the
+scale's slope on the scene's 1.07 +- 0.13), and no tau is read. Read as if the scene check had said "own", the object's
+own picture grows 4.1 times along the track (its three references tied to the first) and still gives no tau: the shape
+test refuses it, its axis ratio growing 1.05 times along the track, steadily. The box gives none either (the looming law
+leaves 7.0 px where a free curve leaves 5.4).
 
 **Real footage.** No track in the data folder, among the 15 reference case files or in the PURSUE set was made by a
 template link (none says "followed by its own picture"); of the amateur clips only clip D was, and it is a zoom. So no
-reference report changes (the reruns: REF_JOB, every report line as before), and nothing here was measured on a real
+reference report changes: the 15 reruns (arthur array 83854, the build's code but for this module, which none of them
+reaches), set against the base's (array 83298) by the round's compare_ref.py and sentence_diff.py (job 84491), differ
+in no file of the 15 and in no report line. Nothing here was measured on a real
 approach in the pipeline. The one real, known approach at hand is the Galileo Project's airliners arriving over its
 infrared camera (15 arrivals and 4 controls: 640 by 512 at 60 frames a second, a still camera, tau from the aircraft's
-broadcast positions 11-13 s at the last frame). AIRLINER_NUMBERS
+broadcast positions 11-13 s at the last frame). Each was followed by a template link from three marks at the camera
+model's pixel (arthur array 84042; 17 of the 19 ran: one control ran out of memory, and one met a defect fixed here,
+below). The scene check says "not measured" on all 17: the camera is still, and a still scene matches at no shift
+whatever a zoom did (TC5). Read outside the scene check, on the whole track and on its stretch from the middle mark
+on, the object's own picture claims a tau on none of the 15 arrivals and none of the 2 controls:
+
+- whole track: on 9 arrivals its size is read on too few of the frames tried (TAU_COVER; the aircraft grows 3 to 10
+  times, and the search, which starts from the link's own scale, meets its edge), 5 are under 8 px across over the
+  track (a median of 3 px), and 1 changes its outline's shape;
+- from the middle mark on: 8 read on too few frames, 2 not as the looming law draws them, and 5 refused by the shape
+  test, the outline's axis ratio shrinking 1.14-1.42 times as the aircraft turned toward the camera. Those 5 fits read
+  0.39-0.98 of the true tau;
+- the own picture's size times the range, constant for a perfect size, wanders 11 % (median, from the middle mark on)
+  and 31 % (whole track), where it wanders 1-2 % on a drawn solid body;
+- a perfect size (one over the broadcast range) through the same fit reads tau 1.17-1.28 times the truth (median
+  1.23): the arrivals do not fly straight at the camera, and the looming law takes them as if they did.
+
+So no real, known approach reaches this reading in the pipeline, and outside it the airliners are too small, too far
+from straight at the camera and too changeable in outline to test it. A real test needs an object a template link
+follows (over 8 px across, growing by more than 2 px) toward a camera whose scene round it holds and has texture, with
+its range known: an aircraft landing toward a camera on a tripod over terrain or cloud, or a drone flown at the camera
+with its positions logged (IDEAS TC5, TC9).
 
 **What changes.** Only a case on a template link whose growth the scene check calls the object's own: its tau, its
 error, the frame it is read at (`last_frame`), and one clause in the summary's time-to-contact row (`report.tau_source`:
 "its size on each frame is its own picture's scale against one frame's, matched with no sky in it"). The camera stage's
-record keeps the box's reading beside it (`tau_box`). Where the shape test or the wider error refuses a tau, the
-checklist's closing row says why, as for any other refused tau.
+record keeps the box's reading beside it (`tau_box`) through 0.6.x; it is to be dropped at 0.7 (the maintainer,
+2026-12-04). Where the shape test or the wider error refuses a tau, the checklist's closing row says why, as for any
+other refused tau.
 
 **Tests.** `test_camera.test_approach_own_picture`: the drawn solid body coming nearer x2 (seed 7): its tau from its
-own picture reads 1.80 +- 0.17 s against the drawn 1.967 s; the box, the route before, reads 1.689 +- 0.072 s, 3.9 of its own errors
-off, so the first check fails with the fix taken out. The same body held at one size: its own picture holds within
-x1.10 and claims no tau. `test_template_scale_in_a_case`: the same solid body through a whole case, whose summary and checklist read its tau (1.79 s) from the camera stage and say how. `test_template_scale_approach` (section 120's see-through lens, x4): the box read 0.72 s there; its own picture reads none, its size following the looming law less well than a free curve (1.4 px against 0.7), the sky's texture drifting through it (TC8).
+own picture reads 1.80 +- 0.17 s against the drawn 1.967 s; the box, the route before, reads 1.689 +- 0.072 s, 3.9
+of its own errors off, so the first check fails with the fix taken out. The same body held at one size: its own picture holds within
+x1.10 and claims no tau. A track over a featureless sky gives no size at all, and `tau_own` says so: before this check it
+raised a TypeError there (`kinematics.tau_of` takes no empty list of sizes), as on one of the airliner controls above;
+with that fix taken out the check fails. `test_template_scale_in_a_case`: the same solid body through a whole case,
+whose summary and checklist read its tau (1.79 s) from the camera stage and say how. `test_template_scale_approach`
+(section 120's see-through lens, x4): the box read 0.72 s there; its own picture reads none, its size following the
+looming law less well than a free curve (1.4 px against 0.7), the sky's texture drifting through it (TC8).
 
 **What is left.** TC4-TC9 in IDEAS.md: the slip filter on a steep approach's last frames; a still camera given as the
 scene check's answer; the "own" verdict on a still body; the own picture for a spot link's resolved object; a

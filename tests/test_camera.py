@@ -44,6 +44,7 @@ import math
 import subprocess
 import sys
 import tempfile
+import types
 from fractions import Fraction
 from pathlib import Path
 
@@ -1324,6 +1325,13 @@ def test_approach_own_picture():
           "held at one size, its own picture holds its size (within the x1.10 the scene check calls held) and claims no "
           "time to contact",
           f"{min(sz):.2f} to {max(sz):.2f} px on {len(sz)} of {len(fr)} frames; {n['why'][:70]}")
+    # a track over a featureless sky: no frame has an outline, so there is no size at all, and tau_own says so (it
+    # crashed on one of the Galileo airliner controls, whose outline stood out of no frame's sky: 2026-12-04)
+    flat = types.SimpleNamespace(fps=30.0, n0=1, n1=20, grey=lambda n: np.full((360, 480), 120.0))
+    pts = {n: (240.0, 180.0) for n in range(1, 21)}
+    e = approach.tau_own(flat, pts, {n: (20.0, 20.0, 1.0, 0.0) for n in pts}, sorted(pts), True)
+    check(e["route"] is None and e["tau_s"] is None and "none of its frames" in (e["why"] or ""),
+          "over a featureless sky no outline stands out, and it says so without a tau", e["why"])
 
 
 def test_template_scale_not_measured():
