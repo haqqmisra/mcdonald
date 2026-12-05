@@ -17606,7 +17606,7 @@ gate for an aircraft's own track yet):
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
 
-## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP7; added 2026-12-02)
+## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP8; added 2026-12-02)
 
 **What was asked.** The maintainer, 2026-12-02, before a flight on which a recording of the cabin was to test `audio`:
 could the package record the video and the sound itself, and then measure what it saved? A phone's camera app chooses
@@ -17720,7 +17720,8 @@ rule), it does what the command does:
   until another is chosen.
 - *Record* runs `capture.record` in a thread and becomes Stop. `tick`'s loudest level fills a meter beside the oval
   naming `capture`, the time and frames above it, each warning shown as it comes. With a camera the page shows what it
-  sees four times a second: `Plan.preview` adds a third output to the same ffmpeg (decoded, thinned by `fps`, scaled to
+  sees, up to 30 times a second (four until 0.6.1; the view's pace, below): `Plan.preview` adds a third output to the
+  same ffmpeg (decoded, thinned by `select` as frames come, scaled to
   640 wide, written as a JPEG whole then renamed where ffmpeg has `-atomic_writing`). The file's own output is
   unchanged: its frames are still copied as sent, or encoded once, and the preview is never in the command line's
   command. Not on Windows (`SHOWS_CAMERA`): a file being read there cannot always be replaced, and ffmpeg failing to
@@ -17781,6 +17782,41 @@ devices:
 - a camera that cannot be opened (nothing left); a part file made into its file, with its warning shown;
 - the window closed mid-recording (its file made before it went).
 `MCDONALD_RECORD_SHOT=DIR` saves pictures of the card.
+
+**The view's pace (CP8, 2026-12-05).** With his Razer Kiyo Pro Ultra the maintainer found the view choppy and late,
+the recording itself fine. The window had recorded 1920x1080 Motion JPEG at 60 frames a second, kept as sent.
+
+*Measured* on arthur (ffmpeg 7.1.5), through Slurm, on the camera itself. The view's output wrote each picture under
+its frame's own time (`-timestamps mono2abs`: the kernel's time of the frame, as wall-clock time). A watcher noted when
+each file appeared, over 8 s a run. Lag is the appearance less the frame's time:
+- 0.6.1's view, `fps=4`: 402 ms (median; 250-420), 0.38 of a CPU core for the whole ffmpeg;
+- the same with the microphone as a second input, as the window records: 409 ms, so the sound plays no part;
+- `-fflags nobuffer -flags low_delay` before the camera: 396 ms, no change;
+- `fps=15`: 131 ms. The lag follows the view's own step: `fps` gives a picture for each step only once a later frame
+  has come, about 1.5 steps (33 ms + 1.5 steps fits both);
+- `select` keeping a frame as it comes, once 0.9 of a step has passed since the last kept: 90 ms at 15 a second,
+  63 ms at 30 (57 ms without the microphone), 0.42 of a core.
+Decoding every frame was already the cost, so 30 a second costs little more. ffmpeg's Motion JPEG decoder has no
+threads of its own, so it holds no frames back. The window then looked for a new picture every 250 ms: 0 to 250 ms more.
+At 4 a second a picture was shown about 0.4 to 0.65 s after the camera gave it.
+
+*Changed:*
+- `PREVIEW_RATE` 30 (at most);
+- `select='isnan(t)+isnan(prev_selected_t)+gte(t-prev_selected_t,0.9/PREVIEW_RATE)'`, with `-fps_mode passthrough`
+  for that output (without it ffmpeg repeats the kept frames up to the camera's rate). A frame with no time is kept;
+- the window looks every 15 ms (`PREVIEW_MS`) and takes a new picture by its file's inode, time and size: renamed in
+  33 ms apart, two could share a time on a coarse clock;
+- the caption: "What the camera sees, up to 30 times a second."
+
+With `capture.record` and the camera (6 s, as the window runs it): the recording was 360 frames in 6.0 s, 60 a second,
+no gaps, kept as sent, as before. A watcher looking every 15 ms saw a new picture 29.8 times a second (steps: median
+30 ms, at most 60). So a picture now shows about 70 ms after the camera's frame. The camera's own delay, before the
+kernel has the frame, is the same as before and was not measured: that would need the camera to film a clock on the
+screen.
+
+*What holds it:* test_capture (the command thins with `select`, with no `fps` and frames passed through; a new
+picture at least 15 times a second, half under 50 ms apart, while the 30-a-second test pattern records, +1) and test_gui
+(the window shows a new picture at least 10 times a second, +1). 0.6.1's view gives 4 and fails both.
 
 ## 137. A redaction that changes only its boxes, and its card in the window (`redact.redact`, `redact.check`, `redact.Cancelled`, `redact_qt.RedactCard`, `redact_qt.Picture`, `FrameView.boxing`; added 2026-12-03)
 
@@ -18168,8 +18204,11 @@ What holds it:
 - test_redact (+1, inside its test of the window's Cancel): `_watched` stopped behind the same shim, ffmpeg drawing
   20 s of frames at their own pace. It is back within 3 s, and no frame is written afterwards.
 - test_capture (`test_a_stop_ffmpeg_does_not_hear`, +2): a recording of the test pattern behind the shim, with
-  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is back within 10 s of the stop, and
-  no file grows afterwards. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
+  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is asked to stop once 64 KB of it
+  is on the disk (15 s at most). It must be back within 10 s of the stop, and the file must not grow afterwards. At
+  first the stop came 1 s into the recording. x264's lookahead and Matroska's buffer hold about the first 4 s back
+  (arthur: 0 bytes until 4.1 s, then 786 KB). So on Windows, where the end is hard, nothing had reached the disk: the
+  check passed with no file to grow (wg1's run 161). On Linux and the Mac, ffmpeg wrote its buffer as it ended. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
   afterwards.
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.

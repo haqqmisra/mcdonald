@@ -5,6 +5,15 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.2)
 
+### The camera's view keeps up while it records (CP8, 2026-12-05)
+
+While the window records, it shows what the camera sees. That view now changes up to 30 times a second, about 0.1 s
+behind the camera. Before, it changed four times a second and each picture came about half a second late. The
+maintainer saw this with his Razer Kiyo Pro Ultra. The delay came from the filter that thinned the camera's frames: it
+held each picture until a later frame came. A different filter now keeps a frame as soon as it arrives. The window
+also looks for a new picture every 15 ms, where it looked every 250 ms. The recording itself is unchanged: the same
+frames, kept as the camera sent them (docs/method.md section 136).
+
 ### `mcdonald rank` on cameras that stood still (KA8, 2026-12-04)
 
 `rank` took an object's speed, in its own widths a second, only where the case measured it against the background.

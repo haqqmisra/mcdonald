@@ -49,6 +49,8 @@
 # test_controls 219 (2026-12-05, strand cells): test_cells, the rates in a case's own cell, 15 checks (217 on Cannon run 20261204-191020, job 66232704; the 14th, each row's own seed, 218 in job 66291667; the 15th, MIN_VIDEOS the number its rule sets, 219 in job 66369471).
 # test_gui 989 with WG4 (s062-wg1, 2026-12-05): a play stopped behind a shim ends at once (+1); arthur job 84642 on
 # e52b427, 989 PASS and 1 SKIP; test_reduction 809 there.
+# test_capture 82 and test_gui 989 (s062-preview, 2026-12-05, CP8): the camera's view as frames come, up to 30 a second
+# (+1 each; measured through srun on arthur).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -56,7 +58,7 @@ test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
 test_camera	180	0
-test_capture	81	0
+test_capture	82	0
 test_cli	184	0
 test_controls	221	0
 test_drift	391	0
@@ -64,7 +66,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	211	1
-test_gui	989	1
+test_gui	990	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	861	0
