@@ -1,5 +1,24 @@
 # Handoff: a redaction card in the window (`mcdonald-gui`), for people who would otherwise use PowerPoint (2026-12-03)
 
+## Now (2026-12-05): 0.6.1 released; WG5 and CP8 for 0.6.2
+
+- **0.6.1 RELEASED 2026-12-05** (Jacob: "go ahead and push/release"). Tag v0.6.1 = d1896c0, main = dbaf285 (its version
+  DOI 10.5281/zenodo.24862101 in CITATION.cff). The GitHub release carries the CHANGELOG entry; PyPI and the site went
+  out from the tag. A fresh install from PyPI: 98 modules import, `mcdonald setup` Ready. Merged into rel-0.6.2 and
+  dev-0.7 by the round's coordinator (session mcdonald-e0).
+- **WG5** (merged into rel-0.6.2, 37d2d38): `redact._watched`, `capture.record`'s fallbacks and `capture._run` end
+  ffmpeg with `clip.end`, so a stop on Windows behind Chocolatey's shim ends the real ffmpeg (method 138).
+- **CP8, the Record page's view of the camera** (branch s062-preview; Jacob saw it on his Razer Kiyo Pro Ultra and
+  approved it 2026-12-05; the coordinator merges it): `select` as frames come, up to 30 a second, the window looking
+  every 15 ms. Measured on the camera: 402 ms behind at 4 a second before, 63 ms now; the recording unchanged (method
+  136). Also on the branch, test_capture's unheard-stop check waits for 64 KB on the disk (wg1's run 161).
+- Measuring scripts and notes: /scratch/mcdonald/round-062-2026-12-04/preview/.
+- To try a branch's window, give the worktree's full path: `PYTHONPATH=/hugespace/models/mcdonald-<branch>/src
+  python3 -m mcdonald.gui`. A path that names no folder runs main's install without an error (Jacob's first try of CP8).
+- Open, not this session's: SI 2's option 4 (the plain ffmpeg command) needs `-movie_timescale` when a stream starts
+  late and `-movflags +use_metadata_tags` for a file with QuickTime keys (his manuscript); fs054 (98 pairs of frames
+  share a time stamp) stays refused.
+
 ## State (2026-12-03, end of the first session)
 
 **Built on branch `redact-gui`** (worktree `/hugespace/models/mcdonald-redact-gui`): `redact` (9f4dd1b, the handoff
