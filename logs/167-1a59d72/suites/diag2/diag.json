@@ -1,0 +1,375 @@
+{
+ "env": {
+  "python": "3.12.10",
+  "platform": "macOS-26.7.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpu_count": 5,
+  "affinity": null,
+  "load": [
+   3.85400390625,
+   9.02587890625,
+   5.17138671875
+  ],
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "atomic": true,
+  "queue": [],
+  "sleep3ms_p50_90_99_max": [
+   16.5,
+   22.6,
+   22.7,
+   22.7
+  ],
+  "machdep.cpu.brand_string": "Apple M2 Pro (Virtual)",
+  "hw.ncpu": "5",
+  "hw.perflevel0.logicalcpu": "5",
+  "hw.perflevel1.logicalcpu": "",
+  "kern.timer.coalescing_enabled": "1",
+  "kern.timer_coalesce_bg_scale": "-5",
+  "hw.cpufrequency": "",
+  "taskinfo": "PID NI PRI COMMAND\n 5283 -10  20 /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -u tools/diag_macpreview.py out/diag2 5 2",
+  "sleep3ms_after": [
+   27.0,
+   37.0,
+   37.0,
+   37.0
+  ]
+ },
+ "rows": [
+  {
+   "variant": "record",
+   "k": 0,
+   "wall_s": 5.79,
+   "cores": 0.46,
+   "file_frames": 92,
+   "gaps": 0,
+   "seconds": 3.067,
+   "seen": 96,
+   "span_s": 5.36,
+   "rate": 17.7,
+   "step_ms_p10_50_90": [
+    15.4,
+    54.3,
+    99.0
+   ],
+   "look_ms_p50_90_99_max": [
+    15.9,
+    22.3,
+    22.8,
+    23.0
+   ],
+   "looks": 379,
+   "mtime_step_ms_p10_50_90": [
+    10.9,
+    52.4,
+    107.1
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.6,
+    7.8,
+    16.4
+   ],
+   "inodes": 96
+  },
+  {
+   "variant": "plain",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.61,
+   "cores": 0.51,
+   "speed_last": "0.913x",
+   "speeds": [
+    "0.854x",
+    "0.881x",
+    "0.893x",
+    "0.913x"
+   ],
+   "frame_last": "165",
+   "bench": [],
+   "said": [],
+   "seen": 107,
+   "span_s": 5.39,
+   "rate": 19.7,
+   "step_ms_p10_50_90": [
+    15.4,
+    43.6,
+    101.8
+   ],
+   "look_ms_p50_90_99_max": [
+    16.1,
+    21.5,
+    22.8,
+    23.2
+   ],
+   "looks": 355,
+   "mtime_step_ms_p10_50_90": [
+    6.6,
+    46.1,
+    108.5
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.7,
+    8.7,
+    16.4
+   ],
+   "inodes": 107
+  },
+  {
+   "variant": "numbered",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.45,
+   "cores": 0.49,
+   "speed_last": "0.908x",
+   "speeds": [
+    "0.853x",
+    "0.867x",
+    "0.881x",
+    "0.908x"
+   ],
+   "frame_last": "159",
+   "bench": [],
+   "said": [],
+   "written": 159,
+   "span_s": 5.18,
+   "rate": 30.5,
+   "step_ms_p10_50_90": [
+    1.0,
+    17.8,
+    95.7
+   ],
+   "under_5ms": 0.38,
+   "behind_ms_last_max": [
+    -84.7,
+    65.8
+   ]
+  },
+  {
+   "variant": "nox264",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.56,
+   "cores": 0.21,
+   "speed_last": "0.908x",
+   "speeds": [
+    "0.851x",
+    "0.879x",
+    "0.893x",
+    "0.908x"
+   ],
+   "frame_last": "163",
+   "bench": [],
+   "said": [],
+   "written": 163,
+   "span_s": 5.46,
+   "rate": 29.7,
+   "step_ms_p10_50_90": [
+    0.5,
+    21.2,
+    97.9
+   ],
+   "under_5ms": 0.43,
+   "behind_ms_last_max": [
+    61.7,
+    141.5
+   ]
+  },
+  {
+   "variant": "x264t1",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.4,
+   "cores": 0.22,
+   "speed_last": "0.911x",
+   "speeds": [
+    "0.841x",
+    "0.872x",
+    "0.878x",
+    "0.911x"
+   ],
+   "frame_last": "159",
+   "bench": [],
+   "said": [],
+   "written": 159,
+   "span_s": 5.19,
+   "rate": 30.4,
+   "step_ms_p10_50_90": [
+    0.1,
+    18.0,
+    92.4
+   ],
+   "under_5ms": 0.4,
+   "behind_ms_last_max": [
+    -73.5,
+    66.6
+   ]
+  },
+  {
+   "variant": "record",
+   "k": 1,
+   "wall_s": 5.71,
+   "cores": 0.52,
+   "file_frames": 92,
+   "gaps": 0,
+   "seconds": 3.066,
+   "seen": 104,
+   "span_s": 5.37,
+   "rate": 19.2,
+   "step_ms_p10_50_90": [
+    15.4,
+    39.7,
+    102.2
+   ],
+   "look_ms_p50_90_99_max": [
+    16.7,
+    22.7,
+    22.9,
+    24.3
+   ],
+   "looks": 343,
+   "mtime_step_ms_p10_50_90": [
+    9.5,
+    42.2,
+    110.3
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.3,
+    8.7,
+    16.0
+   ],
+   "inodes": 104
+  },
+  {
+   "variant": "plain",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.27,
+   "cores": 0.44,
+   "speed_last": "0.889x",
+   "speeds": [
+    "0.82x",
+    "0.84x",
+    "0.881x",
+    "0.889x"
+   ],
+   "frame_last": "150",
+   "bench": [],
+   "said": [],
+   "seen": 82,
+   "span_s": 5.05,
+   "rate": 16.0,
+   "step_ms_p10_50_90": [
+    15.1,
+    53.0,
+    123.7
+   ],
+   "look_ms_p50_90_99_max": [
+    18.1,
+    32.1,
+    37.3,
+    37.7
+   ],
+   "looks": 276,
+   "mtime_step_ms_p10_50_90": [
+    9.7,
+    48.8,
+    139.1
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.3,
+    9.7,
+    17.5
+   ],
+   "inodes": 82
+  },
+  {
+   "variant": "numbered",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.67,
+   "cores": 0.24,
+   "speed_last": "0.907x",
+   "speeds": [
+    "0.817x",
+    "0.857x",
+    "0.864x",
+    "0.907x"
+   ],
+   "frame_last": "162",
+   "bench": [],
+   "said": [],
+   "written": 162,
+   "span_s": 5.27,
+   "rate": 30.6,
+   "step_ms_p10_50_90": [
+    0.3,
+    5.4,
+    128.6
+   ],
+   "under_5ms": 0.44,
+   "behind_ms_last_max": [
+    -100.3,
+    98.8
+   ]
+  },
+  {
+   "variant": "nox264",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.59,
+   "cores": 0.1,
+   "speed_last": "0.917x",
+   "speeds": [
+    "0.862x",
+    "0.861x",
+    "0.891x",
+    "0.917x"
+   ],
+   "frame_last": "160",
+   "bench": [],
+   "said": [],
+   "written": 160,
+   "span_s": 5.32,
+   "rate": 29.9,
+   "step_ms_p10_50_90": [
+    0.1,
+    2.0,
+    119.5
+   ],
+   "under_5ms": 0.53,
+   "behind_ms_last_max": [
+    19.1,
+    154.6
+   ]
+  },
+  {
+   "variant": "x264t1",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.45,
+   "cores": 0.33,
+   "speed_last": "0.9x",
+   "speeds": [
+    "0.832x",
+    "0.826x",
+    "0.838x",
+    "0.9x"
+   ],
+   "frame_last": "157",
+   "bench": [],
+   "said": [],
+   "written": 157,
+   "span_s": 5.09,
+   "rate": 30.6,
+   "step_ms_p10_50_90": [
+    0.2,
+    1.9,
+    131.6
+   ],
+   "under_5ms": 0.65,
+   "behind_ms_last_max": [
+    -106.6,
+    168.0
+   ]
+  }
+ ]
+}

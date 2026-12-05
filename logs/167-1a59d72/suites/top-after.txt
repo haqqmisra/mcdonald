@@ -1,0 +1,25 @@
+6206  AddressBookSourc 0.0  00:00.09 5   4   96     4881K 192K 0B    6206 1    sleeping *0[3]  0.00000 0.00000    501 2331   151 388     105     2975   1126    397 22      10    0.0   0      0      40     runner N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 556 total, 3 running, 553 sleeping, 1917 threads 
+2026/12/05 17:55:02
+Load Avg: 2.78, 7.63, 4.95 
+CPU usage: 23.32% user, 9.73% sys, 66.94% idle 
+SharedLibs: 1063M resident, 208M data, 164M linkedit.
+MemRegions: 43 total, 1344K resident, 779M private, 754M shared.
+PhysMem: 11G used (981M wired, 0B compressor), 2599M unused.
+VM: 225T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 167996/234M in, 10788/2130K out.
+Disks: 194738/4460M read, 103719/4990M written.
+
+PID   COMMAND          %CPU TIME     #TH   #WQ #PORTS MEM    PURG  CMPRS PGRP PPID STATE    BOOSTS  %CPU_ME %CPU_OTHRS UID FAULTS  COW  MSGSENT MSGRECV SYSBSD   SYSMACH CSW      PAGEINS IDLEW POWER INSTRS CYCLES JETPRI USER    #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+163   trustd           94.2 00:11.03 3/1   2/1 148    18M+   880K  0B    163  1    running  *8[107] 0.00000 0.00000    282 13809+  135  3316    2822    466903+  38894+  8134+    226     96    94.2  0      0      40     _trustd N/A    N/A   N/A   N/A   N/A   N/A  
+6479  CacheDeleteExten 14.6 00:00.39 6     4   61+    8179K+ 0B    0B    6479 1    sleeping *0[1]   1.96519 4.89450    501 8623+   352+ 303+    131+    8137+    1977+   132+     214+    0     14.6  0      0      30     runner  N/A    N/A   N/A   N/A   N/A   N/A  
+114   mds              14.0 00:16.95 7     4   254-   24M-   0B    0B    114  1    sleeping *0[1]   1.62794 13.61167   0   219574+ 158  100463+ 62848+  1924766+ 278366+ 262340+  336     1838  14.0  0      0      40     root    N/A    N/A   N/A   N/A   N/A   N/A  
+5066  helpd            4.9  00:00.21 8     6   86+    7186K+ 176K+ 0B    5066 1    sleeping *0[3+]  0.00708 4.01242    501 3462+   158+ 381+    135+    11809+   1075+   1952+    261+    0     4.9   0      0      0      runner  N/A    N/A   N/A   N/A   N/A   N/A  
+402   cloudd           3.3  00:00.80 6     3   202-   6274K+ 224K  0B    402  1    sleeping *6-[1]  2.40409 0.07352    501 5031+   190  6737+   3374+   45531+   12141+  8389+    141     47    3.3   0      0      40     runner  N/A    N/A   N/A   N/A   N/A   N/A  
+6483  top              3.3  00:00.13 1/1   0   29+    3377K+ 0B    0B    1012 2633 running  *0[1]   0.04275 0.00000    0   1832+   77   156797+ 78393+  5774+    85688+  35+      1       0     3.3   0      0      180    root    N/A    N/A   N/A   N/A   N/A   N/A  
+381   suggestd         2.6  00:00.57 6     5   292    8354K+ 704K+ 0B    381  1    sleeping  0[14]  0.00000 2.64188    501 5228+   245+ 2428+   1390+   18193+   6405+   4209+    745+    43    2.6   0      0      0-     runner  N/A    N/A   N/A   N/A   N/A   N/A  
+0     kernel_task      2.5  00:07.59 185/5 0   0      640K   0B    0B    0    0    running   0[0]   0.00000 0.00000    0   14969+  0    919937+ 894685+ 0        0       1143933+ 0       63751 0.0   0      0      0      root    N/A    N/A   N/A   N/A   N/A   N/A  
+533   photoanalysisd   2.5  00:00.26 7     6   134+   8210K+ 256K  0B    533  1    sleeping *0[1]   0.00000 2.45218    501 3680+   225+ 551+    155+    4788+    1366+   1351+    530+    21    2.5   0      0      0-     runner  N/A    N/A   N/A   N/A   N/A   N/A  
+135   dasd             1.7  00:06.53 8     7   410-   6050K  256K  0B    135  1    sleeping *0[1]   3.71034 0.75592    0   11483+  172  9887+   6676+   430365+  36564+  17872+   304     251   1.7   0      0      140    root    N/A    N/A   N/A   N/A   N/A   N/A  
+1     launchd          1.7  00:06.09 9     7   3394+  15M    0B    0B    1    0    sleeping  0[0]   0.00000 1.36707    0   9903+   75   44760+  44551+  445677+  145474+ 63814+   1546    15    1.7   0      0      999    root    N/A    N/A   N/A   N/A   N/A   N/A  
+1451  Runner.Listener  1.3  00:01.12 20    1   75+    76M+   0B    0B    1012 1023 sleeping *0[1]   0.00000 0.00000    501 10830+  239  507+    213+    6147+    63362+  8884+    45      61    1.3   0      0      180    runner  N/A    N/A   N/A   N/A   N/A   N/A  

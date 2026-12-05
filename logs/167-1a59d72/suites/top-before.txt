@@ -1,0 +1,25 @@
+2539  mdworker_shared 0.0  00:00.03 3   1   52     2881K 0B   0B    2539 1    sleeping *0[1]  0.00000 0.00000    501 1960   125 496     213     1213   653     106 6       0     0.0   0      0      0      runner N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 491 total, 3 running, 488 sleeping, 1658 threads 
+2026/12/05 17:51:34
+Load Avg: 18.57, 13.07, 5.73 
+CPU usage: 32.12% user, 7.44% sys, 60.43% idle 
+SharedLibs: 1154M resident, 201M data, 190M linkedit.
+MemRegions: 0 total, 0B resident, 700M private, 806M shared.
+PhysMem: 10G used (998M wired, 0B compressor), 3770M unused.
+VM: 199T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 156149/219M in, 6623/1449K out.
+Disks: 136820/3281M read, 78532/3472M written.
+
+PID   COMMAND          %CPU  TIME     #TH   #WQ #PORTS MEM    PURG   CMPRS PGRP PPID STATE    BOOSTS %CPU_ME %CPU_OTHRS UID FAULTS  COW    MSGSENT MSGRECV SYSBSD   SYSMACH CSW     PAGEINS IDLEW  POWER INSTRS CYCLES JETPRI USER        #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+340   mds_stores       162.5 00:30.53 10/5  8/5 147-   67M-   1840K- 0B    340  1    running  *0[1]  0.00000 138.19670  308 197899+ 226+   12815+  9963+   1156157+ 65659+  226602+ 4169+   310+   163.0 0      0      40     _mds_stores N/A    N/A   N/A   N/A   N/A   N/A  
+1453  Runner.Worker    11.8  00:02.10 21    1   84     91M+   0B     0B    1012 1451 sleeping *0[1]  0.00000 0.00000    501 17320+  555+   2780    1358    31932+   330271+ 43295+  12      18+    11.8  0      0      180    runner      N/A    N/A   N/A   N/A   N/A   N/A  
+0     kernel_task      3.5   00:05.12 185/5 0   0      240K-  0B     0B    0    0    running   0[0]  0.00000 0.00000    0   14487   0      559567+ 540189+ 0        0       663841+ 0       22253+ 0.0   0      0      0      root        N/A    N/A   N/A   N/A   N/A   N/A  
+2634  top              3.1   00:00.11 1/1   0   27+    3265K+ 0B     0B    1012 2633 running  *0[1]  0.04879 0.00000    0   1696+   74     138743+ 69366+  5141+    75783+  20+     6       0      3.1   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  
+114   mds              0.9   00:12.56 8     5   276    39M-   0B     0B    114  1    sleeping *0[1]  0.35990 0.33001    0   179470  158    80163+  54852+  1463972+ 237284+ 192703+ 336     165+   1.1   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+1028  provjobd31110907 0.5   00:00.92 12    1   40     17M    0B     0B    1012 1025 sleeping *0[1]  0.00000 0.00000    0   49797+  12201+ 1000+   489+    46429+   678+    11921+  0       215    0.5   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  
+90    fseventsd        0.4   00:04.26 8     1   120    3265K  0B     0B    90   1    sleeping *0[1]  0.00000 0.00000    0   18301+  96     12368+  3070+   347533+  47387+  36484+  9       171+   0.5   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+482   useractivityd    0.2   00:00.04 3     2   77+    2561K+ 0B     0B    482  1    sleeping *0[5+] 0.00000 0.17366    501 1687+   112    231     83+     1092+    585+    307+    62      1+     0.3   0      0      40     runner      N/A    N/A   N/A   N/A   N/A   N/A  
+187   airportd         0.1   00:00.52 7     5   250-   4530K  0B     0B    187  1    sleeping *71[1] 0.00000 0.14532    0   3609    161    1525+   822+    22616+   3837+   4039+   668     69+    0.2   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+147   bluetoothd       0.1   00:00.32 3     2   297+   5730K+ 64K    0B    147  1    sleeping *0[1]  0.14051 0.00000    0   4105+   180    1553+   761     9218+    3159+   2479+   1660    11+    0.1   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+232   audioclocksyncd  0.0   00:00.11 4     3   51     4977K  0B     0B    232  1    sleeping *0[1]  0.00000 0.00000    0   1240    97     626     1289+   3390+    2672+   2318+   16      2      0.0   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+99    powerd           0.0   00:00.15 3     2   131    2897K  0B     0B    99   1    sleeping *0[1]  0.17366 0.00000    0   2681    118    2503+   1771    6719+    5233+   2245+   208     5+     0.1   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  

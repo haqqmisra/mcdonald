@@ -1,0 +1,6 @@
+Darwin lvl04-dq151-0a34a830-0559-4f50-bd4e-477adfcd136e-D22B815C7CEE.local 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:39:04 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_VMAPPLE arm64
+ProductName:		macOS
+ProductVersion:		26.7.2
+BuildVersion:		25G332
+Apple M2 Pro (Virtual)
+5
