@@ -1472,9 +1472,10 @@ named:
   minute, faster than the GAU-23/A's, voicing 0.45) are now said as syllables.
 
 **Speech: what was said** (`speech`; `mcdonald audio VIDEO --speech [MODEL] [--speech-prompt radio] [--speech-vad off]
-[--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as noise, and the toolkit
-had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis repository's `transcribe_av.py`
-(Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour at 48.8 % normalized word error.
+[--speech-raise off] [--speech-device cuda]`; round 5, 2026-11-27, agent `events`). The line readers treat speech as
+noise, and the toolkit had no transcriber of its own: the PURSUE corpus's transcripts came from the analysis
+repository's `transcribe_av.py` (Whisper small.en, Silero's voice-activity gate, beam 5), which read ATCO2's test hour
+at 48.8 % normalized word error.
 `speech` runs Whisper through faster-whisper (the optional `mcdonald[speech]`; the weights are fetched the first time),
 in int8 on a processor. It runs only when asked: `measure` does not call it, so no other reading waits for it or depends
 on it. Its settings were measured on development speech that no benchmark protocol scored: 478 utterances of ATCOSIM's
@@ -1497,6 +1498,25 @@ error, ATCOSIM / UWB-ATCC, with the gate and beam 5:
   stands `SPEECH_GUARD_DB` (10 dB) over the record's quiet somewhere in it: no cost on the development sets, turbo's
   no-speech channels with words 11 -> 4 of 22 and AeroSonicDB backgrounds 35 -> 14 of 120, D009's 408 words kept; at
   no level from 6 to 20 dB did it reach none for any large model, which is why the gate stays the default.
+- *A quiet record is also read raised* (`SPEECH_RAISE`, `--speech-raise off`; branch `audio-quiet-speech`, 2026-12-03).
+  The gate answers to a voice's absolute level, not to how far it stands over the noise: read as recorded, a voice is
+  heard whole at −40 dBFS in the speech band, in part at −50, and not at all below, alone in digital silence as over a
+  quiet outdoor microphone, whose speech band lies at −90 to −105 dBFS (the Galileo Project's Argyle recordings,
+  screened for speech before their release). So a record whose quiet (the 10th percentile of its 10-ms speech-band
+  levels) lies below `SPEECH_QUIET_DB` (−50 dBFS) is raised so that its quiet stands there (at most 60 dB, the gain held
+  back over 0.25 s around anything that would pass −1 dBFS), and the spans its gate hears that the as-recorded gate did
+  not (0.5 s or longer) are read from it by Whisper and added, marked "raised". What the as-recorded reading writes is
+  unchanged. On development material (the PURSUE analysis, `analysis/corpus/audio_quiet_speech/`), a conversation mixed
+  into six Argyle pieces was heard in none at −60 dBFS or below as recorded, and with the raised reading in 6 of 6 at
+  −70 (a median 32 of its 51 words) and 5 at −75, where it stands about 20 dB over the pieces' noise; alone in silence,
+  down to −95 dBFS. ATCOSIM 19.43 % either way; UWB-ATCC 60.86 → 60.82 % (empty 64 → 55 of 565); the crew-speech study's
+  29 speech channels 22,702 → 22,894 words, their agreement with large-v3 read ungated unchanged (0.202 → 0.203). The
+  cost, mostly birds: words on 3 of 120 AeroSonicDB backgrounds (4 words; two of them on a bird's tonal calls and on bird
+  song) and on 1 of the 946 Argyle pieces and windows (111 h; one word on an engine's hum, which a person heard), none
+  on the 22 no-speech channels. Whisper's confidence does not set them apart (a floor at −0.8 mean log-probability drops
+  3 of the 4 and 16 % of the 177 true added segments), so the reading marks them and says that birds can be among them.
+  Reading the raised record in place of the record was worse: UWB-ATCC 61.3 → 66.2 % (empty 63 → 130), and 600 fewer
+  words on D026's right channel.
 - *Whisper's stock phrases* ("Thank you.", "Thanks for watching!") are not taken as speech when a segment is only one
   of them (`SPEECH_STOCK`; 0.1 point on ATCOSIM).
 - *Beam 5* (`SPEECH_BEAM`): greedy decoding cost 0.8-2.6 points on ATCOSIM for every model.
@@ -3610,7 +3630,14 @@ mcdonald versions f4_2007_archive.mpg DOD_110872545.mp4 aaro_1080.mp4 commons.we
   are its encoder's.
 - *Detail kept*: each copy's median, against the best copy's. The best source: the most detail, the fewest held frames
   of its own.
-- A copy whose header gives another frame rate for the same frames was relabelled, not resampled.
+- A copy whose header gives another frame rate for the same frames was relabelled, not resampled: its times are off
+  by the ratio. Unless its frames say otherwise (2026-12-01, `versions.rate_change`). A converter that keeps a clip's
+  running time repeats frames to raise the rate and drops them to lower it, one in every 1 / |1 - r0 / r| for a
+  change from r0 to r (1001 from 30000/1001 to 30). Over N frames that is N (1 - r0 / r) frames. The copy was
+  *converted* where the clip is long enough to show it (at least one such frame called for) and its lag steps add up
+  to that count within a frame, with its sign. Its times then hold to within a frame, and each repeated frame is a
+  one-frame stop in anything measured from frame to frame (a dropped one, a jump). A clip too short to call for one
+  frame cannot tell the two apart, and over it they are the same thing.
 
 **On FLIR1's four copies** (2026-10-20, 36 s):
 
@@ -3623,10 +3650,13 @@ mcdonald versions f4_2007_archive.mpg DOD_110872545.mp4 aaro_1080.mp4 commons.we
 
 - The 2007 copy is the best source: the most detail, and its encoder held 7 % of its blocks from frame to frame against
   20-36 % in the official copies.
-- The official copies were relabelled from 29.97 to 30 frames a second without being resampled. Each repeats a frame
-  at 985 and again at 1986 (their lag steps 0 -> +1 -> +2, each step placed to the frame between the windows either
-  side; DVIDS holds a frame of its own at 986), and ends four
-  frames before the 2007 copy.
+- The official copies were converted from 29.97 to 30 frames a second by repeating frames, not relabelled (corrected
+  2026-12-01). Each repeats a frame at 985 and again at 1986 (their lag steps 0 -> +1 -> +2, each step placed to the
+  frame between the windows either side; DVIDS holds a frame of its own at 986), and ends four frames before the 2007
+  copy. Two rates 1001 to 1000 apart call for 2.28 repeated frames over DVIDS's 2287, one in every 1001, and the two
+  steps are 1001 frames apart. So the official copies keep the recording's running time: their times hold to within a
+  frame, where a relabelled copy's would run 0.1 % fast (76 ms by the end). The sound agrees: against the 2007 copy's
+  it keeps its rate to 0.01 ms over 70 s.
 - Held in every copy, so the recording's: 530-532, 1052, 1233-1236 (the switch from the television camera to the
   infrared), 1297-1298 and 1300.
 - The AARO rendition is an upscale of the same 352x264 file: at the common raster it keeps no more than the DVIDS file.
@@ -18028,6 +18058,80 @@ several GB and takes minutes to encode on a laptop; the card says the copy's siz
 this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
+
+## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`; IDEAS.md WG1-WG7; added 2026-12-04)
+
+**What was seen.** On GitHub's Windows runner, File -> Open while a video's 600 frames were being saved stopped the
+saving too late: all 600 were on disk when the wait was over (runs 135 and 138, 0.6.0's candidates). At 0.5.10 and
+0.5.11 the same check passed there (runs 131, 133), and it passes on Linux and the Mac. 0.6.0 released with the check
+said, not failed, on Windows (the maintainer, 2026-12-03: "look in 0.6.1").
+
+**What was measured** (a diagnostic build, run 146; `tests/diag_wg1.py`, kept in the round's scratch, not in the
+repository). The runner's `ffmpeg` is `C:\ProgramData\Chocolatey\bin\ffmpeg.EXE`, 392,704 bytes. Asked `--shimgen-help`,
+it says it is a shim made by Chocolatey's ShimGenerator, whose target is the real
+`C:\ProgramData\Chocolatey\lib\ffmpeg\tools\ffmpeg\bin\ffmpeg.exe` (110,590,976 bytes), with "Wait for exit: True".
+While a window is extracted there are two processes: the shim, whose parent is Python, and the real ffmpeg.exe, whose
+parent is the shim. The runner is not too fast for the check: it saves the 600 frames of 1280x720 in 1.6-2.0 s (arthur:
+1.9-2.2 s), and the stops below came at 15 to 219 frames.
+
+| how the extraction was stopped, on the runner | stop set (frames on disk) | back | frames then | 4 s later | left running |
+|---|---|---|---|---|---|
+| 0.6.1's `_ffmpeg`, the shim | +0.11 s (15) | 1.81 s later | 600 | 600 | none |
+| the same | +0.32 s (99) | 1.33 s later | 600 | 600 | none |
+| the same | +0.62 s (219) | 1.03 s later | 600 | 600 | none |
+| 0.5.11's `Clip.extract` (no pipe), the shim | +0.32 s (95) | 0.01 s later | 95 | 600 | the real ffmpeg.exe |
+| 0.6.1's `_ffmpeg`, the real ffmpeg.exe first on the PATH | +0.30 s (101) | 0.04 s later | 115 | 115 | none |
+| 0.6.1's `_ffmpeg` with `taskkill /F /T` (0.15 s) | +0.32 s (62) | 0.28 s later | 155 | 155 | none |
+
+`Popen.terminate` and `kill` are TerminateProcess on Windows: they end the shim, and the real ffmpeg.exe, its child,
+writes on to the last frame. Since 0.6.0 the extraction reads ffmpeg's standard output (the numbering of section 86,
+`_PRINT`), and after the stop it read the rest of that output (`communicate`), which closes only when every process
+holding it has ended: the child's end, with all 600 frames written (the last frame 1 ms before the extraction came
+back). 0.5.10 and 0.5.11 read no output: the wait for the shim came back at once, and the check counted the frames while
+the child was still writing them (95 when it came back, all 600 1.3 s later). That check passed by luck, and the child
+went on saving frames nobody wanted. PySide6 changed between runs 133 and 135 (6.12.0 to 6.12.1); it is not the cause.
+The same happens on Linux with a shim that starts ffmpeg as its child (a Python one, on arthur): the stop at 52 frames,
+`_ffmpeg` back 1.73 s later with all 600.
+
+**The fix.** `clip.end(p)` ends a process and, on Windows, every process it started: `taskkill /F /T /PID` (Windows'
+own, from System32, with no console window), then TerminateProcess if the process is still there. Elsewhere a program
+on the PATH is the program itself, or a script that `exec`s it, and `end` sends SIGTERM as before (SIGKILL where
+`hard`). `clip._ffmpeg` ends ffmpeg with `end` at the stop, and then waits for its output to close for `ENDED_WITHIN`
+(5 s) at most, so that a stop never waits on a process that outlived it. `integrity._listed`, the frame list's ffprobe
+(Chocolatey shims ffprobe.exe too), had the same pattern: a stopped run waited for the whole list. It and
+`_end_listing`, which ends a list still being read as the program exits, use `end(p, hard=True)`. The files and the
+numbers written are unchanged: only when a stop lands, on Windows behind a shim. No reference case file was measured
+again for it (the coordinator's choice, 2026-12-05): the changed lines run only on a stop, an error or the program's
+exit, none of which a case's run meets, and off Windows `end` does what the code did before (`terminate`, or `kill`
+where it was `kill`).
+
+`mcdonald setup` and the READMEs advise `winget install Gyan.FFmpeg`, which puts ffmpeg.exe itself on the PATH (a link
+to it, or its folder), not a program that starts it; that was not tried here. Chocolatey's ffmpeg is the GitHub
+runner's, and that of anyone who installs it that way. Other installers' shims were not tried: `end` covers any that
+starts ffmpeg as a child of its own.
+
+**On Linux** (arthur, ffmpeg 7.1.5) a stop lands within half a second, and about 200 frames of 1280x720 are written
+after it whenever it comes (203-218 in four tries with the stop at 2 to 169 frames). ffmpeg 7 looks at its signals
+once a stats period (`-stats_period`, 0.5 s): SIGTERM is acted on at the next one (WG7). Not changed.
+
+**In the window, on the runner** (runs 147 and 148: the checks below, the Windows job cut to them, with timing traces
+behind an environment variable that only those builds had). Without the fix: the Open handled and the stop set 0.02 s
+after the card came, `_ffmpeg` saw the stop 0.1 s later and `terminate` came back at once; the frames went on from 30
+(those saved before) to 600, and ffmpeg's output closed 1.9 s after the stop, with frame 600. The check failed; and
+test_measurement's check below failed too: back 19.5 s after the stop, with all 600 of its frames. With the fix: the
+stop seen 0.13 s after it was set, `end` (taskkill) done 0.25 s later, the output closed at once, 57 frames, and still
+57 a second later. test_measurement's: back 0.09 s after the stop, with 14 frames, and 14 1.5 s later.
+
+**What holds it.**
+- test_gui (`drive_opening_another`): File -> Open is made once ffmpeg has saved a frame past those saved before, so
+  that the stop finds it writing. "Its saving was stopped part way" is a check on every platform again (it was said,
+  not failed, on Windows in 0.6.0 and 0.6.1), and a new one holds that the count of frames is the same a second after
+  the wait is over (+1). The checks' detail gives the times from the card shown: the Open, the stop, the next video
+  open and a second later, each with the frames on disk.
+- test_measurement (`test_a_clip_can_be_opened_before_it_is_extracted`, +1): `_ffmpeg` stopped behind a shim, as each
+  system has them (on Windows one that starts ffmpeg as its child, elsewhere one that `exec`s it), ffmpeg drawing 20 s of
+  frames at their own pace (`-re`): back within 3 s, and no frame written afterwards. Inside the existing test, so that
+  the suite's parts and its shared random numbers do not move.
 
 ## 142. `rank` on a camera that stood still, and "unlike every class" from two classes (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`, `enough`, `p_every`; `tools/known_answers.py` G_STILL, `unlike`; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
 

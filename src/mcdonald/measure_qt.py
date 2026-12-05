@@ -146,6 +146,7 @@ class MeasurePanel(QtWidgets.QFrame):
         self.sheet_path, self._answer, self._answered = None, False, threading.Event()
         self._range_for, self.pad_seconds = None, 2.0
         self._stop, self._thread, self.closed = threading.Event(), None, False
+        self._heard = False                           # the window has had `done` from this thread (`running`)
         self.setWindowTitle(f"Measure — {window.ms.tag}")
         outer = QtWidgets.QVBoxLayout(self)          # a part of the window, under the video (Jacob, 2026-09-25):
         outer.setContentsMargins(0, 0, 0, 0)         # the heading and the button stay, what is between them scrolls
@@ -447,7 +448,10 @@ class MeasurePanel(QtWidgets.QFrame):
 
     # -- running it ---------------------------------------------------------------------------
     def running(self):
-        return self._thread is not None and self._thread.is_alive()
+        """Is the measuring under way? Not once the window has heard it end (`_finished`): the thread is still returning
+        then, and Start over, which asks this from the same slot, stayed greyed with nothing left to make it look again
+        (the release test on a loaded arthur, 2026-12-04). `wait_for_the_step` waits for the thread itself."""
+        return self._thread is not None and self._thread.is_alive() and not self._heard
 
     def start(self, ask=True):
         """Measure. With `ask`, the track sheet is put in front of the person and the measuring waits for the
@@ -519,6 +523,7 @@ class MeasurePanel(QtWidgets.QFrame):
                 tell(self.done)((case, files))
             except BaseException as ex:               # a SystemExit too: whatever it is goes on the screen, not to a dead thread
                 tell(self.done)(ex)
+        self._heard = False
         self._thread = threading.Thread(target=job, daemon=True, name="mcdonald-measure")
         self._thread.start()
         # The form has done its work: step 3 on the right has the bar, and its button stops it; the menu's
@@ -632,6 +637,7 @@ class MeasurePanel(QtWidgets.QFrame):
 
     @QtCore.Slot(object)
     def _finished(self, got):
+        self._heard = True
         self.go.setEnabled(True)
         self.go.setText("Measure again")
         self.halt.setEnabled(False)

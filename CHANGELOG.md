@@ -128,13 +128,28 @@ and the five Galileo flyers are unchanged, and so is every case of `tools/find_r
 not use Find. At 0.6.0's release the benchmark's held-out third showed more output on nothing in visible light. On the
 development videos it had not risen since 0.5.11, so its cause there is not known. That third is read again only at a
 release.
+### A stop on Windows stops ffmpeg (WG1, 2026-12-04)
+
+On Windows, a stop did not stop ffmpeg where it was installed by Chocolatey, a package manager. Chocolatey puts a small
+program, a shim, in ffmpeg's place. The shim starts the real ffmpeg and waits for it. The package ended the shim alone,
+and the real ffmpeg went on to save every frame. In 0.6.0 and 0.6.1, opening another video, or pressing Cancel, while a
+video's frames were being saved waited until all of them were saved; before 0.6.0 the saving went on unseen. GitHub's
+Windows test machine showed it: all 600 frames saved after a stop at the 15th.
+
+Now a stop ends the shim and every program it started (`clip.end`; docs/method.md section 138). A run stopped while its
+list of the video's frames is read now ends that list at once there too. No file and no number changes. The ffmpeg that
+winget installs, as the READMEs advise, comes with no shim, as far as is known. The window's test of this (test_gui)
+fails again on Windows when the saving is not stopped part way, as it does elsewhere. A new check holds that nothing
+saves a frame once the wait is over.
 
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
 records a camera and a microphone into a file the package can measure, with a record of how it was made.
 `mcdonald redact` hides part of a video so that it can be released, making only the change a redaction needs, and
-checks the copy against the original. Nothing a report says has changed.
+checks the copy against the original. Two readings change. `mcdonald audio` also reads a quiet recording raised for
+speech, as the audio paper's code of record does. `mcdonald versions` tells a frame rate converted by repeating frames
+from one that was only relabelled.
 
 ### `mcdonald redact`, the smallest change a redaction needs (2026-12-02 to 2026-12-04)
 
@@ -235,10 +250,12 @@ in. The record gives the start in UTC by the computer's clock, the devices, any 
 clipping, notes such as a flight and a seat, and a fingerprint of the file (its SHA-256), so a copy can be checked
 against it. A recording cut off by a flat battery can still be finished. `--video test --audio test` checks the whole
 chain with ffmpeg's own test pattern and tone, no device needed. The method's section 136 and a new suite, test_capture
-(78 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
+(79 checks), say how it works. On Linux it has recorded a USB microphone and a USB camera; the first recording
 with both lost its sound, because the camera's frames and the microphone's samples were timed on two clocks, and
 that is fixed and tested. A recording is now kept only once the final file is checked to hold all its sound and picture; a Mac's and a Windows
-computer's devices are read from what ffmpeg prints, and are untried.
+computer's devices are read from what ffmpeg prints, and are untried. ffmpeg 9.1 refused the command whole, so
+nothing was recorded with it: an input's longer queue is now asked for only where the ffmpeg in use takes it (found
+with Homebrew's 9.1 on the Mac test runner and gyan.dev's on the Windows one, 2026-12-04).
 
 The window records too: File -> Record a video or sound…, or Record… on the start page, with no video open. One card
 chooses the camera and the microphone, says where the microphone is and takes a note. Its one button records and then
@@ -247,6 +264,34 @@ camera sees four times a second. The file itself is unchanged by that view. Then
 and whether there is anything to warn of, and opens the recording as a video or measures its sound. A recording that
 was cut off is offered to be finished, and closing the window mid-recording stops it and keeps the file. A microphone
 unplugged since the list was read is now refused: the sound server would quietly record another one under its name.
+
+Also in the window: the line under the right column that says where a video's files are saved now wraps at the
+folder's separators. A long Windows folder was one unbroken word to Qt, which breaks after "/" but not after "\\", and
+it widened the column past the window. Copying the line still gives the folder as it is. And after a measuring was
+stopped or ended, Start over could stay grey: the window asked whether the measuring was still under way while its
+thread was still returning, and nothing asked again (seen once, in a release test on a busy computer).
+
+### `mcdonald audio`: quiet speech read raised (2026-12-03; the audio paper's code of record)
+
+Silero's voice gate, which `--speech` puts before Whisper, hears no voice quieter than about −50 dBFS in the speech
+band, however far it stands over the noise, and a quiet outdoor microphone's background lies near −100 dBFS. A quiet
+record is now also read raised: what its gate hears there that the as-recorded gate did not is transcribed and added,
+marked as raised. A voice mixed into the Argyle recordings is heard from −70 dBFS (none below −50 before); the
+development word errors are unchanged; the cost is a few words on birds and other sounds (3 of 120 AeroSonicDB
+backgrounds, 1 of 946 Argyle files). `--speech-raise off` reads as before (method §11, "Speech: what was said").
+
+### `mcdonald versions` tells a converted frame rate from a relabelled one (2026-12-01)
+
+A copy whose header gave another frame rate for the same frames was always said to be "relabelled, not resampled, and
+its times are off by the ratio". That is wrong for a copy converted by repeating frames, which keeps its running time.
+FLIR1's official copies are such copies: 30 frames a second against the 2007 copy's 30000/1001, with a frame repeated
+at 985 and at 1986. Two rates 1001 to 1000 apart call for 2.28 repeated frames over 2287, and the copy has 2.
+
+`versions.rate_change` now sets the frames the two rates call for against the frames the copy's lag steps add up to.
+Where they agree within a frame, on a clip long enough to call for one, the copy is said to be converted: its times
+hold to within a frame, and each repeated frame is a one-frame stop in anything measured from frame to frame. Otherwise
+the old note stands. Each copy's case file field `rate_change` carries the verdict and both counts. The method's
+section 24, the module's account of FLIR1 and the two tests say so (test_camera 4 more checks, test_golden 1 more).
 
 ## 0.6.0 (2026-12-03)
 

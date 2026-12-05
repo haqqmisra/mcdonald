@@ -385,9 +385,14 @@ def main():
               "all of it is the tone alone, at its two sizes and falling and rising between them a step a frame: frame "
               "by frame, under -120 dB is left besides (the check's threshold is -80 dB), and the check says so",
               f"{whole:.1e}; the check's own {sp.get('left', 1):.1e}")
-        check(m.get("frames_silent") == 1 and "(1 of its coded frames, too small to hold the tone, was made silent)" in err,
-              "the encoder's last frame, 7 bytes, is too small for the tone: made silent, counted, and said",
-              f"{m.get('frames_silent')}")
+        # ffmpeg 7.1's and 9.0's AAC encoder ends with a frame of 7 bytes, too small for the tone; 9.1's (the Mac's
+        # Homebrew, 2026-12-04) ends otherwise: the frames too small are counted from the file, by redact's own rules
+        small = sum(R.aac_tone(2, n, 48000) is None and R.aac_silence(2, n) is not None for n in packet_sizes(src5))
+        said = ("(1 of its coded frames, too small to hold the tone, was made silent)" if small == 1 else
+                f"({small} of its coded frames, too small to hold the tone, were made silent)")
+        check(m.get("frames_silent") == small and (said in err) == (small > 0),
+              "a coded frame too small for the tone (the encoder's last, 7 bytes, on ffmpeg 7.1 and 9.0) is made silent, "
+              "counted, and said", f"{m.get('frames_silent')} for {small}")
         rc, out, err = mcdonald("redact", src5, "--mute", "all", "--out", td / "mute_all", "--json")
         env = as_json(out)
         y = samples(env["results"]["output"]) if env else np.ones((1, 2))
@@ -989,4 +994,6 @@ def _adts(raw, ch, sr_index=3):
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):           # a pipe or a log file on Windows is cp1252, and the checks' words
+        _s.reconfigure(encoding="utf-8", errors="replace")   # hold ⚠ and ✓ (the Windows CI runner, 2026-12-04)
     sys.exit(main())

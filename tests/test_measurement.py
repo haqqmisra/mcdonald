@@ -4694,6 +4694,34 @@ def test_a_clip_can_be_opened_before_it_is_extracted():
               "a window whose ends are on disk but not all between is not taken for extracted", f"{gap.n_extracted()} of 20 from its start")
         gap.extract()
         check(gap.extracted() and all(gap.path(n).exists() for n in range(15, 35)), "and extracting it fills the gap")
+        # asked to stop while ffmpeg writes, ffmpeg is ended with whatever it started (`clip.end`, docs/method.md section
+        # 138). In front of it a shim, as each system has them: on Windows one that starts ffmpeg as a child of its own
+        # and waits for it, as Chocolatey's ffmpeg.exe (the GitHub runner's) does; elsewhere one that execs it. ffmpeg
+        # draws 20 s of frames at their own pace (-re), the same on a fast machine as on a slow one. Before the fix, on
+        # Windows, the stop ended the shim alone: ffmpeg wrote on, and the stop waited for its end
+        import time
+        shim = Path(td) / "shim.py"
+        shim.write_text("import os, subprocess, sys\n" + ("sys.exit(subprocess.call(['ffmpeg', *sys.argv[1:]]))\n"
+                                                         if sys.platform == "win32" else "os.execvp('ffmpeg', ['ffmpeg', *sys.argv[1:]])\n"))
+        paced = Path(td) / "paced"
+        paced.mkdir()
+        cmd = [sys.executable, str(shim), "-v", "error", "-nostdin", "-y", "-re", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=30",
+               "-t", "20", str(paced / "f%05d.png")]
+        asked = {}
+
+        def stop():                                   # once five frames are on disk
+            if not asked and len(list(paced.glob("f*.png"))) >= 5:
+                asked.update(t=time.monotonic(), n=len(list(paced.glob("f*.png"))))
+            return bool(asked)
+        got = clipmod._ffmpeg(cmd, stop)
+        back, n_back = time.monotonic(), len(list(paced.glob("f*.png")))
+        time.sleep(1.5)
+        n_later = len(list(paced.glob("f*.png")))
+        check(got is None and asked and back - asked["t"] < 3 and n_back < 600 and n_later == n_back,
+              "asked to stop while ffmpeg writes, with a shim in front of it (on Windows one that starts ffmpeg as a child, as "
+              "Chocolatey's does): it is back within 3 s, and nothing writes a frame afterwards",
+              f"stopped at {asked.get('n')} frames, back {back - asked.get('t', back):.2f} s later with {n_back}, "
+              f"{n_later} 1.5 s after that")
 
 
 def test_a_clip_on_its_side_is_measured_upright():

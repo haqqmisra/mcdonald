@@ -1114,6 +1114,42 @@ def test_speech_is_optional_and_said_plainly():
           f"{open_['words']} words")
 
 
+def test_a_quiet_record_is_raised_for_the_gate():
+    """Silero's gate answers to a voice's absolute level (it hears none under about -50 dBFS), so a quiet record is also
+    read raised (`_speech_raised`): its speech band's quiet set at SPEECH_QUIET_DB, never lowered, held under
+    SPEECH_LIMIT_DB around anything loud; a loud record and digital silence are left as they are; only the spans the
+    as-recorded gate did not hear are added (`_spans_less`), and the words heard so are said as raised."""
+    print("a quiet record is raised for the gate")
+    rng = np.random.default_rng(20261203)
+    x = rng.normal(0, 10 ** (-90 / 20), 20 * FS).astype(np.float32)    # a quiet outdoor microphone's floor
+    tt = np.arange(FS) / FS
+    x[10 * FS:11 * FS] += 0.5 * np.sin(2 * np.pi * 1000 * tt)             # one loud burst (-6 dBFS)
+    xr, g = A._speech_raised(x)
+    q0, q1 = A._speech_band(x)[1], A._speech_band(xr)[1]
+    check(abs(g - (A.SPEECH_QUIET_DB - q0)) < 0.01 and abs(q1 - A.SPEECH_QUIET_DB) < 1.0,
+          "a quiet record's speech band is raised so that its quiet stands at SPEECH_QUIET_DB",
+          f"quiet {q0:.1f} -> {q1:.1f} dBFS, gain {g:.1f} dB")
+    lim = 10 ** (A.SPEECH_LIMIT_DB / 20)
+    far = np.std(xr[2 * FS:7 * FS]) / np.std(x[2 * FS:7 * FS])
+    check(np.abs(xr).max() <= lim + 1e-6 and np.abs(xr[10 * FS:11 * FS]).max() > 0.5 and abs(20 * np.log10(far) - g) < 0.1,
+          "the gain is held back around the burst, under SPEECH_LIMIT_DB, and full away from it",
+          f"peak {np.abs(xr).max():.3f}, burst {np.abs(xr[10 * FS:11 * FS]).max():.3f}, away {20 * np.log10(far):.1f} dB")
+    loud = rng.normal(0, 0.02, 5 * FS).astype(np.float32)
+    check(A._speech_raised(loud)[1] == 0.0 and A._speech_raised(loud)[0] is loud
+          and A._speech_raised(np.zeros(FS, np.float32))[1] == 0.0,
+          "a record already loud enough, and digital silence, are read as they are")
+    check(A._spans_less([dict(start=0, end=100)], [dict(start=50, end=60), dict(start=20, end=30)], 5)
+          == [(0, 20), (30, 50), (60, 100)] and A._spans_less([dict(start=0, end=100)], [dict(start=3, end=97)], 5) == []
+          and A._spans_less([dict(start=0, end=10)], [], 5) == [(0, 10)],
+          "only what the as-recorded gate did not hear is added, in spans long enough to read")
+    said = A.speech_said(dict(available=True, model="m", prompt=None, vad=True, raised_db=44.6, raised_words=1, words=2,
+                              segments=[dict(t0_s=1.0, t1_s=2.0, text="Roger."),
+                                        dict(t0_s=5.0, t1_s=6.0, text="Hello.", raised=True)]))
+    check("raised 45 dB" in said and "[5.0-6.0 s, raised] Hello." in said and "[1.0-2.0 s] Roger." in said
+          and "birds" in said, "words heard only when raised are marked, with the gain and their caveat", said)
+    check(A.SPEECH_RAISE is True, "the raised reading is on by default (off: `--speech-raise off`)")
+
+
 def test_a_targeted_search_finds_a_weak_airframe():
     """The targeted search (harmonic-sum): a T56 too weak for any line to stand 12 dB in half the windows is found
     by its comb summed over the record, with its second tone; noise and an unrelated comb name nothing; a comb that is
@@ -3386,7 +3422,8 @@ def main():
               test_a_comb_with_no_fundamental_shows_more_of_itself, test_one_comb_is_one_aircrafts,
               test_a_pass_found_without_a_band, test_measure_reads_a_pass_on_the_ground_only,
               test_a_shots_echo_is_counted_with_it, test_syllables_are_not_shots,
-              test_speech_is_optional_and_said_plainly, test_a_multirotor_is_heard,
+              test_speech_is_optional_and_said_plainly, test_a_quiet_record_is_raised_for_the_gate,
+              test_a_multirotor_is_heard,
               test_a_multirotors_comb_on_a_known_family_is_that_familys, test_the_window_says_a_multirotor,
               test_a_multirotor_that_is_a_passing_aircraft, test_a_ch53e_by_its_tail_rotor,
               test_a_comb_on_the_codecs_frame_rate, test_a_codec_comb_read_off_its_rate_on_a_short_record,

@@ -5,9 +5,9 @@ A released clip is rarely the recording. It is a copy of a copy, each re-encoded
 change measurements. The Navy's 2004 FLIR1 has three in circulation (2026-10-20): a 2007 leak (an MPEG-1 VCD file),
 the official 2020 release on DVIDS (which AARO shows, also as a 1920 x 1080 upscale), and a Wikimedia Commons
 re-encode of that. The official file is a low-bitrate H.264 that holds 24 % of its 8 x 8 blocks still from one frame to
-the next (the 2007 copy: 7 %) and keeps 0.65 of the 2007 copy's fine detail; it was relabelled from 29.97 to 30 frames
-a second without being resampled, and it repeats a frame twice (at 985 and 1986). A track or a flicker measured on
-it measures the encoder.
+the next (the 2007 copy: 7 %) and keeps 0.65 of the 2007 copy's fine detail; it was converted from 29.97 to 30 frames
+a second by repeating two frames (985 and 1986, one in every 1001), which keeps its running time. A track or a
+flicker measured on it measures the encoder.
 
 For each copy: its container's word (codec, size, frame rate as an exact fraction, frame count, bit rate); its frames
 decoded to one raster (the smallest copy's, so that no copy is credited with detail an upscale invented) and, frame by
@@ -20,7 +20,11 @@ detail (the rms of a Laplacian). From those:
   copy belong to the recording (FLIR1's 1232-1235, its switch from the television camera to the infrared), runs held
   in one copy only belong to that copy's encoder;
 - **detail kept**: each copy's median fine detail, against the best copy's;
-- **the frame rate**: a copy whose header gives a different rate for the same frames was relabelled, not resampled.
+- **the frame rate**: a copy whose header gives a different rate for the same frames was relabelled, not resampled,
+  and its times are off by the ratio -- unless it repeats or drops the frames the two rates call for (one in every
+  1001 from 30000/1001 to 30). Then it was converted by repeating or dropping frames (`rate_change`): its running
+  time is kept and its times hold to within a frame, and each repeated frame is a one-frame stop (FLIR1's official
+  copies; 2026-12-01).
 
 The best source is the copy with the most detail and the fewest held frames of its own; the report says which, and
 why. What this cannot do: find a copy nobody has; say which copy is nearest the recording when all are re-encodes of
@@ -29,6 +33,7 @@ one lost file (it says which keeps most); or line up copies cut to different par
 import csv
 import json
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -192,6 +197,29 @@ def runs(frames):
     return [tuple(r) for r in out]
 
 
+def rate_change(frames, fps, ref_fps, steps):
+    """How a copy came by a frame rate other than the first copy's, for the same frames: {kind, expected, found,
+    every}, or None where the two rates are the same or cannot be read. A converter that keeps a clip's running time
+    repeats frames to raise the rate and drops them to lower it, one in every 1 / |1 - ref_fps / fps| (1001 from
+    30000/1001 to 30), so over `frames` frames it adds `expected` = frames * (1 - ref_fps / fps). `found` is what the
+    copy's lag steps add up to. The copy was "converted" where the clip is long enough to show it (|expected| >= 1) and
+    found has expected's sign and is within a frame of it: its times then hold to within a frame. Otherwise it was
+    "relabelled": the same frames under another rate, its times off by the ratio. A short clip cannot tell the two
+    apart, and over it they are the same thing. FLIR1's official copy: 2287 frames, 2.28 expected, 2 found (985 and
+    1986)."""
+    try:
+        r, r0 = Fraction(str(fps)), Fraction(str(ref_fps))
+    except (ValueError, ZeroDivisionError):
+        return None
+    if r <= 0 or r0 <= 0 or r == r0:
+        return None
+    share = float(1 - r0 / r)
+    expected, found = frames * share, int(sum(x["by"] for x in steps))
+    converted = abs(expected) >= 1 and found != 0 and (found > 0) == (expected > 0) and abs(found - expected) <= 1
+    return dict(kind="converted" if converted else "relabelled", expected=round(expected, 2), found=found,
+                every=int(round(1 / abs(share))))
+
+
 def compare(videos, names=None, out=None, tag="versions", progress=None, max_w=MAX_W):
     """Several copies of a clip, the first the one the others are set against. A Found."""
     videos = [Path(v) for v in videos]
@@ -219,6 +247,9 @@ def compare(videos, names=None, out=None, tag="versions", progress=None, max_w=M
         c.update(lag=int(lag), r=round(float(r), 4), drift=drift(ref, s[:, 0], lag) if len(s) else [])
         c["lag_steps"] = lag_steps(c, ref, s[:, 0]) if c is not copies[0] and len(s) else []
         c["held_runs"] = runs(c["held"])
+        c["rate_change"] = (None if c is copies[0] else
+                            rate_change(min(c["frames_decoded"], copies[0]["frames_decoded"]), c["fps"], copies[0]["fps"],
+                                        c["lag_steps"]))
     # held in every copy (at the same place in the first copy's frames) belongs to the recording
     in_ref = lambda c, f: f - lag_at(c, f)               # a copy's frame f is the first copy's frame f - lag there
     sets = [set(in_ref(c, f) for f in c["held"]) for c in copies]
@@ -251,9 +282,21 @@ def compare(videos, names=None, out=None, tag="versions", progress=None, max_w=M
                           "of its own")
     if len(rate) > 1:
         lens = {c["name"]: c["frames_decoded"] for c in copies}
-        notes.append("The copies' headers give different frame rates (" + "; ".join(f"{k}: {', '.join(v)}" for k, v in rate.items())
-                     + ") for the same frames (" + ", ".join(f"{k} {v}" for k, v in lens.items()) + "): a copy was "
-                     "relabelled, not resampled, and its times are off by the ratio.")
+        said = ("The copies' headers give different frame rates (" + "; ".join(f"{k}: {', '.join(v)}" for k, v in rate.items())
+                + ") for the same frames (" + ", ".join(f"{k} {v}" for k, v in lens.items()) + ")")
+        conv = [c for c in copies if (c["rate_change"] or {}).get("kind") == "converted"]
+        if len(conv) < sum(1 for c in copies if c["rate_change"]) or not conv:
+            said += ": a copy was relabelled, not resampled, and its times are off by the ratio."
+        else:
+            said += "."
+        for c in conv:                               # the frames the two rates call for are there: its times hold
+            rc, n = c["rate_change"], abs(c["rate_change"]["found"])
+            did, done, mark = (("repeating", "repeats", "stop") if rc["found"] > 0 else ("dropping", "drops", "jump"))
+            said += (f" The copy {c['name']} was converted to its rate by {did} frames. It {done} {n} frame{'s' if n != 1 else ''}, "
+                     f"and a conversion between these rates {done} one frame in every {rc['every']}. That keeps its running "
+                     f"time, so its times hold to within a frame. Each {'repeated' if rc['found'] > 0 else 'dropped'} frame is "
+                     f"a one-frame {mark} in anything measured from frame to frame.")
+        notes.append(said)
     weak = [c["name"] for c in copies if c["detail_share"] < 0.75]
     if weak:
         notes.append(f"{', '.join(weak)} keep{'s' if len(weak) == 1 else ''} under three quarters of the best copy's fine "

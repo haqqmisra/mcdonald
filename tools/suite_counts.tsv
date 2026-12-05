@@ -28,31 +28,44 @@
 # test_measurement 860 and test_gpu 211 (branch s062-find, 2026-12-04): a pan that speeds up, measured where it holds
 # (method section 148; 7 checks), and the card's search of the same drawn clip (5); Cannon run 20261204-174222-s062-find-9b27ed2-wip
 # against the base's Cannon run of 38e5f91 (test_measurement 853, test_gpu 205 there with its one-core lane's FAIL).
+# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP). test_audio 419 with the quiet-speech reading (branch
+# audio-quiet-speech; arthur run 20261203-122509, 2026-12-03); merged into audio-paper, run 20261203-124717: 29 suites,
+# 4,865 PASS and 1 SKIP (test_golden 313); merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04).
+# test_redact 126 (2026-12-04, 7b09fe4): what the MP4 writer changed on its own (a late start, a 1970 creation time,
+# QuickTime's keys), a WMV's copy and an odd-height picture (0.6.1's release test, arthur job 83287; ffmpeg 7.1 and 9.0).
+# test_camera +4 and test_golden +1 with versions-rate (52be343: a frame rate converted by repeating frames is said as
+# converted, not relabelled), merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04). Confirmed by 0.6.1's release
+# test on fb23ae8 (with audio-paper's test_audio 419): arthur job 83293, 36 suites, 5,786 PASS; golden 318, job 83292.
+# test_gui 986 and test_measurement 854 (s062-wg1, 2026-12-04, WG1): the stop of a window's saving held on every
+# platform again, with a check that nothing saves a frame after it (+1), and `_ffmpeg` stopped behind a shim (+1).
+# test_gui 988 on s062-wg1 with rel-0.6.1's 9144a5e merged in (the Start over check): measured, arthur job 84492 on
+# 4a73647, 988 PASS and 1 SKIP, 2026-12-05. 173430d has 986 there (0.6.1's release run 84409: 979 PASS and 7 FAIL), so
+# the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
 suite	pass	skip
 test_aspect	10	0
-test_audio	413	0
+test_audio	419	0
 test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
-test_camera	176	0
+test_camera	180	0
 test_capture	78	0
 test_cli	184	0
 test_controls	206	0
 test_drift	391	0
 test_edits	64	0
 test_focus	33	0
-test_golden	317	0
+test_golden	318	0
 test_gpu	211	1
-test_gui	985	1
+test_gui	988	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	860	0
+test_measurement	861	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	88	0
-test_redact	117	0
+test_redact	126	0
 test_reduction	819	0
 test_satellites	128	0
 test_share	32	0

@@ -1675,6 +1675,30 @@ class Jewels(QtWidgets.QWidget):
             p.drawEllipse(r)
 
 
+class FolderLabel(QtWidgets.QLabel):
+    """A label that names a folder and wraps at the folder's separators. Qt breaks a line after a "/" but never after
+    a "\\", so a Windows path was one long word, as wide as itself: the Windows CI runner's temporary folder widened
+    the right column past the window (2026-12-04). A zero-width space after each separator lets it break there; text()
+    and a copy (Ctrl+C or the menu) give the path without them."""
+    BREAK = "\u200b"
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        QtWidgets.QApplication.clipboard().dataChanged.connect(self._bare_copy)
+
+    def setText(self, text):
+        super().setText(re.sub(r"([\\/])", "\\1" + self.BREAK, text))
+
+    def text(self):
+        return super().text().replace(self.BREAK, "")
+
+    def _bare_copy(self):
+        board = QtWidgets.QApplication.clipboard()
+        got = board.text()
+        if self.BREAK in got and self.hasSelectedText() and got == self.selectedText():
+            board.setText(got.replace(self.BREAK, ""))
+
+
 class Command(QtWidgets.QLabel):
     """Which command does what the bar beside it is busy with -- `mcdonald look`, `mcdonald layers` -- its first word
     in a coloured oval (Jacob, 2026-10-19: "when the progress bar is working, I'd also like a colored oval box to
@@ -2252,7 +2276,7 @@ class QtMarker(QtWidgets.QMainWindow):
         col.addStretch(1)
         # where 's' writes. It was a flag's default, relative to a working directory that
         # someone who started this from a desktop never chose and cannot see
-        self.case_label = QtWidgets.QLabel()
+        self.case_label = FolderLabel()
         self.case_label.setWordWrap(True)
         self.case_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.case_label.setStyleSheet(f"color: {MUTED};")

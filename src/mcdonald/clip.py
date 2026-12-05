@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from collections import Counter, OrderedDict, namedtuple
 from fractions import Fraction
@@ -858,9 +859,38 @@ def _timestamps(path, key):
     return tuple(pts), frozenset(keys)
 
 
+ENDED_WITHIN = 5.0      # s: how long a stopped ffmpeg's output is waited for to close, once it is ended (`_ffmpeg`)
+
+
+def end(p, hard=False):
+    """End the process `p` -- ffmpeg, ffprobe, ffplay -- and, on Windows, every process it started. Chocolatey's ffmpeg.exe
+    (the GitHub Windows runner's) is a shim: a small program that starts the real ffmpeg.exe as a child of its own and
+    waits for it. Ending the shim alone (`terminate`, `kill`: TerminateProcess) left that child running to the end of its
+    work (docs/method.md section 138: all 600 frames of a stopped window saved, IDEAS WG1). `taskkill /T` ends the tree:
+    the shim and what it started. Elsewhere a program found on the PATH is the program itself, or a script that `exec`s
+    it, and is sent SIGTERM as before (SIGKILL where `hard`)."""
+    if p.poll() is not None:
+        return
+    if sys.platform == "win32":
+        taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+        try:
+            subprocess.run([str(taskkill), "/F", "/T", "/PID", str(p.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            pass                                  # no taskkill: the process alone, as before
+        if p.poll() is not None:
+            return
+    if hard:
+        p.kill()
+    else:
+        p.terminate()
+
+
 def _ffmpeg(cmd, stop=None, err=False):
     """Run ffmpeg: (its exit code, its standard output, its standard error where `err` -- else that goes where this
-    process's does), or None where `stop` said yes while it ran, and it was ended."""
+    process's does), or None where `stop` said yes while it ran, and it was ended (`end`: with whatever it started).
+    Its output is then waited for to close for ENDED_WITHIN s at most: a process it started that outlived it holds the
+    output open, and the stop is not to wait for that one's end (section 138)."""
     pipe_err = subprocess.PIPE if err else None
     if stop is not None and stop():
         return None
@@ -875,12 +905,15 @@ def _ffmpeg(cmd, stop=None, err=False):
                 return p.returncode, out or "", e or ""
             except subprocess.TimeoutExpired:      # asked again: communicate keeps what it has read so far
                 if stop():
-                    p.terminate()
-                    p.communicate()
+                    end(p)
+                    try:
+                        p.communicate(timeout=ENDED_WITHIN)
+                    except subprocess.TimeoutExpired:
+                        pass
                     return None
     finally:
         if p.poll() is None:
-            p.kill()
+            end(p, hard=True)
             p.wait()
 
 

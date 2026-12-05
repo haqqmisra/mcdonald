@@ -1491,7 +1491,7 @@ def drive_getting_in(td):
     for them and for `mcdonald mark` alike. The dialogs that would wait for a person are
     replaced here by their answers; what they lead to is not."""
     print("\nfinder: getting in with no terminal")
-    from PySide6 import QtWidgets
+    from PySide6 import QtGui, QtTest, QtWidgets
     from mcdonald import mark_qt
     if shutil.which("ffmpeg") is None:
         print("  SKIP  ffmpeg is not installed")
@@ -1663,7 +1663,7 @@ def drive_getting_in(td):
           "go once the frames are saved (Jacob, 2026-10-15)", f"{cards}, {got.busy_slot.count() if got else '-'} left")
     if got is not None:
         got.close()
-    (Path(td) / "store" / "videos" / "far.mp4").unlink()             # downloaded again, and then no part chosen
+    unlink_when_free(Path(td) / "store" / "videos" / "far.mp4")       # downloaded again, and then no part chosen
     windows = []
     mark_qt.choose_range = lambda clip, parent=None, **_: windows.append(parent) and None
     check(mark_qt.open_session("PR999", cases=str(cases)) is None and len(windows) == 1 and windows[0].busy_slot.count() == 0,
@@ -1699,6 +1699,18 @@ def drive_getting_in(td):
     check(Path(w.out) == seg / "drawn" and str(seg.resolve()) in w.case_label.text(),   # the label resolves it: Windows' temp is RUNNER~1
           "the case directory is the segment's folder, in the video's in a folder of cases, and the window says where",
           repr(w.case_label.text()))
+    lab = w.case_label                                # a Windows path, as long as the CI runner's: one word to Qt
+    lab.setText("saves to C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\tmpbqlsegeu\\redact\\street\\segment-1-24")
+    widest = lab.minimumSizeHint().width()
+    lab.setSelection(0, len(QtWidgets.QLabel.text(lab)))
+    QtTest.QTest.keySequence(lab, QtGui.QKeySequence.StandardKey.Copy)
+    QtWidgets.QApplication.processEvents()
+    copied = QtWidgets.QApplication.clipboard().text()
+    check(widest < 200 and lab.text().endswith("Temp\\tmpbqlsegeu\\redact\\street\\segment-1-24")
+          and copied == lab.text(),
+          "a long Windows folder wraps at its backslashes, not past the column, and is copied as it is",
+          f"{widest} px at the least; copied {copied[-40:]!r}")
+    w._say_case()
     check(not (cases / "drawn").exists(), "nothing is made on disk until there is something to save")
     w.show()
     w.ms.add("object", 12, 100.0, 50.0)
@@ -2921,21 +2933,36 @@ def drive_opening_another(td):
               "one, and the next video opens and stays -- before, it opened over the first's page, which then opened the "
               "first over it", str(log) + (f"; {said[-1][:80]}" if said else ""))
 
-        # its frames being saved: stopped, and the other opens in its place
+        # its frames being saved: stopped, and the other opens in its place. Asked for once ffmpeg has written a frame
+        # past the 30 saved above, so that the stop finds it writing (docs/method.md section 138)
         w.unload()
-        log = []
+        log, when = [], {}
+        whole = vf.Clip(str(first), None, 1, 600, extract=False)
+
+        def stamp(what):
+            when.setdefault(what, (time.monotonic(), whole.n_extracted()))
 
         def busy(parent, box):
             keep[2](parent, box)
             if box.title_.startswith("Saving") and not log:
                 log.append(box.label.text())
+                stamp("shown")
                 on_chooser(w, lambda d2: (log.append(("then asks", w.busy_slot.count())), choose(d2, 1, 20)), "then.mp4")
-                QtCore.QTimer.singleShot(0, lambda: w.do("open_clip"))      # from inside the wait, as a menu is
+                cancel = box.cancel
+                box.cancel = lambda: (stamp("stopped"), cancel())
+
+                def open_once_writing():                  # from inside the wait, as a menu is
+                    if whole.n_extracted() <= when["shown"][1] and time.monotonic() < when["shown"][0] + 20 * PATIENCE:
+                        QtCore.QTimer.singleShot(10, open_once_writing)
+                        return
+                    stamp("Open")
+                    w.do("open_clip")
+                QtCore.QTimer.singleShot(0, open_once_writing)
         mark_qt.show_busy = busy
         on_chooser(w, lambda d: choose(d, 1, 600), "first.mp4")
         got = mark_qt.open_session(str(first), cases=str(home / "cases"), window=w)
+        stamp("then.mp4 open")
         mark_qt.show_busy = keep[2]
-        whole = vf.Clip(str(first), None, 1, 600, extract=False)
         check(got is w and w.ms.tag == "then" and log[:1] == ["Saving 600 frames from first.mp4"] and log[1:] == [("then asks", 0)]
               and w.busy_slot.count() == 0 and w._opening is None and not said,
               "File -> Open while a video's frames are being saved: that wait goes (its card gone), and the next video "
@@ -2943,14 +2970,24 @@ def drive_opening_another(td):
               str(log) + (f"; {said[-1][:80]}" if said else "")
               + f"; got the window {got is w}, open {getattr(w.ms, 'tag', None)}, cards {w.busy_slot.count()}, "
                 f"opening {w._opening is not None}")
-        # ... and stopped part way. On GitHub's Windows runner the first's 600 frames were all saved before the Open
-        # stopped the saving (runs 135, 138; at 0.5.10 it held there, and it holds on Linux): said there, not failed,
-        # until it is understood (the maintainer, 2026-12-03: release 0.6.0, look again in 0.6.1).
-        if whole.extracted() and sys.platform == "win32":
-            print("  NOTE  the first's frames were all saved before the Open stopped the saving (Windows; 0.6.1 looks)")
-        else:
-            check(not whole.extracted(), "and its saving stopped part way: the first's frames not all saved",
-                  f"the first's frames all saved {whole.extracted()}")
+        # ... and stopped part way, and nothing goes on saving them. On GitHub's Windows runner the 600 frames were all
+        # saved before the stop landed (runs 135, 138; said, not failed, in 0.6.0 and 0.6.1): its ffmpeg.exe is
+        # Chocolatey's shim, which starts the real ffmpeg.exe as a child of its own, and the stop ended the shim alone.
+        # The child wrote on to the last frame, and the extraction waited for it, its output being the child's too (run
+        # 147, without the fix: the stop set 0.02 s after the card came, the output closed 2.0 s later with all 600). At
+        # 0.5.10 it held there by luck: the extraction did not wait, and the check read the frames while the child was
+        # still writing them (run 146: 95 when it came back, 600 1.3 s later). `clip.end` ends the shim and what it
+        # started (section 138; run 148, with it: the output closed 0.4 s after the stop, with 57).
+        QtTest_wait(lambda: False, 1.0)
+        stamp("a second later")
+        t0 = when["shown"][0]
+        said_when = ", ".join(f"{k} {t - t0:+.2f} s ({n})" for k, (t, n) in sorted(when.items(), key=lambda kv: kv[1][0]))
+        check(not whole.extracted() and when.get("Open", (0, 0))[1] > when["shown"][1],
+              "and its saving was stopped part way: of the first's 600 frames, ffmpeg had saved more when the Open came, and "
+              "not all of them", f"(the frames on disk then) {said_when}")
+        check(when["a second later"][1] == when["then.mp4 open"][1],
+              "and nothing went on saving them once its wait was over: no ffmpeg left running, nor any program it started",
+              said_when)
         w._closing = True
         w.close()
 
@@ -3399,7 +3436,23 @@ def drive_one_button(td):
           "pressed, the pictures along the track come under the video, as after Follow")
     w.track_strip.close()
     w.set_advanced(False)
-    # pressed again with a track, it measures again; and Stop stops it
+    # pressed again with a track, it measures again; and Stop stops it. The measuring thread is still returning when the
+    # window hears it end, and on a loaded arthur Start over then found it running and stayed greyed (2026-12-04): here
+    # the thread is held alive after its `done` until Start over has been looked at, so the order is the slow one
+    linger = threading.Event()
+
+    class Held:
+        """measure_qt's threading, but its thread waits on `linger` after its work."""
+        def __getattr__(self, name):
+            return getattr(threading, name)
+
+        @staticmethod
+        def Thread(*a, target=None, **k):
+            def then_linger():
+                target()
+                linger.wait(30)
+            return threading.Thread(*a, target=then_linger, **k)
+    measure_qt.threading = Held()
     card.button.click()
     check(w.auto.running() and w.auto.stage == "measure" and card.button.text() == "Stop", "pressed again with a track, it measures again")
     card.button.click()
@@ -3422,6 +3475,10 @@ def drive_one_button(td):
           and card.over.toolTip() == actions.tip(row) and "Nothing is deleted" in row.help,
           "with results saved, a quiet Start over is at the foot of the card, under the button and its lights, and in the "
           "File menu with its line of help", f"{len(saved)} names saved; {card.over.text()!r}")
+    check(mp._thread is not None and mp._thread.is_alive() and not mp.running(),
+          "... even while the measuring thread, which has said it ended, is still returning", str(mp._thread))
+    measure_qt.threading = threading
+    linger.set()
     card.over.click()
     check(card.ask.isVisible() and card.over_row.isHidden() and card.ask_text.text() == auto_qt.OVER_ASKS
           and "set aside in a folder named earlier" in auto_qt.OVER_ASKS and "Nothing is deleted" in auto_qt.OVER_ASKS
@@ -3968,6 +4025,23 @@ def yellow_pixels(widget):
     a = np.frombuffer(img.constBits(), np.uint8, img.bytesPerLine() * img.height()).reshape(img.height(), -1, 4)
     b, g, r = (a[..., i].astype(int) for i in range(3))   # RGB32 is B, G, R, A in memory
     return int(((r > 200) & (g > 170) & (b < 110)).sum())
+
+
+def unlink_when_free(path, seconds=10):
+    """Remove a file the window has just let go of. Windows does not remove a file another process has open: on its runner
+    far.mp4 was still open just after its window closed (run 146), most likely by the window's sound check (ffprobe, in a
+    thread of its own, `SoundControl.check`). Waited for, and said, rather than a crash of the whole drive."""
+    end, t0 = time.monotonic() + seconds * PATIENCE, time.monotonic()
+    while True:
+        try:
+            Path(path).unlink()
+            break
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            QtTest_wait(lambda: False, 0.05)
+    if time.monotonic() - t0 > 0.04:
+        print(f"  NOTE  {Path(path).name} was held open {time.monotonic() - t0:.2f} s after its window let it go")
 
 
 def QtTest_wait(cond, seconds):

@@ -3542,13 +3542,39 @@ SPEECH_GUARD_DB = 10.0  # dB: without the gate, a segment is kept only where the
                         # it cut turbo's no-speech channels with words 11 -> 4 of 22 (216 -> 97 words) and AeroSonicDB
                         # backgrounds 35 -> 14 of 120, and kept D009's 408 words. Never to none at any level tried
                         # (6-20 dB): hence the gate stays the default
+SPEECH_RAISE = True     # a quiet record is also read raised (`speech(raise_quiet=)`, `--speech-raise off`): Silero's
+                        # gate answers to a voice's absolute level, not to how far it stands over the noise. Read as
+                        # recorded, a voice is heard whole at -40 dBFS in the speech band (300-3,400 Hz), in part at
+                        # -50, and not at all below, alone in digital silence as over a quiet outdoor microphone, whose
+                        # speech band lies at -90 to -105 dBFS (the Galileo Project's Argyle recordings). Measured
+                        # 2026-12-03 on branch audio-quiet-speech (the PURSUE analysis,
+                        # analysis/corpus/audio_quiet_speech/; development material only, large-v3-turbo): a
+                        # conversation mixed into six Argyle pieces was heard as recorded in 6 of 6 at -40 dBFS and in
+                        # none at -60 to -100; with the raised reading in 6 of 6 at -70 (a median 32 of its 51 words)
+                        # and 5 at -75, at the pieces' own noise; alone in silence down to -95. Nothing the as-recorded
+                        # reading writes changes: ATCOSIM 19.43 % either way, UWB-ATCC 60.86 -> 60.82 % (empty 64 -> 55
+                        # of 565), the crew-speech study's 29 speech channels 22,702 -> 22,894 words (agreement with
+                        # large-v3 ungated 0.202 -> 0.203). Its cost, mostly birds: words on 3 of 120 AeroSonicDB
+                        # backgrounds (4 words, "I'm sorry.", "Yes.", "Wow."; two on a bird's tonal calls and bird song)
+                        # and on 1 of the 946 Argyle pieces and windows (111 h; "Oh," on an engine's hum, heard by a
+                        # person), none on the 22 no-speech channels. Whisper's confidence does not part them (a floor
+                        # at -0.8 mean log-probability drops 3 of the 4 and 16 % of the 177 true added segments), so the
+                        # added segments are marked "raised". Reading the raised record instead of the record cost
+                        # UWB-ATCC 61.3 -> 66.2 % (empty 63 -> 130) and D026 R 1,802 -> 1,200 words: hence it only adds
+SPEECH_QUIET_DB = -50.0    # dBFS: a record whose quiet (`_speech_band`) lies below this is raised so its quiet stands here
+SPEECH_GAIN_MAX_DB = 60.0  # dB: the most a record is raised
+SPEECH_LIMIT_DB = -1.0     # dBFS: the raised record's peak; the gain is held back over 0.25 s around anything louder
+SPEECH_ADD_MIN_S = 0.5     # s: a span the raised record's gate hears, outside the as-recorded gate's, is read if this long
 
 
-def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu", threads=0, vad=None, beam=None):
-    """What was said: {model, device, prompt, segments [{t0_s, t1_s, text, no_speech, logprob}], words, seconds,
-    decode_s}, or {available: False, note} where faster-whisper is not installed. `prompt` is a key of SPEECH_PROMPTS
-    or a text of its own; `path_or_x` a file (decoded from t0 for `seconds`) or samples at FS. On a CPU the model runs
-    in int8, on a graphics card ("cuda") in float16."""
+def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu", threads=0, vad=None, beam=None,
+           raise_quiet=None):
+    """What was said: {model, device, prompt, vad, segments [{t0_s, t1_s, text, no_speech, logprob, raised?}], words,
+    seconds, raised_db, raised_words, decode_s}, or {available: False, note} where faster-whisper is not installed.
+    `prompt` is a key of SPEECH_PROMPTS or a text of its own; `path_or_x` a file (decoded from t0 for `seconds`) or
+    samples at FS. On a CPU the model runs in int8, on a graphics card ("cuda") in float16. Gated, a quiet record is
+    also read raised (`raise_quiet`, default SPEECH_RAISE): the spans its gate hears that the as-recorded gate did not
+    are read from the raised record and added, marked raised; `raised_db` is the gain (0: not raised)."""
     try:
         import faster_whisper  # noqa: F401 -- the optional dependency
     except ImportError:
@@ -3561,9 +3587,31 @@ def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu
     text = SPEECH_PROMPTS.get(prompt, prompt) if prompt else None
     t = _time.time()
     gate = SPEECH_VAD if vad is None else bool(vad)
-    segs, info = m.transcribe(x.astype(np.float32), language="en", beam_size=beam or SPEECH_BEAM, vad_filter=gate,
-                              condition_on_previous_text=False, initial_prompt=text)
+    x = x.astype(np.float32)
+    kw = dict(language="en", beam_size=beam or SPEECH_BEAM, condition_on_previous_text=False, initial_prompt=text)
     band = None if gate else _speech_band(x)
+    out = _speech_kept(m.transcribe(x, vad_filter=gate, **kw)[0], band)
+    xr, gain_db = _speech_raised(x) if gate and (SPEECH_RAISE if raise_quiet is None else raise_quiet) else (x, 0.0)
+    added = []
+    if gain_db > 0:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        new = _spans_less(get_speech_timestamps(xr, VadOptions()), get_speech_timestamps(x, VadOptions()),
+                          int(SPEECH_ADD_MIN_S * FS))
+        if new:                                         # Whisper reads just these spans of the raised record
+            clips = [round(v / FS, 3) for a, b in new for v in (a, b)]
+            added = _speech_kept(m.transcribe(xr, vad_filter=False, clip_timestamps=clips, **kw)[0], None)
+            for q in added:
+                q["raised"] = True
+            out = sorted(out + added, key=lambda q: q["t0_s"])
+    return dict(available=True, model=name, device=device, prompt=prompt, vad=gate, segments=out,
+                words=sum(len(q["text"].split()) for q in out), seconds=round(len(x) / FS, 2),
+                raised_db=round(gain_db, 1), raised_words=sum(len(q["text"].split()) for q in added),
+                decode_s=round(_time.time() - t, 1))
+
+
+def _speech_kept(segs, band):
+    """Whisper's segments as the speech reading keeps them: not empty, not a stock phrase alone, and (ungated, `band`
+    given) where the speech band stands out of the record's quiet."""
     out = []
     for q in segs:
         s = q.text.strip()
@@ -3573,9 +3621,43 @@ def speech(path_or_x, t0=0.0, seconds=None, model=None, prompt=None, device="cpu
             continue                                    # ungated: nothing in the speech band stands out of the quiet
         out.append(dict(t0_s=round(q.start, 2), t1_s=round(q.end, 2), text=s, no_speech=round(q.no_speech_prob, 3),
                         logprob=round(q.avg_logprob, 3)))
-    return dict(available=True, model=name, device=device, prompt=prompt, vad=gate, segments=out,
-                words=sum(len(q["text"].split()) for q in out), seconds=round(len(x) / FS, 2),
-                decode_s=round(_time.time() - t, 1))
+    return out
+
+
+def _speech_raised(x):
+    """(x raised so that its speech band's quiet stands at SPEECH_QUIET_DB, gain in dB): never lowered, at most
+    SPEECH_GAIN_MAX_DB, and held back (over 0.25 s on either side, in 10-ms steps) wherever x is loud, so that no sample
+    passes SPEECH_LIMIT_DB. A record already at that level, or digital silence, is returned as it is, with gain 0."""
+    _, quiet = _speech_band(x)
+    G = min(SPEECH_GAIN_MAX_DB, SPEECH_QUIET_DB - quiet) if quiet > -200 else 0.0
+    if G <= 0 or not len(x):
+        return x, 0.0
+    h, W, lim = FS // 100, 25, 10 ** (SPEECH_LIMIT_DB / 20)
+    n = -(-len(x) // h)
+    peak = np.abs(np.pad(x, (0, n * h - len(x)))).reshape(n, h).max(axis=1)
+    g = np.clip(lim / np.maximum(ndimage.maximum_filter1d(peak, 2 * W + 1, mode="nearest"), 1e-12), 1.0, 10 ** (G / 20))
+    g = ndimage.uniform_filter1d(ndimage.minimum_filter1d(g, 2 * W + 1, mode="nearest"), W + 1, mode="nearest")
+    gs = np.interp(np.arange(len(x)), np.arange(n) * h + h / 2, g)
+    return np.clip(x * gs, -lim, lim).astype(np.float32), float(G)
+
+
+def _spans_less(spans, heard, min_n):
+    """The parts of the gate's spans (sample dicts) outside every span `heard`, as (start, end), each min_n samples or more."""
+    heard = sorted((h["start"], h["end"]) for h in heard)
+    out = []
+    for s in spans:
+        a, b = s["start"], s["end"]
+        for h0, h1 in heard:
+            if h1 <= a or h0 >= b:
+                continue
+            if h0 > a:
+                out.append((a, h0))
+            a = max(a, h1)
+            if a >= b:
+                break
+        if b > a:
+            out.append((a, b))
+    return [(a, b) for a, b in out if b - a >= min_n]
 
 
 def _speech_band(x, fs=FS):
@@ -3609,10 +3691,14 @@ def speech_said(r):
         return f"Speech: not read ({r['note']})."
     how = r["model"] + (f", prompt {r['prompt']}" if r.get("prompt") and r["prompt"] in SPEECH_PROMPTS else "") + \
         ("" if r.get("vad", True) else ", no voice gate: words on noise are possible")
+    if r.get("raised_db"):
+        how += f", also read raised {r['raised_db']:.0f} dB for the gate"
     if not r["segments"]:
         return f"Speech ({how}): none heard."
-    return (f"Speech ({how}; a guide to what was said, not a record of it): " +
-            " ".join(f"[{q['t0_s']:.1f}-{q['t1_s']:.1f} s] {q['text']}" for q in r["segments"]))
+    return (f"Speech ({how}; a guide to what was said, not a record of it" +
+            ("; [raised]: heard only when raised, where birds too can be taken for words" if r.get("raised_words") else "")
+            + "): " + " ".join(f"[{q['t0_s']:.1f}-{q['t1_s']:.1f} s{', raised' if q.get('raised') else ''}] {q['text']}"
+                              for q in r["segments"]))
 
 
 # ---- a targeted search: each known airframe's comb summed over the record -------------------------------------
@@ -9552,6 +9638,10 @@ def main():
     ap.add_argument("--speech-vad", choices=("on", "off"), default="on",
                     help="with --speech: the voice-activity gate (default on); off for keyed radio, which the gate can "
                          "drop, knowing that Whisper then writes words on noise")
+    ap.add_argument("--speech-raise", choices=("on", "off"), default="on",
+                    help="with --speech: a quiet record is also read raised, since the gate does not hear a voice "
+                         "quieter than about -50 dBFS (default on); words heard only so are marked raised, and birds "
+                         "can be among them")
     ap.add_argument("--speech-device", default="cpu", help="with --speech: cpu (default) or cuda (a graphics card)")
     ap.add_argument("--out", metavar="DIR", help="case directory for results (default: ./<tag>, or $MCDONALD_CASES/<tag>)")
     ap.add_argument("--json", action="store_true",
@@ -9583,7 +9673,7 @@ def main():
             found.fields["speech"] = speech(video, args.t0, args.seconds or args.max_s,
                                             model=None if args.speech == "default" else args.speech,
                                             prompt=args.speech_prompt, device=args.speech_device,
-                                            vad=args.speech_vad == "on")
+                                            vad=args.speech_vad == "on", raise_quiet=args.speech_raise == "on")
             print(speech_said(found.fields["speech"]))
             ch = found.fields.get("channels") or {}
             segs = (found.fields["speech"] or {}).get("segments") or []
