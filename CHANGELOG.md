@@ -40,14 +40,24 @@ the 15 reference case files do not change.
 
 `stars` now fits each frame's turn about the lens, and one focal length for the whole field. It tries this only where
 five stars or more are followed at once, enough to judge a point. It keeps the fit where the camera turned 3 degrees
-or more and the focal length comes back within 2 %. Before, each frame's shift, turn and
-zoom of the picture left a pan's curvature in the lens's term. On drawn pans of 5 to 30 degrees, 50 degrees across,
-it kept a lens term of -0.06 to -0.09 that was never drawn. The turn gives the focal length within 0.6 % and the
-lens's term within 0.001. The stars then drift 10 to 50 times less against each other. The turn's focal length is
-said but not used as k: on one phone video it missed the named stars' k by 10 %. Report-changer: on the same two
-videos, two lines about the stars change. They drift two to three times less against each other, and one object
-moves 182 times its error in place of 113. The verdicts, k and the headline stay the same. The 15 reference case
-files do not change.
+or more and the focal length comes back within 2 %. Before, each frame's shift, turn and zoom of the picture left a
+pan's curvature in the lens's term. On drawn pans of 5 to 30 degrees, 50 degrees across, it kept a lens term of -0.06
+to -0.09 that was never drawn. The turn gives the focal length within 0.6 % and the lens's term within 0.001. The
+stars then drift 10 to 50 times less against each other. The turn's focal length is said but never used as k: on one
+phone video it missed the named stars' k by 10 %. Its stated error is to be calibrated in 0.7: on one long video the
+fit is kept on one of our computers and refused on the other. Report-changer: on the same two videos, two lines about
+the stars change. They drift two to three times less against each other, and one object moves 182 times its error in
+place of 113. The verdicts, k and the headline stay the same. The 15 reference case files do not change.
+
+### The angular rate to two figures (AM39; method section 143)
+
+The table of variables and the checklist now give the object's angular rate to two figures under one degree a second.
+Before, the table gave 0.75 degrees a second as "0.01 rad/s (1°/s)", and the checklist gave 0.44 as "about 0° a
+second". Report-changer: on two phone videos whose stars gave the rate, the table's row
+goes from "0.01 rad/s (1°/s)" to "0.013 rad/s (0.75°/s)" and "0.011 rad/s (0.62°/s)". On PR135's first object with a
+field of view given, the checklist's row goes from "about 0° a second" to "about 0.024° a second". The 15 reference
+case files do not change.
+
 - **With a field of view, the headline's speeds are built on the rate against the background, where that rate passes
   a check of its own** (`layers.carries`, `report.Case.blocks_speeds`; method section 146; IDEAS.md SP1-SP9; open
   question E26, the maintainer's choice (a) of 2026-11-29). Since 0.6.0 the report gives an object's rate against the

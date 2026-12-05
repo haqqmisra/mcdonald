@@ -368,6 +368,13 @@ def _deg(rad):
     return f"{d:.0f}°" if d >= 1 else f"{_two(d):g}°"
 
 
+def _omega_row(rad):
+    """The table of variables' angular rate: radians a second to two figures (two decimals from 0.1 up), degrees through
+    `_deg` (IDEAS AM39, the maintainer, 2026-12-05: "in 0.6.2"). Until then a rate from 0.01 to 0.1 rad/s read with two
+    decimals and whole degrees: clip B's 0.75 degrees a second against the stars as "0.01 rad/s (1°/s)"."""
+    return (f"{rad:.2f}" if rad >= 0.1 else f"{rad:.2g}") + f" rad/s ({_deg(rad)}/s)"
+
+
 def _sky_deg(rad):
     """A rate on the sky against the stars as degrees a second, to two figures at every size (B4 29): measured to a
     fraction of a percent, 1.5 degrees a second is not "about 2"."""
@@ -864,15 +871,14 @@ class Case:
                          f"given: x_d = x_u (1 + k1 r²), r in units of the focal length ({sf['lens']['f_px']:.0f} px/rad at the axis)"))
             if sf["lens"].get("k2"):
                 rows.append(("the lens's second radial term", "k2", f"{sf['lens']['k2']:g}", "given: x_d = x_u (1 + k1 r² + k2 r⁴)"))
-        rows.append(("angular rate", "ω = v_px f / k", None if om is None else f"{om:.2f} rad/s ({math.degrees(om):.0f}°/s)" if om >= 0.01
-                     else f"{om:.2g} rad/s ({math.degrees(om):.2g}°/s)",
+        rows.append(("angular rate", "ω = v_px f / k", None if om is None else _omega_row(om),
                      self.omega_said() or (("from v_px, f and k" if a == 1.0 else
                       f"from v_px in square pixels along the track ({kf.get('v_square_px_per_s') or 0:.0f} px/s), f and k") if om is not None
                      else "needs k")))
         bs = self.blocks_speeds()                       # the turn against the background, from the blocks (E26; method 146)
         if bs:
             rows.append(("angular rate against the background", "ω_bg",          # two figures at least: PR088's 0.0115 rad/s
-                         (f"{bs['omega']:.2f}" if bs["omega"] >= 0.1 else f"{bs['omega']:.2g}") + f" rad/s ({_deg(bs['omega'])}/s)",
+                         _omega_row(bs["omega"]),
                          "from the rate against whole blocks of frames and k; it passed its own check (method 146), so the "
                          "speeds below are built on it, not on ω"))
         p, p_how = self.extent()
@@ -3343,7 +3349,7 @@ class Case:
                                                   "the distance to it would give the rest" + guess)
             elif om is not None:
                 add("real", "kinematics", PARTLY, "the field of view gives how fast it crosses the view, about "
-                                                  + (f"{_deg(om)} a second against the background" if bs else f"{math.degrees(om):.0f}° a second")
+                                                  + (f"{_deg(om)} a second against the background" if bs else f"{_deg(om)} a second")
                                                   + "; the distance to it would give the rest" + guess)
             else:
                 need = [w for sym, w in (("k", "the camera's field of view"), ("R", "the distance to the object"))
