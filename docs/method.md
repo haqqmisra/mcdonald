@@ -18100,7 +18100,10 @@ on the PATH is the program itself, or a script that `exec`s it, and `end` sends 
 (5 s) at most, so that a stop never waits on a process that outlived it. `integrity._listed`, the frame list's ffprobe
 (Chocolatey shims ffprobe.exe too), had the same pattern: a stopped run waited for the whole list. It and
 `_end_listing`, which ends a list still being read as the program exits, use `end(p, hard=True)`. The files and the
-numbers written are unchanged: only when a stop lands, on Windows behind a shim.
+numbers written are unchanged: only when a stop lands, on Windows behind a shim. No reference case file was measured
+again for it (the coordinator's choice, 2026-12-05): the changed lines run only on a stop, an error or the program's
+exit, none of which a case's run meets, and off Windows `end` does what the code did before (`terminate`, or `kill`
+where it was `kill`).
 
 `mcdonald setup` and the READMEs advise `winget install Gyan.FFmpeg`, which puts ffmpeg.exe itself on the PATH (a link
 to it, or its folder), not a program that starts it; that was not tried here. Chocolatey's ffmpeg is the GitHub
