@@ -18379,3 +18379,304 @@ looming law less well than a free curve (1.4 px against 0.7), the sky's texture 
 **What is left.** TC4-TC9 in IDEAS.md: the slip filter on a steep approach's last frames; a still camera given as the
 scene check's answer; the "own" verdict on a still body; the own picture for a spot link's resolved object; a
 see-through object; a small one.
+
+## 146. The headline's speeds from the blocks' rate, behind a check of their own (`layers.over_blocks`, `layers.carries`, `report.Case.blocks_carry`, `Case.blocks_speeds`, `Case.carry_said`, `Case.at_each_distance`, `Case.at_the_distance`, `Case.at_the_farthest`; IDEAS.md SP1-SP9; added 2026-12-04)
+
+**What was asked.** Open question E26, answered (a) on 2026-11-29: "as built for 0.6.0; the speeds from the blocks'
+rate in 0.6.x behind a check of their own". Since 0.6.0 (section 129, C2), where the match between single frames found
+no motion of the background and whole blocks of frames read it moving across most of the track (`moved_under`'s
+`most`), the report's rate is the object's against those blocks (`layers.over_blocks`, `Case.against_blocks`): PR41's
+27 pixels a second as the camera held it is about 830 against the blocks. With a field of view, though, the headline
+still built its turn across the view, and every speed after it, on the kinematics step's turn: the object's motion in
+the picture as the camera held it. The rate against the background stood beside it in pixels a second. This section
+builds the headline's turn and speeds on the blocks' rate where a check of its own passes. It sets each part of the
+check from a null or from drawn faults, with its rate, except the fourth, which is a judgement (SP7). E25 (a) stands:
+where the blocks stand for part of the track only, `Case.against_blocks` is None, the rate stays the one as the camera
+held it, and nothing here applies.
+
+**What the report does where the check passes.** `Case.blocks_speeds` takes the turn against the background,
+omega_bg = the blocks' median (px/s) / k, in place of the kinematics step's omega:
+
+- with a scale only (`at_each_distance`): "The object crossed the view at about 12° a second against the background.
+  Whole blocks of frames read the background crossing the picture at about 804 pixels a second. As the camera held it,
+  the object crossed the view at about 0.38° a second." Each kind of object at its distance is "moving at least
+  omega_bg R";
+- with a distance (`at_the_distance`): the least speed against the background, omega_bg R, and its label
+  (Supersonic motion at the speed of sound or past it, else Indeterminate, angle needed); with an angle too,
+  `kinematics.relative_speed(omega_bg, R, theta)`;
+- with a farthest range (`at_the_farthest`): at most omega_bg R_max in its typical second (the median) and in its
+  fastest (the windows' largest), and Subsonic motion where the fastest is under the speed of sound.
+
+The card's sentence, the checklist's row of a real speed, the table of variables (a row "angular rate against the
+background", ω_bg, and the transverse speed from it), the admissible region (on omega_bg, without tau: tau is the last
+frame's, and a median is no frame's) and the imprecision domain's "within reach of the speed of sound" (by the median's
+standard error, 1.2533 times half the 16-84 % width over the square root of the seconds) follow it. The bottom line says
+what passed. Where the check fails, the headline is 0.6.0's, and the bottom line says "The headline's speeds stay the
+ones as the camera held it. The blocks' rate failed its own check: ..." with the part that failed. A case file written
+before 2026-12-04 has none of the readings the check weighs, and reads as 0.6.0 did.
+
+What a speed against the background is: omega_bg is the object's turn across the view less the background's. Where
+the background is far (cloud, distant land), that is the line of sight's own turn with the camera's turning taken out,
+and omega_bg R is the Technical Note's |v_obj - v_own| sin theta: the least relative speed, as the bottom line says.
+Where the background is near (the sea under the aircraft), the aircraft's own motion over it is in the blocks' rate
+too, and omega_bg R is the object's speed across the line of sight against a point at its distance that moves with the
+ground behind it (SP6; left to 0.7 by the maintainer on 2026-12-04).
+
+**The readings the check weighs** (`over_blocks`, beside the rate, which is the same to the bit): `blocks_used`, the
+read blocks that hold any of the track's pairs; `smooth_median`, the median with the blocks read as a smooth scene
+(each read block's velocity at its middle, linear between the middles of read blocks that touch); `without_one`, the
+least and the most median with one read block left out in turn; `templates`, where the templates' own read pairs
+(the first pass's, over k frames, moving over 1 px a frame) lie inside read blocks: their number, the median of their
+speed over the block's, and the median angle between them.
+
+**The check (`layers.carries`), part by part.** Harm, throughout: a rate off the whole track's true rate by more than
+both two of the median's standard errors and 5 % (the headline rounds to two figures).
+
+*1. The share of the track the blocks read (SP1; CARRY_SHARE 0.8).* The rate over the part of the track inside read
+blocks stands for the whole track. How much of a track that part must be was measured on real series whose whole rate
+is known: the blocks' own rate on the three objects where blocks read 98 % or more of the track (PR079, PR088 object 1,
+PR41), and the object's rate in the picture on the 11 tracked objects of the reference files with four or more blocks'
+length of track. Each part is made of whole 60-frame blocks: every run of touching blocks, and 400 scattered draws, at
+50 to 95 % of the series (Cannon array 66178494). A part is harmful as above:
+
+| share of the series in the part | parts | harmful | in runs of touching blocks |
+|---|---|---|---|
+| 50-60 % | 10,196 | 16.6 % | 28 of 196 |
+| 60-65 % | 9,715 | 8.4 % | 3 of 115 |
+| 65-70 % | 5,282 | 11.5 % | 4 of 82 |
+| 70-75 % | 2,035 | 10.3 % | 0 of 35 |
+| 75-80 % | 2,843 | 2.6 % | 0 of 43 |
+| 80-95 % | 23,354 | 0 | 0 of 154 |
+
+The part asks for 80 %: none of 23,354 parts there, from 14 series, was harmful, and the worst moved the median 1.95 of
+its standard errors. Below it a part misleads 3 to 17 % of the time. A first try on merlin (job 83540) counted only
+parts whose median left the whole's 16-84 % interval; that missed none above 50 %, a
+criterion too wide to choose by, and its provisional 65 % is replaced. At 80 % or more, 46 % of the parts still moved
+the median by more than 5 %, each within two standard errors: on a short or uneven series the rate's own error is that
+wide (PR097's object 7, five blocks, by up to 91 %). The headline rounds such a rate to two figures and gives no error,
+which SP3's count and part 4 bear on, not this part.
+
+*2. Enough read blocks under the track (SP3; CARRY_BLOCKS 10).* With few blocks, one misread block moves the rate.
+Each read block under the track of the 19 reference objects was misread four ways in turn (its velocity reversed,
+halved, made 1.5 times as fast, or turned 90 degrees; merlin array 83733). On the five objects with 11 or more, every
+run of 5 to 10 touching read blocks was cut out as a track of its own and misread the same way (Cannon array 66180212).
+Harmful as above:
+
+| read blocks under the track | faults | harmful | worst shift |
+|---|---|---|---|
+| 1-4 (12 objects) | 140 | 38 | 51 standard errors; 62 % |
+| 5-6 | 1,336 | 25 (1.9 %) | 3.9 standard errors; 12 % |
+| 7-9 | 1,608 | 13 (0.8 %) | 3.5 standard errors; 6.5 % |
+| 10 or more | 848 | 0 | 1.9 standard errors; 7.4 % |
+
+The part asks for 10: a misread block among 10 or more did not mislead once in 848, and among 7 to 9 it did about once
+in 120. A misread block is rare itself: section 41's coded null read 0 of 326 blocks where there was no scene. No
+reference object has 7 to 9 read blocks under its track, so 7, which the first 19 objects alone suggested, would
+change nothing on them; the maintainer chose 10 on 2026-12-04.
+
+*3. Agreement with the templates' own pairs (SP2; AGREE_PAIRS 5, AGREE_RATIO 0.76-1.17, AGREE_DEG 1.6).* Where both
+read one scene, a template pair's speed over the block's and the angle between them: 49 pairs inside read blocks on
+three reference objects (PR41 20, PR088 object 2 15, PR099 object 3 14; merlin job 83542), ratio median 0.988 (1-99 %:
+0.40-1.28), angle median 0.45 deg. The median of N pairs drawn from them, 100,000 times:
+
+| N pairs | ratio, 0.5-99.5 % | median angle, 99 % |
+|---|---|---|
+| 3 | 0.746-1.219 | 6.06 deg |
+| 5 | 0.761-1.169 | 1.60 deg |
+| 10 | 0.884-1.080 | 1.02 deg |
+| 20 | 0.970-1.030 | 0.80 deg |
+
+The part weighs them from 5 pairs, with the band of 5: a rate whose templates agree is refused 1 % of the time by
+speed and 1 % by direction, at most 2 % in all, and less with more pairs, whose band is narrower (SP8). Under 5 pairs
+it is not weighed: three pairs' band is twice as wide in angle. On the reference objects all three with 5 or more pairs
+pass (medians 0.987, 1.03, 0.972; 0.47, 0.95, 0.18 deg). What it catches is a whole rate misread, a block size or a
+harmonic too far off for the templates to agree, where the templates read at all.
+
+*4. The blocks' own scatter (SP3).* The rate read with a smooth scene, and with any one block left out, inside the
+rate's own 16-84 % interval. On the 19 reference objects with blocks it refuses none (the smooth reading moves the
+median by 0-1.1 of its standard errors, a block left out by 0-1.5; merlin array 83733). On the drawn faults of part 2 it
+catches none of the harmful ones: those faults are caught by the count. It is kept to guard what part 2's faults do
+not draw, a scene whose speed changes inside a block faster than a block's two seconds (section 41: "a block across a
+reversal says one side of it"), where the steps and the smooth reading part. No reference object shows one, and its
+power there is not measured. This fourth part is therefore set by judgement, not by a null, until drawn scenes with a
+reversal or a ramp inside a block measure it (SP7; kept so by the maintainer on 2026-12-04).
+
+*5. Square pixels.* The windows keep each second's speed, not its direction, so a rate in a stretched picture's pixels
+has no one angle (section 40). Refused (SP9).
+
+**On the reference files.** None of the 15 has a scale on an object with blocks read (PR113 alone has one, and its
+blocks read nothing), so no report of theirs changes. Measured again on Cannon by 2643de4 and by the branch, one
+kind of CPU for both (array 66183264; compared by job 66218732): 75 differences, every one a new field of the layers
+step's `against_blocks` (four on each of the 19 objects, three on PR141, which has one read block), every figure the
+same pixel for pixel, and no line of any report changed. The check on those 19 objects:
+
+| object | share read | read blocks under the track | template pairs inside read blocks (ratio, angle) | the check |
+|---|---|---|---|---|
+| PR41 | 98 % | 12 | 20 (0.99, 0.5°) | passes |
+| PR088 object 2 | 83 % | 50 | 15 (1.03, 0.9°) | passes |
+| PR099 object 3 | 91 % | 11 | 14 (0.97, 0.2°) | passes |
+| PR079 | 99 % | 6 | none | fails: the blocks |
+| PR088 object 1 | 100 % | 5 | none | fails: the blocks |
+| PR077 object 2 | 100 % | 3 | none | fails: the blocks |
+| PR135 objects 1-6 | 100 % | 3 each | none | fail: the blocks |
+| PR099 object 1 | 79 % | 4 | none | fails: the share |
+| PR085 | 71 % | 11 | none | fails: the share |
+| PR089 | 65 % | 15 | none | fails: the share |
+| PR141 | 68 % | 1 | none | not weighed: part of the track (E25) |
+| PR077 object 1 | 60 % | 3 | none | not weighed: part of the track |
+| PR099 object 2 | 54 % | 2 | none | not weighed: part of the track |
+| PR44 | 20 % | 1 | none | not weighed: part of the track |
+
+Of the 15 objects whose report gives the rate against the blocks, three pass, the three where the templates read the
+background too and agree; 3 fail on the share and 9 on the blocks. On the other four the blocks stand for part of the
+track only (`moved_under`'s `most`: fewer than half the blocks asked were read, or the templates were left still on
+fewer than 90 % of the pairs), so the report's rate stays the one as the camera held it and no check is made. The
+smooth reading and the one left out move none of the 19 outside its interval (part 4).
+
+**With a field of view given.** `mcdonald report CASE --fov` on copies of three reference objects (Cannon job 66182727 for
+the after side, each case measured again by the branch; camelot job 84379 for the before side, 2643de4's code on
+ref_base's case; the branch's code on ref_base's case, a file from before, gives the before report word for word). The
+fields of view are the objects' own scales where one is known: PR41 0.9984° (1,923 px/deg from its north marker, section
+41), PR088 object 2 1.2736° (1,005 px/deg from its pointer), PR135 0.643° (the MQ-9 sensor's field, section 41).
+
+PR41, which passes:
+
+    before: The object crossed the view at about 0.00017° a second, as the camera held it. Against the background, it
+            moved about 830 pixels a second. Whole blocks of frames read that background crossing the picture at about
+            805 pixels a second. ... As a bird (0.2–2 m), it would be 1.8 km–18 km away. ...
+    after:  The object crossed the view at about 0.43° a second against the background. Whole blocks of frames read the
+            background crossing the picture at about 805 pixels a second. As the camera held it, the object crossed the
+            view at about 0.00017° a second. ... As a bird (0.2–2 m), it would be 1.8 km–18 km away and moving at least
+            13–130 m/s across the line of sight. As a party balloon or a small drone (0.3–1 m), ... at least 20–67 m/s.
+            As a weather balloon (2 m), ... at least 130 m/s. As a balloon cluster (2–5 m), ... at least 130–330 m/s.
+            As a tethered aerostat (...), ... at least 330–1,300 m/s. As a fighter jet (17 m), ... at least 1,100 m/s.
+
+Its bottom line gains "The headline's speeds are built on the rate against the background, which passed a check of its
+own. The blocks read 98% of the track. The rate stayed within its own spread with any one block left out, and with the
+background taken to change smoothly between blocks. Where the match between single frames read the background too, its
+speed was 0.99 times the blocks'.", and its per-metre sentence ends "against the background." where it ended "as the
+camera held it." (its number, 0.0075 × R, was already the blocks' turn in 0.6.0). The checklist's row reads "about
+0.43° a second against the background" where it read "about 0° a second", and the table of variables gains ω_bg,
+0.0075 rad/s (0.43°/s). PR088 object 2 reads the same way: 0.66° a second against the background (0.0024° as the camera
+held it), a bird at 1.2-12 km moving at least 14-140 m/s, the templates 1.03 times the blocks' speed. PR135 object 1
+fails on its blocks: its headline is the same word for word, and its bottom line gains "The headline's speeds stay the
+ones as the camera held it. The blocks' rate failed its own check: only 3 blocks were read along the track, so one
+misread block could move the rate (it needs 10)." The label stays on all three (Beats like a bird). In 0.6.0, with a
+field of view, the camera's hold on these objects left the headline no speed at any distance: the turn as the camera
+held it is 0.04 % of the one against the background on PR41.
+
+**Tests.** test_reduction `test_with_blocks_that_pass_their_check_the_speeds_are_against_the_background` (10 checks):
+the check part by part; with a scale, a distance (with and without an angle) and a farthest range, the headline, the
+card, the label, the bottom line, the checklist's row and the table of variables on the blocks' turn; where the check
+fails (the share, a stretched picture) and in a file from before, 0.6.0's headline; the stage's readings on a drawn
+track. With the change taken out (`blocks_speeds` returning None): 4 of its 10 checks fail (the headline with a scale,
+the bottom line with the checklist's row and the table of variables, a distance, a farthest range); the six on the check
+itself, the failures and the file from before pass, as they should (Cannon job 66181640). The 0.6.0 test of section 129
+passes unchanged: its blocks' field has none of the new readings.
+
+**Decided** (the maintainer, 2026-12-04). E26 goes into 0.6.2 as built: the share at 0.8 and the read blocks at 10, as
+their nulls and drawn faults set them; the smooth and one-left-out readings kept as the check's fourth part, by
+judgement, until measured (SP7); a near background (SP6) left to 0.7.
+
+## 147. Planted fliers on the route from the ranges (`fliers.plant_line`, `fliers._one_line`, `fliers.line_misses`, `fliers.planted_readings`, `fliers.by_direction`, `fliers.said_line`, `drift.fit_line`'s `resamples`; IDEAS.md FL2; added 2026-12-04)
+
+**What was asked.** FL2, decided on 2026-11-29 as recommended (open question E23 (a): "FL2: build after 0.6.0 as
+fliers.plant_line"). Section 67 plants bodies on a case's own geometry and winds where T2 runs from the lines of
+sight, so that the stage says how slow a flier T2 would have caught there. On the route from the ranges (the Yemen
+clip's: slant and horizontal ranges, bearings and the aircraft's heading, `fit_line` and `test_wind`) `--plant`
+answered that planting was "not built yet". Section 135 measured it there in scratch (a drifter passes 100 in 100,
+bodies at 5, 10, 20 and 30 m/s 76, 63, 50 and 13). This section builds it, so that the route's verdict is followed by
+the slowest flier it excludes. Nothing of 0.5.9 changes, which the drift paper cites: the route's T2, its verdict
+and every other field are the same with `--plant` and without (test_drift holds it), and `drift` is imported by
+neither `run` nor `report` (the 15 reference files measured again by the branch differ only in section 146's new
+layers fields).
+
+**How a body is planted.** On the fitted line's place at its first reading, with the line's climb, moving relative to
+the aircraft with an air plus an airspeed in one of `directions` directions measured from the aircraft's heading (0
+along it, 90 to its right; with 8 directions, every 45 deg). It is read at the case's own frames: each slant range,
+horizontal range and bearing is the planted line's value there plus the case's own miss at that reading about its fitted
+line (`line_misses`), its sign drawn afresh and enlarged by sqrt(n / (n - 6)) for the six parameters the fit took out of
+the misses (n = 104 readings here: 6 slant ranges, 5 horizontal ranges and 93 bearings). Its readings go through the
+same `fit_line` and the same `test_wind`, with the same wind samples, since the plant is at the case's heights. The fit
+is the case's least-squares fit without its 300-resample bootstrap (`resamples=0`), which gives only the speed's and the
+direction's spread and which T2 does not read: a plant then takes about 20 ms on one core (2,400 in 47 s), not 4.6 s.
+The case's own readings planted again as they are must come out as the case did (`case_again`: its shortfall and
+tolerance within 0.05 m/s); on the Yemen clip they come out as the case did, 2.67 m/s short of a 6.31 tolerance.
+
+The air (`--plant-air`): "path", the case's own fitted motion relative to the aircraft, which is a drifter's where the
+case drifts; or "winds", for each wind sample in turn, the case's motion along the heading (the airspeed the case
+implies) and that sample's wind difference across it, which is a drifter's exactly in that sample. The path's is the
+default where the case passed T2, and is refused where it failed.
+
+**What comes back.** The rows have section 67's form, so `fliers.summary` reads them as it reads the lines of
+sight's, and two readings more: `by_direction` (for each direction from the heading, the slowest airspeed from which
+every body flying that way failed) and `fails_across_from_m_s`, the slowest airspeed from which every body flying
+straight across the heading, either side, failed, with `along_fails`, the bodies flying along it that failed at any
+speed. The sentence states the slowest flier excluded as a body crossing the heading, since along the heading T2 reads
+only the airspeed the aircraft would need (section 68).
+
+**The Yemen recipe, before and after** (`mcdonald drift --fps 30 ... --airspeed-kn 0,240 --plant`, Cannon job 66178600;
+every line above the plants the same in both):
+
+    before: planted fliers: No bodies were planted: fliers are planted only where the wind test runs from lines of
+            sight, and this case's runs from the ranges, where planting is not built yet.
+    after:  planted fliers: 288 bodies on the fitted line. ...
+            | airspeed, m/s | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 |
+            | passes / cannot say / fails of 32 | 32/0/0 | 24/8/0 | 20/12/0 | 20/8/4 | 16/7/9 | 8/11/13 | 4/12/16 | 4/4/24 | 4/4/24 |
+            fails from, by direction from the heading (deg): 0 -, 45 25, 90 15, 135 25, 180 -, 225 40, 270 30, 315 40 m/s
+            Bodies were planted in air that moved as the object did. On this geometry and these winds, a body flying
+            30 m/s or more straight across the aircraft's heading would have failed the wind test. Flying along the
+            heading, no planted body failed at any speed: there the test reads only the airspeed the aircraft would
+            need. At 5 to 50 m/s the wind test could not say for some or all of the planted bodies. At 50 m/s or less
+            it is not told from a drifter: at least one body planted that slow passed. A planted body that drifted with
+            the air passed 32 times in 32.
+
+The pass rates at 5, 10, 20 and 30 m/s, 75, 63, 50 and 13 %, are section 135's scratch measurement's (76, 63, 50, 13).
+
+**Finer, in both airs and both airspeed bands** (`fl2_runs.py`, Cannon job 66179175: 12 airspeeds, 8 directions, 25
+draws, 2,400 plants a run in about 47 s on one core). Passes / cannot say / fails of 200 at each airspeed; the air the
+case's own path ("path") or each of the 72 wind samples in turn ("winds"); the aircraft's airspeed from the recipe's
+0-240 kn or the sourced 150-240 kn (DR10):
+
+| airspeed, m/s | path, 0-240 kn | winds, 0-240 kn | path, 150-240 kn | winds, 150-240 kn |
+|---|---|---|---|---|
+| 0 | 200/0/0 | 200/0/0 | 200/0/0 | 200/0/0 |
+| 2 | 200/0/0 | 200/0/0 | 200/0/0 | 200/0/0 |
+| 5 | 158/42/0 | 200/0/0 | 158/42/0 | 200/0/0 |
+| 8 | 125/75/0 | 192/8/0 | 125/75/0 | 192/8/0 |
+| 10 | 125/75/0 | 166/34/0 | 125/75/0 | 166/34/0 |
+| 12 | 125/75/0 | 130/70/0 | 125/75/0 | 130/70/0 |
+| 15 | 122/53/25 | 69/131/0 | 109/66/25 | 56/144/0 |
+| 20 | 100/34/66 | 50/120/30 | 74/60/66 | 25/145/30 |
+| 25 | 46/73/81 | 46/98/56 | 21/98/81 | 21/123/56 |
+| 30 | 25/75/100 | 25/36/139 | 0/100/100 | 0/61/139 |
+| 40 | 25/25/150 | 25/25/150 | 0/50/150 | 0/50/150 |
+| 50 | 25/25/150 | 25/25/150 | 0/50/150 | 0/50/150 |
+
+| from the heading, deg | 0 | 45 | 90 | 135 | 180 | 225 | 270 | 315 |
+|---|---|---|---|---|---|---|---|---|
+| every body fails from, m/s, path's air | - | 20 | 15 | 25 | - | 40 | 30 | 40 |
+| the same, winds' air | - | 30 | 25 | 40 | - | 40 | 25 | 40 |
+
+Straight across the heading every body fails from 30 m/s in the path's air and 25 m/s in the winds' (the slower of the
+two sides, at 90 and 270 deg, sets it), in either band. Along the heading none fails at any speed: with 0-240 kn the 25
+bodies flying against the heading pass at 40 and 50 m/s (the aircraft they imply is slower, still within the band); with
+150-240 kn none passes from 30 m/s, and T2 cannot say for them, the aircraft's airspeed out of its range. Those that
+T2 could not judge are otherwise "beyond the winds, not by a flier's margin", section 34's band. A drifter passes 200 in
+200 in every run. So the route's T2, on this clip, rules out a flier crossing the heading at 25-30 m/s or more and no
+flier along it, which section 68's reading of the route says in general.
+
+**Tests.** test_drift `test_fliers_planted_on_a_drawn_line_from_the_ranges` (4 checks): a drawn flight with one wind
+sample in which it drifts exactly passes T2 and, planted again as it is, needs what it did; a drifter passes 12 times in
+12; straight across the heading every body fails from 20 m/s, the first planted speed a flier's 10 m/s past the
+tolerance (5.16 m/s); along it none fails; with the airspeed held to 170-190 kn a body flying along the heading at 10
+m/s or more cannot be judged (`OUT_OF_RANGE`); the same seed gives the same plants; the path's air is refused where the
+case fails; no line, nothing planted. `test_fliers_through_the_stage_change_nothing_else` now plants 8 bodies on the
+Yemen readings and holds every other field and printed result to the run without them. With the change taken out
+(fliers.py and drift.py as at 2643de4): the new test cannot run (`fliers` has no `plant_line`), and the stage test's
+ranges part fails, "No bodies were planted" (Cannon job 66181640).
+
+**Decided** (the maintainer, 2026-12-04). The plants' sentence stays under the VERDICT line, as built. The VERDICT line
+and its reason stay 0.5.9's, which the drift paper cites: T2 from the ranges cannot tell a drifter from a slow flier.
+The plants' sentence follows them, as on the lines of sight (section 67). The report's and the window's words are
+still FL5's.

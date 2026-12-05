@@ -713,7 +713,7 @@ def over_track(trk, vel, k, fps, half):
     return {n: rel[i] for i, n in enumerate(a)}, float(np.mean(np.isin(a, hn)))
 
 
-def over_blocks(trk, blocks, k, fps, n0, n1, half, need):
+def over_blocks(trk, blocks, k, fps, n0, n1, half, need, tpl=None):
     """The object's rate against the background where the match between frames found no motion of it and whole blocks
     of frames read it moving (`scene`, method section 41; IDEAS GL7; method section 129; Jacob, 2026-11-28, open
     question C2: "take the blocks' rate"): at every k-frame pair of the track that starts inside a block that was read,
@@ -725,14 +725,19 @@ def over_blocks(trk, blocks, k, fps, n0, n1, half, need):
     files: PR41 830 px/s against the 27 of its rate as the camera held it. Where the templates' own pairs did read a
     motion inside a read block (49 pairs on three reference objects), they agree with the block's velocity to 0.97-1.03
     in speed and under a degree in direction. A block gives its steadiest velocity over its two seconds, not each
-    second's: a scene whose speed changes inside a block is read at its middle."""
+    second's: a scene whose speed changes inside a block is read at its middle.
+
+    Since 2026-12-04 (IDEAS SP1; method section 146) three readings beside it, which `carries` weighs before the
+    headline's speeds are built on the rate: `blocks_used`, the read blocks that hold any of the track's pairs;
+    `smooth_median`, the median with the blocks read as a smooth scene (each
+    read block's velocity at its middle, linear between the middles of read blocks that touch, held past the first and
+    last of each run of them), where the rate as built reads the scene as constant inside each block; `without_one`,
+    the least and the most the median is with one read block left out, each in turn (two or more read); and
+    `templates`, where `tpl` (the templates' own read pairs, {first frame of pair: velocity px/s}) has pairs inside
+    read blocks moving over TEMPLATES_FROM px a frame: their number, the median of their speed over the block's, and the
+    median of the angle between them, deg. The rate itself is the same to the bit with or without them."""
     a = sorted(n for n in trk if n + k in trk)
-    vb = {}
-    for b in blocks or ():
-        if b.get("passed"):
-            v = np.asarray(whole.velocity(b), float) * fps
-            for n in range(int(b["start"]), int(b["start"]) + int(b["frames"])):
-                vb[n] = v
+    vb = _block_velocities(blocks, fps)
     if not a or not vb:
         return None
     fk = fps / k
@@ -740,8 +745,107 @@ def over_blocks(trk, blocks, k, fps, n0, n1, half, need):
     sp = _spread(vf.windowed(rel, n0, n1, k, half, need)) if rel else None
     if not sp:
         return None
-    return dict(sp, read_share=float(len(rel) / len(a)), blocks_read=int(sum(bool(b.get("passed")) for b in blocks)),
-                of="the object against the scene's velocity in each block of frames read")
+    out = dict(sp, read_share=float(len(rel) / len(a)), blocks_read=int(sum(bool(b.get("passed")) for b in blocks)),
+               of="the object against the scene's velocity in each block of frames read")
+    median = lambda v: (_spread(vf.windowed({n: (np.array(trk[n + k], float) - np.array(trk[n], float)) * fk - v[n]
+                                             for n in a if n in v}, n0, n1, k, half, need)) or {}).get("median")
+    out["blocks_used"] = sum(1 for b in blocks if b.get("passed") and any(n in rel for n in range(int(b["start"]),
+                                                                                         int(b["start"]) + int(b["frames"]))))
+    out["smooth_median"] = median(_block_velocities(blocks, fps, smooth=True))
+    read = [i for i, b in enumerate(blocks) if b.get("passed")]
+    if len(read) >= 2:
+        left = [median(_block_velocities([dict(b, passed=False) if j == i else b for j, b in enumerate(blocks)], fps))
+                for i in read]
+        left = [m for m in left if m is not None]
+        out["without_one"] = [min(left), max(left)] if left else None
+    ratio, apart = [], []
+    for n, v in sorted((tpl or {}).items()):
+        if n in vb and np.hypot(*v) > TEMPLATES_FROM * fps:
+            ratio.append(float(np.hypot(*v) / np.hypot(*vb[n])))
+            apart.append(abs((math.degrees(math.atan2(v[1], v[0]) - math.atan2(vb[n][1], vb[n][0])) + 180) % 360 - 180))
+    out["templates"] = (dict(pairs=len(ratio), ratio=float(np.median(ratio)), apart_deg=float(np.median(apart)))
+                        if ratio else None)
+    return out
+
+
+TEMPLATES_FROM = 1.0       # px a frame: a template pair read slower than this is not set against a block (session 23's census)
+
+
+# Whether the rate against the blocks may carry the headline's speeds (IDEAS SP1-SP3; method section 146; Jacob,
+# 2026-11-29, open question E26: "the speeds from the blocks' rate in 0.6.x behind a check of their own"). Since 0.6.0
+# the report gives the object's rate in pixels a second against the blocks where they stand for most of the track
+# (`scene_state`'s `most`); a turn in degrees a second and, with a distance, metres a second and a Mach number are
+# built on it only where `carries` says so. Each part from a null, its rate in method section 146:
+CARRY_SHARE = 0.8         # the share of the track's pairs inside read blocks (SP1): parts of 14 real series in whole blocks
+                          # against their wholes, none of 23,354 parts reading 80 % or more moved the median beyond 2 of its
+                          # standard errors and 5 %; 2.6 % at 75-80 %, 11 % at 65-70 % (method section 146)
+CARRY_BLOCKS = 10         # read blocks under the track: each read block misread four ways on the reference objects and on
+                          # their runs of 5-10 blocks, none of 848 faults at 10 or more moved the rate beyond 2 standard
+                          # errors and 5 %, 13 of 1,608 at 7-9 did (SP3; method section 146)
+AGREE_PAIRS = 5           # the templates' own read pairs inside read blocks needed before they are weighed against them
+AGREE_RATIO = (0.76, 1.17)    # the median of their speed over the block's, where both read one scene: SP2 (the 99 % band
+AGREE_DEG = 1.6               # of the median of 5 such pairs, and the 99th percentile of their median angle apart)
+
+
+def carries(ab, aspect=1.0):
+    """(True, None) where the rate against the blocks (`over_blocks`' field) may carry the headline's speeds; (False,
+    why) where it may not, `why` in words that follow "because"; (None, None) where the field has none of the readings
+    the check weighs (a case file written before 2026-12-04), which is then read as before: no speed is built on it.
+    The parts (method section 146): the blocks read CARRY_SHARE of the track's pairs or more, in CARRY_BLOCKS blocks or
+    more; where the templates' own
+    read pairs inside read blocks number AGREE_PAIRS or more, their median speed is within AGREE_RATIO of the blocks'
+    and their median direction within AGREE_DEG; the rate with the blocks read as a smooth scene, and with any one read
+    block left out, stays inside its own 16-84 % interval; and the picture's pixels are square (a rate in a stretched
+    picture's pixels has no one angle without its direction, which the windows do not keep)."""
+    if not ab or "smooth_median" not in ab or "blocks_used" not in ab:
+        return None, None
+    lo, hi = ab["p16"], ab["p84"]
+    if aspect != 1.0:
+        return False, "the picture's pixels are not square, so that rate has no one angle"
+    if ab["read_share"] < CARRY_SHARE:
+        return False, (f"the blocks read only {math.floor(100 * ab['read_share'])}% of the track, and it needs "    # floored: never "80 %, and it needs 80 %"
+                       f"{CARRY_SHARE:.0%}")
+    if ab["blocks_used"] < CARRY_BLOCKS:
+        return False, (f"only {ab['blocks_used']} blocks were read along the track, so one misread block could move the "
+                       f"rate (it needs {CARRY_BLOCKS})")
+    t = ab.get("templates") or {}
+    if t.get("pairs", 0) >= AGREE_PAIRS and not (AGREE_RATIO[0] <= t["ratio"] <= AGREE_RATIO[1] and t["apart_deg"] <= AGREE_DEG):
+        return False, (f"where single frames also read the background, they gave {t['ratio']:.2f} times the blocks' speed, "
+                       f"{t['apart_deg']:.0f}° off their direction")
+    sm = ab.get("smooth_median")
+    if sm is None or not lo <= sm <= hi:
+        return False, "the rate moves beyond its own spread if the background changes smoothly between blocks"
+    wo = ab.get("without_one")
+    if wo and not (lo <= wo[0] and wo[1] <= hi):
+        return False, "the rate moves beyond its own spread when any one block is left out"
+    return True, None
+
+
+def _block_velocities(blocks, fps, smooth=False):
+    """{frame: velocity px/s} over the blocks that were read: each block's velocity (`scene.velocity`) held over its
+    frames, as `over_blocks` takes it; or with `smooth`, linear between the middles of read blocks that touch, and held
+    past the first and last middle of each run of them."""
+    rd = [b for b in blocks or () if b.get("passed")]
+    vb = {}
+    if not smooth:                                     # as built for 0.6.0, in the blocks' own order
+        for b in rd:
+            v = np.asarray(whole.velocity(b), float) * fps
+            for n in range(int(b["start"]), int(b["start"]) + int(b["frames"])):
+                vb[n] = v
+        return vb
+    runs = []
+    for b in sorted(rd, key=lambda b: int(b["start"])):
+        if runs and int(b["start"]) == int(runs[-1][-1]["start"]) + int(runs[-1][-1]["frames"]):
+            runs[-1].append(b)
+        else:
+            runs.append([b])
+    for run in runs:
+        mid = np.array([int(b["start"]) + (int(b["frames"]) - 1) / 2 for b in run])
+        vs = np.array([whole.velocity(b) for b in run], float) * fps
+        for b in run:
+            for n in range(int(b["start"]), int(b["start"]) + int(b["frames"])):
+                vb[n] = np.array([np.interp(n, mid, vs[:, 0]), np.interp(n, mid, vs[:, 1])])
+    return vb
 
 
 # What the scene did where the templates did not follow it (2026-11-13, IDEAS.md GL4). `layers`' NO POWER -- over
@@ -1030,7 +1134,8 @@ def measure(clip, masks, rows=None, track=None, k=5, step=1, max_shift=45.0, nam
                                      progress=progress, stop=stop)
         fields["scene"] = whole.summary(blocks)
         if trk:                                          # the object against the blocks' reading (method section 129)
-            fields["against_blocks"] = over_blocks(trk, blocks, k, clip.fps, clip.n0, clip.n1, half, need)
+            fields["against_blocks"] = over_blocks(trk, blocks, k, clip.fps, clip.n0, clip.n1, half, need,
+                                                   tpl={a: v for a, v in vel["all"].items() if how.get(a) == MOVED})
         if out:
             whole.write_csv(f"{out}_scene.csv", blocks)
             written.append(f"{out}_scene.csv")

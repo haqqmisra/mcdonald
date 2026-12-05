@@ -1209,7 +1209,8 @@ def test_fliers_are_not_planted_where_the_case_gives_no_ground():
 
 def test_fliers_through_the_stage_change_nothing_else():
     """`measure(plant=...)`: the field `planted_fliers` and nothing else. Every other field of the result is the same
-    with and without it, and a call that does not ask has no such field. From the ranges it says they are not built."""
+    with and without it, and a call that does not ask has no such field. From the ranges too (`fliers.plant_line`, since
+    2026-12-04; until then it said they were not built)."""
     print("\nPlanted fliers: through the stage, a field of their own and nothing else moved")
     platform, los, _ = orbit()
     obs = [dict(source="mast", height_m=h, from_deg=59.7, speed_m_s=s) for h, s in ((100.0, 6.5), (400.0, 7.4))]
@@ -1229,11 +1230,66 @@ def test_fliers_through_the_stage_change_nothing_else():
           "which comes out as the case), and the stage prints their sentence after the verdict",
           f.get("sentence", "")[:150])
     g = golden()
-    ranges = drift.measure(FPS, slant=g["slant"], horiz=g["horiz"], own=g["own"], bearings=g["bearings"], heading_deg=144.9,
-                           winds=g["winds"], air_min_kn=0.0, air_max_kn=240.0, plant={})
+    kw = dict(slant=g["slant"], horiz=g["horiz"], own=g["own"], bearings=g["bearings"], heading_deg=144.9, winds=g["winds"],
+              air_min_kn=0.0, air_max_kn=240.0)
+    plain = drift.measure(FPS, **kw)
+    ranges = drift.measure(FPS, plant=dict(speeds=(40.0,), directions=4, draws=1, procs=0), **kw)
     f = ranges.fields["planted_fliers"]
-    check(f["plants"] == 0 and f["route"] == "ranges" and "not built yet" in f.get("why", ""),
-          "from the ranges (the Yemen clip's route) no fliers are planted yet, and it says so", f["sentence"][:120])
+    rest = {k: v for k, v in ranges.fields.items() if k != "planted_fliers"}
+    check(f["plants"] == 8 and f["route"] == "ranges" and f["case_again"]["as_the_case"] is True and dump(rest) == dump(plain.fields)
+          and ranges.result == plain.result and f["sentence"] in "\n".join(drift.said(ranges.fields)),
+          "from the ranges (the Yemen clip's route) the fliers are planted too: 8 bodies and the case again, which comes out "
+          "as the case, and every other field and printed result the same as without them", f["sentence"][:150])
+
+
+def test_fliers_planted_on_a_drawn_line_from_the_ranges():
+    """FL2 (IDEAS.md; method section 147): `fliers.plant_line` plants bodies on the route from the ranges, as
+    `plant_track` does on the lines of sight. A drawn flight (the object on a straight line relative to the aircraft,
+    read as stepped range readouts and noisy bearings) and one wind sample in which it drifts exactly: the aircraft
+    on 144.9 deg at 180 kn, the object's air moving as the line does relative to it. The case passes T2; planted again
+    as it is, it comes out the same to a part in a million; a drifter passes every time; a body flying straight across
+    the heading fails from the first planted speed past the tolerance and a flier's 10 m/s (here 20 m/s); one flying
+    along the heading never fails, and with the airspeed held to 170-190 kn it cannot be judged, for the airspeed it
+    would need is out of range. The same seed gives the same plants."""
+    print("\nPlanted fliers: on a drawn line, from the ranges (FL2)")
+    from mcdonald import fliers
+    fl, H, A = flight(), 144.9, 180.0 * drift.KN
+    h = np.array([math.sin(math.radians(H)), math.cos(math.radians(H))])
+    samples = [dict(w_obj=np.array(fl["v"], float) + A * h, w_air=np.zeros(2), file="drawn", time="12:00")]
+    line = drift.fit_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, np.random.default_rng(1))
+    t2 = drift.test_wind(line, H, samples, (10.0, 25.0, 50.0), None, None)
+    kw = dict(case_t2=t2, speeds=(0.0, 10.0, 20.0, 30.0, 40.0), directions=4, draws=3, procs=0)
+    f = fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, line, H, samples, **kw)
+    again = f["case_again"]
+    check(t2["outcome"] == drift.PASS and again["as_the_case"] is True and abs(again["shortfall_m_s"][0] - t2["shortfall_m_s"][0]) < 1e-6
+          and f["route"] == "ranges" and f["air"] == "path" and f["plants"] == 5 * 4 * 3,
+          "the drawn drifter passes T2, and planted again as it is it needs what it did; 60 bodies planted in its own air",
+          f"T2 {t2['outcome']}, short {t2['shortfall_m_s'][0]} of {t2['tolerance_m_s']} m/s; again {again['shortfall_m_s'][0]}")
+    by = {d["from_heading_deg"]: d for d in f["by_direction"]}
+    tol = t2["tolerance_m_s"]
+    first = min(v for v in kw["speeds"] if v - tol >= drift.FLIER_MIN)    # the first planted speed a flier's margin past it
+    check(f["drifter"]["passes"] == f["drifter"]["plants"] == 12 and by[90.0]["fails_from_m_s"] == by[270.0]["fails_from_m_s"] == first
+          and f["fails_across_from_m_s"] == first == 20.0 and f["along_fails"] == 0 and by[0.0]["fails"] == by[180.0]["fails"] == 0
+          and f"a body flying {first:g} m/s or more straight across the aircraft's heading would have failed the wind test" in f["sentence"],
+          "a drifter passes 12 times in 12; straight across the heading every body fails from 20 m/s, the first speed past the "
+          "tolerance and a flier's 10 m/s; along it none fails; the sentence states the slowest flier excluded",
+          f"tolerance {tol} m/s; across fails from {f['fails_across_from_m_s']}; {f['sentence'][:160]}")
+    band = fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, line, H, samples, air_min_kn=170.0, air_max_kn=190.0,
+                             **dict(kw, case_t2=drift.test_wind(line, H, samples, (10.0, 25.0, 50.0), 170.0, 190.0)))
+    along = [r for r in band["runs"] if r["from_heading_deg"] in (0.0, 180.0) and r["airspeed_m_s"] >= 10.0]
+    check(along and all(r["outcome"] == drift.CANNOT and r["because"] == fliers.OUT_OF_RANGE for r in along)
+          and fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, line, H, samples, **kw)["runs"] == f["runs"],
+          "with the airspeed held to 170-190 kn, a body flying along the heading at 10 m/s or more cannot be judged: it would "
+          "need the aircraft's airspeed out of that range; and the same seed gives the same plants", f"{len(along)} bodies")
+    far = [dict(samples[0], w_obj=samples[0]["w_obj"] + 40.0 * np.array([math.cos(math.radians(H)), -math.sin(math.radians(H))]))]
+    t2f = drift.test_wind(line, H, far, (10.0, 25.0, 50.0), None, None)
+    refused = fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, line, H, far, air="path", **dict(kw, case_t2=t2f))
+    winds = fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, line, H, far, **dict(kw, case_t2=t2f))
+    none = fliers.plant_line(fl["slant"], fl["horiz"], fl["bearings"], FPS, None, H, samples, **kw)
+    check(t2f["outcome"] == drift.FAIL and refused["plants"] == 0 and "failed the wind test" in refused["why"] and winds["air"] == "winds"
+          and winds["drifter"]["passes"] == winds["drifter"]["plants"] and none["plants"] == 0 and none["route"] == "ranges",
+          "where the case fails T2 its own air is refused, and the winds' air is chosen, in which a drifter passes; with no "
+          "line, nothing is planted", f"{t2f['outcome']}; {refused.get('why', '')[:80]}")
 
 
 def test_fliers_by_the_command_line_on_the_lanterns():
