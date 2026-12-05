@@ -17606,7 +17606,7 @@ gate for an aircraft's own track yet):
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
 
-## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP8; added 2026-12-02)
+## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP9; added 2026-12-02)
 
 **What was asked.** The maintainer, 2026-12-02, before a flight on which a recording of the cabin was to test `audio`:
 could the package record the video and the sound itself, and then measure what it saved? A phone's camera app chooses
@@ -17817,6 +17817,50 @@ screen.
 *What holds it:* test_capture (the command thins with `select`, with no `fps` and frames passed through; a new
 picture at least 15 times a second, half under 50 ms apart, while the 30-a-second test pattern records, +1) and test_gui
 (the window shows a new picture at least 10 times a second, +1). 0.6.1's view gives 4 and fails both.
+
+**The view on a Mac runner (CP8, 2026-12-05, strand s062-macpreview).** The Mac CI run 166 (rel-0.6.2 at 53f4468;
+GitHub's "Apple M1 (Virtual)", 3 CPUs, macOS 26.7.2, Homebrew's ffmpeg 9.1) failed test_capture's view check: 61
+pictures in 5.0 s, 12.0 a second, steps median 69 ms. The recording beside it kept its 92 frames. Windows (run 165,
+4 CPUs, ffmpeg 9.1) saw 29.6 a second. test_gui's window on the Mac showed 12.0 a second, just over its bound of 10.
+
+*Measured.* A diagnostic (`diag_preview.py`, in the strand's scratch) ran the view five ways: through `capture.record`,
+as the test does; the command alone; the view written as numbered pictures, which shows what ffmpeg writes and when;
+the view's output alone, without the recording's x264; and x264 on one thread. It also put 0.6.1's `fps=4` back.
+- arthur (ffmpeg 7.1.5), through Slurm, at 1, 2, 3 and 8 CPUs, and on 2 CPUs shared with 2, 4 or 8 busy loops:
+  ffmpeg used 0.15-0.33 of a core. A reader looking every 3 ms saw 30.5-33.2 new pictures a second, and its looks
+  stayed 3.1 ms apart (median). Neither fewer CPUs nor a loaded computer slows the view on Linux.
+- Mac runners, in two diagnostic builds (run 167, one "Apple M2 Pro (Virtual)" with 5 CPUs; run 168, three M1s with 3
+  CPUs, as run 166's): a 3-ms sleep in Python took 12-27 ms (median), at worst 97 ms. macOS gathers timers
+  together there (`kern.timer.coalescing_enabled` is 1). ffmpeg wrote every frame: 152-167 numbered pictures in
+  5.0-5.6 s, 30 a second, at 0.1-0.5 of a core. But it wrote them in bursts: in most runs a third or more of the
+  steps were under 5 ms (12-65 %), and one step in ten was over 87-132 ms. The test pattern keeps time with ffmpeg's
+  `realtime` filter, which sleeps until each frame is due. A sleep that wakes late lets the frames that fell due
+  meanwhile go out together. The bursts were the same with the view's output alone and with x264 on one thread. A
+  reader then sees about one picture a burst: 17.7-22.7 a second through `capture.record`, 13.6-16.9 with as many
+  busy loops as CPUs. 0.6.1's `fps=4` gave 3.9-4.2 a second, steps median 246-261 ms, loaded or not.
+So on a Mac runner the check measured the runner's timers twice: in the test pattern's pace and in the reader's own
+looks. The CPU, ffmpeg 9.1's picture writer, `select` and x264 were not the cause.
+
+*Changed: the two checks' bounds, not the code.* test_capture's reader keeps its own looks. Where their median is 6 ms
+or less (twice the 3 ms asked; arthur 3.1 at every load), the bound is as before: at least 15 a second, half of them
+under 50 ms apart. Where they come later (a Mac runner: 12-18 ms), the bound is at least 8 a second, half under 125 ms
+apart. That is twice what 0.6.1's view gives on any computer: `fps=4` changes the picture at most 4 times a second,
+250 ms apart. test_gui times forty 3-ms sleeps before it records and asks the window for 10 a second, or for 8 where
+the sleeps take more than 6 ms. The 6 ms is a judgement call between the 3.1 ms measured on arthur and the 12-27 ms
+measured on the Mac runners.
+- arthur: test_capture 31.1 a second (31.2 with 4 busy loops on its 2 CPUs), looks 3.1 ms apart; test_gui's window
+  showed 30.6 new pictures a second, a 3-ms sleep taking 3.1 ms.
+- Mac runners (run 168, three M1s): test_capture 19.3-23.7 a second in six runs, and 12.3-22.0 in three runs with 3
+  busy loops, looks 12-18 ms apart: all pass. The window: 10.0-12.0 a second (one run failed the old bound at 10.0).
+- 0.6.1's view put back (`fps=4`): test_capture fails on arthur, 20 pictures in 4.5 s, 4.2 a second, steps median
+  238 ms, and its command check fails too; test_gui's window fails as well, 4.0 a second. On the Mac runners the same
+  view gave 3.9-4.2 a second, under 8.
+The command check (`select`, not `fps`, frames passed through) still catches a picture held for a later frame.
+
+*Not shown.* A camera gives its frames at its own pace, not through a sleeping filter, so the bursts above are the test
+pattern's. But the window looks for a new picture with a 15-ms Qt timer, and that timer meets the same gathering: on
+the runners the window saw 10.0-12.0 new pictures a second where a reader on its own thread saw 19-24. So how well the
+view keeps up on a Mac with a camera is not known, either way. It is a check for a Mac tester (IDEAS CP9).
 
 ## 137. A redaction that changes only its boxes, and its card in the window (`redact.redact`, `redact.check`, `redact.Cancelled`, `redact_qt.RedactCard`, `redact_qt.Picture`, `FrameView.boxing`; added 2026-12-03)
 
