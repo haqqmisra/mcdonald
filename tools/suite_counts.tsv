@@ -51,6 +51,8 @@
 # e52b427, 989 PASS and 1 SKIP; test_reduction 809 there.
 # test_capture 82 and test_gui 989 (s062-preview, 2026-12-05, CP8): the camera's view as frames come, up to 30 a second
 # (+1 each; measured through srun on arthur).
+# test_gui 994 (s062-winclose, 2026-12-05, WG8): drive_closing, the window closed while a track strip is written and with a
+# folder it cannot remove (+3), and its tooltip check (+1); arthur job 85349 on the branch's code, 994 PASS and 1 SKIP.
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -66,7 +68,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	211	1
-test_gui	990	1
+test_gui	994	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	861	0
