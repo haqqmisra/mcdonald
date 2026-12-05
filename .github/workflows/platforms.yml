@@ -54,7 +54,7 @@ jobs:
           for s in test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_beat test_gpu test_unknowns test_plant test_noise test_rank test_edits test_breaks test_stars test_phone test_sky test_satellites test_capture test_redact test_measurement test_gui; do
             echo "== $s  $(date +%H:%M:%S)"
             t0=$SECONDS
-            python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
+            timeout 600 python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
             echo "$s $((SECONDS - t0)) s" >> out/times.txt
             echo "   $((SECONDS - t0)) s, $(grep -c '  PASS' out/$s.log) PASS, $(grep -c '  FAIL' out/$s.log) FAIL, $(grep -c '  SKIP' out/$s.log) SKIP"
             grep -E '  (FAIL|SKIP)' out/$s.log | cut -c1-200 || true
@@ -141,7 +141,7 @@ jobs:
           for s in wg4_part test_redact test_capture; do      # WG4+WG5 diagnostic build (scratch, not for a branch)
             echo "== $s  $(date +%H:%M:%S)"
             t0=$SECONDS
-            python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
+            timeout 600 python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
             echo "$s $((SECONDS - t0)) s" >> out/times.txt
             echo "   $((SECONDS - t0)) s, $(grep -c '  PASS' out/$s.log) PASS, $(grep -c '  FAIL' out/$s.log) FAIL, $(grep -c '  SKIP' out/$s.log) SKIP"
             grep -E '  (FAIL|SKIP)' out/$s.log | cut -c1-200 || true

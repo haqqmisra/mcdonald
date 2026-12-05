@@ -739,32 +739,29 @@ def _cancel(stop, said=None):
 
 
 def _watched(cmd, n_all, progress=None, stop=None):
-    """Run ffmpeg's `cmd`: `progress(frames done, n_all)` as it reports, and ended within about half a second once
-    `stop` is set, which raises `Cancelled`. Returns (its exit code, what it said on stderr). Ended with whatever it
-    started (`clip.end`): Chocolatey's ffmpeg.exe is a shim, and ending the shim alone left the real ffmpeg encoding to
-    the end while the stop waited for its stderr (IDEAS WG5, docs/method.md section 138). A stopped ffmpeg's output is
-    then waited for to close for `clip.ENDED_WITHIN` s at most, not read to its end."""
+    """Run ffmpeg's `cmd`: `progress(frames done, n_all)` as it reports, and killed within about half a second once
+    `stop` is set, which raises `Cancelled`. Returns (its exit code, what it said on stderr)."""
     watch = progress is not None or stop is not None
     cmd = cmd + (["-progress", "pipe:1", "-nostats"] if watch else [])
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE if watch else subprocess.DEVNULL, stderr=subprocess.PIPE)
+    stopped = False
     try:
         if watch:
             for line in p.stdout:                     # a block of lines every half second
                 if stop is not None and stop.is_set():
-                    vclip.end(p, hard=True)
-                    try:                              # its output closes once all it started has ended
-                        p.communicate(timeout=vclip.ENDED_WITHIN)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    raise Cancelled()
+                    stopped = True
+                    p.kill()
+                    break
                 if progress and line.startswith(b"frame="):
                     progress(int(line[6:] or 0), n_all)
         err = p.stderr.read().decode("utf-8", "replace")
         p.wait()
     except BaseException:                             # ffmpeg ended before the part file is removed (Windows)
-        vclip.end(p, hard=True)
+        p.kill()
         p.wait()
         raise
+    if stopped:
+        raise Cancelled()
     return p.returncode, err
 
 
@@ -933,8 +930,8 @@ def redact(video, boxes, out_path, mutes=(), drop=(), codec=None, progress=None,
                         progress(n, n_all)
                     if stop is not None and stop.is_set():
                         stopped = True
-                        vclip.end(dec, hard=True)     # each with what it started (a shim's ffmpeg, WG5)
-                        vclip.end(encp, hard=True)
+                        dec.kill()
+                        encp.kill()
                         break
             finally:
                 dec.stdout.close()
@@ -1403,7 +1400,7 @@ def compare_pictures(a, b, va, vb, boxes, progress=None, stop=None):
                 changed_frames_outside.append(n)
     except Cancelled:
         for p in (pa, pb):                            # ended at once, not left to fail on a closed pipe
-            vclip.end(p, hard=True)                   # with what it started (a shim's ffmpeg, WG5)
+            p.kill()
         raise
     finally:
         for p in (pa, pb):
