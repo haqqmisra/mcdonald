@@ -28,6 +28,8 @@
 # test_camera +4 and test_golden +1 with versions-rate (52be343: a frame rate converted by repeating frames is said as
 # converted, not relabelled), merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04). Confirmed by 0.6.1's release
 # test on fb23ae8 (with audio-paper's test_audio 419): arthur job 83293, 36 suites, 5,786 PASS; golden 318, job 83292.
+# test_gui 986 and test_measurement 854 (s062-wg1, 2026-12-04, WG1): the stop of a window's saving held on every
+# platform again, with a check that nothing saves a frame after it (+1), and `_ffmpeg` stopped behind a shim (+1).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -43,10 +45,10 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	206	1
-test_gui	985	1
+test_gui	986	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	853	0
+test_measurement	854	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0
