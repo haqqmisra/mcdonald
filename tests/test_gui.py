@@ -3411,7 +3411,23 @@ def drive_one_button(td):
           "pressed, the pictures along the track come under the video, as after Follow")
     w.track_strip.close()
     w.set_advanced(False)
-    # pressed again with a track, it measures again; and Stop stops it
+    # pressed again with a track, it measures again; and Stop stops it. The measuring thread is still returning when the
+    # window hears it end, and on a loaded arthur Start over then found it running and stayed greyed (2026-12-04): here
+    # the thread is held alive after its `done` until Start over has been looked at, so the order is the slow one
+    linger = threading.Event()
+
+    class Held:
+        """measure_qt's threading, but its thread waits on `linger` after its work."""
+        def __getattr__(self, name):
+            return getattr(threading, name)
+
+        @staticmethod
+        def Thread(*a, target=None, **k):
+            def then_linger():
+                target()
+                linger.wait(30)
+            return threading.Thread(*a, target=then_linger, **k)
+    measure_qt.threading = Held()
     card.button.click()
     check(w.auto.running() and w.auto.stage == "measure" and card.button.text() == "Stop", "pressed again with a track, it measures again")
     card.button.click()
@@ -3434,6 +3450,10 @@ def drive_one_button(td):
           and card.over.toolTip() == actions.tip(row) and "Nothing is deleted" in row.help,
           "with results saved, a quiet Start over is at the foot of the card, under the button and its lights, and in the "
           "File menu with its line of help", f"{len(saved)} names saved; {card.over.text()!r}")
+    check(mp._thread is not None and mp._thread.is_alive() and not mp.running(),
+          "... even while the measuring thread, which has said it ended, is still returning", str(mp._thread))
+    measure_qt.threading = threading
+    linger.set()
     card.over.click()
     check(card.ask.isVisible() and card.over_row.isHidden() and card.ask_text.text() == auto_qt.OVER_ASKS
           and "set aside in a folder named earlier" in auto_qt.OVER_ASKS and "Nothing is deleted" in auto_qt.OVER_ASKS
