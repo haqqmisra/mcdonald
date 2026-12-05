@@ -18102,8 +18102,10 @@ on the PATH is the program itself, or a script that `exec`s it, and `end` sends 
 `_end_listing`, which ends a list still being read as the program exits, use `end(p, hard=True)`. The files and the
 numbers written are unchanged: only when a stop lands, on Windows behind a shim.
 
-`mcdonald setup` and the READMEs advise `winget install Gyan.FFmpeg`, which is not a shim; Chocolatey's ffmpeg is the
-GitHub runner's, and a person's who installs it that way. Scoop also puts shims on the PATH.
+`mcdonald setup` and the READMEs advise `winget install Gyan.FFmpeg`, which puts ffmpeg.exe itself on the PATH (a link
+to it, or its folder), not a program that starts it; that was not tried here. Chocolatey's ffmpeg is the GitHub
+runner's, and that of anyone who installs it that way. Other installers' shims were not tried: `end` covers any that
+starts ffmpeg as a child of its own.
 
 **On Linux** (arthur, ffmpeg 7.1.5) a stop lands within half a second, and about 200 frames of 1280x720 are written
 after it whenever it comes (203-218 in four tries with the stop at 2 to 169 frames). ffmpeg 7 looks at its signals
@@ -18119,10 +18121,10 @@ stop seen 0.13 s after it was set, `end` (taskkill) done 0.25 s later, the outpu
 
 **What holds it.**
 - test_gui (`drive_opening_another`): File -> Open is made once ffmpeg has saved a frame past those saved before, so
-  that the stop finds it writing; "its saving was stopped part way" is a check on every platform again (it was said, not failed, on
-  Windows in 0.6.0 and 0.6.1), and a new one holds that the count of frames is the same a second after the wait is over
-  (+1). The check's detail gives the times from the card shown: the Open, the stop, the wait over and a second later,
-  each with the frames on disk.
+  that the stop finds it writing. "Its saving was stopped part way" is a check on every platform again (it was said,
+  not failed, on Windows in 0.6.0 and 0.6.1), and a new one holds that the count of frames is the same a second after
+  the wait is over (+1). The checks' detail gives the times from the card shown: the Open, the stop, the next video
+  open and a second later, each with the frames on disk.
 - test_measurement (`test_a_clip_can_be_opened_before_it_is_extracted`, +1): `_ffmpeg` stopped behind a shim, as each
   system has them (on Windows one that starts ffmpeg as its child, elsewhere one that `exec`s it), ffmpeg drawing 20 s of
   frames at their own pace (`-re`): back within 3 s, and no frame written afterwards. Inside the existing test, so that

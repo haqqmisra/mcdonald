@@ -10,12 +10,14 @@ Every version that went out, newest first. The version is written in one place,
 On Windows, a stop did not stop ffmpeg where it was installed by Chocolatey, a package manager. Chocolatey puts a small
 program, a shim, in ffmpeg's place. The shim starts the real ffmpeg and waits for it. The package ended the shim alone,
 and the real ffmpeg went on to save every frame. In 0.6.0 and 0.6.1, opening another video, or pressing Cancel, while a
-video's frames were being saved waited until all of them were saved; before 0.6.0 the saving went on unseen. GitHub's Windows test machine showed it: all 600 frames saved
-after a stop at the 15th. Now a stop ends the shim and every program it started (`clip.end`; docs/method.md section
-138). A run stopped while its list of the video's frames is read now ends that list at once there too. No file and no
-number changes. Where ffmpeg came from winget, as the READMEs advise, there was no shim. The window's test of this
-(test_gui) fails again on Windows when the saving is not stopped part way, as it does elsewhere, and a new check holds
-that nothing saves a frame once the wait is over.
+video's frames were being saved waited until all of them were saved; before 0.6.0 the saving went on unseen. GitHub's
+Windows test machine showed it: all 600 frames saved after a stop at the 15th.
+
+Now a stop ends the shim and every program it started (`clip.end`; docs/method.md section 138). A run stopped while its
+list of the video's frames is read now ends that list at once there too. No file and no number changes. The ffmpeg that
+winget installs, as the READMEs advise, comes with no shim, as far as is known. The window's test of this (test_gui)
+fails again on Windows when the saving is not stopped part way, as it does elsewhere. A new check holds that nothing
+saves a frame once the wait is over.
 
 ## 0.6.1 (2026-12-04)
 
