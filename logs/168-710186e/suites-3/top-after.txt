@@ -1,0 +1,25 @@
+12683  media-indexer    0.0  00:00.11 2   1   55     3905K 0B   1904K 12683 1    sleeping  0[0]  0.00000 0.00000    501 2086   122 249     77      974    550     404  43      0     0.0   0      0      0      runner         N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 575 total, 2 running, 573 sleeping, 1798 threads 
+2026/12/05 18:13:49
+Load Avg: 2.90, 10.10, 12.79 
+CPU usage: 12.5% user, 8.23% sys, 79.70% idle 
+SharedLibs: 543M resident, 158M data, 144M linkedit.
+MemRegions: 39 total, 1200K resident, 184M private, 345M shared.
+PhysMem: 4746M used (918M wired, 628M compressor), 2407M unused.
+VM: 233T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 184977/257M in, 10798/2436K out.
+Disks: 374895/7901M read, 155383/7936M written.
+
+PID    COMMAND          %CPU TIME     #TH   #WQ #PORTS MEM    PURG  CMPRS  PGRP  PPID STATE    BOOSTS    %CPU_ME %CPU_OTHRS UID FAULTS  COW MSGSENT  MSGRECV  SYSBSD   SYSMACH  CSW      PAGEINS IDLEW  POWER INSTRS CYCLES JETPRI USER           #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+158    WindowServer     12.7 00:30.29 13    4   1045+  89M+   384K- 30M-   158   1    sleeping *0[1]     8.33007 1.47491    88  46912+  251 501769+  391451+  530970+  1298611+ 230564+  2720+   1498+  15.4  0      0      170    _windowserver  N/A    N/A   N/A   N/A   N/A   N/A  
+499    MTLCompilerServi 8.4  00:00.57 2     1   31     9186K+ 0B    992K-  499   1    sleeping *0[50+]   0.00000 8.32545    0   3405+   119 206+     123+     1215+    516+     775+     567+    0      8.4   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+16529  top              6.8  00:00.28 1/1   0   28+    3409K+ 0B    0B     1068  2203 running  *0[1]     0.11913 0.00000    0   1874+   76  158983+  79487+   5974+    86682+   129+     8       1+     6.9   0      0      180    root           N/A    N/A   N/A   N/A   N/A   N/A  
+1089   Runner.Listener  3.8  00:03.14 17    1   70+    78M+   0B    43M-   1068  1079 sleeping *0[1]     0.00000 0.00000    501 11026+  240 518+     232+     8498+    91590+   53091+   50      47+    3.9   0      0      180    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+0      kernel_task      3.1  00:43.12 180/3 0   0      624K+  0B    0B     0     0    running   0[0]     0.00000 0.00000    0   15517   45  1577230+ 1486159+ 0        0        1764481+ 0       55828+ 0.0   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+430    Spotlight        2.0  00:06.19 5     2   446    75M    0B    43M    430   1    sleeping *0[28+]   0.04239 0.01609    501 23050+  601 9337+    3674+    66746+   16362+   21009+   4950    30     2.0   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+350    Dock             2.0  00:02.98 5     3   244-   20M-   0B    14M-   350   1    sleeping *0[174+]  1.92173 0.00000    501 6310+   230 42236+   7801+    25355+   65955+   18321+   1313    170+   3.2   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+325    cfprefsd         1.0  00:03.28 4     3   570    3505K- 80K+  1072K- 325   1    sleeping *0[1604+] 0.00000 0.15226    501 6119+   99  8855+    8055+    146947+  22432+   13378+   2       30+    1.0   0      0      0-     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+1092   Runner.Worker    0.9  00:07.58 18    1   80     96M+   0B    72M-   1068  1089 sleeping *0[1]     0.00000 0.00000    501 19531+  651 1404     661      63690+   1461266+ 670144+  307+    320+   1.0   0      0      180    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+346    WindowManager    0.8  00:03.07 6     3   244    14M    0B    5264K  346   1    sleeping *0[342+]  0.03468 0.17722    501 6594+   211 12634+   4631+    24873+   40507+   13481+   458     3      0.8   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+354    Finder           0.8  00:04.35 10    7   359    24M    16K   6832K  354   1    sleeping *0[35+]   0.19054 0.01747    501 36076+  358 21438+   15453+   31961+   52048+   12619+   3644    1      0.8   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+114    mds              0.6  00:26.40 7     4   265    27M    0B    17M-   114   1    sleeping *0[1]     2.08780 0.14597    0   153238+ 156 77561+   39730+   1461234+ 193959+  266435+  322     1224+  0.7   0      0      40     root           N/A    N/A   N/A   N/A   N/A   N/A  

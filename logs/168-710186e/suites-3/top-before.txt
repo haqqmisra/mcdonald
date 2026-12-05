@@ -1,0 +1,25 @@
+1070  BackgroundTaskMa 0.0  00:00.19 5   3   162    4546K 0B   96K   1070 1    sleeping *0[5]  0.00000 0.00000    501 2718   161  1673    723     4207   6526    2207   20      21    0.0   0      0      0      runner N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 470 total, 4 running, 466 sleeping, 1552 threads 
+2026/12/05 18:02:21
+Load Avg: 37.97, 36.97, 16.91 
+CPU usage: 24.77% user, 27.21% sys, 48.1% idle 
+SharedLibs: 700M resident, 190M data, 133M linkedit.
+MemRegions: 0 total, 0B resident, 342M private, 528M shared.
+PhysMem: 6608M used (896M wired, 240M compressor), 544M unused.
+VM: 190T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 155312/218M in, 5438/1340K out.
+Disks: 167503/3644M read, 81141/3243M written.
+
+PID   COMMAND          %CPU TIME     #TH   #WQ #PORTS MEM    PURG CMPRS  PGRP PPID STATE    BOOSTS  %CPU_ME %CPU_OTHRS UID FAULTS COW   MSGSENT MSGRECV SYSBSD  SYSMACH CSW     PAGEINS IDLEW  POWER INSTRS CYCLES JETPRI USER        #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+301   mds_stores       51.8 00:04.90 11/2  7/2 128    25M+   96K  4896K  301  1    running  *0[1]   0.00000 37.61985   308 51341+ 136   5201+   7123+   211655+ 17207+  44263+  6645+   37+    52.1  0      0      40     _mds_stores N/A    N/A   N/A   N/A   N/A   N/A  
+114   mds              40.4 00:07.52 10/1  7/1 240    30M+   0B   5744K  114  1    running  *0[1]   0.03140 38.48306   0   27857+ 154   24209+  6948+   350150+ 45044+  91507+  321     81+    40.6  0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+113   warmd            15.9 00:00.81 3     2   32     2433K- 0B   64K    113  1    sleeping *0[1]   0.00000 0.00000    0   5355+  113   136     90      19497+  372     7954+   4020+   42+    16.2  0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+124   contextstored    12.8 00:01.71 5     4   118    4690K  0B   464K   124  1    sleeping  0[489] 0.00000 10.40813   0   2745   145   13870+  13442+  146761+ 28470+  31631+  371     0      12.8  0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+1092  Runner.Worker    8.4  00:04.31 19    1   84     96M+   0B   0B     1068 1089 sleeping *0[1]   0.00000 0.00000    501 18689+ 651+  1086    500     33697+  360870+ 128567+ 306     21+    8.6   0      0      180    runner      N/A    N/A   N/A   N/A   N/A   N/A  
+0     kernel_task      6.5  00:12.36 180/3 0   0      304K-  0B   0B     0    0    running   0[0]   0.00000 0.00000    0   14465  32    340029+ 321032+ 0       0       467714+ 0       18620+ 0.0   0      0      0      root        N/A    N/A   N/A   N/A   N/A   N/A  
+2205  top              5.1  00:00.14 1/1   0   28+    3201K+ 0B   0B     1068 2203 running  *0[1]   0.05168 0.00000    0   1647+  75    132175+ 66082+  4926+   72158+  56+     6       1+     5.2   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  
+86    logd             0.3  00:01.85 4     3   1508+  11M+   0B   3376K  86   1    sleeping *0[1]   0.00000 0.00000    0   4421+  98    14967+  16695+  104481+ 21811+  22707+  63      1      0.3   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  
+1083  provjobd26612069 0.2  00:00.97 10    1   37     15M    0B   0B     1068 1081 sleeping *0[1]   0.00000 0.00000    0   20158+ 4551+ 382+    180+    21968+  364+    7748+   173     18     0.2   0      0      180    root        N/A    N/A   N/A   N/A   N/A   N/A  
+171   mobileassetd     0.2  00:02.77 5     3   153    8002K- 0B   1328K- 171  1    sleeping *15[26] 0.00000 0.00000    0   7452+  164   2312+   1430+   44301+  5483+   10611+  1250    38     0.2   0      0      40     root        N/A    N/A   N/A   N/A   N/A   N/A  
+512   triald           0.2  00:00.51 3     2   79+    4817K+ 0B   720K   512  1    sleeping  0[4]   0.11384 0.00000    501 2697+  157   470+    177+    7846+   1176+   1941+   70      27     0.2   0      0      0      runner      N/A    N/A   N/A   N/A   N/A   N/A  
+260   triald_system    0.1  00:00.66 3     2   62+    4721K+ 0B   1680K- 260  1    sleeping  0[18]  0.01331 0.00000    0   2778+  146   347+    167+    16912+  957+    2119+   139+    29     0.1   0      0      0      root        N/A    N/A   N/A   N/A   N/A   N/A  
