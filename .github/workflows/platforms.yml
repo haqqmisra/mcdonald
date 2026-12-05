@@ -135,24 +135,17 @@ jobs:
           cat out/setup.txt
       - name: the suites
         run: |
-          # THROWAWAY build (s062-winclose, WG8): drive_closing without the fix and with it, then test_gui three times
           failed=""
-          cp src/mcdonald/mark_qt.py ci_mutant/fix.py
-          cp ci_mutant/mark_qt.py src/mcdonald/mark_qt.py
-          rc=0; python -u tools/drive_one.py drive_closing > out/closing-mutant.log 2>&1 || rc=$?
-          echo "exit $rc" >> out/closing-mutant.log; grep -E '  (PASS|FAIL)|drive_closing:|exit' out/closing-mutant.log | cut -c1-400
-          cp ci_mutant/fix.py src/mcdonald/mark_qt.py
-          git diff --stat -- src || true
-          rc=0; python -u tools/drive_one.py drive_closing > out/closing-fix.log 2>&1 || { rc=$?; failed="$failed closing-fix"; }
-          echo "exit $rc" >> out/closing-fix.log; grep -E '  (PASS|FAIL)|drive_closing:|exit' out/closing-fix.log | cut -c1-400
-          for i in 1 2 3; do
-            echo "== test_gui run $i  $(date +%H:%M:%S)"
+          # test_controls: the saved curves and the rates of record are reference data, not on these runners; there it says
+          # SKIP for each and still checks what needs no data (the bounds, the lists, every golden check classified)
+          for s in test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_beat test_gpu test_unknowns test_plant test_noise test_rank test_edits test_breaks test_stars test_phone test_sky test_satellites test_capture test_redact test_measurement test_gui; do
+            echo "== $s  $(date +%H:%M:%S)"
             t0=$SECONDS
-            python -u tests/test_gui.py > out/test_gui-$i.log 2>&1 || failed="$failed test_gui-$i"
-            echo "test_gui-$i $((SECONDS - t0)) s" >> out/times.txt
-            echo "   $((SECONDS - t0)) s, $(grep -c '  PASS' out/test_gui-$i.log) PASS, $(grep -c '  FAIL' out/test_gui-$i.log) FAIL, $(grep -c '  SKIP' out/test_gui-$i.log) SKIP"
-            grep -E '  (FAIL|SKIP)|closing the window|cannot remove|nor the window closing' out/test_gui-$i.log | cut -c1-300 || true
-            tail -3 out/test_gui-$i.log
+            python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
+            echo "$s $((SECONDS - t0)) s" >> out/times.txt
+            echo "   $((SECONDS - t0)) s, $(grep -c '  PASS' out/$s.log) PASS, $(grep -c '  FAIL' out/$s.log) FAIL, $(grep -c '  SKIP' out/$s.log) SKIP"
+            grep -E '  (FAIL|SKIP)' out/$s.log | cut -c1-200 || true
+            tail -3 out/$s.log
           done
           echo "${failed:-none}" > out/failed.txt
           [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }
