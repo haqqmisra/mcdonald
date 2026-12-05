@@ -353,9 +353,13 @@ def test_a_stop_ffmpeg_does_not_hear():
     plan = Deaf(capture.TEST_VIDEO, None, save=str(TMP / "deaf.mkv"))
     stop, asked = threading.Event(), {}
 
-    def tick(st):
-        if st["elapsed"] > 1.0 and not stop.is_set():
-            asked["t"] = time.monotonic()
+    def tick(st):                                 # once the recording is on the disk, so that there is a file to grow:
+        try:                                      # x264's lookahead and Matroska's buffer hold the first 4 s back on
+            on_disk = plan.part.stat().st_size    # arthur, and a stop at 1 s left Windows' hard end nothing (wg1 run 161)
+        except OSError:
+            on_disk = 0
+        if not stop.is_set() and (on_disk >= 65536 or st["elapsed"] > 15):
+            asked.update(t=time.monotonic(), on_disk=on_disk)
             stop.set()
     wait_was, capture.STOP_WAIT_S = capture.STOP_WAIT_S, 1.0
     try:
@@ -370,11 +374,11 @@ def test_a_stop_ffmpeg_does_not_hear():
     sizes = [f.stat().st_size for f in files]
     time.sleep(1.5)
     later = [f.stat().st_size if f.exists() else -1 for f in files]
-    check(asked and back - asked["t"] < 10 and sizes == later,
-          "asked to stop, an ffmpeg that does not hear it is ended a stop-wait later with what it started (on Windows "
-          "the real ffmpeg behind a shim): back within 10 s, and no file grows afterwards",
-          f"back {back - asked.get('t', back):.1f} s after the stop; {[f.name for f in files]} {sizes} then {later}; "
-          f"{got.get('stopped') if isinstance(got, dict) else got}")
+    check(asked and asked["on_disk"] >= 65536 and files and back - asked["t"] < 10 and sizes == later,
+          "asked to stop once 64 KB of it is on the disk, an ffmpeg that does not hear it is ended a stop-wait later with "
+          "what it started (on Windows the real ffmpeg behind a shim): back within 10 s, and the file does not grow "
+          "afterwards", f"{asked.get('on_disk')} bytes on disk at the stop, back {back - asked.get('t', back):.1f} s after "
+          f"it; {[f.name for f in files]} {sizes} then {later}; {got.get('stopped') if isinstance(got, dict) else got}")
     paced = TMP / "paced"
     paced.mkdir()
     t0 = time.monotonic()

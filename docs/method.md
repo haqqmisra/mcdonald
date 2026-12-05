@@ -18189,8 +18189,11 @@ What holds it:
 - test_redact (+1, inside its test of the window's Cancel): `_watched` stopped behind the same shim, ffmpeg drawing
   20 s of frames at their own pace. It is back within 3 s, and no frame is written afterwards.
 - test_capture (`test_a_stop_ffmpeg_does_not_hear`, +2): a recording of the test pattern behind the shim, with
-  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is back within 10 s of the stop, and
-  no file grows afterwards. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
+  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is asked to stop once 64 KB of it
+  is on the disk (15 s at most). It must be back within 10 s of the stop, and the file must not grow afterwards. At
+  first the stop came 1 s into the recording. x264's lookahead and Matroska's buffer hold about the first 4 s back
+  (arthur: 0 bytes until 4.1 s, then 786 KB). So on Windows, where the end is hard, nothing had reached the disk: the
+  check passed with no file to grow (wg1's run 161). On Linux and the Mac, ffmpeg wrote its buffer as it ended. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
   afterwards.
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
