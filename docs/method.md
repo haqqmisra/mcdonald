@@ -18139,7 +18139,7 @@ this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record wi
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
 
-## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `speaker.Speaker.stop`, `redact._watched`, `capture.record`, `capture._run`; IDEAS.md WG1-WG7; added 2026-12-04, the sound, redact and capture 2026-12-05)
+## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `speaker.Speaker.stop`, `redact._watched`, `capture.record`, `capture._run`, `mark_qt.remove_folder`, `QtMarker._end_links`; IDEAS.md WG1-WG8; added 2026-12-04, the sound, redact and capture 2026-12-05, the window's close 2026-12-05)
 
 **What was seen.** On GitHub's Windows runner, File -> Open while a video's 600 frames were being saved stopped the
 saving too late: all 600 were on disk when the wait was over (runs 135 and 138, 0.6.0's candidates). At 0.5.10 and
@@ -18268,6 +18268,53 @@ What holds it:
   sound back in 0.06 s, `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71
   frames. `record` came back 1.1 s after the stop with no file left: one second of recording had not yet reached the
   disk, so it was "nothing was recorded", and no file grew.
+
+**The window's close (WG8, 2026-12-05).** Windows CI run 170 (8f1ece2, rel-0.6.2's tree at ed86d98) failed test_gui's
+PySide6 drive as `drive_several` closed its window: `closeEvent` -> `_stop_all` -> the window's temporary folder's
+`cleanup()` raised `PermissionError` (WinError 32) on `track_strip_object.png`. Run 165 (53f4468, the same package
+code) had passed, so it was a race. After following, a link's thread (`toggle_link`'s `job`, "mcdonald-link") emits
+`link_finished` and only then writes each class's track strip into that folder (`forensics.track_strip`: 16 frames
+read, then PIL's save). The test waits for `linking()` to be false, does a few things more and closes the window.
+`_stop_all` set the link's stop but did not wait for its thread, and removed the folder. On Linux and macOS an open file
+can be deleted: the thread's next file then fails and it returns ("the window closed under us"). On Windows a file
+open for writing cannot be deleted, so the removal raised out of `closeEvent` and `close()` failed.
+
+The fix, in `mark_qt`:
+- `_stop_all` ends every link whose thread may still run (`_link_jobs`) and waits for them, `LINK_WAIT` (5 s) at most in
+  all (`_end_links`), before the folder goes. A link stops at its next frame of following, and its thread now looks at
+  the stop before each strip, so at most the strip in hand is finished. One still building the picture's masks
+  (`forensics.static_masks`, which does not look at the stop) can outlive the wait.
+- `remove_folder` removes the folder, made with `ignore_cleanup_errors=True`, and ignores an `OSError` from its
+  `cleanup`. A file another program holds (a virus scanner, an image viewer, or a thread past the wait) leaves the
+  folder for the system's own cleaning of its temporary files, and the video still goes, or the window still closes.
+- The thread keeps its own clip and folder name from its start: a video opened in its place is not written into.
+The other close paths have no such race. capture_qt removes its view's folder only after its recording thread and
+ffmpeg have ended (`_done`; `clear` only when nothing records). several_qt, find_qt and the measure panels remove no
+folder. The redaction card waits for its thread at the close, as the link now does. `share` and `rerun` remove their
+folders in the thread that made them. Nothing a case measures or writes changes.
+
+The 156 nested `Style.styleHint` frames in run 170's traceback are not recursion. PySide6 hands an exception raised in a
+Python override of a virtual method (here `closeEvent`) back to the Python caller of the C++ call (`w.close()`). Until
+it gets there the error is pending, and Qt goes on closing the window. Each later call of a Python override re-raises
+it: here the style's `styleHint`, asked `SH_Widget_ShareActivation` as each widget is hidden, from its
+`super().styleHint()`, and each adds its frame to the traceback. A probe on arthur (PySide6 6.11.2; a window with this
+style whose `closeEvent` raises; `stylehint_probe.py` in the round's scratch): `close()` raised the PermissionError with
+15 `styleHint` frames over 15 calls, each made one level below the caller (one after another, not nested), each raising
+in `super()`. The frames count the window's widgets, and come only after a close has already failed. In those calls Qt
+gets no hint back from the style, a default in its place. Nothing to change there.
+
+What holds it: test_gui `drive_closing` (+3), on the planted clip.
+- The window closed while the link's thread holds its strip open: a stand-in for `forensics.track_strip` writes the
+  strip and keeps it open 3 s. The window's folder is a stand-in that refuses as Windows does, PermissionError 13 while
+  a file in it is open. The close must not fail, the thread must have ended, and the removal must be asked with no file
+  open.
+- A folder whose removal always raises PermissionError (a file another program holds): the video still goes (`unload`,
+  as when another is opened), and the window still closes.
+On arthur (tools/drive_one.py, srun): with the fix all three pass, the removal asked 3.00 s into the close with no file
+open (job 85343). With mark_qt.py as at ed86d98 all three fail: the PermissionError came out of `close()`, the removal
+asked at once with the strip open and its thread still running (85344). With only the wait taken out the first fails
+(85347); with only `remove_folder` taken out the second and third fail (85348). test_gui 994 with the driver's tooltip
+check (990 before; job 85349).
 
 ## 140. The cell: an object's size, contrast and frame rate, and how many PURSUE objects each holds (`cells.axes_of`, `cells.cell_of`, `cells.cell_said`; IDEAS.md E13, CE1, CE2; added 2026-12-04)
 
