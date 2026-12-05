@@ -190,7 +190,7 @@ cancelled on Windows waited for ffmpeg to finish the whole copy. A recording who
 asked could have gone on recording after the package stopped waiting for it. Reading the list of cameras and
 microphones could also wait past its 20-s limit. The copies and recordings made are unchanged.
 
-## 0.6.1 (2026-12-04)
+## 0.6.1 (2026-12-05)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
 records a camera and a microphone into a file the package can measure, with a record of how it was made.

@@ -92,7 +92,8 @@ ffmpeg 9.0.2 as before.
 
 ## 0.6.1, ready for Jacob's look and the tag (2026-12-04)
 
-`rel-0.6.1` (worktree /hugespace/models/mcdonald-rel061), local only, not pushed but to the CI branches:
+`rel-0.6.1` (worktree /hugespace/models/mcdonald-rel061), local only, not pushed but to the CI branches; its head for
+the tag is the commit after 1b58f4b that adds these lines (docs only):
 - 7b09fe4 fixes the three copy-differs cases and two more (above, "Found on those recordings, fixed");
 - 2643de4 is version 0.6.1 dated 2026-12-04 in the seven places, the CHANGELOG's two Unreleased entries made one
   `## 0.6.1` entry with a short summary and the two as sections;
@@ -118,14 +119,41 @@ Tests on that tree:
     test_cli's does); on the Mac, 9.1's AAC encoder does not end on a 7-byte frame, so the check counts the frames
     too small for the tone from the file.
   Runs 144 (macOS) and 145 (Windows) on 865e42c PASS every suite (test_gui 931 and 880, test_capture 79, test_redact
-  126). arthur's release test of 865e42c was queued behind other sessions' arrays at 23:10 UTC (run
-  20261204-161557-rel-0.6.1-865e42c).
+  126).
+- arthur's release tests of 865e42c and 173430d, on a loaded arthur: the first was cut at its time limits (test_audio at
+  410 of 419, golden at 224 of 318; every suite that ended passed); the second failed seven of test_gui's Start over
+  checks. That is a race older than 0.6.1, fixed in 9144a5e: MeasurePanel._finished updated the card while the
+  measuring thread was still returning, so running() was True, Start over stayed grey and nothing asked again.
+  running() is now False once `_finished` has run; test_gui holds the thread alive after its `done` so the slow order
+  happens every time (seen to fail with the old measure_qt). Cannon's footage test on 173430d (ffmpeg 9.0.2): 297 PASS,
+  0 FAIL, 12 SKIP (PR166 and the aircraft sound files are not in Cannon's copy of the footage, as on every Cannon run).
+- **The tests of record for 0.6.1, on 9144a5e** (1b58f4b adds only the counts): arthur's release test, run
+  20261204-212529-rel-0.6.1-9144a5e: 36 suites, 5,789 PASS (job 84483; test_capture 79, test_gui 987), golden 318
+  (job 84482), the four exercise pages; Mac and Windows CI runs 152 and 153 PASS every suite (test_gui 932 and 881).
+- Known on Windows, fixed in 0.6.2 and not in 0.6.1 (session mcdonald-e0's WG1): a stopped extraction stops only
+  Chocolatey's ffmpeg shim; the real ffmpeg.exe, its child, writes on, and `_ffmpeg` waits for it (since 0.6.0). The
+  fix (`clip.end`, taskkill /T) is on rel-0.6.2.
+
+2026-12-05, on Jacob's pointer to this section: 22c9dcf points method's drift record and open-questions' strand
+reports at /hugespace/local/mcdonald-rel-0.6-records (the 0.6.0 scratch folder is gone); e8195d9 dates 0.6.1
+2026-12-05 in the four places (test_reduction ALL PASS through srun). The head for the tag is the commit that adds
+this paragraph (docs only); its code and tests are 9144a5e's. main (a566d2b = origin/main) fast-forwards to it; no
+window was open, and the running Slurm jobs (the catalog strand's batch) import a snapshot, not main's checkout.
+Find's code (propose, find*, autolink) is unchanged since v0.6.0, so no SkyBench or C-TAP row is due for 0.6.1.
 
 Left, Jacob's: look at the window on rel-0.6.1 (`cd /hugespace/models/mcdonald-rel061; PYTHONPATH=$PWD/src python3
--m mcdonald.gui`); if he releases on another day, move the date in the four places (as 8942b54 did); the tag, main
-(fast-forward to rel-0.6.1 with his window closed) and PyPI; then the version DOI in CITATION.cff. SI 2's option 4,
-the plain ffmpeg command, needs `-movie_timescale` when a stream starts late and `-movflags +use_metadata_tags` for a
-file that keeps QuickTime keys (his manuscript).
+-m mcdonald.gui`); if he releases on a day other than 2026-12-05, move the date in the four places again. Then, as
+for 0.6.0 (the tag and a public push are his):
+
+    cd /hugespace/models/mcdonald
+    git merge --ff-only rel-0.6.1 && git push origin main
+    git tag -a v0.6.1 -m "mcdonald 0.6.1" && git push origin v0.6.1
+    gh release create v0.6.1 --title 0.6.1 --notes-file <(awk '/^## 0.6.1/{f=1} /^## 0.6.0/{f=0} f' CHANGELOG.md)
+
+The tag starts PyPI's publish and the site; the GitHub release starts Zenodo's version DOI, which then goes into
+CITATION.cff (as a566d2b did for 0.6.0). At the tag, tell session mcdonald-e0 (it merges v0.6.1 into rel-0.6.2 and
+dev-0.7). SI 2's option 4, the plain ffmpeg command, needs `-movie_timescale` when a stream starts late and
+`-movflags +use_metadata_tags` for a file that keeps QuickTime keys (his manuscript).
 
 ## Before: to finalize and merge (as of 2026-12-03 evening)
 

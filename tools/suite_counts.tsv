@@ -43,6 +43,9 @@
 # the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
 # test_redact 127 and test_capture 81 (s062-wg5, 2026-12-05, WG5): redact's and capture's stops behind a shim (+1, +2;
 # measured through srun on arthur). test_capture was 79 since 865e42c (0.6.1's 1b58f4b records it; not merged here).
+# test_capture 79 (an ffmpeg that refuses -thread_queue_size before an input, as 9.1 does) and test_gui 987 (a long
+# Windows folder wraps; Start over with the measuring thread still returning), 0.6.1's CI fixes; arthur job 84483
+# on 9144a5e, 36 suites, 5,789 PASS; golden 318, job 84482 (2026-12-04).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
