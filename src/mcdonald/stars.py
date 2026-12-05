@@ -93,6 +93,11 @@ WANDER = 2.08           # HOLDS STILL: within this times the controls' median ra
 MIN_FRAMES = 8          # frames a rate is measured on
 AT_REACH = 15.0         # px: `--at` takes the point nearest the place given, this near or not at all
 NIGHT = 50.0            # grey levels: a picture whose typical brightness is over this is said not to be a night sky
+F_REACH = (0.4, 20.0)   # picture widths: the focal lengths a turn on the sphere is fitted over (about 3 to 100 degrees across)
+F_FAR = 200.0           # picture widths: a focal length so long that the turn is a shift, turn and zoom (the fit nested in it)
+F_TURN = 3.0            # degrees: the least turn of the camera a focal length is fitted over (method section 144)
+F_ERR_MAX = 0.02        # and the largest error on f it is kept with: a judgement call, to be calibrated (drawn pans of
+                        # 5-30 degrees: 0.02-0.64 %; one broken by x264 at CRF 28, its stars drifting 1.5 px/s: 2.7 %)
 
 VERDICTS = ("MOVES", "HOLDS STILL", "CANNOT TELL", "NO POWER")
 
@@ -315,6 +320,8 @@ class Field:
         self.tracks = []
         self.steps = 0
         self.steps_tried = 0
+        self.rot = None              # the camera's turn on the sphere, where fitted (`_turn`; AM26): f, m, A, S, E
+        self.rot_test = {}
 
     def z(self, i, j):
         return complex(self.dets[i][j, 0], self.dets[i][j, 1])
@@ -323,7 +330,11 @@ class Field:
         return undistort(z, self.k1 if k1 is None else k1, self.W, self.H)
 
     def sky(self, i, z, k1=None):
-        """Picture positions of frame i onto the sky by the frame's full fit."""
+        """Picture positions of frame i onto the sky by the frame's full fit: the frame's shift, turn and zoom, or,
+        where the camera's turn on the sphere was fitted (`rot`; AM26, method section 144), its turn and zoom about
+        the lens's centre, onto the plane of the sky about the part's mean axis (`_plane`)."""
+        if self.rot is not None:
+            return _on_plane(self, i, np.asarray(z, complex), k1)
         return self.q[i] * self.u(z, k1) + self.c[i]
 
 
@@ -569,6 +580,275 @@ def _converge(F, frames):
         F.fit_rms[i] = float(np.sqrt(np.mean(r ** 2)))
 
 
+# ---- AM26: the camera's turn on the sphere, with the focal length fitted (method section 144) -------------------
+# A camera that pans turns about its lens: a star's place in the picture follows the turn through the lens's
+# perspective, which a shift, turn and zoom of the picture follows only over a few degrees. Over clip E's 21-degree
+# pan the rest bent the field like a lens, and the lens's term took it (k1 -0.129). Here each frame has a turn A (a
+# rotation, sky to camera) and a zoom m, the map is the stars' directions S, and one focal length f (pixels a radian at
+# the picture's centre, in the first fitted frame) is fitted over the whole field: the turn's own curvature measures
+# it. The plane of the sky the tracks are measured on is the part's: an equidistant map about its mean axis, f pixels
+# a radian, the first fitted frame's x along its x.
+def _rays(a, o, fm):
+    """Unit rays (n x 3: x right, y down, z along the axis) of undistorted picture positions `a` about the centre o, at
+    focal lengths fm (pixels a radian; one each, or one for all)."""
+    v = np.stack([(a.real - o.real) / fm, (a.imag - o.imag) / fm, np.ones(len(a))], 1)
+    return v / np.linalg.norm(v, axis=1)[:, None]
+
+
+def _turns(fi, d, s, nf, w=None):
+    """Each frame's turn A (sky to camera) that best takes the stars' directions s onto its rays d (least squares;
+    the SVD of their sum of products, a proper rotation): nf x 3 x 3."""
+    P = d[:, :, None] * s[:, None, :] * (1.0 if w is None else w[:, None, None])
+    M = np.zeros((nf, 3, 3))
+    np.add.at(M, fi, P)
+    U, _, Vt = np.linalg.svd(M)
+    D = np.ones((nf, 3))
+    D[:, 2] = np.sign(np.linalg.det(U @ Vt))
+    return (U * D[:, None, :]) @ Vt
+
+
+def _seen(A, S, o, fm):
+    """Where the stars' directions S fall in pictures under turns A (one each) at focal lengths fm: complex px."""
+    c = np.einsum("nij,nj->ni", A, S)
+    return o + fm * (c[:, 0] + 1j * c[:, 1]) / c[:, 2]
+
+
+def _rot_fit(F, flat, ref, f, k1, start=None, rounds=CONVERGE, tol=1e-3):
+    """A part's kept points under the camera's turn on the sphere at focal length f and the lens's term k1: the map's
+    directions and every frame's turn and zoom made from each other (`rounds` times, or until no point's predicted
+    place moves by `tol` px), the first fitted frame `ref` the sky's gauge (its turn the identity, its zoom one).
+    `start`: (frames, A, m, pieces, S) to start from; else the field's shift, turn and zoom (the plane of the sky made
+    the first frame's picture). Returns (misfit in px^2, frames, A, m, pieces, S)."""
+    fr, p, z = flat
+    a = undistort(z, k1, F.W, F.H)
+    o = complex(F.W / 2.0, F.H / 2.0)
+    fu, fi = np.unique(fr, return_inverse=True)
+    pu, pi = np.unique(p, return_inverse=True)
+    nf, npc = len(fu), len(pu)
+    r0 = int(np.searchsorted(fu, ref))
+    if start is not None and np.array_equal(start[0], fu) and np.array_equal(start[3], pu):
+        A, m, S = start[1].copy(), start[2].copy(), start[4].copy()
+    else:
+        q, c = F.q[fu], F.c[fu]
+        w = q[fi] * a + c[fi]
+        S = _rays(_bc(pi, w, npc) / np.bincount(pi, minlength=npc), o, f)
+        m = 1.0 / np.abs(q)
+        A = _turns(fi, _rays(a, o, f * m[fi]), S[pi], nf)
+    last = None
+    for _ in range(rounds):
+        A = _turns(fi, _rays(a, o, f * m[fi]), S[pi], nf)
+        cam = np.einsum("nij,nj->ni", A[fi], S[pi])
+        t = (cam[:, 0] + 1j * cam[:, 1]) / cam[:, 2]
+        obs = (a - o) / f
+        m = np.bincount(fi, (np.conj(t) * obs).real, nf) / np.bincount(fi, np.abs(t) ** 2, nf)
+        m = m / m[r0]
+        G = A[r0]                                          # the gauge: the first frame's turn the identity
+        A, S = A @ G.T, S @ G.T
+        d = _rays(a, o, f * m[fi])
+        S = np.zeros((npc, 3))
+        np.add.at(S, pi, np.einsum("nji,nj->ni", A[fi], d))
+        S /= np.linalg.norm(S, axis=1)[:, None]
+        zp = _seen(A[fi], S[pi], o, f * m[fi])
+        if last is not None and float(np.abs(zp - last).max()) < tol:
+            break
+        last = zp
+    zp = _seen(A[fi], S[pi], o, f * m[fi])
+    return _misfit(zp - a, z, k1, F.W, F.H), fu, A, m, pu, S
+
+
+def _misfit(e, z, k1, W, H):
+    """The sum of squared misses `e` (in the undistorted picture) in the picture's own pixels, at picture positions z:
+    the lens's term stretches a miss along the radius by 1 + 3 k1 r^2 and across it by 1 + k1 r^2, so a miss measured
+    after it is taken out would make a pincushion's term (k1 < 0, which shrinks the picture's edges) lower the misfit
+    by itself -- 1.5 to 3.3 % on f and k1 -0.003 to -0.006 kept on 5-degree pans drawn with no lens (method section 144)."""
+    if not k1:
+        return float((np.abs(e) ** 2).sum())
+    o = complex(W / 2.0, H / 2.0)
+    d = z - o
+    r2 = np.abs(d) ** 2 / ((W * W + H * H) / 4.0)
+    u = np.where(np.abs(d) > 1e-9, d / np.where(np.abs(d) > 1e-9, np.abs(d), 1.0), 1.0)
+    w = e * np.conj(u)
+    return float(((w.real / (1 + 3 * k1 * r2)) ** 2 + (w.imag / (1 + k1 * r2)) ** 2).sum())
+
+
+def _span_deg(F, groups):
+    """How far the camera turned over the field, the most of any part: the angle between its first and last fitted
+    frames' views of the picture's centre, by their shifts, turns and zooms and a focal length of one picture width
+    (a guess, only to say whether a turn is long enough to fit f over; method section 144)."""
+    o = complex(F.W / 2.0, F.H / 2.0)
+    best = 0.0
+    for g in groups:
+        ks = [i for i in g if F.members[i] is not None]
+        if len(ks) < 2:
+            continue
+        w = np.array([F.q[i] * F.u(o) + F.c[i] for i in ks])
+        best = max(best, math.degrees(float(np.abs(w[:, None] - w[None, :]).max()) / F.W))
+    return best
+
+
+def _golden(fun, lo, hi, n=28):
+    """The x in [lo, hi] that makes fun least (golden section): (x, fun(x))."""
+    g = (math.sqrt(5) - 1) / 2
+    x1, x2 = hi - g * (hi - lo), lo + g * (hi - lo)
+    f1, f2 = fun(x1), fun(x2)
+    for _ in range(n):
+        if f1 < f2:
+            hi, x2, f2 = x2, x1, f1
+            x1 = hi - g * (hi - lo)
+            f1 = fun(x1)
+        else:
+            lo, x1, f1 = x1, x2, f2
+            x2 = lo + g * (hi - lo)
+            f2 = fun(x2)
+    x = (lo + hi) / 2
+    return x, fun(x)
+
+
+def _turn(F, groups, lens=True):
+    """AM26 (method section 144): the camera's turn on the sphere fitted in place of the frames' shifts, turns and
+    zooms, where the camera turned F_TURN degrees or more. The focal length f in +-F_REACH picture widths that most
+    lowers the misfit (golden section on log f, the map and the frames' turns made again for each f tried; then the
+    lens's term k1 under it, and f again), against the same fit at F_FAR picture widths, where a turn is a shift, turn
+    and zoom (the nested fit): kept where the drop in misfit is over DIST_CHI2 and f is not at the end of the range,
+    its error from the misfit's curvature (its rise by the misfit's own scatter). Kept: F.rot is set, F.k1 is the
+    lens's term under it, and the map, the frames' fits and their shifts, turns and zooms are made again from it.
+    F.rot_test says what was tried. Returns whether it was kept."""
+    span = _span_deg(F, groups)
+    flats = [(_flat(F, g), next((i for i in g if F.members[i] is not None), g[0])) for g in groups]
+    flats = [(fl, ref) for fl, ref in flats if len(fl[0])]
+    pts = sum(len(fl[0]) for fl, _ in flats)
+    nfr = sum(len(np.unique(fl[0])) for fl, _ in flats)
+    npc = sum(len(np.unique(fl[1])) for fl, _ in flats)
+    dof = 2 * pts - 4 * nfr - 2 * npc - 2
+    F.rot_test = dict(turn_deg=float(span), kept=False, f_px=None, chi2_drop=0.0, k1=None, why=None)
+    if span < F_TURN:
+        F.rot_test["why"] = f"the camera turned {span:.1f} degrees, under {F_TURN:g}: too little to fit the focal length"
+        return False
+    if dof < 20:
+        F.rot_test["why"] = "too few points to fit the focal length"
+        return False
+    warm = {}
+
+    def cost(f, k1):
+        tot = 0.0
+        for j, (fl, ref) in enumerate(flats):
+            got = _rot_fit(F, fl, ref, f, k1, start=warm.get(j))
+            warm[j] = got[1:]
+            tot += got[0]
+        return tot
+
+    lo, hi = math.log(F_REACH[0] * F.W), math.log(F_REACH[1] * F.W)
+    x0, c0 = _golden(lambda x: cost(math.exp(x), 0.0), lo, hi)          # f with no lens term
+    s2 = c0 / dof
+    x, k1, c_best = x0, 0.0, c0
+    if lens:                         # f and k1 together: a barrel lens and a longer f bend the field alike, so the two
+        from scipy.optimize import minimize          # are fitted at once (Nelder-Mead), not one after the other
+
+        def both(v):
+            if not (lo < v[0] < hi and abs(v[1]) < K1_REACH):
+                return 1e30
+            return cost(math.exp(v[0]), v[1]) / s2
+        got = minimize(both, [x0, 0.0], method="Nelder-Mead",
+                       options=dict(xatol=1e-6, fatol=1e-3, maxfev=600,
+                                    initial_simplex=[[x0, 0.0], [x0 + 0.05, 0.0], [x0, 0.02]]))
+        k1_drop = (c0 - got.fun * s2) / s2
+        if k1_drop > DIST_CHI2 and abs(got.x[1]) < K1_REACH - 0.005:
+            x, k1, c_best = float(got.x[0]), float(got.x[1]), float(got.fun * s2)
+    else:
+        k1_drop = None
+    f = math.exp(x)
+    s2 = c_best / dof
+    c_far = cost(F_FAR * F.W, k1)
+    drop = (c_far - c_best) / s2 if s2 > 0 else 0.0
+    err = _f_error(lambda a, b: cost(math.exp(a), b), x, k1, c_best, s2, bool(k1))
+    edge = x < lo + 0.01 or x > hi - 0.01
+    keep = drop > DIST_CHI2 and not edge and err <= F_ERR_MAX
+    measured = math.isfinite(err)            # clip G: the misfit did not rise about f, so no error (and no JSON Infinity)
+    F.rot_test.update(f_px=float(f), f_err_rel=float(err) if measured else None,
+                      fov_deg=float(math.degrees(2 * math.atan(F.W / 2.0 / f))),
+                      chi2_drop=float(drop), k1=float(k1), k1_chi2_drop=k1_drop, kept=bool(keep),
+                      why=None if keep else ("the focal length runs to the end of the range tried" if edge else
+                                             "the misfit falls by less than chance would give" if drop <= DIST_CHI2 else
+                                             f"its error, {err:.1%}, is over {F_ERR_MAX:.0%}" if measured else
+                                             "its error could not be measured: the misfit does not rise on both sides of it"))
+    if not keep:
+        return False
+    _use_turn(F, groups, f, err, k1)
+    return True
+
+
+def _f_error(cost, x, k1, c, s2, with_k1, h=0.01, hk=0.002):
+    """The focal length's error as a share of it, from the misfit's curvature about its least (a rise by the misfit's
+    own scatter s2 is one error): on log f alone, or with the lens's term free beside it (the 2 x 2 curvature, its
+    inverse's first term), where the two were fitted together."""
+    cxx = (cost(x + h, k1) + cost(x - h, k1) - 2 * c) / h ** 2
+    if not with_k1:
+        return math.sqrt(2.0 * s2 / cxx) if cxx > 0 else float("inf")
+    ckk = (cost(x, k1 + hk) + cost(x, k1 - hk) - 2 * c) / hk ** 2
+    cxk = (cost(x + h, k1 + hk) - cost(x + h, k1 - hk) - cost(x - h, k1 + hk) + cost(x - h, k1 - hk)) / (4 * h * hk)
+    det = cxx * ckk - cxk ** 2
+    return math.sqrt(2.0 * s2 * ckk / det) if det > 0 and ckk > 0 else float("inf")
+
+
+def _use_turn(F, groups, f, err, k1):
+    """The field made again under the camera's turn on the sphere at focal length f and the lens's term k1, converged:
+    F.rot (f, its error, each frame's turn and zoom, the stars' directions, each part's plane of the sky), the map's
+    places on that plane, each frame's fit (its kept points and their places), and each frame's shift, turn and zoom
+    onto the plane (for the figure, the zoom and turn said, and the plate solve's k)."""
+    N = len(F.ns)
+    F.k1 = float(k1)
+    F.rot = dict(f=float(f), f_err_rel=float(err), m=np.ones(N), A=np.tile(np.eye(3), (N, 1, 1)), S={}, E={})
+    for g in groups:
+        fl = _flat(F, g)
+        if not len(fl[0]):
+            continue
+        ref = next(i for i in g if F.members[i] is not None)
+        _, fu, A, m, pu, S = _rot_fit(F, fl, ref, f, k1)
+        F.rot["A"][fu], F.rot["m"][fu] = A, m
+        F.rot["S"].update({int(p): s for p, s in zip(pu, S)})
+        axis = A[:, 2, :].sum(0)                               # the part's mean axis on the sky, and its plane
+        axis /= np.linalg.norm(axis)
+        e1 = A[int(np.searchsorted(fu, ref)), 0, :] - axis * (A[int(np.searchsorted(fu, ref)), 0, :] @ axis)
+        e1 /= np.linalg.norm(e1)
+        F.rot["E"][int(F.seg[ref])] = np.stack([e1, np.cross(axis, e1), axis])
+    for p in F.rot["S"]:
+        i0 = next(iter(F.pieces[p]))
+        F.map[p] = complex(_plane(F, int(F.seg[i0]), F.rot["S"][p][None])[0])
+    o = complex(F.W / 2.0, F.H / 2.0)
+    for g in groups:
+        for i in g:
+            if F.members[i] is None:
+                continue
+            js = F.members[i][0]
+            b = np.array([F.map[int(F.piece_of[i][j])] for j in js])
+            F.members[i] = (js, b)
+            a = F.u(F.dets[i][js, 0] + 1j * F.dets[i][js, 1])
+            S = np.array([F.rot["S"][int(F.piece_of[i][j])] for j in js])
+            zp = _seen(np.repeat(F.rot["A"][i][None], len(js), 0), S, o, f * F.rot["m"][i])
+            F.fit_rms[i] = float(np.sqrt(np.mean(np.abs(zp - a) ** 2)))
+            F.q[i], F.c[i] = similarity(a, b)
+
+
+def _plane(F, seg, s):
+    """Directions on the sky (n x 3) onto the plane of the sky of part `seg`: an equidistant map about the part's mean
+    axis, F.rot's f pixels a radian, about the picture's centre (complex px)."""
+    E = F.rot["E"][seg]
+    v = s @ E.T
+    th = np.arccos(np.clip(v[:, 2], -1.0, 1.0))
+    r = np.hypot(v[:, 0], v[:, 1])
+    k = np.where(r > 1e-12, th / np.where(r > 1e-12, r, 1.0), 1.0)
+    return complex(F.W / 2.0, F.H / 2.0) + F.rot["f"] * k * (v[:, 0] + 1j * v[:, 1])
+
+
+def _on_plane(F, i, z, k1=None, A=None):
+    """Frame i's picture positions z onto its part's plane of the sky by its turn (A, or the frame's) and zoom."""
+    zz = np.atleast_1d(z)
+    o = complex(F.W / 2.0, F.H / 2.0)
+    d = _rays(F.u(zz, k1), o, F.rot["f"] * F.rot["m"][i])
+    w = _plane(F, int(F.seg[i]), d @ (F.rot["A"][i] if A is None else A))
+    return w if np.ndim(z) else complex(w[0])
+
+
 def _line(t, w):
     """A straight line in time through places on the sky: (v complex px/s, its error px/s, the scatter about it px,
     the place at the middle time). The error is the slope's least-squares one, per axis, widened by
@@ -705,6 +985,13 @@ def place_without(F, i, z, leave):
     keep = ~np.isin(js, list(leave)) & (np.abs(zz - z) > EXCLUDE)
     if keep.sum() < MIN_FIT:
         return None
+    if F.rot is not None:                                  # the frame's turn made again without them (AM26)
+        if keep.all():
+            return _on_plane(F, i, z), int(keep.sum())
+        S = np.array([F.rot["S"][int(F.piece_of[i][j])] for j in js[keep]])
+        d = _rays(a[keep], complex(F.W / 2.0, F.H / 2.0), F.rot["f"] * F.rot["m"][i])
+        A = _turns(np.zeros(len(d), int), d, S, 1)[0]
+        return _on_plane(F, i, z, A=A), int(keep.sum())
     if keep.all():
         q, c = F.q[i], F.c[i]
     else:
@@ -759,9 +1046,12 @@ def picture_speed(F, T):
     return float(np.median(d))
 
 
-def field(clip, n0=None, n1=None, mask=None, procs=None, progress=None, stop=None, lens=True, ns=None, dets=None):
+def field(clip, n0=None, n1=None, mask=None, procs=None, progress=None, stop=None, lens=True, ns=None, dets=None,
+          turn=True):
     """Steps 1-5 on frames n0..n1 of `clip` (anything with `grey(n)`, `fps` or `t(n)`, `W`, `H`): the Field, its tracks
-    linked and measured. `dets`: each frame's points already found (`points`), in the order of the frames."""
+    linked and measured. `dets`: each frame's points already found (`points`), in the order of the frames. `turn`:
+    the camera's turn on the sphere tried after the shifts, turns and zooms (`_turn`; AM26, method section 144), and
+    kept where the focal length is measured and the stars drift no more with it."""
     from .progress import pooled
     n0 = n0 or clip.n0
     n1 = n1 or clip.n1
@@ -770,6 +1060,43 @@ def field(clip, n0=None, n1=None, mask=None, procs=None, progress=None, stop=Non
         dets = pooled(procs, _points_job, ns, _init, (clip, mask), 8, progress, stop, "Stars", pixels=clip.W * clip.H)
     F = Field(ns, times(clip, ns), dets, clip.W, clip.H)
     _chain(F)
+    F = _similar(F, lens)
+    return _turned(F, lens) if turn else F
+
+
+def _turned(F, lens):
+    """The field under the camera's turn on the sphere (`_turn`), its tracks measured again on the plane of the sky,
+    where the focal length is measured and the stars' own drift is no larger with it than with the shifts, turns and
+    zooms (as the lens's term is tested); else F as it was, with F.rot_test saying why. The tracks are the ones the
+    shifts, turns and zooms linked, not linked again: the turn's smaller misses narrow the link's reach (`_link`), and
+    linked again, clip E's point broke at its fast pan, its next pieces refused by 0.08 and 0.16 px (followed 212
+    frames in place of 460). Not tried where the field has no power (at most MIN_CONTROLS stars followed at once): with
+    one to four tracks the drift test cannot tell a turn from noise, and on clips A, C and F, fields of noise drifting
+    6-7 px/s, it kept a focal length "to within 0.01 %" or better and a lens term."""
+    n = at_once(F, [S for S in F.tracks if followed(F, S)])
+    if n < MIN_CONTROLS + 1:
+        F.rot_test = dict(kept=False, why=f"too few stars to test it: at most {n} followed {CONTROL_S:g} s or more at once, "
+                                          f"and the test needs {MIN_CONTROLS + 1}")
+        return F
+    groups = [[i for i in range(len(F.ns)) if F.seg[i] == s] for s in sorted(set(F.seg[F.seg >= 0]))]
+    groups = [g for g in groups if len(g) >= MAP_FRAMES]
+    T = copy.deepcopy(F)
+    if not groups or not _turn(T, groups, lens):
+        F.rot_test = T.rot_test
+        return F
+    for S in T.tracks:
+        measure_track(T, S)
+    with_, without = drift(T), drift(F)
+    T.rot_test.update(stars_drift_with_px_s=with_, stars_drift_without_px_s=without)
+    if with_ is None or without is None or with_ > without:
+        F.rot_test = dict(T.rot_test, kept=False, why="the stars drift more with it than without")
+        return F
+    return T
+
+
+def _similar(F, lens):
+    """Steps 3-5 under each frame's shift, turn and zoom (method sections 104-105): the map and the fits, the lens's
+    term tested, the tracks linked and measured."""
     plain = copy.deepcopy(F) if lens else None
     _register(F, lens=lens)
     _link(F)
@@ -1013,8 +1340,11 @@ def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_fr
     long_ = [T for T in F.tracks if followed(F, T)]
     rates = [rate_of(F, T) for T in long_]
     star_rates = np.array([r["rate_px_s"] for r in rates if r is not None])
-    zoom = np.array([1.0 / abs(F.q[i]) for i in fitted]) if fitted else np.array([])
-    turn = np.array([-math.degrees(np.angle(F.q[i])) for i in fitted]) if fitted else np.array([])
+    if F.rot is not None:      # under the turn on the sphere: its own zoom; F.q maps onto the plane of the sky
+        zoom, turn = np.array([F.rot["m"][i] for i in fitted]), np.array([])
+    else:
+        zoom = np.array([1.0 / abs(F.q[i]) for i in fitted]) if fitted else np.array([])
+        turn = np.array([-math.degrees(np.angle(F.q[i])) for i in fitted]) if fitted else np.array([])
     fields = dict(frames=[F.ns[0], F.ns[-1]], frames_fitted=len(fitted), frames_total=len(F.ns),
                   points_median=float(np.median(pts)) if pts else 0.0,
                   stars_fitted_median=float(np.median(F.fit_n[fitted])) if fitted else 0.0,
@@ -1026,7 +1356,7 @@ def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_fr
                   zoom_range=[float(zoom.min()), float(zoom.max())] if len(zoom) else None,
                   turn_range_deg=[float(turn.min()), float(turn.max())] if len(turn) else None,
                   k_px_per_rad=k, k_from=k_from, plate=None, object=None, verdict="NO POWER", finding=None,
-                  candidates=[])
+                  candidates=[], turn_fit=_turn_said(F))
     deg = (lambda v: None if v is None or not k else math.degrees(v / k))
     try:                                                  # how dark the sky is: a reading, said, never a verdict
         fields["median_grey"] = float(np.median([np.median(clip.grey(n)) for n in
@@ -1037,6 +1367,9 @@ def measure(clip, track=None, at=None, n0=None, n1=None, mask=None, k=None, k_fr
         notes.append(f"The picture is not a night sky: its typical brightness is {fields['median_grey']:.0f} of 255. The "
                      "points of light followed against each other may be features of the scene, not stars.")
     fields["at_once"] = at_once(F, long_)
+    # AM26: the turn's focal length is said, not used as k: on clip B it fell 10 % short of the named stars' k with a
+    # stated error of 0.17 %, and on clip F (3 tracks drifting 6 px/s) it came "to within 0.01 %" with nothing to check
+    # it (method section 144; IDEAS AM38). k from the stars is the plate solve's, the stars named (section 143).
     if fields["at_once"] < MIN_CONTROLS + 1 and not (track or at):      # a named object's own test decides for it
         why = (f"too few stars. At most {_points(fields['at_once'])} {'was' if fields['at_once'] == 1 else 'were'} "
                f"followed for {CONTROL_S:g} seconds or more at the same time, and the test needs {MIN_CONTROLS + 1}: a "
@@ -1183,6 +1516,15 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
     fields["plate"] = p
     fields["k_px_per_rad"] = float(f_ref)
     fields["k_from"] = f"the plate solve: {f_ref * math.pi / 180:.4g} pixels a degree, {b['n_matched']} stars"
+    p["k_scale"] = _k_over(poses, [i for i in sorted(obj.z) if i in poses] if obj is not None and obj.z else [],
+                           b["errors"]["k_rel"], F.ns)
+    if F.rot is not None:                    # AM26: the turn's focal length, frame by frame, against the named stars'
+        both = sorted(poses)
+        ft = float(np.median([F.rot["f"] * F.rot["m"][i] for i in both]))
+        fp = float(np.median([poses[i].f for i in both]))
+        e = math.hypot(F.rot_test.get("f_err_rel") or 0.0, b["errors"]["k_rel"])
+        p["turn_against_plate"] = dict(f_turn_px=ft, f_plate_px=fp, share=ft / fp - 1, z=(ft / fp - 1) / e if e else None,
+                                       frames=len(both))
     if obj is not None and obj.z:
         ks = [i for i in sorted(obj.z) if i in poses]
         if ks:
@@ -1197,6 +1539,74 @@ def _plate(F, obj, own, fields, when=None, place=None, say=lambda *a: None):
     if when is not None and place is not None:
         p["sky"] = _sky_here(F, got, when, place, obj)
     return got
+
+
+def _k_over(poses, ks, k_rel, ns):
+    """The picture's scale over the object's frames, for the scale step (B4 29; method section 143): the median of the
+    focal lengths of the frames placed on the sky that hold the object (`ks`; every frame placed where none does), and
+    the share it may be off by -- the blind solve's own (`errors.k_rel`: its fit and the lens's allowance) with half
+    the spread of those focal lengths (their 10th to 90th centile: a zoom inside the track, which one k cannot follow).
+    dict(k_px_per_rad, share, frames, spread, over) or None with no frame placed."""
+    over = "the object's frames" if ks else "every frame placed"
+    fs = np.array([poses[i].f for i in (ks or sorted(poses))], float)
+    if not len(fs):
+        return None
+    k = float(np.median(fs))
+    lo, hi = (float(np.quantile(fs, 0.1)), float(np.quantile(fs, 0.9))) if len(fs) > 1 else (k, k)
+    spread = 0.5 * (hi - lo) / k
+    return dict(k_px_per_rad=k, share=float(math.hypot(k_rel, spread)), frames=int(len(fs)), spread=float(spread),
+                k_rel=float(k_rel), over=over, first=int(ns[min(ks or poses)]), last=int(ns[max(ks or poses)]))
+
+
+def _turn_said(F):
+    """The turn on the sphere's test, for the stage's fields: what was tried, whether it was kept, and why not."""
+    t = dict(F.rot_test or {})
+    t["used"] = F.rot is not None
+    if F.rot is not None:                                # the zoom over the fitted frames: k follows it
+        m = F.rot["m"][[i for i in range(len(F.ns)) if F.members[i] is not None]]
+        t["zoom_range"] = [float(m.min()), float(m.max())]
+    return {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in t.items()}
+
+
+def scale_k(fields):
+    """The stars' k for the scale step of `run` (B4 29; method section 143), from the stage's fields: (k px/rad, how,
+    the share it may be off by) where the plate solved -- the picture's scale over the object's frames (`_k_over`) --
+    else None: a field that did not solve gives none, and the camera's turn on the sphere's focal length (AM26) is said,
+    not used (method section 144)."""
+    p = (fields or {}).get("plate") or {}
+    ks = p.get("k_scale")
+    if p.get("solved") and ks:
+        how = (f"the plate solve, {p['n_matched']} stars named, {ks['k_px_per_rad'] * math.pi / 180:.4g} pixels a degree "
+               f"over {ks['over']}")
+        return ks["k_px_per_rad"], how, ks["share"]
+    return None
+
+
+# how the kinematics stage says where its angular rate came from (`report.OMEGA_STARS` reads the start)
+OMEGA_STARS = "the object's rate against the stars"
+
+
+def sky_rate(fields):
+    """The object's angular rate for the kinematics stage of `run` where the stars were named (B4 29; method section
+    143; `stages.kinematics(against_stars=)`): `run` asks the stars only where the background gave the object no rate,
+    so its motion in the picture is the camera's and its own together, and v_px over the stars' k would be read as its
+    own. dict(omega_rad_per_s, err_rad_per_s, how): its rate on the sky from the plate (`path_rate`, its error with
+    k's) where the stars judged it MOVES or CANNOT TELL; None for omega where it HOLDS STILL with them (no motion of its
+    own measured) or they could not judge it. None where the plate did not solve: no k from the stars, and nothing
+    changes."""
+    p = (fields or {}).get("plate") or {}
+    if not p.get("solved"):
+        return None
+    po, o, v = p.get("object") or {}, (fields or {}).get("object") or {}, (fields or {}).get("verdict")
+    if v in ("MOVES", "CANNOT TELL") and po.get("rate_deg_s") is not None:
+        err = math.hypot(po.get("err_deg_s") or 0.0, po.get("err_k_deg_s") or 0.0)
+        return dict(omega_rad_per_s=math.radians(po["rate_deg_s"]), err_rad_per_s=math.radians(err),
+                    how=f"{OMEGA_STARS} on the sky, from the stars named (its motion in the picture is the camera's and its "
+                        "own together)")
+    why = ("it holds still with the stars, so no motion of its own across the sky was measured" if v == "HOLDS STILL" else
+           "the stars could not judge its motion")
+    return dict(omega_rad_per_s=None, err_rad_per_s=None,
+                how=f"{why}, and its motion in the picture is the camera's and its own together")
 
 
 def _sky_here(F, got, when, place, obj):
@@ -1279,6 +1689,12 @@ def _n(x):
     return f"{v:,.0f}" if abs(v) >= 10 else f"{v:g}"
 
 
+def _px_s(x):
+    """A rate in pixels a second for a sentence: "1 pixel a second", "2.1 pixels a second"."""
+    v = _n(x)
+    return f"{v} pixel{'' if v == '1' else 's'} a second"
+
+
 def _points(n, other=""):
     return f"{n} {other}point{'' if n == 1 else 's'} of light"
 
@@ -1295,7 +1711,7 @@ def said_result(f):
     if f["stars_median_px_s"] is not None:
         res["the stars"] = (f"About {f['points_median']:.0f} points of light were found on each frame. {n_f} of them were "
                             f"followed for {CONTROL_S:g} seconds or more. Against each other they drift about "
-                            f"{_n(f['stars_median_px_s'])} pixels a second, typically.")
+                            f"{_px_s(f['stars_median_px_s'])}, typically.")
     else:
         res["the stars"] = (f"About {f['points_median']:.0f} points of light were found on each frame. None was followed "
                             f"for {CONTROL_S:g} seconds or more.")
@@ -1319,7 +1735,7 @@ def said_result(f):
     o = f.get("object")
     v = f.get("verdict")
     if o and o.get("rate_px_s") is not None and v != "NO POWER":
-        rate = f"about {_n(o['rate_px_s'])} pixels a second, give or take {_n(o['err_px_s'])}"
+        rate = f"about {_px_s(o['rate_px_s'])}, give or take {_n(o['err_px_s'])}"
         if o.get("rate_deg_s") is not None:
             rate += f" ({_n(o['rate_deg_s'])} degrees a second, give or take {_n(o['err_deg_s'])})"
         n, fast = o["controls"], int(round((o["share_as_fast"] or 0) * o["controls"]))
@@ -1328,18 +1744,18 @@ def said_result(f):
             L = [f"It moves against the stars: {rate}, over {o['span_s']:.1f} seconds.", same,
                  f"Its rate is {o['rate_px_s'] / o['err_px_s']:.0f} times its own error."]
         elif v == "HOLDS STILL":
-            L = [f"It holds still with the stars, to within {_n(max(o['wander_px_s'], o['rate_px_s']))} pixels a second.",
-                 f"It moved about {_n(o['asked_px_s'])} pixels a second in the picture, so that motion was the camera's."]
+            L = [f"It holds still with the stars, to within {_px_s(max(o['wander_px_s'], o['rate_px_s']))}.",
+                 f"It moved about {_px_s(o['asked_px_s'])} in the picture, so that motion was the camera's."]
         else:
             why = o.get("reason")
             L = [f"The stars cannot tell whether it moves. Against them it moves {rate}, over {o['span_s']:.1f} seconds."]
             if why == "few":
                 L.append(f"It is faster than all {_stars(n)}, but 19 are needed to say so at 1 in 20.")
             elif why == "as fast":
-                L.append(f"That is more than the stars' own wander, about {_n(o['wander_px_s'])} pixels a second.")
+                L.append(f"That is more than the stars' own wander, about {_px_s(o['wander_px_s'])}.")
                 L.append(same)
             elif why == "wander":
-                L.append(f"The stars themselves wander about {_n(o['wander_px_s'])} pixels a second, as much as it "
+                L.append(f"The stars themselves wander about {_px_s(o['wander_px_s'])}, as much as it "
                          "moved in the picture.")
             else:
                 L.append("Its own error is too large to tell.")
@@ -1381,9 +1797,27 @@ def said(f):
     if lt:
         L.append(f"  the lens's radial term: k1 {lt['k1']:+.4f}, the misfit down by {lt['chi2_drop']:.1f} "
                  + ("(kept)" if lt["kept"] else f"(not kept: {lt['why']})"))
-    if f["zoom_range"]:
+    tf = f.get("turn_fit") or {}                       # AM26 (method section 144); a stage from before has none
+    if tf.get("f_px"):
+        L.append(f"  the camera's turn on the sphere over {tf['turn_deg']:.0f} degrees: f {tf['f_px']:.1f} px a radian "
+                 f"({tf['fov_deg']:.1f} degrees across), "
+                 + (f"to within {tf['f_err_rel']:.2%}" if tf.get("f_err_rel") is not None else "its error not measured")
+                 + ", the misfit down by "
+                 f"{tf['chi2_drop']:.0f}; under it the lens's term k1 {tf['k1']:+.4f} "
+                 + ("(used in place of the shift, turn and zoom; its f is said, not used as k)" if tf.get("used")
+                    else f"(not used: {tf['why']})"))
+        ta = (f.get("plate") or {}).get("turn_against_plate")
+        if ta:
+            L.append(f"  its focal length over the frames placed, {ta['f_turn_px']:.1f} px a radian, against the named stars' "
+                     f"{ta['f_plate_px']:.1f}: {ta['share']:+.1%}" + (f", {ta['z']:+.1f} times their errors" if ta.get("z") else ""))
+    elif tf.get("why"):
+        L.append(f"  the camera's turn on the sphere: not fitted, {tf['why']}")
+    if f["zoom_range"] and f["turn_range_deg"]:
         L.append(f"  the picture's zoom {f['zoom_range'][0]:.3f} to {f['zoom_range'][1]:.3f} of the first frame's, "
                  f"its turn {f['turn_range_deg'][0]:+.2f} to {f['turn_range_deg'][1]:+.2f} degrees")
+    elif f["zoom_range"]:
+        L.append(f"  the picture's zoom under the turn {f['zoom_range'][0]:.3f} to {f['zoom_range'][1]:.3f} of each part's first "
+                 "frame's")
     if f["stars_median_px_s"] is not None:
         L.append(f"  {f['tracks_followed']} tracks followed {CONTROL_S:g} s or more: their drift against the rest "
                  f"{f['stars_median_px_s']:.2f} px/s at the median, {f['stars_p95_px_s']:.2f} for 19 in 20")

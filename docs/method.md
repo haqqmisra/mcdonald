@@ -18308,6 +18308,232 @@ Benjamini-Hochberg before or after. The page's sentences that change, before -> 
 their speed is an axis against the KA7 class, but not against the labelled classes. A batch of mixed cameras needs a
 word per video, not per batch (RK5).
 
+## 143. The stars' scale given to the scale step, and the object's rate on the sky as its angular rate (`stars.scale_k`, `stars.sky_rate`, `stars._k_over`, `stages.stars_scale`, `stages.stars_said`, `stages._omega_against_stars`, `stages.guard_omega`, `report.Case.on_the_sky`, `omega_said`, `as_held_words`, `omega_withheld`; IDEAS.md AM26, AM31-AM33, AM39; open question B4 29; added 2026-12-04)
+
+**What was asked.** Open question B4, item 29 (the maintainer, 2026-11-28: "0.6.x, in the order 29, 24, AM26"):
+where `run` asks the stars (section 118) and the plate solve names them (sections 114-115), the stars give the
+picture's scale k, pixels a radian, to a fraction of a percent. Until now that k stayed inside the stars stage: the
+scale step said k was unknown, the kinematics stage had no angular rate, and the report said "No physical
+conclusion" on a clip whose stars had been named (clip E: 27.5 pixels a degree, the object 0.62 degrees a second on
+the sky, and k "missing" in the four unknowns).
+
+**The scale.** `stars._k_over` takes the median of the focal lengths of the frames the plate solve placed on the sky
+that hold the object (every placed frame where none does), and the share it may be off by: the blind solve's own
+(`errors.k_rel`, its fit and the lens's allowance) with half the spread of those focal lengths (their 10th to 90th
+centile, a zoom inside the track that one k cannot follow). `stars.scale_k` gives (k, how, share) where the plate
+solved, else nothing: a field that did not solve gives no k. The scale step (`stages.scale(stars=)`,
+`stages.stars_scale`) takes it as a measurement, said "the stars (the plate solve, N stars named, ... pixels a degree
+over the object's frames), to within S", where no graticule, field of view or display fields are given; before the
+phone's record, which it checks to a tenth of the record's error. A field of view given by a person wins, as it does
+over the phone's record (the coordinator's choice 1(a), 2026-12-04, to be put to the maintainer): the stars' k is
+then kept beside it (`stars_k`), the scale step's result says "the stars give ... px/deg; the scale given is used",
+and the routes to k (`Case.k_routes`) set the given field of view, a prior, against the stars' measurement.
+
+**The angular rate.** Giving k alone would have been wrong. `run` asks the stars only where the background gave the
+object no rate (the hand-held guard, section 106): its motion in the picture is then the camera's and its own
+together, and omega = v_px / k would read the hand's turn as the object's. So the kinematics stage takes its angular
+rate from the stars too (`stages.kinematics(against_stars=)`, `stars.sky_rate`): where they judge the object MOVES or
+CANNOT TELL, omega is its rate on the sky from the plate (`path_rate`; its error with k's), and the speed bounds are
+omega times the distance; where it HOLDS STILL with them, no omega, said why ("it holds still with the stars, so no
+motion of its own across the sky was measured": the coordinator's choice 2(a)); where they did not solve, nothing
+changes. The stage keeps v_px, the band and the fits in the picture's pixels, as before; `omega_from` says where omega
+came from. The report reads it (`Case.on_the_sky`): the headline at each distance says "Against the stars, the object
+crosses the sky at about X a second." and the speeds at a distance lose "as the camera held it"; the summary's row,
+the band's last rate (`omega_last`), the value of a better measurement and the checklist's real-speed row ("the
+stars give how fast it crosses the sky") read the stage's omega in place of v_px / k.
+
+**Where neither the stars nor the background measured it** (`stages.guard_omega`, `report.Case.omega_withheld`,
+`carry_said`; IDEAS AM33; the maintainer's choice S3 of 2026-12-04: "On a hand-held guard clip with no stars, the
+headline must not give an angular speed unless it is measured against the stars or against the background"; with E26,
+the coordinator's order: "against the stars, or else against a passing blocks rate, or else no angular speed under the
+hand-held guard"). Before, a field of view given on a phone's or consumer camera's video (`Case.consumer`, the hand-held
+guard's population, section 106) made the kinematics stage's omega the picture's rate over k, the hand's turn and the
+object's together, and the headline read it as the object's: the turn across the view, each kind of object at its
+distance, the checklist's real-speed row ("Partly"), the bottom line's "With the scale, the object turns across the
+view at ...", and the admissible region drawn from it. Now `run` and `add_known` give the kinematics stage, in this
+order: the stars' rate where they gave one (this section); else the picture's rate over k as before where the
+background set the object against something -- the templates' rate against it frame by frame, or the blocks' rate
+where it passes its own check (`Case.blocks_carry`, `layers.carries`, section 146, whose `blocks_speeds` then build the
+headline's speeds on it); else no angular rate, said why. The why is GUARD_OMEGA ("nothing behind it could be measured
+against, so its motion in the picture is the camera's and its own together") where nothing behind was measured against
+(`Case.nothing_behind`, clips A and C), or GUARD_BLOCKS ("the background's rate from whole blocks of frames failed its
+own check, so ...") where whole blocks read the background across most of the track but their rate failed section
+146's check. The first gives the guard's own headline, the one it gives with no field of view. The second gives the
+rate against the blocks in pixels a second, as in 0.6.0 before a field of view, and no turn across the view; the bottom
+line says "The blocks' rate failed its own check: ... So the headline gives no speed across the view: its motion in the
+picture includes the camera's own." where section 146 says "The headline's speeds stay the ones as the camera held it."
+On a video that is not a phone's or a consumer camera's (a gimbal's: PR135, whose blocks fail the check with a field of
+view) section 146's words and speeds stand. A person's word that the camera stood still lifts the rule where the pixels
+do not disagree (section 131), read from the word itself since the kinematics stage has not yet run. Without a k
+nothing is withheld: the stage says "needs k" as before. A case file written before reads as it did.
+
+Where it touches section 146: none of its functions is changed; the rule sits before the kinematics stage, and the
+report reads its result. Section 146's speeds stand only where `blocks_speeds` gives them, which is where the rule
+keeps omega, so the two never disagree on a case: `blocks_speeds` None on a phone's video is where the rule withholds
+omega, and on any other video where the speeds stay as the camera held it. `carry_said` gains the one branch above.
+`stars.wanted` asks the stars only where the background gave the object no rate, so the stars' rate and the blocks'
+do not meet in `run`; in `at_each_distance` the stars' rate is read first. 
+
+On the phone clips (`run` on arthur, the final tree against E26's aa7dcce and against the round's base 2643de4,
+which give the same lines: jobs 84521, 84522 against 84523, 84524 and 84497, 84525), the rule moves four runs, each
+with a field of view given and nothing behind the object measured against: clips A and C with 65 degrees, and clip
+W's objects 1 and 2 with the 24.4 degrees of its earlier run. Each loses 12 report lines and gains 8. The headline
+goes from "Indeterminate, range needed. The object crossed the view at about 0.44° [1°; 0.15°; 5°] a second, as the
+camera held it. ..." to "No physical conclusion. The object moved about 8 [17; 51; 231] pixels a second ... Nothing
+behind it could be measured against, so that is the camera's motion and the object's together. Its real speed and
+size cannot be found from this video alone."; "How sure" from very low to low (the field of view no longer rests on
+anything); the checklist's real-speed row from Partly to No ("it needs the distance to the object"); the table's
+angular rate from 0.0076 [0.017; 0.0026; 0.093] rad/s to a dash with GUARD_OMEGA's words; the bottom line's "With the
+scale, the object turns across the view at ..." gives way to the paragraph on the three quantities the video does not
+give; the figure of the admissible region goes. Without a field of view (clips A, C, D; B and E, whose rates come from
+the stars) the rule moves nothing, and E26 alone moves no line on any phone clip. No phone clip reaches GUARD_BLOCKS:
+none has the blocks read across most of its track. The 15 reference files: no report line moves (`sentence_diff`
+against the coordinator's ref_base); the case files differ only by E26's 75 new layers fields (job 84519). E26's three
+objects with their fields of view (section 146's PR41, PR088 object 2 and PR135 object 1, the last failing its check
+on 3 blocks) read word for word as on aa7dcce: none is a phone's video. The four exercise pages pass (job 84520).
+`tests/test_stars.py`'s two tests (10 checks): with the rule taken out, 6 fail and the 4 controls pass (job 84518).
+
+**Measured on drawn clips first.** On drawn clips of the real sky with a known k (`m29_k.py` in the round's scratch:
+40 to 60 degrees across, raw and through x264 at CRF 28, and a zoom of 15 % over the clip; 10 seeds each), the median
+focal length over the frames came within 0.01 % of the drawn one (worst 0.04 % through x264), the stated share 0.9 to
+1.0 % (the lens's allowance dominates), and over a zoom the median within 0.001 % of the drawn median, its share 7 %.
+The test (`tests/test_stars.py`, `test_the_stars_k_goes_to_the_scale_step`): a drawn clip of Leo, 40 degrees across,
+the camera turning 3.2 degrees, a point crossing at 1.5 degrees a second, in a phone's copy, through `run`.
+
+**What moved.** On the private phone clips (`run`; before 2643de4, after this branch; the round's scratch, jobs 83321
+and 84421), the stars were named on clips B and E, and their k reached the scale step: 1,062 px a radian (18.5 px a
+degree, to within 0.3 %) over clip B's 94 object frames, 1,591 (27.8 px a degree, to within 0.2 %) over clip E's 460,
+a field of view of 62.2 degrees on both. The kinematics stage's omega became the object's rate on the sky, 0.0130 ±
+0.0002 rad/s on clip B (0.75 degrees a second) and 0.0109 ± 0.0001 on clip E (0.62). Each headline went from "No
+physical conclusion. The object moved about 22 [13] pixels a second across the picture. That is the camera's motion
+and the object's together ..." to "Indeterminate, range needed. Against the stars, the object crosses the sky at
+about 0.75° [0.62°] a second. It is 4 [5] pixels across ...", each kind of object at its distance with its least speed
+across the line of sight (a bird 61-610 m away and at least 1-8 m/s on clip B, 69-690 m and 1-8 m/s on clip E). The
+checklist's real-speed row went from No to Partly ("the stars give how fast it crosses the sky, about 0.75° a
+second; the distance to it would give the rest"); the summary gained k, the field of view and omega, and the four
+unknowns lost k; the value of a better measurement was weighed again without k; the admissible region's figure
+appeared. 28 lines out and 28 in on clip B's report, 27 and 27 on clip E's, every one listed in the round's notes;
+two of them are the stars' own lines of section 144. The summary's omega row reads "0.01 rad/s (1°/s)" for 0.75
+degrees a second, an older rounding (AM39). On clips A and C the stars had no power (at most two stars and one followed
+at once), gave no k, and no line moved; clip D asks no stars, and no line moved. The 15 reference files are no phone's
+or consumer camera's videos, so the stars never run on them: none of their 64 reports changed a line (jobs 84213 and
+84472), and no PURSUE video is in the population (section 118).
+
+## 144. The camera's turn on the sphere, with the focal length fitted, in place of a shift, turn and zoom (`stars._turn`, `_rot_fit`, `_turns`, `_rays`, `_seen`, `_misfit`, `_f_error`, `_use_turn`, `_plane`, `_on_plane`, `_turned`, `_similar`, `_plate`; `stars.field(turn=)`; IDEAS.md AM26, AM34-AM38; added 2026-12-04)
+
+**What was asked.** The amateur handoff's decision 13 (the maintainer, 2026-11-22; open question B4: "0.6.x, in the
+order 29, 24, AM26"): a camera that pans turns about its lens, and a star's place in the picture follows that turn
+through the lens's perspective. Each frame's shift, turn and zoom of the picture (section 104) follows it over a few
+degrees only. Over clip E's 21-degree pan the rest bent the field like a lens, and the lens's term took it (k1
+-0.129). The rotation model was asked for, with the focal length fitted, so that a long pan does not leave its
+curvature in the lens's term, and so that the stars themselves give k.
+
+**The model.** Each frame has a turn A (a rotation from the sky to the camera) and a zoom m; the star map is the stars'
+directions S; one focal length f, pixels a radian at the picture's centre in the part's first fitted frame, holds for
+the whole field. A star falls at o + f m (x/z, y/z), with (x, y, z) = A S, before the lens's term (as `platesolve.Pose`
+draws it). For a given f and k1, `_rot_fit` makes the map and the frames' turns and zooms from each other: each
+frame's turn by the least-squares rotation of its rays onto the stars' directions (the SVD of their sum of products,
+`_turns`), its zoom by least squares on the picture, each star's direction as the mean of its rays carried onto the
+sky, the first fitted frame the gauge (its turn the identity, its zoom one), until no predicted place moves by a
+thousandth of a pixel (200 rounds at most). It starts from the shifts, turns and zooms (the plane of the sky made the
+first frame's picture), and each f tried starts from the last one's answer.
+
+**The focal length, and the lens's term beside it** (`_turn`). f is found over 0.4 to 20 picture widths (about 3 to
+100 degrees across) by golden section on log f with no lens term, then f and k1 together by Nelder-Mead: a barrel
+lens and a longer focal length bend the field alike, and fitted one after the other they stall in the valley between
+them (a 30-degree pan drawn with k1 0.03 came back at f +14.7 % and k1 0.0035). The misses are measured in the
+picture's own pixels (`_misfit`): a miss measured after the lens's term is taken out would let a pincushion term, which
+shrinks the picture's edges, lower the misfit by itself (5-degree pans drawn with no lens came back at f +1.5 to
++3.3 %, a k1 of -0.003 to -0.006 kept). The lens's term is kept where it lowers the misfit by DIST_CHI2 (10.83, 1 in
+1,000 for one term) inside +-K1_REACH. f is kept where (1) the camera turned F_TURN (3 degrees) or more, read from the
+shifts at a focal length of one picture width; (2) the misfit at f falls by DIST_CHI2 below the same fit at F_FAR (200
+picture widths), where a turn is a shift, turn and zoom (the nested fit); (3) f is not at the end of the range; (4)
+its error, from the misfit's curvature (a rise by the misfit's own scatter is one error; with k1 free beside it, the
+2 x 2 curvature's inverse), is at most F_ERR_MAX (2 %, a judgement call, to be calibrated); and (5) the stars' own
+drift against each other (section 104's test of the lens's term) is no larger with it than with the shifts, turns
+and zooms (`_turned`). Kept, the tracks are measured on the plane of the sky: an equidistant map about the part's
+mean axis, f pixels a radian (`_plane`), each point fitted without itself by its frame's turn made again without it
+(`place_without`). They are the tracks the shifts, turns and zooms linked, not linked again: the link's reach is three
+times the frames' fit misses (section 104), the turn's misses are smaller, and linked again clip E's point broke at its
+fast pan, its next two pieces refused by 0.08 and 0.16 px, so it was followed 212 frames in place of 460. The frames'
+shifts, turns and zooms onto that plane are kept for the figure and the plate solve; the zoom said is the turn's own
+(the plane's stretch away from its axis read as a zoom of up to 11 %), and the lens's term is the one under the turn.
+
+**k from the stars themselves: said, not used.** The turn's focal length is k measured from the stars' own motion,
+and on drawn pans it is right to a fraction of a percent. On the clips it was not. Over the frames the plate solve
+placed (`plate.turn_against_plate`), it came to 952.6 px a radian on clip B against the named stars' 1,062.0 (-10.3 %,
+40 times the two errors together), and on clip E to 1,545.5 against 1,592.3 (-2.9 %, 18 times), with stated errors of
+0.17 and 0.10 %. Each
+time its lens term came out higher than the plate's (+0.017 against -0.019 on clip B, -0.007 against -0.026 on clip
+E): a shorter focal length and a weaker barrel bend a pan's field alike, and the plate solve, which knows the stars'
+true angles, tells them apart where the stars' motion alone does not. A picture read row by row during a pan (AM29)
+is another candidate. On clip F, three tracks drifting 6 px/s against each other, it came "to within 0.01 %" with
+nothing to check it (AM36), before the turn was kept to fields with power. On clip G, 27 degrees over 21 parts, the
+keep rule sits on a knife edge: on merlin (job 84470) f came to 3,520.7 with a misfit that did not rise on both sides
+of it, so its error was not measured (said so, and None in the fields, not an infinity in the JSON) and the turn was
+refused; on arthur at the final tree (job 84526) f came to 3,527.0 "to within 0.00 %", the turn was kept, and over the
+frames placed its f was 3,669.4 against the named stars' 2,597.9 (+41.2 %, 48 times their errors). None of the code
+between the two runs touches the misfit (the words, the power gate, an infinity's storage); merlin's run of the final
+tree is job 84625. A stated error that small, beside a disagreement that large, is AM36: the misfit's curvature is
+not scaled by how well the model fits. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the stars are
+named) and uses it as k nowhere: k from the stars is the plate solve's (section 143). Using it is AM38, a decision
+for the maintainer.
+
+**Measured on drawn pans first** (`m26_pan.py` in the round's scratch; 640 x 360, 50 degrees across, f 686.2 px a
+radian, 100 frames at 25 a second, a mover at 1.5 degrees a second, three seeds each; jobs 83505 and 83639):
+
+| drawn pan | lens drawn | shift, turn and zoom: k1 kept | its stars' drift (px/s) | turn on the sphere: f against the drawn | its stated error | k1 | stars' drift (px/s) | the mover (deg/s, drawn 1.5) |
+|---|---|---|---|---|---|---|---|---|
+| 5 degrees | none | -0.086 to -0.087 | 0.15-0.16 | -0.09 to +0.05 % | 0.08-0.14 % | none kept | 0.011-0.013 | 1.4992-1.5015 |
+| 10 degrees | none | -0.087 to -0.089 | 0.28-0.31 | -0.08 to +0.11 % | 0.04-0.08 % | none kept | 0.013-0.015 | 1.4980-1.5010 |
+| 20 degrees | none | -0.082 to -0.089 | 0.54-0.59 | -0.01 to +0.08 % | 0.03-0.05 % | none kept | 0.014-0.017 | 1.4988-1.5002 |
+| 30 degrees | none | -0.078 to -0.087 | 0.71-0.78 | -0.01 to +0.07 % | 0.02-0.05 % | none kept | 0.016-0.027 | 1.4989-1.5006 |
+| 5 degrees | k1 0.03 | -0.064 to -0.065 | 0.15-0.16 | 0.00 to +0.60 % | 0.34-0.64 % | 0.0289-0.0301 | 0.012-0.014 | 1.4909-1.5001 |
+| 10 degrees | k1 0.03 | -0.064 to -0.066 | 0.29-0.31 | -0.12 to +0.04 % | 0.19-0.32 % | 0.0301-0.0304 | 0.014-0.020 | 1.4993-1.5016 |
+| 20 degrees | k1 0.03 | -0.064 to -0.068 | 0.50-0.54 | -0.05 to +0.09 % | 0.12-0.19 % | 0.0298-0.0302 | 0.014-0.017 | 1.4987-1.5007 |
+| 30 degrees | k1 0.03 | -0.063 to -0.068 | 0.66-0.73 | -0.11 to +0.22 % | 0.09-0.16 % | 0.0295-0.0302 | 0.014-0.020 | 1.4968-1.5019 |
+| 20 degrees, 30 across | none | -0.016 to -0.023 | 0.37-0.54 | +0.10 to +0.42 % | 0.25-0.51 % | none kept | 0.023-0.026 | 1.4944-1.4984 |
+| 20 degrees, x264 CRF 28 | none | 0 or -0.100 | 1.7-10 | refused on two (f at the end of its range; no drop), +41 % on one | 2.7 % | -- | 1.5 | 1.10 |
+
+The shifts, turns and zooms keep a lens term on every pan of a 50-degree field, of the same size at 5 degrees as at
+30: a gnomonic picture 50 degrees across stretches its edges by 1/cos^2 of 25 degrees, 1.22, so every pan carries
+its edge stars a fifth faster than its middle ones, and the lens's term is the only term that can bend the field.
+The stated error covered 26 of the 27 raw pans within twice itself (the worst 2.7 times; AM36). Through x264 at CRF 28
+the star field itself breaks at 5 degrees a second, under either model (AM37); the 41 % focal length came with a 2.7 %
+error, and F_ERR_MAX (2 %) now refuses it. With the turn taken out (`field(turn=False)`), `tests/test_sky.py`'s pan
+keeps k1 -0.089 and the stars drift 0.54 px/s, against 0.014 with it.
+
+**Then the clips** (the `stars` command, before 2643de4 and after this branch, both on merlin: jobs 84000 and 84397,
+84398, 84470; `run` on arthur: 83321 and 84421, 84471):
+
+| clip | the turn on the sphere | f over the frames placed: the turn, the named stars | the lens's term: before, under the turn, the plate's | the stars' drift (px/s): before, after | the object |
+|---|---|---|---|---|---|
+| B (frames 188-662) | kept: 11.9 degrees, f 949.4 px a radian (68.0 degrees across), stated 0.17 % | 952.6, 1,062.0 (-10.3 %) | -0.15, not kept (the end of its range); +0.017; -0.019 | 0.80, 0.33 (wander 2.05, 0.86) | CANNOT TELL before and after: 1, then 2, of its 34 stars as fast; on the sky 0.7474 ± 0.0087 degrees a second both |
+| E (frames 1-951) | kept: 18.3 degrees, f 1,539.4 (63.9 across), stated 0.10 % | 1,545.5, 1,592.3 (-2.9 %) | -0.129, kept; -0.007; -0.026 | 0.34, 0.14 (wander 1.13, 0.49) | MOVES before and after: 116, then 184, times its error; against the stars 0.6177 ± 0.0053, then 0.6147 ± 0.0033 degrees a second; on the sky 0.6263 ± 0.0033 both |
+| F (whole clip) | not tried: no power (at most 2 stars followed at once) | -- | -0.15, not kept; --; -- (not solved) | 7.55, 7.55 | NO POWER both |
+| G (whole clip, 21 parts) | merlin: refused, f 3,520.7 px a radian (30.5 across), its error not measured (the misfit does not rise on both sides of f); arthur, final tree: kept, f 3,527.0, stated 0.00 % | arthur: 3,669.4, 2,597.9 (+41.2 %) | -0.15, not kept; merlin -0.071, not used, arthur -0.0708, used; -0.018, not kept | 1.70, merlin 1.70, arthur 1.23 | merlin: the same 5 of 381 tracks named as moving; arthur: 5 of 379, one of them another track (21300 in, 70012 out) |
+| A, C (`run`) | not tried: no power (at most 2 and 1 stars followed at once) | -- | none kept; --; -- | unchanged | NO POWER both |
+
+Clip E's kept k1 of -0.129 was its 21-degree turn, as the maintainer's decision 13 supposed: under the turn its lens
+term is -0.007, against the plate's -0.026. In `run` (clip E's frames 1-606, clip B's 188-662) the turn's f came to
+1,551.7 against 1,591.4 (-2.5 %) and 954.9 against 1,062.0 (-10.1 %).
+
+**What moves.** Where the turn is kept (a field with the power to judge a point, a turn of 3 degrees or more, f
+measured): the lens's term (now the one under the turn), the frames' fit misses (1.3-1.4 px to 0.85-0.92), the stars'
+drift against each other (2.4 to 2.9 times less on clips B and E), the zoom said (the turn's own), no roll said, and
+everything measured against the stars: the object's rate in the plane's pixels and its error, the stars' wander and the
+bound the object is held to, so the verdict's margins (clip E 116 to 184 times its error; clip B 1 to 2 of its 34 stars
+as fast, CANNOT TELL either way). The plate solve's reference k moves with the plane (clip B 18.66 to 18.10 pixels a
+degree at its frame), and with it the object's rate in degrees against the stars (clip B 0.82 to 0.73). What does not
+move: the tracks (the same links), the object's rate on the sky from the named stars' own frames (`path_rate`), and k
+given to the scale step (section 143). In the case reports of clips B and E, two lines of the stars stage move: their
+drift ("about 0.84 pixels a second" to 0.34 on clip B, 0.47 to 0.16 on clip E) and the object against them (clip B
+"about 15 pixels a second, give or take 0.66 (0.82 degrees a second, give or take 0.035) ... the stars' own wander,
+about 2.1 pixels a second. 1 of the 34 stars ..." to "about 13 ..., give or take 0.6 (0.73 ..., 0.033) ... about 0.86
+pixels a second. 2 of the 34 stars ..."; clip E "give or take 0.15 (0.62 degrees a second, give or take 0.0054) ...
+113 times its own error" to "give or take 0.094 (0.61 ..., 0.0034) ... 182 times"). The stage runs 1.1 to 1.4 times
+as long where the turn is fitted (the `stars` command on merlin: clip B 241 to 270 s, clip E 1,363 to 1,870 s).
+
 ## 145. An approach's time to contact from the object's own picture on each frame (`approach.tau_own`, `approach.own_sizes`, `approach.scale_at`, `approach.reference`, `approach.axes`, `approach.block_err`, `camera.template_check`, `camera.own_tau`, `stages.link_dark`, `report.tau_source`; IDEAS.md TC1-TC9; added 2026-12-04)
 
 **What it answers.** Section 120 tells a template link's growth as the camera's zoom or the object's own. Where it is

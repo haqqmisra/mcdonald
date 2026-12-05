@@ -46,6 +46,49 @@ The object's own picture is within 10 % on 79 %, and within two of its errors on
 outline's shape to hold, as an approach's does. Its error now allows for misses that run on from frame to frame. Of
 1,070 drawn bodies that did not approach, none was said to. No reference report changes, because none of them follows
 an object by its own picture.
+### The stars' scale and the object's rate on the sky, in the report (B4 29; method section 143)
+
+`run` asks the stars on a phone's night video where nothing behind the object was followed. Where the plate solve
+names them, the scale step now takes their k, the pixels a radian. It says so: "the stars (the plate solve, N stars
+named, ...), to within S". The kinematics stage now takes the object's rate across the sky against the stars as its
+angular rate. Its rate in the picture over k would include the camera's own turn. Where it holds still with the
+stars, the stage gives no rate and says why. The headline then says "Against the stars, the object crosses the sky
+at about X a second." Its speeds at a distance no longer say "as the camera held it". A field of view given by a
+person still wins, and the routes to k set the stars' k beside it. Report-changer: on two phone videos whose stars
+were named, the headline goes from "No physical conclusion" to "Indeterminate, range needed". It gives the object's
+rate across the sky, 0.75 and 0.62 degrees a second, and each kind of object at its distance. The 15 reference case
+files do not change.
+
+### No angular speed on a hand-held video with nothing to measure it against (AM33; method section 143)
+
+On a phone's video, the object's motion in the picture is the hand's and its own together. Before, a field of view
+given there turned that motion into an angular speed. The headline read it as the object's: "The object crossed the
+view at about 0.44° a second." Now the report gives an angular speed there only where it was measured against the
+stars, or against the background. Against the background means frame by frame, or from whole blocks of frames whose
+rate passes its own check (the entry on the blocks' rate, below). Elsewhere it gives none, and says why. Where
+nothing behind the object was followed, the headline is the one it gives with no field of view. Where the blocks'
+rate failed its check, the headline gives the object's rate against the background in pixels a second. The bottom
+line then says: "So the headline gives no speed across the view: its motion in the picture includes the camera's
+own." Where a person says the camera stood still, the speed is given as before. Videos from other cameras do not
+change. Report-changer: four runs of phone videos with a field of view given,
+nothing behind the object measured against. The headline goes from "Indeterminate, range needed. The object crossed
+the view at about 0.44° [1°; 0.15°; 5°] a second, as the camera held it." to "No physical conclusion. The object
+moved about 8 [17; 51; 231] pixels a second across the picture." The checklist's row on its real speed goes from
+Partly to No. The angular rate in the table becomes a dash, with why. Without a field of view nothing changes, and
+the 15 reference case files do not change.
+
+### The camera's turn on the sphere, with the focal length fitted (AM26; method section 144)
+
+`stars` now fits each frame's turn about the lens, and one focal length for the whole field. It tries this only where
+five stars or more are followed at once, enough to judge a point. It keeps the fit where the camera turned 3 degrees
+or more and the focal length comes back within 2 %. Before, each frame's shift, turn and
+zoom of the picture left a pan's curvature in the lens's term. On drawn pans of 5 to 30 degrees, 50 degrees across,
+it kept a lens term of -0.06 to -0.09 that was never drawn. The turn gives the focal length within 0.6 % and the
+lens's term within 0.001. The stars then drift 10 to 50 times less against each other. The turn's focal length is
+said but not used as k: on one phone video it missed the named stars' k by 10 %. Report-changer: on the same two
+videos, two lines about the stars change. They drift two to three times less against each other, and one object
+moves 182 times its error in place of 113. The verdicts, k and the headline stay the same. The 15 reference case
+files do not change.
 - **With a field of view, the headline's speeds are built on the rate against the background, where that rate passes
   a check of its own** (`layers.carries`, `report.Case.blocks_speeds`; method section 146; IDEAS.md SP1-SP9; open
   question E26, the maintainer's choice (a) of 2026-11-29). Since 0.6.0 the report gives an object's rate against the
