@@ -18641,7 +18641,8 @@ together, and omega = v_px / k would read the hand's turn as the object's. So th
 rate from the stars too (`stages.kinematics(against_stars=)`, `stars.sky_rate`): where they judge the object MOVES or
 CANNOT TELL, omega is its rate on the sky from the plate (`path_rate`; its error with k's), and the speed bounds are
 omega times the distance; where it HOLDS STILL with them, no omega, said why ("it holds still with the stars, so no
-motion of its own across the sky was measured": the coordinator's choice 2(a)); where they did not solve, nothing
+motion of its own across the sky was measured": the coordinator's choice 2(a), the maintainer's S2 of 2026-12-04; an
+upper bound on its motion there is AM34, a 0.7 idea by the maintainer's word of 2026-12-05); where they did not solve, nothing
 changes. The stage keeps v_px, the band and the fits in the picture's pixels, as before; `omega_from` says where omega
 came from. The report reads it (`Case.on_the_sky`): the headline at each distance says "Against the stars, the object
 crosses the sky at about X a second." and the speeds at a distance lose "as the camera held it"; the summary's row,
@@ -18699,6 +18700,23 @@ objects with their fields of view (section 146's PR41, PR088 object 2 and PR135 
 on 3 blocks) read word for word as on aa7dcce: none is a phone's video. The four exercise pages pass (job 84520).
 `tests/test_stars.py`'s two tests (10 checks): with the rule taken out, 6 fail and the 4 controls pass (job 84518).
 
+**Omega said to two figures** (`report._omega_row`, `report._deg`; IDEAS AM39; the maintainer, 2026-12-05: "in
+0.6.2"). The table of variables gave omega from 0.01 to 0.1 rad/s with two decimals and whole degrees, so clip B's
+0.75 degrees a second against the stars read "0.01 rad/s (1°/s)", and the checklist's real-speed row gave whole
+degrees, so clip A's 0.44 degrees a second with a field of view read "about 0° a second". Both now go through `_deg`
+(whole degrees from one degree a second up, two figures under it, as the headline has since 2026-11-01), and the
+table's radians to two figures (two decimals from 0.1 rad/s up, as before; under 0.01, as before); section 146's
+ω_bg row, which had the same form already, shares the function. A report-changer where a k is known: the table's
+row moves for omega from 0.01 to 0.1 rad/s (0.57 to 5.7 degrees a second), the checklist's for omega under one degree
+a second where a field of view gives it (not the stars' rate, nor the blocks', which had two figures). Measured (jobs 84652-84656, the tree before it, w15, against
+the tree with it): the 15 reference files' reports move no line (sentence_diff against ref_base and against w15's
+reruns; compare_ref finds only section 146's 75 layers fields); with section 146's fields of view, PR135 object 1's
+checklist row goes from "the field of view gives how fast it crosses the view, about 0° a second; ..." to "... about
+0.024° a second; ...", and PR41 and PR088 object 2, whose rows are the blocks', move nothing; on the phone clips the
+table's row on clips B and E goes from "**0.01 rad/s (1°/s)**" to "**0.013 rad/s (0.75°/s)**" and "**0.011 rad/s
+(0.62°/s)**", and clips A, C and W with a field of view move nothing, since this section's rule already gives them no
+omega. The four exercise pages pass. `tests/test_stars.py`'s check (3 checks): with the change taken out, 2 fail.
+
 **Measured on drawn clips first.** On drawn clips of the real sky with a known k (`m29_k.py` in the round's scratch:
 40 to 60 degrees across, raw and through x264 at CRF 28, and a zoom of 15 % over the clip; 10 seeds each), the median
 focal length over the frames came within 0.01 % of the drawn one (worst 0.04 % through x264), the stated share 0.9 to
@@ -18719,8 +18737,8 @@ checklist's real-speed row went from No to Partly ("the stars give how fast it c
 second; the distance to it would give the rest"); the summary gained k, the field of view and omega, and the four
 unknowns lost k; the value of a better measurement was weighed again without k; the admissible region's figure
 appeared. 28 lines out and 28 in on clip B's report, 27 and 27 on clip E's, every one listed in the round's notes;
-two of them are the stars' own lines of section 144. The summary's omega row reads "0.01 rad/s (1°/s)" for 0.75
-degrees a second, an older rounding (AM39). On clips A and C the stars had no power (at most two stars and one followed
+two of them are the stars' own lines of section 144. The summary's omega row read "0.01 rad/s (1°/s)" for 0.75
+degrees a second, an older rounding (AM39, since fixed: below). On clips A and C the stars had no power (at most two stars and one followed
 at once), gave no k, and no line moved; clip D asks no stars, and no line moved. The 15 reference files are no phone's
 or consumer camera's videos, so the stars never run on them: none of their 64 reports changed a line (jobs 84213 and
 84472), and no PURSUE video is in the population (section 118).
@@ -18780,10 +18798,13 @@ of it, so its error was not measured (said so, and None in the fields, not an in
 refused; on arthur at the final tree (job 84526) f came to 3,527.0 "to within 0.00 %", the turn was kept, and over the
 frames placed its f was 3,669.4 against the named stars' 2,597.9 (+41.2 %, 48 times their errors). None of the code
 between the two runs touches the misfit (the words, the power gate, an infinity's storage); merlin's run of the final
-tree is job 84625. A stated error that small, beside a disagreement that large, is AM36: the misfit's curvature is
-not scaled by how well the model fits. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the stars are
-named) and uses it as k nowhere: k from the stars is the plate solve's (section 143). Using it is AM38, a decision
-for the maintainer.
+tree, job 84625, refused it again with the same 3,520.7 and no error measured: the machine decides, through the
+floating point of two different CPUs (arthur's AVX2 and merlin's older x86-64), not the code. A stated error that small,
+beside a disagreement that large, is AM36: the misfit's curvature is not scaled by how well the model fits. The
+maintainer's choice (c) of 2026-12-05: the error stays as built in 0.6.2, and in 0.7 it is scaled by the misfit per
+degree of freedom and calibrated on a null. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the
+stars are named) and uses it as k nowhere: k from the stars is the plate solve's (section 143). That is the
+maintainer's choice (a) of 2026-12-05 on AM38: the turn's f is never used as k.
 
 **Measured on drawn pans first** (`m26_pan.py` in the round's scratch; 640 x 360, 50 degrees across, f 686.2 px a
 radian, 100 frames at 25 a second, a mover at 1.5 degrees a second, three seeds each; jobs 83505 and 83639):

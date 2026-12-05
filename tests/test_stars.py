@@ -685,6 +685,36 @@ def test_a_hand_held_clip_whose_blocks_fail_their_check_gives_no_angular_speed()
           "a case file from before the check: as 0.6.0 read it", o.conclusion()[1][:90])
 
 
+def test_the_angular_rate_is_said_to_two_figures():
+    """AM39 (the maintainer, 2026-12-05: "in 0.6.2"; method section 143): the table of variables' angular rate and the
+    checklist's real-speed row say omega through `report._deg` -- whole degrees from one degree a second up, two figures
+    under it -- and the table's radians to two figures. Before, a rate of 0.01 to 0.1 rad/s read with two decimals and
+    whole degrees (clip B's 0.75 degrees a second against the stars as "0.01 rad/s (1°/s)"), and the checklist said
+    whole degrees ("about 0° a second" on clip A with a field of view given, 0.44). With the change taken out, the first
+    two checks fail."""
+    print("\nstars: the angular rate said to two figures (AM39)")
+    from mcdonald import report
+
+    def case(om):
+        c = report.Case("t", "/tmp/x.mp4")
+        c.clip = dict(width=1280, height=720, fps=30.0)
+        c.add("track", {"frames": 300}, fields=dict(frames=300, first=1, last=300, object_size_px=9.0))
+        report.Found("scale", {"k": "1000 px/rad"}, fields=dict(k_px_per_rad=1000.0, fov_deg=65.0)).into(c)
+        report.Found("kinematics", {"v_px": f"{om * 1000:.1f} px/s"}, fields=dict(v_px_per_s=om * 1000.0, omega_rad_per_s=om)).into(c)
+        return c
+
+    def row(c):
+        return next(r[2] for r in c.summary() if r[0] == "angular rate")
+
+    said = {om: row(case(om)) for om in (0.0076, 0.0130, 0.0174, 0.0925, 0.2)}
+    check(said[0.0130] == "0.013 rad/s (0.74°/s)" and said[0.0174] == "0.017 rad/s (1°/s)" and said[0.0925] == "0.092 rad/s (5°/s)",
+          "the table: a rate from 0.01 to 0.1 rad/s to two figures, its degrees through _deg (not \"0.01 rad/s (1°/s)\")", str(said))
+    real = {r["key"]: r for r in case(0.0076).checklist()}["real"]["said"]
+    check("about 0.44° a second" in real, "the checklist's real-speed row: about 0.44° a second, not about 0°", real[:110])
+    check(said[0.0076] == "0.0076 rad/s (0.44°/s)" and said[0.2] == "0.20 rad/s (11°/s)",
+          "under 0.01 and from 0.1 rad/s up, as before", f"{said[0.0076]}; {said[0.2]}")
+
+
 def main():
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
