@@ -18181,7 +18181,7 @@ What holds it:
   cancelled there could so have waited with no end, not just for the copy. test_capture's two checks failed: `record`
   came back 6.5 s after the stop and the part file went on growing (786,432 bytes, then 1,572,864 1.5 s later), and
   `_run` came back after 19.6 s of its 20, with all 600 frames. Run 160 (582f2a1), the same build without the limit, was
-  still in its suites over half an hour later. With `end` (run 161, f3486f1) all passed: the sound back in 0.06 s,
-  `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71 frames. `record` came back
-  1.1 s after the stop with no file left: one second of recording had not yet reached the disk, so it was "nothing was
-  recorded", and no file grew.
+  still in its suites two hours on, where run 161's took 2.5 minutes. With `end` (run 161, f3486f1) all passed: the
+  sound back in 0.06 s, `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71
+  frames. `record` came back 1.1 s after the stop with no file left: one second of recording had not yet reached the
+  disk, so it was "nothing was recorded", and no file grew.
