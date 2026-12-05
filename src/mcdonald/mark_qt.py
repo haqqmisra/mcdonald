@@ -1850,6 +1850,22 @@ HOW_TIPS = {"proposed": "the computer proposed this mark, and it was taken",
 ANYTIME = {"open_clip", "open_id", "quit", "first_run", "keys", "about", "check_update", "advanced", "preferences", "record"}
 PAGE_OK = {"whole_video", "open_marks", "save", "save_to", "start_over", "report", "folder", "several", "auto", "find", "measure",
            "sound"}
+# Seconds the window waits, as a video goes or the window closes, for a link's thread to end once told to stop: it
+# stops within a frame of following, or as the track strip it is writing is finished (method, "The window's close").
+# One that is still building the picture's masks, which does not look at the stop, is left running past this.
+LINK_WAIT = 5.0
+
+
+def remove_folder(tmp):
+    """The window's own temporary folder (a TemporaryDirectory) removed, as a video goes or the window closes -- or
+    left, where it cannot be. On Windows a file that is open cannot be deleted (WinError 32, a PermissionError): one
+    a link's thread is still writing, or one a virus scanner or an image viewer has open. Windows CI run 170
+    (2026-12-05) failed there: the window's close raised out of closeEvent. Closing must not fail for a folder, so
+    what is left stays for the system's own cleaning of its temporary folder (Storage Sense, systemd-tmpfiles)."""
+    try:
+        tmp.cleanup()
+    except OSError:
+        pass
 
 
 class QtMarker(QtWidgets.QMainWindow):
@@ -1942,6 +1958,7 @@ class QtMarker(QtWidgets.QMainWindow):
         # after one more mark runs the detector only on frames it has not seen at that scale
         self.links, self._link_marks, self._link_paths, self._link_said = {}, {}, {}, {}
         self._link_thread, self._link_stop, self._link_busy = None, threading.Event(), False
+        self._link_jobs = []         # (thread, its stop) of each link whose thread may still run: all are ended as a video goes
         self._link_cache, self.track_strip, self._snap_wait = {}, None, None
         self._strips, self.track_ok, self._link_now = None, None, None     # the last strips made; the answer to them; the link's last report
         self._follow_parts, self._follow_part = [], 0     # the bars of a follow, and which is under way: for step 2's jewels
@@ -1982,7 +1999,8 @@ class QtMarker(QtWidgets.QMainWindow):
         self._undo.clear()
         self.store = FrameStore(clip)
         self.store.arrived.connect(self._frame_arrived)
-        self._tmp = tempfile.TemporaryDirectory(prefix="mcdonald-")    # the track strips on their way to the screen
+        # the track strips on their way to the screen; `remove_folder` removes it, and leaves what cannot go
+        self._tmp = tempfile.TemporaryDirectory(prefix="mcdonald-", ignore_cleanup_errors=True)
         self._build_video()
         self.sound.check()
         self.stack.addWidget(self.split)
@@ -2028,6 +2046,8 @@ class QtMarker(QtWidgets.QMainWindow):
         if self.redact_card is not None:              # a copy being written: stopped, and what it wrote removed
             self.redact_card.stop(wait=5.0)
         self._cand_wait.stop()
+        for _, stop in self._link_jobs:              # every link's thread: told now, waited for before the folder goes
+            stop.set()
         self._link_stop.set()
         self.auto.reset()
         for panel in (self.measure_panel, self.several_panel):
@@ -2047,8 +2067,20 @@ class QtMarker(QtWidgets.QMainWindow):
             except (RuntimeError, TypeError):
                 pass
             self.store.close()
+        self._end_links()                             # a track strip half written is finished before its folder goes
         if self._tmp is not None:
-            self._tmp.cleanup()
+            remove_folder(self._tmp)
+
+    def _end_links(self, most=LINK_WAIT):
+        """Every link's thread, told to stop, waited for: `most` seconds at most in all. After following, a link's
+        thread writes its track strips into the window's folder, and on Windows the folder cannot be removed while
+        one is being written (CI run 170, 2026-12-05). True if none is left running."""
+        end = time.monotonic() + most
+        for t, stop in self._link_jobs:
+            stop.set()
+            t.join(max(0.0, end - time.monotonic()))
+        self._link_jobs = [(t, stop) for t, stop in self._link_jobs if t.is_alive()]
+        return not self._link_jobs
 
     def _place_window(self):
         """Where the window was closed last time, at that size, with the panel as it was; the first
@@ -3276,6 +3308,7 @@ class QtMarker(QtWidgets.QMainWindow):
         auto = self.auto_box.isChecked()
         size, dark = (None, None) if auto else (float(self.size_box.value()), self.dark_box.isChecked())
         building, stop, marks = self._masks is None, self._link_stop, dict(self._link_marks)
+        clip, folder = self.clip, self._tmp.name      # the thread's own: a video opened meanwhile is not its
         # its bars: the picture's parts that never change, where they are not made yet; then for each thing marked the
         # spot size, unless it was given, and the following
         self._follow_parts = ([("masks", None)] if building else []) + [
@@ -3289,7 +3322,7 @@ class QtMarker(QtWidgets.QMainWindow):
                     self.link_progress.emit(order[0], autolink.Link("masks", MASKS))
                 for ci in order:
                     last = None
-                    for last in autolink.link_from_marks(self.clip, marks[ci], masks=self._static_masks(), size=size,
+                    for last in autolink.link_from_marks(clip, marks[ci], masks=self._static_masks(), size=size,
                                                          dark=dark, stop=stop.is_set, cache=self._link_cache):
                         self.link_progress.emit(ci, last)
                     if last is not None and last.track:
@@ -3302,14 +3335,17 @@ class QtMarker(QtWidgets.QMainWindow):
             strips = []
             try:
                 for ci, last in done:                # after 'finished': 'l' pressed meanwhile starts a new link
-                    path = os.path.join(self._tmp.name, f"track_strip_{CLASSES[ci]}.png")
-                    strips.append((ci, path, vf.track_strip(self.clip, last.track, path)))
+                    if stop.is_set():                # stopped (the video going, the window closing): none is shown, none made
+                        return
+                    path = os.path.join(folder, f"track_strip_{CLASSES[ci]}.png")
+                    strips.append((ci, path, vf.track_strip(clip, last.track, path)))
             except OSError:                          # the window closed under us and took the directory with it
                 return
             if strips and not stop.is_set():
                 self.strip_ready.emit(strips)
         self._link_thread = threading.Thread(target=job, daemon=True, name="mcdonald-link")
         self._link_thread.start()
+        self._link_jobs = [(t, s) for t, s in self._link_jobs if t.is_alive()] + [(self._link_thread, stop)]
         self._say_link_button()
 
     def _draw_link_path(self, ci):
