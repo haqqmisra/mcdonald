@@ -1,0 +1,120 @@
+{
+ "env": {
+  "python": "3.12.10",
+  "platform": "macOS-26.7.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpu_count": 3,
+  "affinity": null,
+  "load": [
+   12.00927734375,
+   22.8515625,
+   13.716796875
+  ],
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "atomic": true,
+  "queue": [],
+  "sleep3ms_p50_90_99_max": [
+   15.0,
+   16.5,
+   40.1,
+   42.8
+  ],
+  "machdep.cpu.brand_string": "Apple M1 (Virtual)",
+  "hw.ncpu": "3",
+  "hw.perflevel0.logicalcpu": "3",
+  "hw.perflevel1.logicalcpu": "",
+  "kern.timer.coalescing_enabled": "1",
+  "kern.timer_coalesce_bg_scale": "-5",
+  "hw.cpufrequency": "",
+  "taskinfo": "PID NI PRI COMMAND\n 6370 -10  20 /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -u tools/diag_macpreview.py out/diag2 5 1 3 record,fps4",
+  "hogs": 3,
+  "sleep3ms_after": [
+   18.0,
+   27.0,
+   28.0,
+   28.7
+  ]
+ },
+ "rows": [
+  {
+   "variant": "record",
+   "k": 0,
+   "wall_s": 6.25,
+   "cores": 0.28,
+   "file_frames": 92,
+   "gaps": 0,
+   "seconds": 3.067,
+   "seen": 92,
+   "span_s": 5.39,
+   "rate": 16.9,
+   "step_ms_p10_50_90": [
+    10.9,
+    34.2,
+    138.7
+   ],
+   "look_ms_p50_90_99_max": [
+    12.1,
+    25.3,
+    30.7,
+    33.5
+   ],
+   "looks": 442,
+   "mtime_step_ms_p10_50_90": [
+    8.9,
+    34.0,
+    138.5
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    0.9,
+    8.2,
+    18.7
+   ],
+   "inodes": 92,
+   "hogs": 3
+  },
+  {
+   "variant": "fps4",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.57,
+   "cores": 0.14,
+   "speed_last": "0.878x",
+   "speeds": [
+    "0.764x",
+    "0.836x",
+    "0.848x",
+    "0.878x"
+   ],
+   "frame_last": "158",
+   "bench": [],
+   "said": [],
+   "seen": 21,
+   "span_s": 4.95,
+   "rate": 4.0,
+   "step_ms_p10_50_90": [
+    206.8,
+    246.2,
+    305.1
+   ],
+   "look_ms_p50_90_99_max": [
+    16.1,
+    27.1,
+    30.2,
+    31.9
+   ],
+   "looks": 331,
+   "mtime_step_ms_p10_50_90": [
+    197.0,
+    253.0,
+    311.4
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    3.1,
+    8.1,
+    21.4
+   ],
+   "inodes": 21,
+   "hogs": 3
+  }
+ ]
+}

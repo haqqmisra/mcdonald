@@ -1,0 +1,25 @@
+12314  AMPArtworkAgent  0.0  00:00.06 2   1   49     3841K 0B   3008K 12314 1    sleeping  0[0]  0.00000 0.00000    501 1759   126 202     84      1297   547     221   48      0     0.0   0      0      0      runner         N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 580 total, 3 running, 577 sleeping, 1863 threads 
+2026/12/05 18:13:17
+Load Avg: 2.26, 12.22, 13.62 
+CPU usage: 28.30% user, 9.16% sys, 62.53% idle 
+SharedLibs: 523M resident, 150M data, 134M linkedit.
+MemRegions: 42 total, 1248K resident, 170M private, 300M shared.
+PhysMem: 4823M used (920M wired, 648M compressor), 2332M unused.
+VM: 235T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 184255/257M in, 14352/2617K out.
+Disks: 376723/8179M read, 150978/7880M written.
+
+PID    COMMAND          %CPU TIME     #TH   #WQ #PORTS MEM    PURG  CMPRS  PGRP  PPID STATE    BOOSTS   %CPU_ME  %CPU_OTHRS UID FAULTS  COW MSGSENT  MSGRECV  SYSBSD   SYSMACH  CSW      PAGEINS IDLEW  POWER INSTRS CYCLES JETPRI USER           #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+511    mds_stores       60.0 02:11.12 10/1  8/1 123    20M    0B    9696K  511   1    running  *0[1]    0.00000  59.63703   308 495031+ 262 21870    18243+   2195885+ 73352+   365312+  180108+ 773+   60.2  0      0      40     _mds_stores    N/A    N/A   N/A   N/A   N/A   N/A  
+161    WindowServer     11.2 00:28.60 14    4   1032+  89M+   384K- 31M-   161   1    sleeping *0[1]    4.21429  1.39596    88  47256+  253 521617+  397972+  526353+  1336091+ 240515+  2655+   760+   12.4  0      0      170    _windowserver  N/A    N/A   N/A   N/A   N/A   N/A  
+18800  top              6.4  00:00.24 1/1   0   28+    3377K+ 0B    0B     997   2340 running  *0[1]    0.11124  0.00000    0   1881+   76  160065+  80028+   6024+    87377+   128+     8       0      6.4   0      0      180    root           N/A    N/A   N/A   N/A   N/A   N/A  
+469    MTLCompilerServi 4.3  00:00.67 2     1   31     9121K+ 0B    1104K- 469   1    sleeping *0[50+]  0.00000  4.21131    0   3832+   119 206+     122+     1208+    519+     803+     700     0      4.3   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+0      kernel_task      3.0  00:41.79 180/3 0   0      640K+  0B    0B     0     0    running   0[0]    0.00000  0.00000    0   15412   32  1744973+ 1649533+ 0        0        1753382+ 0       48221+ 0.0   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+333    Dock             2.3  00:02.86 5     3   245-   20M-   0B    14M-   333   1    sleeping *0[171+] 1.86929  0.00000    501 6542+   230 42457+   7756+    25595+   66417+   18384+   1309    50+    2.7   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+1041   Runner.Worker    2.0  00:06.63 19    1   82+    95M+   0B    70M-   997   1037 sleeping *0[1]    0.00000  0.00000    501 20307+  666 1387+    655+     61114+   1348619+ 635607+  331+    273+   2.0   0      0      180    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+428    Spotlight        1.8  00:05.74 5     2   430    75M    0B    42M-   428   1    sleeping *0[26+]  0.05019  0.01254    501 25062+  597 10066+   3806+    68002+   17606+   20345+   5802    33     1.8   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+329    WindowManager    0.8  00:03.11 6     3   246    11M    0B    3344K  329   1    sleeping *0[388+] 0.02307  0.17175    501 6778+   210 12651+   4593+    25148+   40805+   13377+   458     1      0.8   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+337    Finder           0.7  00:04.02 11    8   366    24M    16K   6688K  337   1    sleeping *0[33+]  0.15160  0.02990    501 36759+  359 31525+   20178+   31472+   60775+   13190+   3629    2      0.7   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+114    mds              0.5  00:33.60 7     4   262    27M+   0B    16M-   114   1    sleeping *0[1]    61.80588 0.08670    0   231856+ 161 106506+  66018+   2023640+ 292755+  335609+  325     1247+  0.7   0      0      40     root           N/A    N/A   N/A   N/A   N/A   N/A  
+1      launchd          0.5  00:13.32 5     3   3484   21M    0B    4624K  1     0    sleeping  0[0]    0.00000  0.25096    0   12135+  75  57499+   57584+   542150+  193202+  90307+   1546    9      0.5   0      0      999    root           N/A    N/A   N/A   N/A   N/A   N/A  
