@@ -6246,6 +6246,35 @@ def test_sound_outputs_and_graphics_cards():
         speaker.refused.add("Here")
         check(speaker.try_output("Here", program=sys.executable) is True and "Here" not in speaker.refused and played(1) == ["Here"],
               "and one that plays now is played on again")
+        # a play stopped behind a shim (IDEAS WG4, method 138): Chocolatey's ffplay.exe starts the real ffplay and waits for
+        # it, and ending the shim alone left the sound playing to the end of its piece. The stand-in player writes a line
+        # every 20 ms while it plays; on Windows the shim starts it as a child, as Chocolatey's does, elsewhere it becomes it
+        ticks, shim, player = td / "ticks.txt", td / "shim.py", td / "player.py"
+        player.write_text("import sys, time\nend = time.monotonic() + 20\nwith open(sys.argv[1], 'a') as f:\n"
+                          "    while time.monotonic() < end:\n        f.write('x\\n'); f.flush(); time.sleep(0.02)\n")
+        shim.write_text("import os, subprocess, sys\nif sys.platform == 'win32':\n"
+                        "    sys.exit(subprocess.call([sys.executable, *sys.argv[1:]]))\n"
+                        "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n")
+        speaker.command = lambda *a, **k: [sys.executable, str(shim), str(player), str(ticks)]
+
+        def n_ticks():
+            return len(ticks.read_text(encoding="utf-8").splitlines()) if ticks.exists() else 0
+        sp = speaker.Speaker(td / "v.mp4")
+        sp.play(0.0)
+        end = time.monotonic() + 20 * PATIENCE
+        while time.monotonic() < end and n_ticks() < 5:
+            time.sleep(0.01)
+        n0, t0 = n_ticks(), time.monotonic()
+        sp.stop()
+        back = time.monotonic() - t0
+        time.sleep(0.1)
+        n1 = n_ticks()
+        time.sleep(1.0)
+        n2 = n_ticks()
+        check(n0 >= 5 and back < 3 and not sp.playing() and n2 == n1,
+              "a play stopped behind a shim ends at once (on Windows one that starts the player as a child, as Chocolatey's "
+              "ffplay.exe does): the stop is back within 3 s, and nothing plays on",
+              f"stopped at {n0} lines, back {back:.2f} s later; {n1} lines 0.1 s after, {n2} a second after that")
     finally:
         speaker.command, speaker.tone = keep[:2]
         if keep[2] is not None:
