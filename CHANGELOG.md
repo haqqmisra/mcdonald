@@ -211,6 +211,16 @@ recording whose ffmpeg did not close its file when asked could have gone on reco
 for it. Reading the list of cameras and microphones could also wait past its 20-s limit. The copies and recordings made
 are unchanged.
 
+### Windows: closing the window while a track strip is being written no longer fails (WG8, 2026-12-05)
+
+After the window follows an object from frame to frame, it makes a strip of small pictures along its path, the track
+strip, for a person to check. It writes that strip into a folder of its own, and removes the folder when the video goes
+or the window closes. On Windows a file that is still being written cannot be removed. So a window closed just after
+a follow, while its strip was being written, failed to close: GitHub's Windows test machine showed it once. The window
+now waits a few seconds for the strip to be finished before the folder goes. A virus scanner or a viewer can still
+hold a file in that folder. Then the folder is left for Windows to clear with its other temporary files, and the
+window closes. Nothing the package measures or writes changes (docs/method.md section 138).
+
 ### Rates in the report's own cell (ROADMAP 0.6 item 5; strand `cells`, 2026-12-04)
 
 A report now says how often each of its answers was given on known objects like the one it measured. A new section,

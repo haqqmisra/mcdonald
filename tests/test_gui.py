@@ -2675,6 +2675,122 @@ def drive_several(td):
     end()
 
 
+def drive_closing(td):
+    """The window closed while a link's thread writes its track strip (Windows CI run 170, 2026-12-05). After following,
+    the thread writes each strip into the window's temporary folder; the close removed that folder without waiting for
+    it, and on Windows a file being written cannot be deleted: the PermissionError (WinError 32) came out of closeEvent
+    and the close failed. On Linux an open file can be deleted, so here the folder is a stand-in that refuses as Windows
+    does -- its removal raises PermissionError while a file in it is held open -- and the strip is held open a while
+    after it is written. And a folder that cannot be removed at all (a virus scanner or a viewer holding a file) must
+    not stop a video going or the window closing: it is left for the system's own cleaning of its temporary files."""
+    print("\nfinder: closing while a track strip is being written")
+    from mcdonald import forensics, mark_qt
+    if shutil.which("ffmpeg") is None:
+        print("  SKIP  ffmpeg is not installed")
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_cli import planted_video
+    home = Path(td) / "closing"
+    home.mkdir()
+    truth, video = planted_video(home)
+    case, frames = home / "case", home / "frames"
+    HOLD = 3.0                                        # seconds the strip is held open; the window waits up to LINK_WAIT
+    held, writing, writers, began, made = set(), threading.Event(), [], [], []
+
+    class Folder:
+        """The window's TemporaryDirectory as Windows treats it: removing it raises PermissionError while a file in it
+        is open, or always (`refuse`: a file held by another program)."""
+        def __init__(self, real, refuse=False):
+            self.real, self.name, self.refuse, self.asked = real, real.name, refuse, []
+            made.append(real)
+
+        def cleanup(self):
+            self.asked.append((sorted(held), time.monotonic() - began[0] if began else None))
+            if self.refuse or held:
+                raise PermissionError(13, "The process cannot access the file because it is being used by another process",
+                                      next(iter(held), self.name))
+            self.real.cleanup()
+
+    real_strip = forensics.track_strip
+
+    def slow_strip(clip, trk, out, **kw):
+        """The strip written, then held open for a while: a slow disk, a busy computer."""
+        writers.append(threading.current_thread())
+        ns = real_strip(clip, trk, out, **kw)
+        with open(out, "ab"):
+            held.add(out)
+            writing.set()
+            time.sleep(HOLD)
+            held.discard(out)
+        return ns
+
+    said, keep = [], mark_qt.complain
+    mark_qt.complain = lambda parent, text: said.append(text)
+    forensics.track_strip = slow_strip
+    raised = None
+    try:
+        w = mark_qt.open_session(str(video), 1, 24, out=str(case), workdir=str(frames))
+        w.mode_button.click()                         # following from marks by hand: Advanced Mode
+        for n in (2, 5):
+            w.ms.add("object", n, *truth.truth(n))
+        w.marks_changed()
+        folder = w._tmp = Folder(w._tmp)
+        w.do("link")
+        got = QtTest_wait(writing.is_set, 60)
+        w._closing = True
+        began.append(time.monotonic())
+        try:
+            w.close()
+        except Exception as ex:                       # PySide6 hands an exception in closeEvent back to close()'s caller
+            raised = ex
+        took = time.monotonic() - began[0]
+    finally:
+        forensics.track_strip = real_strip
+    alive = [t for t in writers if t.is_alive()]
+    check(got and raised is None and not w.isVisible() and not alive and len(folder.asked) == 1 and folder.asked[0][0] == [],
+          "closing the window while a link's thread writes its track strip: the window waits for the thread, then removes "
+          "its folder, and the close does not fail (Windows CI run 170: a file being written cannot be deleted there)",
+          f"strip held {HOLD:g} s; " + (f"{type(raised).__name__}: {raised}; " if raised else "")
+          + (f"removal asked {folder.asked[0][1]:.2f} s into the close with {len(folder.asked[0][0])} file(s) open; "
+             if folder.asked else "removal never asked; ") + f"close took {took:.2f} s; thread still running: {bool(alive)}")
+    for t in writers:
+        t.join(10)
+
+    # a folder that cannot be removed at all: the video still goes, and the window still closes
+    w = mark_qt.open_session(str(video), 1, 24, out=str(case), workdir=str(frames))
+    stuck, raised = Folder(w._tmp, refuse=True), None
+    w._tmp = stuck
+    try:
+        w.unload()
+    except Exception as ex:
+        raised = ex
+    check(raised is None and stuck.asked and w.clip is None and w.stack.currentWidget() is w.home,
+          "a folder the window cannot remove (on Windows, a file in it held open by a virus scanner or a viewer) does not "
+          "stop the video going, as it does when another is opened: the window is left empty and ready",
+          f"{type(raised).__name__}: {raised}" if raised else f"removal refused {len(stuck.asked)} time(s)")
+    if w._tmp is stuck:                               # the video did not go (the close's fix taken out): it goes now
+        w._tmp = stuck.real
+        w.unload()
+    w = mark_qt.open_session(str(video), 1, 24, out=str(case), workdir=str(frames), window=w)
+    stuck, raised = Folder(w._tmp, refuse=True), None
+    w._tmp = stuck
+    w._closing = True
+    try:
+        w.close()
+    except Exception as ex:
+        raised = ex
+    check(raised is None and stuck.asked and not w.isVisible() and not said,
+          "nor the window closing: it closes, and the folder is left for the system's own cleaning of its temporary files",
+          (f"{type(raised).__name__}: {raised}" if raised else f"removal refused {len(stuck.asked)} time(s)")
+          + (f"; {said[-1][:80]}" if said else ""))
+    mark_qt.complain = keep
+    for real in made:                                 # what the stand-ins kept from being removed
+        try:
+            real.cleanup()
+        except OSError:
+            pass
+
+
 def drive_on_its_side(td):
     """A phone held upright codes its frames on their side and writes a display rotation beside them (clip W,
     2026-11-01); ffmpeg turns them as it decodes. The window must open such a clip upright: the chooser's player
@@ -4107,7 +4223,8 @@ def drive(target):
                                  (drive_on_its_side, (td,)), (drive_one_window, (td,)), (drive_opening_another, (td,)),
                                  (drive_segments, (td,)), (drive_the_first_screen_and_memory, (td,)), (drive_preferences, ()),
                                  (drive_the_add_on, (td,)), (drive_measuring, (td,)), (drive_several, (td,)),
-                                 (drive_sharing, (td,)), (drive_remembered_folders, (td,)), (drive_one_button, (td,)),
+                                 (drive_closing, (td,)), (drive_sharing, (td,)), (drive_remembered_folders, (td,)),
+                                 (drive_one_button, (td,)),
                                  (drive_same_object, (td,)), (drive_what_is_known, (td,)), (drive_sound, (td,)),
                                  (drive_redact, (td,)), (drive_record, (td,)), (drive_collector, ())):
                 driver(*args)
