@@ -81,7 +81,8 @@ LOCAL_STEPS = 15             # the steps around it: the median of this many, cen
 RATE_MOVE = 0.15             # a local step this much off a stretch's first begins a new stretch (a change of rate)
 RATE_RUN_S = 1.0             # a stretch at one rate shorter than this is joined to its neighbour
 SLOW_RATE = 15.0             # frames a second under which a camera given no rate is said to have slowed (dim light)
-PREVIEW_RATE = 4             # pictures a second of the camera's view the window shows while it records (`Plan.preview`)
+PREVIEW_RATE = 30            # at most this many pictures a second of the camera's view the window shows while it records
+                             # (`Plan.preview`; 4 until 0.6.1, which with `fps` showed each 0.4 s late: method 136)
 PREVIEW_WIDTH = 640          # ... at most this wide
 
 
@@ -417,9 +418,14 @@ class Plan:
         if vmap and self.preview is not None:
             # a copy of the picture decoded, thinned and made small, for a person to see what the camera sees: an output
             # of its own, so the file's frames are as they were (copied as sent, or encoded once); written whole, then
-            # renamed, where this ffmpeg can (`atomic_writing`), so that it is never read half written
-            cmd += ["-map", vmap, "-vf", f"fps={PREVIEW_RATE},scale=w='min({PREVIEW_WIDTH},iw)':h=-2", "-q:v", "5",
-                    "-update", "1"]
+            # renamed, where this ffmpeg can (`atomic_writing`), so that it is never read half written. Thinned by
+            # `select`, which keeps a frame as it comes once 0.9/PREVIEW_RATE s have passed since the last kept, not by
+            # `fps`, which holds each picture until a later frame has come (about 1.5 of its own steps: 0.4 s late at 4 a
+            # second, measured with a Razer Kiyo Pro Ultra; 60 ms with `select` at 30). Frames kept at their own times
+            # (passthrough), or ffmpeg would repeat them up to the camera's rate
+            thin = f"select='isnan(t)+isnan(prev_selected_t)+gte(t-prev_selected_t,{0.9 / PREVIEW_RATE:.4f})'"
+            cmd += ["-map", vmap, "-vf", f"{thin},scale=w='min({PREVIEW_WIDTH},iw)':h=-2", "-q:v", "5",
+                    "-fps_mode", "passthrough", "-update", "1"]
             if _image2_atomic():
                 cmd += ["-atomic_writing", "1"]
             cmd += ["-f", "image2", str(self.preview)]

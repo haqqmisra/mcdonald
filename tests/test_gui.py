@@ -5845,8 +5845,17 @@ def drive_record(td):
               f"{card.clock.text()}; meter {card.meter.format()}")
         if capture_qt.SHOWS_CAMERA:
             check(img is not None and img.width() == 640 and page.view.isVisible() and page.caption.text() == capture_qt.LIVE
-                  and "four times a second" in capture_qt.LIVE,
-                  "and beside the card, what the camera sees, four times a second", f"{img.width() if img else None} wide")
+                  and f"up to {capture.PREVIEW_RATE} times a second" in capture_qt.LIVE,
+                  f"and beside the card, what the camera sees, up to {capture.PREVIEW_RATE} times a second",
+                  f"{img.width() if img else None} wide")
+            # each new picture shown as it comes (CP8): four a second, each 0.4 s late, until 0.6.1
+            shown_at, show = [], card.page.picture.set_image
+            card.page.picture.set_image = lambda image: (shown_at.append(time.monotonic()), show(image))[1]
+            QtTest_wait(lambda: len(shown_at) >= 30, 6)
+            card.page.picture.set_image = show
+            rate = (len(shown_at) - 1) / (shown_at[-1] - shown_at[0]) if len(shown_at) > 2 else 0.0
+            check(rate >= 10, "... a new picture shown at least 10 times a second while the test pattern gives 30",
+                  f"{len(shown_at)} shown, {rate:.1f} a second")
         else:
             check(img is None and not page.view.isVisible() and card.plan.preview is None,
                   "on Windows no view of the camera: ffmpeg failing to replace its picture could end the recording")
