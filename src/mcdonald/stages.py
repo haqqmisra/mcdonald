@@ -663,10 +663,12 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
     fov = get("fov") or field_of(get("fields"), trk)
     sf = (case.stages.get("scale") or {}).get("fields") or {}
     pk = sf.get("phone_k")                             # the phone's own record gave k: it gives it again
+    k_stars, sky_omega = stars_said((case.stages.get("stars") or {}).get("fields"))     # and the stars (B4 29)
     f = scale(clip, get("graticule"), fov, get("ref_px"), get("ref_m"), fov_px=get("fov_px"),
               from_fields=bool(get("fields")), lens_k1=get("lens_k1"), lens_k2=get("lens_k2"), track=trk,
               pixel_aspect=get("pixel_aspect"),
-              phone=(pk["k_px_per_rad"], pk["how"], pk["share"]) if pk else None, phone_check=sf.get("phone_check")).into(case)
+              phone=(pk["k_px_per_rad"], pk["how"], pk["share"]) if pk else None, phone_check=sf.get("phone_check"),
+              stars=k_stars).into(case)
     say(f"  {f.result.get('k', 'k UNKNOWN')}")
     if (case.stages.get("camera") or {}).get("fields", {}).get("stretches") is not None:
         # the camera stage's rates in degrees are the same arithmetic: in the new scale, nothing in pixels changes
@@ -703,7 +705,8 @@ def add_known(case_json, workdir=None, masks=None, command=None, say=lambda *a: 
                    blur=blur, ground_speed=get("ground_speed"), own_ship=get("own_ship"), line_of_sight=get("line_of_sight"),
                    out=prefix, height=clip.H,
                    extent_px=tc["size_px"] if tc.get("taken_out") else tf.get("object_size_px"), range_max=get("range_max_m"),
-                   layers=(case.stages.get("layers") or {}).get("fields"), still=get("still_camera"))
+                   layers=(case.stages.get("layers") or {}).get("fields"), still=get("still_camera"),
+                   against_stars=guard_omega(case, sky_omega, get("still_camera"), get("own_ship")))
     if k.carry:
         say("  " + k.carry["reduction"].report().replace("\n", "\n  "))
     # its notes where the stage's were, the old ones out: the report reads as if it had been told from the start
@@ -808,7 +811,7 @@ def through_lens(k, k1, width, height, track=None, fov=None, across=None, gratic
 
 
 def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fov_px=None, from_fields=False, lens_k1=None,
-          track=None, pixel_aspect=None, phone=None, phone_check=None, lens_k2=None):
+          track=None, pixel_aspect=None, phone=None, phone_check=None, lens_k2=None, stars=None):
     """What bounds k, the angular scale: a graticule reading (a measurement), a field of
     view (an assumption, and said to be one), or nothing. The AngularScale is in `carry`.
     The field of view spans `fov_px` (the picture's box, where it is inside the frame;
@@ -823,7 +826,11 @@ def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fo
     the picture too (`fov_v_deg`). `phone` is (k px/rad, how, the share it may be off by) from a phone's own record
     of its lens and zoom (`phone.k_at`, at the track's first frame): taken where no graticule or field of view is
     given, sourced as the phone's record and not as an assumption (the phone scope's WP1). `phone_check` is the
-    record's check on the pictures (`camera.record_check`), said beside it; where it disagrees the caller gives no k."""
+    record's check on the pictures (`camera.record_check`), said beside it; where it disagrees the caller gives no k.
+    `stars` is (k px/rad, how, the share it may be off by) from the stars named in the picture (`stars.scale_k`: the
+    plate solve over the track's frames; B4 29, method section 143): a measurement, taken where no graticule or field of
+    view is given, before the phone's record (it reads the pictures themselves, to a tenth of the record's error), and
+    kept in the fields (`stars_k`) where a given one wins, so that the report sets the two side by side."""
     k = kin.AngularScale.unknown("no graticule, no reference object, no FOV supplied")
     res, fields, needs = {}, dict(k_px_per_rad=None, k_from=None), []
     a, a_from = aspect_of(pixel_aspect)
@@ -849,6 +856,8 @@ def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fo
                       fov_from="the display's field at the track's first frame (--fields)" if from_fields else "assumed, as given")
         if a != 1.0:
             fields["fov_v_deg"] = kin.fov_from_k(k.k, clip.H, alpha)
+    elif stars and a == 1.0 and not (lens_k1 or lens_k2):
+        k = stars_scale(stars, clip.W, alpha, res, fields)
     elif phone and a == 1.0 and not (lens_k1 or lens_k2):
         kk, how, share = phone
         k = kin.AngularScale(kk, "phone's record", alpha, f"{how.split(': ', 1)[-1]}, to within {share:.0%}")
@@ -887,6 +896,11 @@ def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fo
         fields["fov_px"] = float(fov_px)
     if phone:                                          # kept where a field given wins, so that forgetting it brings it back
         fields["phone_k"] = dict(k_px_per_rad=float(phone[0]), how=phone[1], share=float(phone[2]))
+    if stars:                                          # the same for the stars' k (B4 29), and said where another k wins
+        fields["stars_k"] = dict(k_px_per_rad=float(stars[0]), how=stars[1], share=float(stars[2]))
+        if not str(fields.get("k_from") or "").startswith(STARS_K):
+            res["the stars"] = (f"the stars give {stars[0] * math.pi / 180:.1f} px/deg ({stars[1]}, to within {stars[2]:.1%}); "
+                                + ("the scale given is used" if k.known else "not used here"))
     if phone_check is not None:
         fields["phone_check"] = phone_check
         res["phone's record"] = (f"checked on the object's size: {phone_check['verdict']}, {phone_check['why']}"
@@ -898,6 +912,62 @@ def scale(clip, graticule=None, fov=None, ref_px=None, ref_m=None, alpha=0.0, fo
     return Found("scale", res, fields, needs=needs, carry=k,
                  no_power=[] if k.known else
                  [("scale", "k is unconstrained, so no pixel rate converts to an angular rate")])
+
+
+# how a k from the stars is said (B4 29; method section 143): the report and the routes to k read it by this start
+STARS_K = "the stars"
+
+
+def stars_said(fields):
+    """What the stars stage of `run` gives the steps after it (B4 29; method section 143): (its k for the scale step,
+    `stars.scale_k`; the object's angular rate for the kinematics stage, `stars.sky_rate`), each None where the stars
+    were not named -- and (None, None) where the stage did not run, as in every case file written before it."""
+    if not fields:
+        return None, None
+    from . import stars
+    k = stars.scale_k(fields)                          # a case file from before the stars' k has none: the pair or neither
+    return (k, stars.sky_rate(fields)) if k else (None, None)
+
+
+# the kinematics stage's angular rate on a hand-held guard clip that nothing set against (AM33; method section 143)
+GUARD_OMEGA = ("nothing behind it could be measured against, so its motion in the picture is the camera's and its own "
+               "together")
+
+
+def guard_omega(case, sky_omega, still=None, own_ship=None):
+    """The angular rate the kinematics stage is given (`kinematics(against_stars=)`): the stars' where they gave one
+    (`stars_said`, method section 143, the HOLDS STILL's none included); else, on a hand-held guard clip
+    (`report.Case.nothing_behind`, method section 106: a phone's or consumer camera's video with no rate against the
+    background), none, said why (GUARD_OMEGA); else None, and the stage takes the picture's rate over k as before.
+    Its rate in the picture over k would read the hand's turn as the object's, and with a field of view given the
+    headline said "The object crossed the view at about X a second" (clips A and C; IDEAS AM33; the maintainer,
+    2026-12-04: "the headline must not give an angular speed unless it is measured against the stars or against the
+    background"). A rate against the background, the blocks' included, lifts the guard (`nothing_behind`), and so does
+    a person's word that the camera stood still where the pixels do not disagree (`platform_of`: a tripod, method
+    section 131), read here from the word itself, since the kinematics stage that records it has not run yet. Without
+    a k there is no angular rate to withhold, and the stage says "needs k" as before."""
+    k = ((case.stages.get("scale") or {}).get("fields") or {}).get("k_px_per_rad")
+    if sky_omega is not None or not k or not case.nothing_behind():
+        return sky_omega
+    if still:
+        st = platform_of(own_ship, (case.stages.get("layers") or {}).get("fields"), still)
+        if st.get("given") and not st.get("contradicts"):
+            return None
+    return dict(omega_rad_per_s=None, err_rad_per_s=None, how=GUARD_OMEGA)
+
+
+def stars_scale(stars, width, alpha, res, fields):
+    """The scale step's k from the stars (`stars.scale_k`: k px/rad, how, the share it may be off by), written into
+    `res` and `fields` as the other sources are: a measurement, sourced as the stars and with its error carried as
+    `k_share`, the field of view across the picture from it through a pinhole (the plate solve's own model). Returns
+    the AngularScale."""
+    kk, how, share = stars
+    k = kin.AngularScale(kk, "stars", alpha, f"{how}, to within {share:.1%}")
+    said = f"{STARS_K} ({how}), to within {share:.1%}"
+    res["k"] = f"{kk:.1f} px/rad ({said})"
+    fields.update(k_px_per_rad=float(kk), k_from=said, k_share=float(share),
+                  fov_deg=math.degrees(2.0 * math.atan(width / 2.0 / kk)), fov_from=f"{STARS_K} ({how})")
+    return k
 
 
 # the kinematics stage's note where the phone's own record of its zoom put the track on one scale first
@@ -1061,7 +1131,8 @@ def _class_figure(fields, out):
 
 def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None, n1=None, range_m=None,
                range_rate=None, theta_deg=None, size_px=None, ref=None, blur=None, ground_speed=None, own_ship=None,
-               out=None, height=None, extent_px=None, range_max=None, line_of_sight=None, layers=None, still=None):
+               out=None, height=None, extent_px=None, range_max=None, line_of_sight=None, layers=None, still=None,
+               against_stars=None):
     """What the motion permits: v_px fitted against wall-clock time, and whatever the scale,
     a range and a reference allow beyond it -- bounds, not a speed. `ref` is
     dict(px, len_m[, range_ratio, what]). `blur` is forensics.point_blur's measure of how
@@ -1097,7 +1168,15 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
 
     `still` (`--still-camera`; D1, method section 131): a person said the camera stood still and did not turn. The camera's
     word goes to `platform_of` with the layers step's fields, and the field `still_camera` records what came of it (given,
-    and whether the pixels disagree: `still_said`); kept only where it was given, so that every other case is as it was."""
+    and whether the pixels disagree: `still_said`); kept only where it was given, so that every other case is as it was.
+
+    `against_stars` (B4 29, method section 143; `stars.sky_rate`): where `run` asked the stars, the background gave the
+    object no rate, so its motion in the picture is the camera's and its own together and v_px over k is no angular rate
+    of the object's. The angular rate omega is then the object's rate against the stars on the sky (dict(omega_rad_per_s,
+    err_rad_per_s, how)), or none (omega_rad_per_s None, with why: where they say it holds still, and on a hand-held
+    guard clip that neither the stars nor the background set against, `guard_omega`, AM33), and every speed and bound
+    from omega follows it; the fields say where it came from (`omega_from`). v_px, the band and the rest stay the
+    picture's."""
     from . import projective
     par, par_npw, par_said = parallax(ground_speed, own_ship, line_of_sight)
     fit = kin.fit_v_px(track, fps, t0, t1, n0, n1) if track else None
@@ -1158,6 +1237,7 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
             models, models_why = None, f"the comparison failed ({type(e).__name__}: {e})"
         finally:
             _beside.close()
+    sky = _omega_against_stars(red, against_stars, range_max, theta_deg)
     speed = red.speed()
     bl = kin.body_lengths_per_s(fit["v_px"], size_px) if size_px else None
     platform = platform_of(own_ship, layers, still) if bl else None
@@ -1165,8 +1245,9 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
     fields = dict(v_px_per_s=fit["v_px"], direction_deg=fit["direction_deg"], uniform=fit["uniform"], fit=fit,
                   omega_rad_per_s=red.omega, relative_speed_m_per_s=speed,
                   mach=None if speed is None else speed / kin.A_SOUND,
-                  lower_bound_m_per_s=red.lower_bound(), upper_bound_m_per_s=None if fit.get("held") else red.upper_bound(),
-                  upper_bound_fastest_m_per_s=None if fit.get("held") else red.fastest_bound(),
+                  lower_bound_m_per_s=red.lower_bound(),
+                  upper_bound_m_per_s=None if fit.get("held") else sky["upper"] if sky else red.upper_bound(),
+                  upper_bound_fastest_m_per_s=None if fit.get("held") or sky else red.fastest_bound(),
                   body_lengths_per_s=bl, platform=platform, scale_bar_m_per_s=bar,
                   range_ratio=ref.get("range_ratio") if ref else None,
                   quotable=fit["uniform"], missing=red.missing, resolution=blur, parallax=par,
@@ -1174,6 +1255,8 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
                   band=band, projective=proj, turn=turn, smear=smear, models=models, width_px=dict(px=D, how=D_from) if D else None)
     fields.update(_class_readings(track, fps, fit, scale, width, height, turn, size_px, blur, platform, own_ship, layers, t0, t1, n0, n1,
                                   still_camera=still))
+    if sky:                                              # the angular rate from the stars, not the picture (B4 29)
+        fields.update(omega_from=sky["how"], omega_err_rad_per_s=sky["err"])
     if scale.stretched:                                   # the rate in square pixels along the track, and what it was worth (section 40)
         fields.update(pixel_aspect=scale.aspect, square_per_px=red.along, v_square_px_per_s=fit["v_px"] * red.along)
     res = dict(v_px=f"{fit['v_px']:.1f} px/s" + (f" in the file's pixels; {fit['v_px'] * red.along:.1f} square px/s along the track "
@@ -1220,7 +1303,9 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
             files += _speed_files(out, track, fps, band, series)
     else:
         npw.append(("speed band", band_why))
-    if red.omega is not None:
+    if sky:
+        res["omega"] = (f"{red.omega:.4f} rad/s, {sky['how']}" if red.omega is not None else f"not read: {sky['how']}")
+    elif red.omega is not None:
         res["omega"] = f"{red.omega:.4f} rad/s" + (" (from the rate in square pixels along the track over k, the scale up the picture)"
                                                    if scale.stretched else "")
     if speed is not None:
@@ -1301,6 +1386,21 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
     files += _class_figure(fields, out)
     return Found("kinematics", res, fields, needs=red.missing, notes=notes, carry=dict(fit=fit, reduction=red, series=series),
                  no_power=npw, files=files)
+
+
+def _omega_against_stars(red, against_stars, range_max, theta_given=None):
+    """The kinematics stage's Reduction given the object's angular rate against the stars in place of v_px over k
+    (B4 29; method section 143; `kinematics(against_stars=)`): omega set, the aspect angle from a range rate made again
+    from it, and the most its speed across the line of sight can be at the farthest range given (omega times it: the
+    picture's fastest rate is the camera's too, so no fastest). None where no such rate is given, and nothing changes."""
+    if not against_stars:
+        return None
+    red.omega = against_stars.get("omega_rad_per_s")
+    red.v_top = None
+    if theta_given is None and red.range_rate is not None:
+        red.theta_deg = (kin.aspect_from_range_rate(red.omega, red.R_m, red.range_rate) if red.omega and red.R_m else None)
+    return dict(how=against_stars["how"], err=against_stars.get("err_rad_per_s"),
+                upper=red.omega * range_max if red.omega is not None and range_max is not None else None)
 
 
 def _breaks(track, fps, band, t0, t1, n0, n1, out, layers):
@@ -1759,6 +1859,9 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
             failed("layers", e)
 
     # ---- 4b the stars, where the background gave nothing and the sky is dark (decision 7, 2026-11-22; method 118) --
+    # Where they are named (the plate solve), their k goes to the scale step and the object's rate on the sky is its
+    # angular rate (B4 29; method section 143): `stars_said` gives both, or (None, None).
+    k_stars = sky_omega = None
     if trk and "layers" in case.stages:
         from . import stars
         dark_sky, grey = stars.wanted(case, clip)
@@ -1768,6 +1871,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                 f = stars.in_run(clip, trk, out=prefix, procs=procs, progress=at("stars"), stop=stop)
                 f.into(case, command=f"mcdonald stars {shlex.quote(video_arg)}" + _flags(track=track) + window)
                 files += f.files
+                k_stars, sky_omega = stars_said(f.fields)
                 say("  " + (f.result.get("against the stars") or f.fields.get("finding") or ""))
             except Exception as e:
                 failed("stars", e)
@@ -1817,7 +1921,7 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
         try:
             f = scale(clip, graticule, fov or field_of(fields, trk), ref_px, ref_m, fov_px=fov_px,
                       from_fields=bool(fields), lens_k1=lens_k1, lens_k2=lens_k2, track=trk, pixel_aspect=pixel_aspect,
-                      phone=k_rec, phone_check=checked if curve else None).into(case)
+                      phone=k_rec, phone_check=checked if curve else None, stars=k_stars).into(case)
             k = f.carry
             say(f"  {f.result.get('k', 'k UNKNOWN')}")
         except Exception as e:
@@ -1843,7 +1947,8 @@ def run_case(video, track=None, marks=None, workdir=None, n0=None, n1=None, out=
                            ground_speed=ground_speed, own_ship=own_ship, line_of_sight=line_of_sight, out=prefix, height=clip.H,
                            extent_px=tcheck["size_px"] if tzoomed else  # its box, the zoom out, as its track
                            (case.stages.get("track", {}).get("fields") or {}).get("object_size_px"),
-                           range_max=range_max_m, layers=(case.stages.get("layers") or {}).get("fields"), still=still_camera)
+                           range_max=range_max_m, layers=(case.stages.get("layers") or {}).get("fields"), still=still_camera,
+                           against_stars=guard_omega(case, sky_omega, still_camera, own_ship))
             if f.carry:
                 say("  " + f.carry["reduction"].report().replace("\n", "\n  "))
             if trk_one is not trk:

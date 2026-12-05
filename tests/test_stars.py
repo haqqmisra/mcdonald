@@ -307,7 +307,7 @@ def test_the_plate_solve_is_a_hook():
 # ---------------------------------------------------------------- the command
 def _video(clip, path):
     raw = np.stack([np.clip(np.round(clip._f[n]), 0, 255).astype(np.uint8) for n in sorted(clip._f)])
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{W}x{H}",
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{clip.W}x{clip.H}",
                     "-framerate", "25", "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(path)],
                    input=raw.tobytes(), check=True)
 
@@ -444,6 +444,179 @@ def _run_asks(td, only):
           "with the stage left out, on the same field drawn bright (grey over NIGHT), and on the same dark field in a file that "
           "no phone or consumer program wrote (a sensor's: ffmpeg alone), run asks no stars",
           f"{list(skipped.stages)}; {list(day.stages)}; {list(sensor.stages)}")
+
+
+def _phone_copy(clip, td, name):
+    """A drawn clip written as Apple's software writes a phone's copy (a consumer camera's video): its path."""
+    plain = Path(td) / f"{name}.mp4"
+    _video(clip, plain)
+    video = Path(td) / f"{name}.mov"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(plain), "-c", "copy", "-metadata:s:v:0",
+                    "handler_name=Core Media Video", str(video)], check=True)
+    return video
+
+
+def test_the_stars_k_goes_to_the_scale_step():
+    """B4 29 (Jacob, 2026-11-28: "0.6.x, in the order 29, 24, AM26"; method section 143): where `run` asks the stars and
+    they are named, the scale step takes their k -- a measurement, said as the stars', its error carried -- and the
+    kinematics stage takes the object's rate against the stars on the sky as its angular rate, not its rate in the
+    picture over k, which a camera that turns makes the camera's and the object's together. A drawn clip of the real
+    sky over Leo, 40 degrees across on 640 x 360 (k 879.2 px a radian), the camera turning 3.2 degrees over 3 s in a hand
+    that shakes it by 2 degrees, a point crossing at 1.5 degrees a second, in a phone's copy: k within 0.5 % and three of its stated errors, the field of view
+    40 degrees, omega 1.5 degrees a second (its rate in the picture over k is not), the four unknowns' k constrained by
+    the stars, the conclusion "range needed" with the rate on the sky, and the real-speed row's need only the distance.
+    A field of view given wins and is set beside the stars' k; the distance given afterwards (`add_known`) gives omega
+    times it."""
+    print("\nstars: the stars' k goes to the scale step (B4 29)")
+    from mcdonald import planted, stages, report as rp
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_sky import drawn_clip
+    only = ["ingest", "symbology", "track", "layers", "stars", "scale", "kinematics", "report"]
+    home = os.environ.get("MCDONALD_HOME")
+    with tempfile.TemporaryDirectory() as td:
+        os.environ["MCDONALD_HOME"] = td
+        try:
+            clip, truth, _, poses = drawn_clip(shake=2.0)     # a hand that shakes: the layers step finds no background
+            video = _phone_copy(clip, td, "leo")
+            trk = Path(td) / "track.csv"
+            trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.2f},{y:.2f}\n" for n, (x, y) in truth.items()))
+            case, _, files = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"),
+                                             out=str(Path(td) / "case"), only=only, say=lambda *a: None, procs=0)
+            sf = (case.stages.get("scale") or {}).get("fields") or {}
+            kf = (case.stages.get("kinematics") or {}).get("fields") or {}
+            p = ((case.stages.get("stars") or {}).get("fields") or {}).get("plate") or {}
+            if not check(p.get("solved") and sf.get("k_px_per_rad"), "run asked the stars, they were named, and the scale step has a k",
+                         f"stages {list(case.stages)}; plate {p.get('solved')} {p.get('why') or ''}; k {sf.get('k_px_per_rad')}"):
+                return
+            k_true = poses[1].f
+            dk = sf["k_px_per_rad"] / k_true - 1
+            check(sf["k_from"].startswith(stages.STARS_K) and abs(dk) < 0.005 and abs(dk) <= 3 * sf["k_share"]
+                  and abs(sf["fov_deg"] - 40.0) < 0.3 and "stars_k" in sf,
+                  "k from the stars: as drawn, within 0.5 % and three of its stated errors, and the field of view 40 degrees",
+                  f"{sf['k_px_per_rad']:.2f} against {k_true:.2f} ({100 * dk:+.3f} %, stated {100 * sf['k_share']:.2f} %); "
+                  f"{sf['fov_deg']:.2f} deg; {sf['k_from']}")
+            om, v = kf.get("omega_rad_per_s"), kf.get("v_px_per_s")
+            check(om is not None and abs(math.degrees(om) - 1.5) < 0.02 and str(kf.get("omega_from")).startswith(stars.OMEGA_STARS)
+                  and abs(math.degrees(v / sf["k_px_per_rad"]) - 1.5) > 0.1,
+                  "omega is the point's rate on the sky against the stars, 1.5 degrees a second, not its rate in the picture over k",
+                  f"{math.degrees(om or 0):.4f} deg/s; the picture's {math.degrees(v / sf['k_px_per_rad']):.3f}")
+            led = {r["symbol"]: r for r in case.ledger()}
+            label, head = case.conclusion()
+            rows = {r["key"]: r for r in case.checklist()}
+            check(led["k"]["status"] == "constrained" and led["k"]["by"].startswith(stages.STARS_K)
+                  and label == rp.INDETERMINATE and "Against the stars, the object crosses the sky at about 1.5° a second." in head
+                  and rows["real"]["answer"] == "Partly" and "the stars give how fast it crosses the sky" in rows["real"]["said"],
+                  "the four unknowns' k constrained by the stars; the conclusion: range needed, with the rate on the sky; the "
+                  "real-speed row: the stars give the rate, the distance the rest", f"{label}: {head[:110]} | {rows['real']['said']}")
+            given, _, _ = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"), out=str(Path(td) / "fov"),
+                                          only=only, say=lambda *a: None, procs=0, fov=30.0)
+            gf = (given.stages.get("scale") or {}).get("fields") or {}
+            routes = given.ledger()[0].get("routes") or {}
+            check("ASSUMED" in (gf.get("k_from") or "") and gf.get("stars_k") and "the stars give" in
+                  ((given.stages.get("scale") or {}).get("result") or {}).get("the stars", "")
+                  and routes.get("used") == [stages.STARS_K] and routes.get("priors"),
+                  "a field of view given wins; the stars' k is kept beside it, and the routes to k set the guess against the stars'",
+                  str(routes.get("used")) + "; " + str([(r["name"], round(r["z"] or 0, 1)) for r in routes.get("priors") or []]))
+            case_json = next(str(x) for x in files if str(x).endswith("_case.json"))
+            again, _ = stages.add_known(case_json, workdir=str(Path(td) / "frames"), range_m=1000.0)
+            ka = (again.stages.get("kinematics") or {}).get("fields") or {}
+            check(ka.get("lower_bound_m_per_s") is not None and abs(ka["lower_bound_m_per_s"] - om * 1000.0) < 1e-6
+                  and (again.stages.get("scale") or {}).get("fields", {}).get("k_from", "").startswith(stages.STARS_K)
+                  and "as the camera held it" not in again.conclusion()[1],
+                  "the distance given afterwards: the stars' k and rate again, and omega times the distance across the line of sight",
+                  f"{ka.get('lower_bound_m_per_s')} m/s; {again.conclusion()[1][:100]}")
+        finally:
+            if home is None:
+                os.environ.pop("MCDONALD_HOME", None)
+            else:
+                os.environ["MCDONALD_HOME"] = home
+
+
+def test_the_stars_rate_where_they_cannot_give_it():
+    """`stars.sky_rate` and `stars.scale_k` on a stage's fields (B4 29): MOVES and CANNOT TELL with the stars named give
+    the rate on the sky with its error and k's; HOLDS STILL gives no rate (none of its own was measured) and says so;
+    a field that did not solve gives neither, so nothing changes; a stage written before the stars' k has none."""
+    print("\nstars: the rate on the sky where the stars cannot give it (B4 29)")
+    from mcdonald import stages
+    plate = dict(solved=True, n_matched=40, k_scale=dict(k_px_per_rad=1000.0, share=0.004, over="the object's frames"),
+                 object=dict(rate_deg_s=0.6, err_deg_s=0.003, err_k_deg_s=0.004))
+    moves = dict(plate=plate, verdict="MOVES", object=dict(rate_px_s=10.0))
+    r = stars.sky_rate(moves)
+    check(r and abs(math.degrees(r["omega_rad_per_s"]) - 0.6) < 1e-12 and abs(math.degrees(r["err_rad_per_s"]) - 0.005) < 1e-12
+          and stars.scale_k(moves)[0] == 1000.0, "MOVES: the rate on the sky, its error with k's (0.003 and 0.004 make 0.005)",
+          str(r))
+    still = stars.sky_rate(dict(moves, verdict="HOLDS STILL"))
+    check(still and still["omega_rad_per_s"] is None and "holds still with the stars" in still["how"],
+          "HOLDS STILL: no rate of its own, and said", str(still))
+    check(stars.sky_rate(dict(moves, plate=dict(solved=False))) is None and stars.scale_k(dict(moves, plate=dict(solved=False))) is None
+          and stages.stars_said(dict(moves, plate={k: v for k, v in plate.items() if k != "k_scale"})) == (None, None)
+          and stages.stars_said(None) == (None, None),
+          "no solve: neither; a stage from before the stars' k: neither")
+
+
+def test_a_field_of_view_on_a_hand_held_guard_clip_gives_no_angular_speed():
+    """AM33 (the maintainer, 2026-12-04: "the headline must not give an angular speed unless it is measured against the
+    stars or against the background"; method section 143; `stages.guard_omega`): on a phone's clip whose background
+    gave the object no rate and whose stars gave none (here they are not asked), a field of view gives k but no angular
+    rate, since the picture's rate over k is the hand's turn and the object's together. The drawn clip of the 29 test (a
+    hand that shakes it by 2 degrees, a point at 1.5 degrees a second, a phone's copy) with a field of view of 30
+    degrees: no omega, said why; no physical conclusion and no rate across the view in it; the real-speed row No. The
+    field of view given afterwards (`add_known`): the same. A person's word that the camera stood still lifts the
+    guard, as it lifts the headline's (method section 131): omega is then the picture's rate over k, as before."""
+    print("\nstars: a field of view on a hand-held guard clip gives no angular speed (AM33)")
+    from mcdonald import planted, stages
+    if not planted.has_x264():
+        print("  SKIP  this ffmpeg has no libx264")
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_sky import drawn_clip
+    only = ["ingest", "symbology", "track", "layers", "scale", "kinematics", "report"]      # no stars asked
+    home = os.environ.get("MCDONALD_HOME")
+    with tempfile.TemporaryDirectory() as td:
+        os.environ["MCDONALD_HOME"] = td
+        try:
+            clip, truth, _, _ = drawn_clip(shake=2.0)
+            video = _phone_copy(clip, td, "leo")
+            trk = Path(td) / "track.csv"
+            trk.write_text("frame,x,y\n" + "".join(f"{n},{x:.2f},{y:.2f}\n" for n, (x, y) in truth.items()))
+
+            def run(out, **kw):
+                case, _, files = stages.run_case(str(video), track=str(trk), workdir=str(Path(td) / "frames"),
+                                                 out=str(Path(td) / out), only=only, say=lambda *a: None, procs=0, **kw)
+                return case, files, (case.stages.get("kinematics") or {}).get("fields") or {}
+
+            case, _, kf = run("fov", fov=30.0)
+            k = ((case.stages.get("scale") or {}).get("fields") or {}).get("k_px_per_rad")
+            label, head = case.conclusion()
+            rows = {r["key"]: r for r in case.checklist()}
+            check(case.nothing_behind() and k and kf.get("omega_rad_per_s") is None and kf.get("omega_from") == stages.GUARD_OMEGA,
+                  "a hand-held guard clip with a field of view given: k, but no angular rate, and why",
+                  f"guard {case.nothing_behind()}; k {k}; omega {kf.get('omega_rad_per_s')}; {kf.get('omega_from')}")
+            check(label == "No physical conclusion" and "crossed the view" not in head and "degrees a second" not in head
+                  and rows["real"]["answer"] == "No",
+                  "no physical conclusion, no rate across the view in it, and the real-speed row No",
+                  f"{label}: {head[:120]} | {rows['real']['answer']}: {rows['real']['said']}")
+            _, files, _ = run("plain")
+            case_json = next(str(x) for x in files if str(x).endswith("_case.json"))
+            again, _ = stages.add_known(case_json, workdir=str(Path(td) / "frames"), fov=30.0)
+            ka = (again.stages.get("kinematics") or {}).get("fields") or {}
+            check(ka.get("omega_rad_per_s") is None and ka.get("omega_from") == stages.GUARD_OMEGA
+                  and again.conclusion()[0] == "No physical conclusion",
+                  "the field of view given afterwards: the same", f"{ka.get('omega_rad_per_s')}; {again.conclusion()[0]}")
+            still, _, ks = run("still", fov=30.0, still_camera=True)
+            v = ks.get("v_px_per_s")
+            check(ks.get("omega_rad_per_s") is not None and v and abs(ks["omega_rad_per_s"] * k / v - 1) < 1e-6
+                  and not ks.get("omega_from") and not still.nothing_behind(),
+                  "a person's word that the camera stood still lifts the guard: omega is the picture's rate over k",
+                  f"{ks.get('omega_rad_per_s')} against {v and v / k}; guard {still.nothing_behind()}")
+        finally:
+            if home is None:
+                os.environ.pop("MCDONALD_HOME", None)
+            else:
+                os.environ["MCDONALD_HOME"] = home
 
 
 def main():

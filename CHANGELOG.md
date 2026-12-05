@@ -3,6 +3,45 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+### The stars' scale and the object's rate on the sky, in the report (B4 29; method section 143)
+
+`run` asks the stars on a phone's night video where nothing behind the object was followed. Where the plate solve
+names them, the scale step now takes their k, the pixels a radian. It says so: "the stars (the plate solve, N stars
+named, ...), to within S". The kinematics stage now takes the object's rate across the sky against the stars as its
+angular rate. Its rate in the picture over k would include the camera's own turn. Where it holds still with the
+stars, the stage gives no rate and says why. The headline then says "Against the stars, the object crosses the sky
+at about X a second." Its speeds at a distance no longer say "as the camera held it". A field of view given by a
+person still wins, and the routes to k set the stars' k beside it. Report-changer: on two phone videos whose stars
+were named, the headline goes from "No physical conclusion" to "Indeterminate, range needed". It gives the object's
+rate across the sky, 0.75 and 0.62 degrees a second, and each kind of object at its distance. The 15 reference case
+files do not change.
+
+### No angular speed on a hand-held video with nothing to measure it against (AM33; method section 143)
+
+On a phone's video where nothing behind the object was followed, its motion in the picture is the hand's and its own
+together. Before, a field of view given there turned that motion into an angular speed. The headline read it as the
+object's: "The object crossed the view at about 0.44° a second." Now the report gives no angular speed there unless
+the stars or the background measured one, and it says why. The headline is then the one it gives with no field of
+view. Where a person says the camera stood still, the speed is given as before. Report-changer: on two phone videos
+with a field of view given, the headline goes from "Indeterminate, range needed" to "No physical conclusion". The
+checklist's row on its real speed goes from Partly to No. The angular rate in the table becomes a dash, with why.
+Without a field of view, nothing changes.
+
+### The camera's turn on the sphere, with the focal length fitted (AM26; method section 144)
+
+`stars` now fits each frame's turn about the lens, and one focal length for the whole field. It tries this only where
+five stars or more are followed at once, enough to judge a point. It keeps the fit where the camera turned 3 degrees
+or more and the focal length comes back within 2 %. Before, each frame's shift, turn and
+zoom of the picture left a pan's curvature in the lens's term. On drawn pans of 5 to 30 degrees, 50 degrees across,
+it kept a lens term of -0.06 to -0.09 that was never drawn. The turn gives the focal length within 0.6 % and the
+lens's term within 0.001. The stars then drift 10 to 50 times less against each other. The turn's focal length is
+said but not used as k: on one phone video it missed the named stars' k by 10 %. Report-changer: on the same two
+videos, two lines about the stars change. They drift two to three times less against each other, and one object
+moves 182 times its error in place of 113. The verdicts, k and the headline stay the same. The 15 reference case
+files do not change.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
