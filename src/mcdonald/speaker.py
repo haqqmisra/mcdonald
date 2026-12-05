@@ -31,7 +31,6 @@ import threading
 import time
 
 from . import audio
-from .clip import end
 
 PROGRAM = "ffplay"
 SPEEDS_OK = (0.5, 2.0)          # one atempo's range in every ffmpeg since 2.x; slower or faster is a chain of them
@@ -288,15 +287,12 @@ class Speaker:
         return self.proc is not None and self.proc.poll() is None
 
     def stop(self):
-        """The sound stopped: ffplay ended, and on Windows every program it started. Chocolatey's ffplay.exe is a shim
-        that starts the real ffplay and waits for it, so ending the shim alone left the sound playing to the end of its
-        piece (docs/method.md section 138, IDEAS WG4)."""
         with self._lock:
             p, self.proc = self.proc, None
             if p is not None and p.poll() is None:
-                end(p)
+                p.terminate()
                 try:
                     p.wait(timeout=1.0)
                 except subprocess.TimeoutExpired:
-                    end(p, hard=True)
+                    p.kill()
                     p.wait()
