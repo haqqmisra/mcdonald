@@ -17338,7 +17338,7 @@ carries EXACT and ROUNDING, so no template measured before is read back.
 back as a multiple choice, before 0.6.0. This section holds the measurements for the beat (T3, section 34) and the
 report's beat row (section 38); section 135 holds those for T1, the route from the ranges and the route from an
 aircraft's own track. Each rule was measured first and its choices put to the maintainer; the strand's record is
-`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`. **He decided them on 2026-11-29, each as recommended**
+`/hugespace/local/mcdonald-rel-0.6-records/drift/NOTES.md` (kept when the scratch folder was cleared). **He decided them on 2026-11-29, each as recommended**
 (docs/open-questions.md E15-E24): the camera that listened furthest leads, N20 is a rule, TB6 stands as built, N12
 keeps the clearest window, and the checklist keeps its "No" with the band said. The choices as they were put follow at
 the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
