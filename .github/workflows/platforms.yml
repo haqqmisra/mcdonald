@@ -48,20 +48,20 @@ jobs:
           cat out/setup.txt
       - name: the suites
         run: |
+          # A THROWAWAY DIAGNOSTIC BUILD (strand s062-macpreview, 2026-12-05): why the Record page's view gave 12
+          # pictures a second here (run 166). Never merged anywhere.
           failed=""
-          # test_controls: the saved curves and the rates of record are reference data, not on these runners; there it says
-          # SKIP for each and still checks what needs no data (the bounds, the lists, every golden check classified)
-          for s in test_reduction test_drift test_controls test_published test_tether test_audio test_cli test_share test_sweep test_batch test_stabilize test_aspect test_waves test_slew test_beat test_gpu test_unknowns test_plant test_noise test_rank test_edits test_breaks test_stars test_phone test_sky test_satellites test_capture test_redact test_measurement test_gui; do
-            echo "== $s  $(date +%H:%M:%S)"
-            t0=$SECONDS
-            python -u tests/$s.py > out/$s.log 2>&1 || failed="$failed $s"
-            echo "$s $((SECONDS - t0)) s" >> out/times.txt
-            echo "   $((SECONDS - t0)) s, $(grep -c '  PASS' out/$s.log) PASS, $(grep -c '  FAIL' out/$s.log) FAIL, $(grep -c '  SKIP' out/$s.log) SKIP"
-            grep -E '  (FAIL|SKIP)' out/$s.log | cut -c1-200 || true
-            tail -3 out/$s.log
+          { top -l 2 -n 12 -o cpu -s 1 | tail -25; } > out/top-before.txt 2>&1 || true
+          python -u tools/diag_macpreview.py out/diag1 5 2 > out/diag1.log 2>&1 || failed="$failed diag1"
+          cat out/diag1.log
+          for k in 1 2; do
+            python -u tests/test_capture.py > out/test_capture-$k.log 2>&1 || failed="$failed test_capture-$k"
+            grep -E 'new picture about|records in time|frames as without' out/test_capture-$k.log || true
           done
+          python -u tools/diag_macpreview.py out/diag2 5 2 > out/diag2.log 2>&1 || failed="$failed diag2"
+          cat out/diag2.log
+          { top -l 2 -n 12 -o cpu -s 1 | tail -25; } > out/top-after.txt 2>&1 || true
           echo "${failed:-none}" > out/failed.txt
-          [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }
       - name: logs to ci-logs
         if: always()
         uses: ./.github/actions/push-logs
@@ -69,7 +69,7 @@ jobs:
           job: suites
 
   homebrew:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-ci'
+    if: false
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
