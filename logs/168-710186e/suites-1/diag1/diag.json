@@ -1,0 +1,262 @@
+{
+ "env": {
+  "python": "3.12.10",
+  "platform": "macOS-26.7.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpu_count": 3,
+  "affinity": null,
+  "load": [
+   77.884765625,
+   59.072265625,
+   25.94189453125
+  ],
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "atomic": true,
+  "queue": [],
+  "sleep3ms_p50_90_99_max": [
+   14.7,
+   17.8,
+   22.6,
+   22.7
+  ],
+  "machdep.cpu.brand_string": "Apple M1 (Virtual)",
+  "hw.ncpu": "3",
+  "hw.perflevel0.logicalcpu": "3",
+  "hw.perflevel1.logicalcpu": "",
+  "kern.timer.coalescing_enabled": "1",
+  "kern.timer_coalesce_bg_scale": "-5",
+  "hw.cpufrequency": "",
+  "taskinfo": "PID NI PRI COMMAND\n 2273 -10  20 /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -u tools/diag_macpreview.py out/diag1 5 2 0 record,numbered,fps4",
+  "hogs": 0,
+  "sleep3ms_after": [
+   12.8,
+   15.0,
+   15.1,
+   15.9
+  ]
+ },
+ "rows": [
+  {
+   "variant": "record",
+   "k": 0,
+   "wall_s": 5.82,
+   "cores": 0.28,
+   "file_frames": 92,
+   "gaps": 0,
+   "seconds": 3.066,
+   "seen": 96,
+   "span_s": 5.11,
+   "rate": 18.6,
+   "step_ms_p10_50_90": [
+    15.2,
+    52.5,
+    95.6
+   ],
+   "look_ms_p50_90_99_max": [
+    14.8,
+    17.4,
+    21.0,
+    22.5
+   ],
+   "looks": 447,
+   "mtime_step_ms_p10_50_90": [
+    13.1,
+    49.3,
+    99.3
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.4,
+    10.1,
+    14.8
+   ],
+   "inodes": 96,
+   "hogs": 0
+  },
+  {
+   "variant": "numbered",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.66,
+   "cores": 0.28,
+   "speed_last": "0.907x",
+   "speeds": [
+    "0.858x",
+    "0.872x",
+    "0.875x",
+    "0.907x"
+   ],
+   "frame_last": "164",
+   "bench": [],
+   "said": [],
+   "written": 164,
+   "span_s": 5.45,
+   "rate": 29.9,
+   "step_ms_p10_50_90": [
+    0.8,
+    11.9,
+    92.2
+   ],
+   "under_5ms": 0.42,
+   "behind_ms_last_max": [
+    20.5,
+    136.7
+   ],
+   "hogs": 0
+  },
+  {
+   "variant": "fps4",
+   "k": 0,
+   "code": 0,
+   "wall_s": 5.49,
+   "cores": 0.12,
+   "speed_last": "0.932x",
+   "speeds": [
+    "0.861x",
+    "0.876x",
+    "0.885x",
+    "0.932x"
+   ],
+   "frame_last": "161",
+   "bench": [],
+   "said": [],
+   "seen": 21,
+   "span_s": 4.89,
+   "rate": 4.1,
+   "step_ms_p10_50_90": [
+    195.6,
+    245.8,
+    307.9
+   ],
+   "look_ms_p50_90_99_max": [
+    13.7,
+    16.0,
+    21.0,
+    74.8
+   ],
+   "looks": 455,
+   "mtime_step_ms_p10_50_90": [
+    189.9,
+    246.0,
+    310.4
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    0.3,
+    8.2,
+    12.6
+   ],
+   "inodes": 21,
+   "hogs": 0
+  },
+  {
+   "variant": "record",
+   "k": 1,
+   "wall_s": 5.98,
+   "cores": 0.23,
+   "file_frames": 92,
+   "gaps": 0,
+   "seconds": 3.067,
+   "seen": 121,
+   "span_s": 5.28,
+   "rate": 22.7,
+   "step_ms_p10_50_90": [
+    12.4,
+    35.3,
+    90.0
+   ],
+   "look_ms_p50_90_99_max": [
+    13.1,
+    16.2,
+    41.2,
+    82.7
+   ],
+   "looks": 472,
+   "mtime_step_ms_p10_50_90": [
+    6.9,
+    36.1,
+    97.2
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.5,
+    12.0,
+    19.5
+   ],
+   "inodes": 121,
+   "hogs": 0
+  },
+  {
+   "variant": "numbered",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.29,
+   "cores": 0.2,
+   "speed_last": "0.893x",
+   "speeds": [
+    "0.827x",
+    "0.854x",
+    "0.871x",
+    "0.893x"
+   ],
+   "frame_last": "152",
+   "bench": [],
+   "said": [],
+   "written": 152,
+   "span_s": 5.03,
+   "rate": 30.0,
+   "step_ms_p10_50_90": [
+    0.6,
+    16.5,
+    92.2
+   ],
+   "under_5ms": 0.36,
+   "behind_ms_last_max": [
+    -6.0,
+    122.0
+   ],
+   "hogs": 0
+  },
+  {
+   "variant": "fps4",
+   "k": 1,
+   "code": 0,
+   "wall_s": 5.54,
+   "cores": 0.11,
+   "speed_last": "0.957x",
+   "speeds": [
+    "0.848x",
+    "0.852x",
+    "0.861x",
+    "0.957x"
+   ],
+   "frame_last": "162",
+   "bench": [],
+   "said": [],
+   "seen": 21,
+   "span_s": 5.07,
+   "rate": 3.9,
+   "step_ms_p10_50_90": [
+    207.7,
+    253.1,
+    317.5
+   ],
+   "look_ms_p50_90_99_max": [
+    13.9,
+    16.2,
+    20.0,
+    25.2
+   ],
+   "looks": 449,
+   "mtime_step_ms_p10_50_90": [
+    211.3,
+    254.2,
+    300.5
+   ],
+   "seen_after_mtime_ms_p10_50_90": [
+    1.6,
+    8.7,
+    12.1
+   ],
+   "inodes": 21,
+   "hogs": 0
+  }
+ ]
+}

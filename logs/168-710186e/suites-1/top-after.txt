@@ -1,0 +1,25 @@
+10360  CategoriesServic 0.0  00:00.14 2   1   40     4161K 0B   1264K 10360 1    sleeping  0[0]  0.00000 0.00000    501 1769   101 177     66      3593   417     902   12      1     0.0   0      0      0      runner         N/A    N/A   N/A   N/A   N/A   N/A  
+Processes: 575 total, 2 running, 573 sleeping, 1857 threads 
+2026/12/05 18:12:07
+Load Avg: 3.06, 15.22, 17.98 
+CPU usage: 6.64% user, 5.54% sys, 87.81% idle 
+SharedLibs: 629M resident, 178M data, 115M linkedit.
+MemRegions: 42 total, 1232K resident, 192M private, 390M shared.
+PhysMem: 4755M used (931M wired, 640M compressor), 2398M unused.
+VM: 233T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 182069/253M in, 9930/2342K out.
+Disks: 331379/7136M read, 131093/5042M written.
+
+PID    COMMAND          %CPU TIME     #TH   #WQ #PORTS MEM    PURG  CMPRS  PGRP  PPID STATE    BOOSTS   %CPU_ME %CPU_OTHRS UID FAULTS COW MSGSENT  MSGRECV  SYSBSD  SYSMACH  CSW      PAGEINS IDLEW  POWER INSTRS CYCLES JETPRI USER           #MREGS RPRVT VPRVT VSIZE KPRVT KSHRD
+154    WindowServer     8.1  00:23.61 14    4   1119-  91M+   256K- 31M-   154   1    sleeping *0[1]    1.91950 1.12454    88  49493+ 252 467844+  363050+  503426+ 1222629+ 213912+  2775+   1693+  12.3  0      0      170    _windowserver  N/A    N/A   N/A   N/A   N/A   N/A  
+15404  top              4.5  00:00.20 1/1   0   28+    3425K+ 0B    0B     1026  2239 running  *0[1]    0.11385 0.00000    0   1866+  78  178179+  89085+   5974+   96398+   101+     7       1+     4.5   0      0      180    root           N/A    N/A   N/A   N/A   N/A   N/A  
+417    Spotlight        2.0  00:05.96 6     3   422    75M    0B    43M-   417   1    sleeping *0[20+]  0.03293 0.01350    501 23757+ 597 8646+    3336+    71163+  15770+   23074+   4989    30     2.0   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+468    MTLCompilerServi 1.9  00:00.77 2     1   31     8802K+ 0B    1104K- 468   1    sleeping *0[60+]  0.00000 1.91811    0   3327+  119 221+     134+     1291+   550+     911+     1222    0      1.9   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+0      kernel_task      1.7  00:30.52 177/3 0   0      592K+  0B    0B     0     0    running   0[0]    0.00000 0.00000    0   6075   25  1479959+ 1397161+ 0       0        1754551+ 0       67487+ 0.0   0      0      0      root           N/A    N/A   N/A   N/A   N/A   N/A  
+319    Dock             1.4  00:02.59 6     4   246-   20M-   0B    14M-   319   1    sleeping *0[150+] 1.42098 0.00000    501 6272+  230 42252+   7808+    25432+  66115+   17945+   1316    154+   2.7   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+1      launchd          0.7  00:12.58 5     3   3466+  21M-   0B    4960K  1     0    sleeping  0[0]    0.00000 0.22019    0   11679+ 75  53757+   53553+   522387+ 177475+  82734+   1546    7      0.7   0      0      999    root           N/A    N/A   N/A   N/A   N/A   N/A  
+315    WindowManager    0.7  00:02.78 6     3   250    14M    0B    5280K  315   1    sleeping *0[312+] 0.03299 0.14137    501 6625+  211 12820+   4707+    25345+  41361+   13479+   449     8      0.7   0      0      80     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+322    Finder           0.6  00:04.00 10    7   363-   24M+   16K   7072K  322   1    sleeping *0[39+]  0.14814 0.00999    501 35803+ 358 25613+   17351+   32157+  55838+   12582+   3613    3+     0.6   0      0      100    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+1054   Runner.Worker    0.5  00:06.42 20    1   77     89M    0B    65M-   1026  1047 sleeping *0[1]    0.00000 0.00000    501 20139+ 672 1389     667      61135+  1393925+ 615618+  298     385+   0.7   0      0      180    runner         N/A    N/A   N/A   N/A   N/A   N/A  
+443    AccessibilityUIS 0.4  00:00.92 4     2   201    16M    0B    5600K  443   1    sleeping *6[2]    0.00540 0.01178    501 7809+  369 1555+    530+     5687+   3735+    2129+    795     5      0.4   0      0      30     runner         N/A    N/A   N/A   N/A   N/A   N/A  
+416    CursorUIViewServ 0.4  00:03.21 5     3   214    9666K  0B    1760K  416   1    sleeping *0[121+] 0.02337 0.01462    501 12514+ 226 30653+   12187+   42990+  74418+   19123+   146     37+    0.5   0      0      40     runner         N/A    N/A   N/A   N/A   N/A   N/A  
