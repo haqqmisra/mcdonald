@@ -17338,7 +17338,7 @@ carries EXACT and ROUNDING, so no template measured before is read back.
 back as a multiple choice, before 0.6.0. This section holds the measurements for the beat (T3, section 34) and the
 report's beat row (section 38); section 135 holds those for T1, the route from the ranges and the route from an
 aircraft's own track. Each rule was measured first and its choices put to the maintainer; the strand's record is
-`/scratch/mcdonald/rel-0.6-2026-11-28/drift/NOTES.md`. **He decided them on 2026-11-29, each as recommended**
+`/hugespace/local/mcdonald-rel-0.6-records/drift/NOTES.md` (kept when the scratch folder was cleared). **He decided them on 2026-11-29, each as recommended**
 (docs/open-questions.md E15-E24): the camera that listened furthest leads, N20 is a rule, TB6 stands as built, N12
 keeps the clearest window, and the checklist keeps its "No" with the band said. The choices as they were put follow at
 the end of this section. The drift paper cites 0.5.9, and nothing here changes what that
@@ -17606,7 +17606,7 @@ gate for an aircraft's own track yet):
   hand; (b) a threshold drawn for each case from its own platform (a rate of the drawing's, said so); (c) a fixed
   threshold: no value serves both known answers.
 
-## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP7; added 2026-12-02)
+## 136. Recording here: a camera and a microphone straight to a file, with a record of how it was made (`capture.Plan`, `capture.record`, `capture.finish`, `capture.sources`; IDEAS.md CP1-CP8; added 2026-12-02)
 
 **What was asked.** The maintainer, 2026-12-02, before a flight on which a recording of the cabin was to test `audio`:
 could the package record the video and the sound itself, and then measure what it saved? A phone's camera app chooses
@@ -17720,7 +17720,8 @@ rule), it does what the command does:
   until another is chosen.
 - *Record* runs `capture.record` in a thread and becomes Stop. `tick`'s loudest level fills a meter beside the oval
   naming `capture`, the time and frames above it, each warning shown as it comes. With a camera the page shows what it
-  sees four times a second: `Plan.preview` adds a third output to the same ffmpeg (decoded, thinned by `fps`, scaled to
+  sees, up to 30 times a second (four until 0.6.1; the view's pace, below): `Plan.preview` adds a third output to the
+  same ffmpeg (decoded, thinned by `select` as frames come, scaled to
   640 wide, written as a JPEG whole then renamed where ffmpeg has `-atomic_writing`). The file's own output is
   unchanged: its frames are still copied as sent, or encoded once, and the preview is never in the command line's
   command. Not on Windows (`SHOWS_CAMERA`): a file being read there cannot always be replaced, and ffmpeg failing to
@@ -17781,6 +17782,41 @@ devices:
 - a camera that cannot be opened (nothing left); a part file made into its file, with its warning shown;
 - the window closed mid-recording (its file made before it went).
 `MCDONALD_RECORD_SHOT=DIR` saves pictures of the card.
+
+**The view's pace (CP8, 2026-12-05).** With his Razer Kiyo Pro Ultra the maintainer found the view choppy and late,
+the recording itself fine. The window had recorded 1920x1080 Motion JPEG at 60 frames a second, kept as sent.
+
+*Measured* on arthur (ffmpeg 7.1.5), through Slurm, on the camera itself. The view's output wrote each picture under
+its frame's own time (`-timestamps mono2abs`: the kernel's time of the frame, as wall-clock time). A watcher noted when
+each file appeared, over 8 s a run. Lag is the appearance less the frame's time:
+- 0.6.1's view, `fps=4`: 402 ms (median; 250-420), 0.38 of a CPU core for the whole ffmpeg;
+- the same with the microphone as a second input, as the window records: 409 ms, so the sound plays no part;
+- `-fflags nobuffer -flags low_delay` before the camera: 396 ms, no change;
+- `fps=15`: 131 ms. The lag follows the view's own step: `fps` gives a picture for each step only once a later frame
+  has come, about 1.5 steps (33 ms + 1.5 steps fits both);
+- `select` keeping a frame as it comes, once 0.9 of a step has passed since the last kept: 90 ms at 15 a second,
+  63 ms at 30 (57 ms without the microphone), 0.42 of a core.
+Decoding every frame was already the cost, so 30 a second costs little more. ffmpeg's Motion JPEG decoder has no
+threads of its own, so it holds no frames back. The window then looked for a new picture every 250 ms: 0 to 250 ms more.
+At 4 a second a picture was shown about 0.4 to 0.65 s after the camera gave it.
+
+*Changed:*
+- `PREVIEW_RATE` 30 (at most);
+- `select='isnan(t)+isnan(prev_selected_t)+gte(t-prev_selected_t,0.9/PREVIEW_RATE)'`, with `-fps_mode passthrough`
+  for that output (without it ffmpeg repeats the kept frames up to the camera's rate). A frame with no time is kept;
+- the window looks every 15 ms (`PREVIEW_MS`) and takes a new picture by its file's inode, time and size: renamed in
+  33 ms apart, two could share a time on a coarse clock;
+- the caption: "What the camera sees, up to 30 times a second."
+
+With `capture.record` and the camera (6 s, as the window runs it): the recording was 360 frames in 6.0 s, 60 a second,
+no gaps, kept as sent, as before. A watcher looking every 15 ms saw a new picture 29.8 times a second (steps: median
+30 ms, at most 60). So a picture now shows about 70 ms after the camera's frame. The camera's own delay, before the
+kernel has the frame, is the same as before and was not measured: that would need the camera to film a clock on the
+screen.
+
+*What holds it:* test_capture (the command thins with `select`, with no `fps` and frames passed through; a new
+picture at least 15 times a second, half under 50 ms apart, while the 30-a-second test pattern records, +1) and test_gui
+(the window shows a new picture at least 10 times a second, +1). 0.6.1's view gives 4 and fails both.
 
 ## 137. A redaction that changes only its boxes, and its card in the window (`redact.redact`, `redact.check`, `redact.Cancelled`, `redact_qt.RedactCard`, `redact_qt.Picture`, `FrameView.boxing`; added 2026-12-03)
 
@@ -18168,8 +18204,11 @@ What holds it:
 - test_redact (+1, inside its test of the window's Cancel): `_watched` stopped behind the same shim, ffmpeg drawing
   20 s of frames at their own pace. It is back within 3 s, and no frame is written afterwards.
 - test_capture (`test_a_stop_ffmpeg_does_not_hear`, +2): a recording of the test pattern behind the shim, with
-  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is back within 10 s of the stop, and
-  no file grows afterwards. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
+  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is asked to stop once 64 KB of it
+  is on the disk (15 s at most). It must be back within 10 s of the stop, and the file must not grow afterwards. At
+  first the stop came 1 s into the recording. x264's lookahead and Matroska's buffer hold about the first 4 s back
+  (arthur: 0 bytes until 4.1 s, then 786 KB). So on Windows, where the end is hard, nothing had reached the disk: the
+  check passed with no file to grow (wg1's run 161). On Linux and the Mac, ffmpeg wrote its buffer as it ended. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
   afterwards.
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
@@ -18181,7 +18220,1320 @@ What holds it:
   cancelled there could so have waited with no end, not just for the copy. test_capture's two checks failed: `record`
   came back 6.5 s after the stop and the part file went on growing (786,432 bytes, then 1,572,864 1.5 s later), and
   `_run` came back after 19.6 s of its 20, with all 600 frames. Run 160 (582f2a1), the same build without the limit, was
-  still in its suites over half an hour later. With `end` (run 161, f3486f1) all passed: the sound back in 0.06 s,
-  `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71 frames. `record` came back
-  1.1 s after the stop with no file left: one second of recording had not yet reached the disk, so it was "nothing was
-  recorded", and no file grew.
+  still in its suites two hours on, where run 161's took 2.5 minutes. With `end` (run 161, f3486f1) all passed: the
+  sound back in 0.06 s, `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71
+  frames. `record` came back 1.1 s after the stop with no file left: one second of recording had not yet reached the
+  disk, so it was "nothing was recorded", and no file grew.
+
+## 140. The cell: an object's size, contrast and frame rate, and how many PURSUE objects each holds (`cells.axes_of`, `cells.cell_of`, `cells.cell_said`; IDEAS.md E13, CE1, CE2; added 2026-12-04)
+
+**What it answers.** A rate measured on known objects says how often a word is right on objects like them. The
+labelled infrared set's birds are mostly a few pixels wide, bright against the sky and filmed at 30 frames a second; a
+PURSUE object may be none of those. ROADMAP 0.6's item 5 asks for each conclusion's false-alarm and miss rate "at the
+case's own size, contrast and frame rate, with errors over videos, not tracks", and IDEAS E13 for "matched controls:
+each false-alarm rate also in the case's own cell". This section defines the cell; section 141 measures the rates in it.
+
+**The three readings** (`cells.axes_of`, from a case's stage fields and its clip; nothing measured again):
+
+- **size**: the object's length at half its peak, the median of the camera stage's six stretches along its track
+  (`camera.size_trend`'s `stretches_px`, read on every tracked frame, zoom steps taken out). It is there on all 698
+  PURSUE objects the catalog run of 2026-11-13 measured, and on every known object run here through the whole `run`.
+  The brightness stage's width (`flicker`'s `extent_px`, which `rank.axes_of` reads first) is missing on the labelled
+  tracks: on the pilot's infrared airplane the extent's fit held on 0 of 20 frames. So the length comes first, then
+  the extent, then the kinematics stage's width at half its peak, then the spot size the track was followed at where
+  marks or `--size` set it. The tracker's default spot is no measurement and gives no size. On PURSUE's objects the
+  length runs about 1.5 times the extent.
+- **contrast**: the verify stage's contrast against the surround, the median over the track's frames (gray levels,
+  the track sheet's `contrast_dn`): the brightest (or darkest) pixel of the object's box against the median of the
+  ring outside it.
+- **frame rate**: the clip's.
+
+**The bins** were set from these three readings of the 698 PURSUE objects alone, before any rate was read: round
+numbers near their terciles (length 7.7 and 13.1 px, contrast 81 and 121), and the frame rates the corpus has.
+
+| reading | bins |
+|---|---|
+| size | up to 8 px; 8 to 13; over 13 |
+| contrast | up to 80 gray levels; 80 to 120; over 120 |
+| frame rate | under 20 a second (10); 20 to 27 (24, 25); 27 to 35 (29.97, 30, 30.3); 35 or more (60) |
+
+A value on an edge falls below it. A cell is written "size,contrast,rate" by bin number (`cells.key`): "1,2,2" is
+8-13 px, over 120 gray levels, 27-35 a second. A case with any reading missing has no cell, and the report places no
+rate.
+
+**PURSUE in the cells** (the catalog run of 2026-11-13, 786 object folders in 99 videos, read with today's code by
+`tools/cells/extract.py --batch`; merlin job 83781):
+
+| size \ contrast (27-35 a second) | up to 80 | 80 to 120 | over 120 |
+|---|---|---|---|
+| up to 8 px | 77 objects, 38 videos | 93, 37 | 74, 24 |
+| 8 to 13 px | 67, 38 | 79, 35 | 70, 29 |
+| over 13 px | 79, 34 | 63, 29 | 66, 34 |
+
+At 20-27 a second: 21 objects over 13 px and over 120 (4 videos), 4 over 13 px at 80-120 (2), 2 up to 8 px over 120
+(1), 1 at 8-13 px over 120 (1); at 10 a second, 2 at 8-13 px over 120 (1). No PURSUE object was filmed at 60.
+
+Almost every PURSUE object is filmed at 27-35 frames a second, so nine cells hold 668 of the 698 placed objects. The 88
+objects with no cell are object folders whose case holds no size reading and no contrast. s07-catalog's new full run
+(147 videos, code 2643de4) lands after this was written; the bins stay as they are, and the counts are made again on
+it when it lands (CE2; the maintainer's choice, 2026-12-05).
+
+**What it cannot do.** Three readings are not all that sets a rate. The background (sea, cloud, open sky), the camera's
+band (infrared or visible) and its motion, the distance and the compression of the file move rates too, and a cell
+holds them mixed as its known objects happen to mix them. The bins are round terciles of one corpus: a judgement
+call, to be calibrated (E5's population check, section 64, is the other half of the question: whether an object lies
+inside the controls at all).
+
+## 141. Rates in the case's own cell: each answer on known objects that are, and are not, what it says, over videos (`cells.lookup`, `cells.side_said`, `report.Case.cell_rates`, `Case._rates`, `tools/cells/run_controls.py`, `extract.py`, `table.py`, `calibrate.py`; IDEAS.md E13, E10, CE3-CE19; added 2026-12-04, MIN_VIDEOS set by its rule 2026-12-05)
+
+**What it answers.** Each answer of the checklist a known population can test, and the label "Beats like a bird", set
+beside how often known objects in the object's own cell (section 140) got that answer: those that are what the
+answer is about, and those that are not. "Beats like a bird" on birds is its hit rate and on everything else its
+false-alarm rate. The rates stand beside the words. No threshold and no verdict reads them, and none was set or moved
+on them: a rate that argues for a change of rule is a choice for the maintainer (CE15-CE19).
+
+**The known objects** (`tools/cells/run_controls.py`; every object through the whole `mcdonald run` on its own track,
+with no Find, no size given and nothing chosen by hand, the code of 0.6.1 (2643de4); only the case file kept):
+
+| source | objects | in a cell | failed to run | measured on |
+|---|---|---|---|---|
+| the labelled infrared set (on the labels' tracks) | 432 | 432 | 0 | arthur |
+| the labelled visible-band set (on the labels' tracks) | 405 | 405 | 0 | Cannon |
+| the Galileo Project's five flyers | 5 | 5 | 0 | arthur |
+| AARO's resolved cases (the blind run's files) | 47 | 47 | 0 | its own run |
+| lights drawn into PURSUE's video (2026-11-16) | 747 | 0 | 0 | its own run |
+| the standing test's set part (aircraft and clouds) | 176 | 176 | 0 | Cannon |
+| objects drawn into PURSUE's video, run144 (strand complete; the search only) | 14,274 | 14,095 | 0 | strand complete |
+
+A row is one object in one video, and the videos are what is resampled: a labelled clip, a flyer's clip, an AARO case's
+video, the PURSUE video a light was drawn into. The standing test's 176 rows are its 86 objects, each seen in the clips
+of one to three cameras: there an object, with its clips together, is the unit resampled.
+
+The labelled sets are run on the labels' own tracks, not through Find, because Find's benchmark holds a third of those
+clips out (section 78): every per-clip table here marks a held-out clip (`heldout`, from `tools/find_bench_split.tsv`,
+read for its membership only), and the table is made with them and without them (`--without-heldout`). The
+package's table keeps the held-out clips (the maintainer's choice, 2026-12-05; CE3). AARO's cases and
+the planted videos are read from the case files their own runs left (sections 46 and 62), with today's report: a case
+measured by an earlier release says what a person reopening it would read. The standing test's set part is read on
+Cannon, where its data are (section 97): its rows never leave it, only its counts in the table.
+
+**The answers and what they are tested on** (`cells.ROWS`, `cells.TRUTHS`; set before any rate was read):
+
+| answer (row) | what it is tested on | known objects that are | known objects that are not |
+|---|---|---|---|
+| "Beats like a bird" (the label), and the beat row by its kind (`controls.KINDS`) | a bird | the labelled sets' birds; the five flyers; AARO's birds | the labelled sets' drones, airplanes and helicopters; AARO's balloons, sky lanterns, aircraft and wind-borne objects; the standing test's aircraft and clouds |
+| the same | a drawn beat (`beating`) | lights drawn into real video with a beat at 3-12 Hz | steady lights drawn into real video |
+| Did the camera move? | the camera turned with its target | the labelled sets (a pan-and-tilt platform that follows its target, section 44) | the flyers' and the standing test's cameras, fixed to the ground |
+| Consistent with the camera's own picture? | added afterwards | none | every real object |
+| A single object? | a group | none | a labelled object alone in its clip; the standing test's aircraft |
+| Anything moving along with it? | something tied to it | none | a drone, helicopter or bird alone in its clip (an airplane may draw a trail, which does move with it) |
+| A regular train of flashes? | a light that flashes | strobes drawn into real video | birds; steady lights drawn into real video |
+| (the search) found as a row of the batch's table, or missed | drawn into the video | planted objects (strand `complete`'s tables) | none |
+
+The plants of 2026-11-16 ran without the verify stage, so they have no contrast and no cell: they count only in "all".
+The labelled sets' "Did the camera move?" counts a clip as turning with its target even where the target hung still
+and the platform with it, so "No" there is not always a miss.
+
+**The rates** (`tools/cells/table.py`). For each answer, truth, side and cell: the videos and objects of that side whose
+report has that row, how many got the answer, the share, and a 95 % interval from 2,000 resamples of the **videos**
+(each row its own seed, from 140 and the row's key, so that no row's interval moves with another's objects),
+each video's objects together (E10: a video's objects are not independent; one video of 40 birds that all beat does
+not make 40 independent birds). Where none or all got it the percentile interval is degenerate, and the exact
+(Clopper-Pearson) bound at the number of videos stands in its place. A side with fewer than 6 videos in a cell has no
+rate there (`cells.MIN_VIDEOS`, set by the rule below). The report then says "too few to say" with the number of videos,
+or "none measured"; it never takes a neighboring cell's rate. The table also has a cell "all" (every cell together, and
+the known objects with no cell), for the method and the controls' own record; the report never reads it.
+
+**How many videos give a rate** (`tools/cells/calibrate.py`; its curve `tools/cells/min_videos.tsv`; Cannon job
+66367598). The number is set by a stated rule, measured on the table's own sides. A side is given a share from the
+least number of videos at which two things hold, and at every larger number too:
+
+- *Its interval is honest.* It holds the true share at least 90 % of the time: a 95 % interval allowed to fall short by
+  at most 5 points. This must hold for each kind of interval the report prints: the resampled one, where some of the
+  objects got the answer and some did not ("mixed"), and the exact bound, where none or all did.
+- *Its interval says something.* On the median side it is narrower than 50 percentage points. A narrower interval
+  cannot hold both 0 % and 50 %, so the share at least tells an answer that is never given from one given half the
+  time, as often as a coin falls heads.
+
+The test. Each side with 40 videos or more on which the answer was given to some objects and not to others is taken as
+the truth: 116 sides, its share over all its videos the true share. From each, 400 samples of V videos were drawn with
+replacement, a video's objects together, and each sample's interval was made as the table makes it. The curve (each
+kind's share of samples whose interval held the true share, and the median width over the 116 sides):
+
+| videos | mixed: held | none or all: held | median width |
+|---|---|---|---|
+| 1 | 0.0 % of 1,007 | 99.5 % of 45,393 | 98 points |
+| 2 | 94.4 % of 9,280 | 99.7 % of 37,120 | 84 points |
+| 3 | 98.0 % of 13,167 | 99.8 % of 33,233 | 71 points |
+| 4 | 97.9 % of 16,063 | 99.7 % of 30,337 | 60 points |
+| 5 | 96.3 % of 18,152 | 99.8 % of 28,248 | 52 points |
+| 6 | 95.8 % of 19,654 | 99.9 % of 26,746 | 46 points |
+| 7 | 95.5 % of 21,192 | 99.6 % of 25,208 | 41 points |
+| 8 | 96.0 % of 22,404 | 99.7 % of 23,996 | 37 points |
+| 9 | 95.8 % of 23,485 | 99.8 % of 22,915 | 34 points |
+| 10 | 95.7 % of 24,539 | 99.7 % of 21,861 | 31 points |
+| 11 | 96.1 % of 25,282 | 99.8 % of 21,118 | 28 points |
+| 12 | 96.1 % of 26,027 | 99.8 % of 20,373 | 26 points |
+| 13 | 95.9 % of 26,893 | 99.6 % of 19,507 | 25 points |
+| 14 | 95.9 % of 27,546 | 99.7 % of 18,854 | 23 points |
+| 15 | 96.1 % of 28,321 | 99.8 % of 18,079 | 22 points |
+| 17 | 95.9 % of 29,563 | 99.7 % of 16,837 | 20 points |
+| 20 | 95.7 % of 31,080 | 99.8 % of 15,320 | 17 points |
+| 25 | 95.3 % of 33,005 | 99.7 % of 13,395 | 14 points |
+| 30 | 95.9 % of 34,572 | 99.2 % of 11,828 | 16 points |
+| 40 | 95.5 % of 37,264 | 99.4 % of 9,136 | 14 points |
+
+The intervals are honest from 2 videos (from 3 videos on, 95 to 98 % on mixed samples and 99 % or more on the rest): a few videos give a wide interval, not a wrong one. One video gives no interval on a mixed sample (its resamples are all the same). So the width sets the
+number: 52 points at 5 videos and 46 at 6. MIN_VIDEOS is 6. Until 2026-12-05 it was 10, a judgement call (the number
+of tracks the beat's weighing on the labelled set asks, `controls.MIN_TRACKS`). The rule was chosen after a first
+form, the coverage over every sample together, was seen to set 3 (most samples of a rare answer have none, and take
+the exact bound); the gap between an answer's two sides was looked at as a yardstick for the width and dropped, its
+median being 5 to 7 points (most answers do not tell the two kinds apart).
+
+The table is `src/mcdonald/cells_rates.tsv` (562 rows, 56 kB), package data beside `cells.py`. It names no
+clip, object or site.
+
+**What the table says** (the cells that hold PURSUE's objects, all at 27-35 frames a second; each side's share, its
+95 % interval over videos, and the videos; "few" under 6 videos; the full table is the package's file):
+
+| cell (size, contrast) | birds called a bird | others called a bird | turning cameras: camera moved Yes | turning cameras: Can't tell | real objects: Inconsistent | birds: flashes Yes |
+|---|---|---|---|---|---|---|
+| up to 8 px, up to 80 | 12/86: 14 % (7-22), 58 | 3/76: 4 % (0-8), 74 | 32/161: 20 % (12-29), 131 | 86/161: 53 % (44-62), 131 | 7/161: 4 % (1-8), 131 | 0/85: 0 % (0-6), 57 |
+| up to 8 px, 80-120 | 10/51: 20 % (8-32), 39 | 1/79: 1 % (0-4), 76 | 13/129: 10 % (3-18), 114 | 84/129: 65 % (55-75), 114 | 4/129: 3 % (1-6), 114 | 0/51: 0 % (0-9), 39 |
+| up to 8 px, over 120 | 25/60: 42 % (24-57), 45 | 0/122: 0 % (0-3), 120 | 4/179: 2 % (1-4), 163 | 167/179: 93 % (87-98), 163 | 10/179: 6 % (2-9), 163 | 0/60: 0 % (0-8), 45 |
+| 8-13 px, up to 80 | few (1 video) | 0/6: 0 % (0-46), 6 | 4/6: 67 % (33-100), 6 | 2/6: 33 % (0-67), 6 | 0/6: 0 % (0-46), 6 | few (1 video) |
+| 8-13 px, 80-120 | 0/13: 0 % (0-34), 9 | 3/38: 8 % (0-18), 35 | 6/47: 13 % (2-27), 42 | 23/47: 49 % (33-64), 42 | 0/47: 0 % (0-8), 42 | 0/13: 0 % (0-34), 9 |
+| 8-13 px, over 120 | 6/23: 26 % (8-50), 17 | 0/87: 0 % (0-5), 78 | 3/98: 3 % (0-7), 90 | 91/98: 93 % (87-98), 90 | 7/99: 7 % (2-12), 91 | 0/22: 0 % (0-21), 16 |
+| over 13 px, up to 80 | few (4 videos) | 0/31: 0 % (0-11), 31 | 14/35: 40 % (26-56), 33 | 18/35: 51 % (34-69), 33 | 4/35: 11 % (3-22), 33 | few (4 videos) |
+| over 13 px, 80-120 | 1/9: 11 % (0-25), 6 | 1/72: 1 % (0-4), 60 | 29/76: 38 % (27-51), 61 | 19/76: 25 % (15-35), 61 | 2/76: 3 % (0-7), 61 | 0/9: 0 % (0-46), 6 |
+| over 13 px, over 120 | few (3 videos) | 2/119: 2 % (0-4), 96 | 18/106: 17 % (10-25), 95 | 74/106: 70 % (60-78), 95 | 3/106: 3 % (0-6), 95 | few (3 videos) |
+| every cell, and none | 63/258: 24 % (18-32), 137 | 10/807: 1 % (0-2), 619 | 123/837: 15 % (12-18), 650 | 564/837: 67 % (63-71), 650 | 45/1019: 4 % (3-6), 742 | 0/689: 0 % (0-3), 143 |
+
+The columns: "Beats like a bird" on birds (how often a bird gets the label) and on everything else (how often
+something else does); "Did the camera move?" on the labelled sets' turning cameras, "Yes" and "Can't tell";
+"Consistent with the camera's own picture?" answered "Inconsistent" on real objects; and "A regular train of flashes?"
+answered "Yes" on birds. Each entry is how many got it of how many, the share, its interval and the videos.
+
+What it says:
+
+- **"Beats like a bird" is rare on anything else and missing on most birds.** On drones, airplanes, helicopters,
+  balloons, clouds and the rest it is 0 to 8 % in every cell with 6 videos or more, and 1 % (0 to 2 %) over 619
+  videos in all. On birds it is 14 % in the smallest, dimmest cell, 20 % at 80-120 gray levels and 42 % over 120;
+  26 % at 8-13 px over 120; 0 of 13 at 8-13 px and 80-120 (9 videos) and 1 of 9 over 13 px at 80-120 (6 videos);
+  24 % (18 to 32 %) over 137 videos in all. So the label, where given, is seldom wrong on these known objects, and its
+  absence says little.
+- **The camera's row on cameras that turned with their target** says "Yes" on 2 to 40 % of them in the cells with 10
+  videos or more (4 of 6 in the one cell of 6 videos, 8-13 px at up to 80 gray levels), and "Can't tell" on 25 to
+  93 %: on small, bright objects (the commonest cell in PURSUE) "Can't tell" 93 % of the time.
+  Known still cameras exist only at 60 frames a second (the flyers' and the standing test's): "Yes" on 0 of 181
+  views, "Can't tell" on 178. At PURSUE's 27-35 a second the still side is "none measured" in every cell.
+- **"Inconsistent with the camera's own picture" on real objects** is 0 to 11 % in the cells with 10 videos or more,
+  and 3 of 7 (6 videos) on the standing test's airplanes and clouds over 13 px and over 120 gray levels at 60 frames a
+  second; 4 % (3 to 6 %) over 742 videos in all: the integrity row's false alarm on real footage. Nothing known was added to a picture afterwards.
+- **"A single object? No" on objects alone in their clips** is 0 to 7 % by cell, 1 % in all; **"Anything moving along
+  with it? Yes" on drones, helicopters and birds alone** is 0 to 15 % by cell (15 % at over 13 px, 80-120), 5 % in
+  all. Neither has known objects of the other kind.
+- **"A regular train of flashes? Yes"** on birds: 0 of 689. On strobes drawn into video, 3 of 14, in 5 videos.
+- **Drawn beats** (lights drawn into PURSUE's video with a beat, 2026-11-16): the label on 141 of 257 (55 %), on steady
+  lights 2 of 473; but they lie in 8 PURSUE videos and in no cell, so no report shows them.
+- **The search** (strand `complete`'s run144: objects drawn into every PURSUE video, 143 videos, two seeds each, the
+  base code's batch, rule 2 and members): found as a row of the batch's table on 7 to 11 % of those at up to 80 gray
+  levels, and on 22 to 43 % at more contrast; 2,098 of 14,274 (15 %, 13 to 16 %) in all. Each of the nine cells PURSUE
+  fills has 82 to 132 videos. No report reads these rates: they stay in the table and here
+  (the maintainer's choice, 2026-12-05; CE7). They replace part 1's (the 0.5.8 plants rescored,
+  rule 1, 8 videos: 775 of 3,856, 20 %, every cell under 10 videos).
+- **Where PURSUE is and the known objects are not.** Birds have under 6 videos in three of the nine cells PURSUE
+  fills (8-13 px at up to 80 gray levels, and over 13 px at up to 80 and over 120): 212 of PURSUE's placed objects lie
+  where the bird's hit rate is "too few to say" (354 in five cells under the earlier 10). The cell 8-13 px at up to
+  80 has at most 6 videos of known objects for any answer, so its shares' intervals are 46 to 67 points wide, beside
+  67 PURSUE objects (CE18).
+- **The held-out third.** Made without the clips of Find's held-out third (693 videos in place of 907), 2 of the
+  387 rows with 6 videos or more in both tables have a share outside the other's interval. The package's table holds
+  every clip; `cells_rates_without_heldout.tsv` is kept beside the strand's notes.
+
+**The report** (`Case.cell_rates`, `Case._rates`; after the checklist). Two sentences place the object and say what is
+counted: "This object is 8 to 13 pixels long, 80 to 120 brightness levels from its surroundings, and filmed at 27 to 35
+frames a second. Each answer below is set beside how often known objects of that size, contrast and frame rate got it.
+Each share is counted over videos, not objects, and the two numbers in brackets bound it at 95 % confidence." A table
+follows, one answer on two lines, one for each kind of known object: "| Beats like a bird (the conclusion) | birds |
+16 of 46: 35 % (14 to 55 %, from 33 videos) |". Where the known objects are named by their classes (the bird answers)
+the line says which ("drones, airplanes and helicopters"); elsewhere by what makes them the other kind ("cameras that
+stood still"). "Beats like a bird" and the beat's "named" are one answer, given once, as the label. An answer with no
+known object of either kind in the cell is one line, "none measured". A side no known object measures is kept,
+"none measured", so the reader sees which kind is missing (the maintainer's choice, 2026-12-05; CE19); the controls it
+lacks are a 0.6.x theme (CE8-CE11, CE18). The section's form is the one the maintainer chose on 2026-12-05 (CE5). `run --json` and `report --json` carry the same
+as `rates` (the readings, the cell, and each answer's two sides with their table rows), and the window's report page
+shows the section as the report has it. A case file written before reads the same: the section is made from its
+stage fields and the package's table when the report is written again.
+
+**What is held** (`tests/test_controls.py`, `test_cells`, 15 checks): the bins and their words; the size's order of
+sources; on drawn known objects whose rates are set beforehand, the share and its interval by video, the exact bound
+at the number of videos where none got it (26 % at 12 videos, not 10 % at 36 objects), one video of 40 that all got
+it beside ten of one that did not (80 %, its interval reaching 0), a side of 5 videos too few to say, MIN_VIDEOS the
+number its rule sets (read again from its curve), a cell with none
+of a kind borrowing nothing from its neighbor, the held-out clips left out on request, each row's interval its own
+(birds added in another cell move no other cell's interval); on a drawn case, the report's
+section and `cell_rates` from its own cell, the conclusion and the checklist the same with the table and without it,
+the bird's answer given once; and the package's table whole and consistent, naming no clip, object or site. Taken out
+one at a time, resampling by video (2 checks fail), the minimum of videos (4), the exact bound (1) and each row's own
+seed (2) are each held.
+
+## 142. `rank` on a camera that stood still, and "unlike every class" from two classes (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`, `enough`, `p_every`; `tools/known_answers.py` G_STILL, `unlike`; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
+
+**Why it exists.** Two things `rank` (section 64) said at 0.6.0 that its controls did not support.
+
+- *KA8.* `axes_of` took an object's speed (`rate_scene_w`, in its own widths a second, and its spread from second to
+  second, `speed_spread`) only where `report.Case.rate` says "against the background". On a camera that stands still
+  the picture behind the object holds still, so the case says "in the picture, as the camera held it" (section 126)
+  and the speed was left out: 141 of the KA7 class's 144 aircraft clips had none, and the class (section 126, the
+  standing test's own class of aircraft on the Galileo Project's cameras) heard only the size's trend and the
+  brightness. Where the camera is known to have stood still (D1, section 131), a background holding still in the
+  picture is the background, and the speed in the picture is the speed against it.
+- *RK1.* With the controls made again for 0.6.0, two ordinary balloons (AARO PR-006 object 2, p 0.026; the Middle
+  East Red Balloon, p 0.039) came out unlike every class, each judged by the drone class alone: the airplanes and the
+  birds refused them for their width (9 px, over the classes' 6 and 8 px plus the 10 % margin), the helicopters for
+  their contrast stratum's 17 tracks. The maintainer reported it as it is for 0.6.0 (open question R7) and asked for it
+  measured.
+
+**What KA8 is.** `mcdonald rank --still-camera`: the word that every camera of the batch stood still and did not turn.
+With it, or with a case's own word (`run --still-camera`, read from its known quantities by `still_of_case`; `batch`
+cannot give the word to its cases yet, RK4), `axes_of(rec, still)` takes a speed "in the picture, as the camera
+held it" or "across the picture" as the speed against the background (`rate_against`): `rate_scene_w` and
+`speed_spread` are read from the layers step exactly as for "against the background". "Across the picture" (no
+one-second window with a consensus of the layers) is taken too: on a camera that stood still the picture has no motion
+of its own to remove.
+
+Not where the pixels disagree (`still_camera`, `background_moved`): the layers step saw the background move (still
+again on half the frame pairs or fewer, `layers.SCENE_SHARE`), or its blocks read the scene moving under a pattern fixed
+on the sensor (`layers.UNDER_WORDS`). These are the two signs `stages.platform_of` weighs the word against (section
+131). A case whose own word its pixels contradict (`known.still_camera.contradicts`) counts as no word.
+
+The page says, under "How to read it", for how many objects the word was given, for how many it gave the speed, and on
+how many the background was seen moving; `summary()["still"]` holds the three numbers, each object `still` and
+`rate_from_still`, and the envelope's inputs `still_camera`.
+
+*The word, not the pixels.* A camera following its object across an empty sky also holds the picture still
+(`report.Case.behind_held_still`, section 126), and its object's speed in the picture is near zero whatever the object
+does. Taking the speed wherever the picture held still would put that zero into the labelled infrared set's tracks,
+filmed by a ground camera that follows its objects (section 64), and into PURSUE's cameras on aircraft. So only a batch
+or a case said still moves; the labelled set's classes, AARO's checks and the PURSUE list read as before.
+
+*Who gives the word.* `tools/known_answers.py`'s measure G gives `--still-camera` to its rank and class steps
+(`G_STILL`; the Galileo Project's cameras stand on fixed mounts; a kit's `"still_camera": false` turns it off).
+`tools/rank_controls.py` reads the five Galileo flyers with it (`control_rows(..., still=True)`), the labelled set and
+AARO's cases without.
+
+**KA8 measured first** (the standing test's set part only, from rank-ka2's records of measure G, dev-0.6 267c9eb's
+batches, not measured again; the reading's prototype `ka8_axes` gives the built `axes_of` to the bit on all 1,008
+records of the set part and the flyers, with and without the word; the word moves the axes of 958). Held out by night,
+as the class step reads it (`known_answers.CLASS_SNIPPET`, the strata cut again on what is left):
+
+| | before | with the word |
+|---|---|---|
+| aircraft clips with a speed | 3 of 144 | 144 of 144 |
+| the class's own clips at or under 0.05 / 0.10 / 0.50 | 6 / 16 / 72 of 142 (4.2 / 11.3 / 50.7 %) | 5 / 15 / 78 of 142 (3.5 / 10.6 / 54.9 %) |
+| calibration, each night out, strata on the whole class: 0.05 / 0.10 / 0.20 / 0.50 | 4.9 / 8.5 / 22.5 / 51.4 % (Kolmogorov-Smirnov p 0.94) | 4.2 / 7.7 / 19.0 / 52.1 % (p 0.91) |
+| the 12 cloud checks unlike the class at 0.05 / 0.10 | 3 / 4 | 8 / 9 (five set apart by their speed) |
+| an aircraft held out, its speed times 0.1 / 1/3 / 3 / 10: unlike at 0.05 | 0 of 3 (no speed) | 84 / 10 / 21 / 87 of 142 |
+| the three usable flyers (60 frames a second): p | 0.056, 0.639, 0.25 | 0.056, 0.069, 0.306 |
+| the set's other batch objects (not the known aircraft) unlike at 0.05 | 134 of 437 (31 %) | 268 of 439 (61 %) |
+| the labelled airplanes, the frame rate let go (no word) | 4 of 56 | 4 of 56 |
+
+The clouds drift at a median of 0.25 of their width a second (0.12 to 1.3), the aircraft at 2.6, and the class's
+spread from second to second is 0.13 against the clouds' 0.39: the speed is what sets the clouds apart. The flyer that
+moves (0.64 to 0.069) crosses 49 of its widths a second. The class stays valid held out by night (3.5 % at 0.05). The
+rise among the set's other objects (stars, insects, birds, cloud edges and noise the detector found beside the known
+aircraft, never labelled) is power on kinds the class lacks, or false alarms on them; nothing labels them (RK6).
+
+**KA8 made again** with the branch's code (4e25bc5) the way the standing test makes it: on Cannon, the set part's rank
+step again from rank-ka2's batches (not measured again) with the word (`G_STILL`), `--make-class`, the class step and
+the scorecard (job 66178213, 0.2 CPU-hours). The class step's reading is the table above to the count: the aircraft 5 /
+15 / 78 of 142 at or under 0.05 / 0.10 / 0.50, set apart by the size's trend (3) and the speed (2); the clouds 8 / 9 /
+12 of 12, by the speed (5) and the size's trend (3); 268 of the 439 other objects with a p-value unlike the class. The
+new table has the same 176 rows and columns as the installed one; only the speed's three columns (`rate_scene`,
+`rate_scene_w`, `speed_spread`) differ, on the 173 rows that had no speed. It is staged, not installed (the maintainer's
+word): `/scratch/mcdonald/round-062-2026-12-04/rank/stage/`, with a README and its sum.
+
+The controls table (`rank_controls.tsv`): only the five flyers' rows can move (the word is theirs alone), and only
+their speed. The flyers' batch was run again at the round's base (the 0.6.0 batch folders were deleted; nothing a batch
+measures changed between 0.6.0 and it), and `rank_controls.py --masks --galileo` made their rows: with the base code
+they are the installed rows to the character, so the splice is exact; with the word they gain the speed (3.7 to 49
+widths a second) and nothing else. The other 368 rows are the installed rows byte for byte. The flyers are checks at 60
+frames a second, so no labelled class can tell for them and no p-value of any object moves. Staged beside the class
+(sha256 86cec86a...), not installed.
+
+**What RK1 is.** "Unlike every class that could tell" now needs at least `ENOUGH` = 2 classes that could tell, or every
+class of a table with fewer (`enough(k, n_classes)`; the KA7 class step's table has one class, and its one class is
+enough). An object one class alone sets apart keeps its place in the list (still ordered by its largest p-value,
+`least_unlike`) and its p-value against that class. It is not counted unlike every class: `p_every` gives it 1, so it
+counts as 1 under Benjamini-Hochberg and Benjamini-Yekutieli, by contrast, by grade and by release, and with `--apart`.
+`summary()["too_few"]` counts such objects and those of them at or under each level, and the page says how many are
+unlike the one class that could tell. `checks()` marks each known object `enough`, and the page lists a known object
+one class alone set apart beside those unlike every class. `tools/known_answers.py`'s `unlike` follows the same rule
+for measure G's counts (`ENOUGH`, the classes counted from the reading's own p-values).
+
+The intersection-union argument (section 64) is unchanged: an object called unlike every class is unlike each of at
+least two classes at the level, so if it belongs to any one of them, that class's p-value is valid. The rule makes the
+claim rarer; it cannot raise the false-alarm rate on objects of a class.
+
+**RK1 measured** (the 0.6.0 reference table, 373 rows; the PURSUE catalog's records of the s23 rank strand after its
+look; the held-out list of tools/sweep/holdout.tsv not read, no `--apart`). Four readings at 0.05 (and 0.10): the
+null, each labelled track held out with its video against all four classes (section 64's calibration); the 21 usable
+known objects of other kinds (AARO's resolved cases and the flyers), each an ordinary object; each class left out of
+the table in turn, its tracks held against the other three (an object of a kind the table lacks); and the PURSUE list.
+The candidates: the rule as it was; two classes; the width's range (E5) widened by a pixel, a quarter or a half at
+each end instead of a tenth; not widened; cut to the class's middle 90 %.
+
+| width range | "unlike every class" needs | null | known objects: with a p / unlike | a class left out | PURSUE: with a p / unlike |
+|---|---|---|---|---|---|
+| a tenth (as it was) | one class | 7 of 314 (17) | 12 / 2, the two balloons | 17 of 300 (39) | 298 / 6 (13) |
+| a tenth | **two classes (built)** | 5 of 296 (14) | 9 / 0 | 15 of 277 (36) | 251 / 1 (6) |
+| a pixel or a tenth, the wider | one class | 6 of 315 (16) | 13 / 0 | 18 of 308 (43) | 328 / 9 (17) |
+| a quarter | one class | 6 of 314 (17) | 13 / 0 | 18 of 307 (42) | 336 / 6 (13) |
+| a quarter | two classes | 5 of 303 (16) | 13 / 0 | 15 of 278 (36) | 280 / 1 (5) |
+| a half | one class | 5 of 316 (14) | 14 / 0 | 16 of 309 (40) | 347 / 4 (8) |
+| not widened | one class | 7 of 314 (17) | 12 / 2 | 17 of 300 (39) | 298 / 8 (15) |
+| the class's middle 90 % | one class | 7 of 307 (16) | 12 / 4 | 17 of 295 (40) | 247 / 26 (39) |
+
+Every rule keeps the null under the level (2.2 % or less at 0.05). A wider width range frees the two balloons, but it
+lets other objects be judged by one class at the edge of its widened range, the weakness RK1 names: with a quarter,
+PURSUE's pr100#2, pr148#10 and pr44#6 leave the count and pr090#4, pr37#1 and pr42#3 join it, each judged by one class;
+with a pixel, six join. Cutting the range to the middle 90 % calls four balloons unlike. Two classes frees both
+balloons, removes five of PURSUE's six and adds none, at the cost of fewer objects with a verdict (the known objects
+with a p-value from 12 to 9). Of PURSUE's six at 0.6.0, three (pr100#2, pr133#6, pr148#10) are 9-px objects the drone
+class alone set apart at p 0.026, as it set apart the first balloon. All five are 9 px wide, the drones' widest, where
+the airplanes and the birds refuse for the width; the drones set them apart by three different measures (the beat's
+strength 2, the brightness against the sky beside it 2, its variation 1), each at 2/77, the second-smallest p-value
+the drones' 76 faint tracks allow. Five objects alike at the top of the drones' widths point at the class's edge more
+than at five unusual objects (RK2). The one left, pr44#6, is unlike all three classes that could tell (airplanes 0.029,
+drones 0.015, helicopters 0.042).
+
+**What moves where `rank`'s output is read.** Clip by clip through the class step (the base code with the installed
+class, Cannon 66180451, against the branch with the new class, 66178213), at 0.05: of the 142 aircraft clips, 2 cross
+into "unlike the aircraft" and 3 out of it (3 stay under, 134 over); of the 12 clouds, 5 cross in and none out (3 stay
+under, 4 over); of the 437 other objects with a p-value both times, 147 cross in and 1 out (2 more gain a p-value).
+The three usable flyers cross nothing (0.056, 0.639, 0.25 -> 0.056, 0.069, 0.306). The PURSUE list ranked against the
+staged controls table is the list ranked against the installed one: `rank.tsv` is the same file, and the page differs
+only in the line naming the table (camelot 83968). No test and no exercise page reads either installed table, so
+installing them moves no number a test or a page holds.
+
+**What moves.** KA8 moves nothing on the PURSUE list (no word) and nothing in the labelled classes or AARO's checks.
+The 15 reference case files cannot move: `run`, `report` and the stages do not import `rank`, and the change touches
+nothing else of the package. A `rank` page given the word has one new paragraph, under "How to read it": "It was given
+that the cameras stood still (--still-camera) for N of the objects. On a camera that stood still, the background holds
+still in the picture, so an object's speed across the picture is its speed against the background. That speed was taken
+for M of them." and, where the pixels disagreed, "On K, the background was seen moving across the picture, so the given
+word was not used."
+
+RK1 moves the counts and adds sentences, never an object's row, rank or p-values (`rank.tsv` is the same file). On the
+PURSUE list (0.6.0's table, the s23 records after the look), pr100#2, pr133#6, pr134#9, pr148#10 and pr22#5 leave
+"unlike every class" at 0.05, each judged by one class alone: 6 -> 1 of 298 at 0.05, 13 -> 6 at 0.10; none remain by
+Benjamini-Hochberg before or after. The page's sentences that change, before -> after:
+
+- New, under "How to read it": "An object is called unlike every class only where at least 2 classes could tell. A
+  single class can set an object apart for a reason of its own, such as a width at the edge of its tracks' widths."
+- "12 had a p-value against at least one class, and 2 of them came out unlike every class at 0.05." -> "... and 0 of
+  them ...", then, new: "2 more came out unlike the one class that could tell, at 0.05. One class is too few to call
+  them unlike every class:"; the two balloons' lines "least unlike drone, p = 0.026" -> "unlike drone alone, p =
+  0.026" (and 0.039).
+- "At 0.05: 6 of 298 objects are unlike every class that could tell (2 %; 1 % to 4 % ...)" -> "1 of 298 (0 %; 0 % to
+  1 % ...)"; "At 0.10: 13 of 298 (4 %; 2 % to 7 %)" -> "6 of 298 (2 %; 0 % to 4 %)".
+- New: "5 more objects are unlike the one class that could tell, at 0.05. One class is too few to call an object
+  unlike every class, so they are not counted here."
+- The counts at 0.05 by contrast (4, 2 -> 0, 1), by grade (Low 6 -> 1) and by release (01 2 -> 1; 04, 05 1 -> 0; 06
+  2 -> 0).
+
+**Judgement calls, to be calibrated.**
+- The word, not the pixels, decides where the speed is read (above). A case's own word counts only where its pixels
+  agree with it.
+- `ENOUGH` = 2. The null cannot set it (every rule holds the null under the level); the known objects and the edge of
+  the classes did. Three would change nothing more here (pr44#6 has three).
+
+**Not done.** The labelled set's frame rate still refuses the flyers (60 frames a second against 30, E5): with the word
+their speed is an axis against the KA7 class, but not against the labelled classes. A batch of mixed cameras needs a
+word per video, not per batch (RK5).
+
+## 143. The stars' scale given to the scale step, and the object's rate on the sky as its angular rate (`stars.scale_k`, `stars.sky_rate`, `stars._k_over`, `stages.stars_scale`, `stages.stars_said`, `stages._omega_against_stars`, `stages.guard_omega`, `report.Case.on_the_sky`, `omega_said`, `as_held_words`, `omega_withheld`; IDEAS.md AM26, AM31-AM33, AM39; open question B4 29; added 2026-12-04)
+
+**What was asked.** Open question B4, item 29 (the maintainer, 2026-11-28: "0.6.x, in the order 29, 24, AM26"):
+where `run` asks the stars (section 118) and the plate solve names them (sections 114-115), the stars give the
+picture's scale k, pixels a radian, to a fraction of a percent. Until now that k stayed inside the stars stage: the
+scale step said k was unknown, the kinematics stage had no angular rate, and the report said "No physical
+conclusion" on a clip whose stars had been named (clip E: 27.5 pixels a degree, the object 0.62 degrees a second on
+the sky, and k "missing" in the four unknowns).
+
+**The scale.** `stars._k_over` takes the median of the focal lengths of the frames the plate solve placed on the sky
+that hold the object (every placed frame where none does), and the share it may be off by: the blind solve's own
+(`errors.k_rel`, its fit and the lens's allowance) with half the spread of those focal lengths (their 10th to 90th
+centile, a zoom inside the track that one k cannot follow). `stars.scale_k` gives (k, how, share) where the plate
+solved, else nothing: a field that did not solve gives no k. The scale step (`stages.scale(stars=)`,
+`stages.stars_scale`) takes it as a measurement, said "the stars (the plate solve, N stars named, ... pixels a degree
+over the object's frames), to within S", where no graticule, field of view or display fields are given; before the
+phone's record, which it checks to a tenth of the record's error. A field of view given by a person wins, as it does
+over the phone's record (the coordinator's choice 1(a), 2026-12-04, to be put to the maintainer): the stars' k is
+then kept beside it (`stars_k`), the scale step's result says "the stars give ... px/deg; the scale given is used",
+and the routes to k (`Case.k_routes`) set the given field of view, a prior, against the stars' measurement.
+
+**The angular rate.** Giving k alone would have been wrong. `run` asks the stars only where the background gave the
+object no rate (the hand-held guard, section 106): its motion in the picture is then the camera's and its own
+together, and omega = v_px / k would read the hand's turn as the object's. So the kinematics stage takes its angular
+rate from the stars too (`stages.kinematics(against_stars=)`, `stars.sky_rate`): where they judge the object MOVES or
+CANNOT TELL, omega is its rate on the sky from the plate (`path_rate`; its error with k's), and the speed bounds are
+omega times the distance; where it HOLDS STILL with them, no omega, said why ("it holds still with the stars, so no
+motion of its own across the sky was measured": the coordinator's choice 2(a), the maintainer's S2 of 2026-12-04; an
+upper bound on its motion there is AM34, a 0.7 idea by the maintainer's word of 2026-12-05); where they did not solve, nothing
+changes. The stage keeps v_px, the band and the fits in the picture's pixels, as before; `omega_from` says where omega
+came from. The report reads it (`Case.on_the_sky`): the headline at each distance says "Against the stars, the object
+crosses the sky at about X a second." and the speeds at a distance lose "as the camera held it"; the summary's row,
+the band's last rate (`omega_last`), the value of a better measurement and the checklist's real-speed row ("the
+stars give how fast it crosses the sky") read the stage's omega in place of v_px / k.
+
+**Where neither the stars nor the background measured it** (`stages.guard_omega`, `report.Case.omega_withheld`,
+`carry_said`; IDEAS AM33; the maintainer's choice S3 of 2026-12-04: "On a hand-held guard clip with no stars, the
+headline must not give an angular speed unless it is measured against the stars or against the background"; with E26,
+the coordinator's order: "against the stars, or else against a passing blocks rate, or else no angular speed under the
+hand-held guard"). Before, a field of view given on a phone's or consumer camera's video (`Case.consumer`, the hand-held
+guard's population, section 106) made the kinematics stage's omega the picture's rate over k, the hand's turn and the
+object's together, and the headline read it as the object's: the turn across the view, each kind of object at its
+distance, the checklist's real-speed row ("Partly"), the bottom line's "With the scale, the object turns across the
+view at ...", and the admissible region drawn from it. Now `run` and `add_known` give the kinematics stage, in this
+order: the stars' rate where they gave one (this section); else the picture's rate over k as before where the
+background set the object against something -- the templates' rate against it frame by frame, or the blocks' rate
+where it passes its own check (`Case.blocks_carry`, `layers.carries`, section 146, whose `blocks_speeds` then build the
+headline's speeds on it); else no angular rate, said why. The why is GUARD_OMEGA ("nothing behind it could be measured
+against, so its motion in the picture is the camera's and its own together") where nothing behind was measured against
+(`Case.nothing_behind`, clips A and C), or GUARD_BLOCKS ("the background's rate from whole blocks of frames failed its
+own check, so ...") where whole blocks read the background across most of the track but their rate failed section
+146's check. The first gives the guard's own headline, the one it gives with no field of view. The second gives the
+rate against the blocks in pixels a second, as in 0.6.0 before a field of view, and no turn across the view; the bottom
+line says "The blocks' rate failed its own check: ... So the headline gives no speed across the view: its motion in the
+picture includes the camera's own." where section 146 says "The headline's speeds stay the ones as the camera held it."
+On a video that is not a phone's or a consumer camera's (a gimbal's: PR135, whose blocks fail the check with a field of
+view) section 146's words and speeds stand. A person's word that the camera stood still lifts the rule where the pixels
+do not disagree (section 131), read from the word itself since the kinematics stage has not yet run. Without a k
+nothing is withheld: the stage says "needs k" as before. A case file written before reads as it did.
+
+Where it touches section 146: none of its functions is changed; the rule sits before the kinematics stage, and the
+report reads its result. Section 146's speeds stand only where `blocks_speeds` gives them, which is where the rule
+keeps omega, so the two never disagree on a case: `blocks_speeds` None on a phone's video is where the rule withholds
+omega, and on any other video where the speeds stay as the camera held it. `carry_said` gains the one branch above.
+`stars.wanted` asks the stars only where the background gave the object no rate, so the stars' rate and the blocks'
+do not meet in `run`; in `at_each_distance` the stars' rate is read first. 
+
+On the phone clips (`run` on arthur, the final tree against E26's aa7dcce and against the round's base 2643de4,
+which give the same lines: jobs 84521, 84522 against 84523, 84524 and 84497, 84525), the rule moves four runs, each
+with a field of view given and nothing behind the object measured against: clips A and C with 65 degrees, and clip
+W's objects 1 and 2 with the 24.4 degrees of its earlier run. Each loses 12 report lines and gains 8. The headline
+goes from "Indeterminate, range needed. The object crossed the view at about 0.44° [1°; 0.15°; 5°] a second, as the
+camera held it. ..." to "No physical conclusion. The object moved about 8 [17; 51; 231] pixels a second ... Nothing
+behind it could be measured against, so that is the camera's motion and the object's together. Its real speed and
+size cannot be found from this video alone."; "How sure" from very low to low (the field of view no longer rests on
+anything); the checklist's real-speed row from Partly to No ("it needs the distance to the object"); the table's
+angular rate from 0.0076 [0.017; 0.0026; 0.093] rad/s to a dash with GUARD_OMEGA's words; the bottom line's "With the
+scale, the object turns across the view at ..." gives way to the paragraph on the three quantities the video does not
+give; the figure of the admissible region goes. Without a field of view (clips A, C, D; B and E, whose rates come from
+the stars) the rule moves nothing, and E26 alone moves no line on any phone clip. No phone clip reaches GUARD_BLOCKS:
+none has the blocks read across most of its track. The 15 reference files: no report line moves (`sentence_diff`
+against the coordinator's ref_base); the case files differ only by E26's 75 new layers fields (job 84519). E26's three
+objects with their fields of view (section 146's PR41, PR088 object 2 and PR135 object 1, the last failing its check
+on 3 blocks) read word for word as on aa7dcce: none is a phone's video. The four exercise pages pass (job 84520).
+`tests/test_stars.py`'s two tests (10 checks): with the rule taken out, 6 fail and the 4 controls pass (job 84518).
+
+**Omega said to two figures** (`report._omega_row`, `report._deg`; IDEAS AM39; the maintainer, 2026-12-05: "in
+0.6.2"). The table of variables gave omega from 0.01 to 0.1 rad/s with two decimals and whole degrees, so clip B's
+0.75 degrees a second against the stars read "0.01 rad/s (1°/s)", and the checklist's real-speed row gave whole
+degrees, so clip A's 0.44 degrees a second with a field of view read "about 0° a second". Both now go through `_deg`
+(whole degrees from one degree a second up, two figures under it, as the headline has since 2026-11-01), and the
+table's radians to two figures (two decimals from 0.1 rad/s up, as before; under 0.01, as before); section 146's
+ω_bg row, which had the same form already, shares the function. A report-changer where a k is known: the table's
+row moves for omega from 0.01 to 0.1 rad/s (0.57 to 5.7 degrees a second), the checklist's for omega under one degree
+a second where a field of view gives it (not the stars' rate, nor the blocks', which had two figures). Measured (jobs 84652-84656, the tree before it, w15, against
+the tree with it): the 15 reference files' reports move no line (sentence_diff against ref_base and against w15's
+reruns; compare_ref finds only section 146's 75 layers fields); with section 146's fields of view, PR135 object 1's
+checklist row goes from "the field of view gives how fast it crosses the view, about 0° a second; ..." to "... about
+0.024° a second; ...", and PR41 and PR088 object 2, whose rows are the blocks', move nothing; on the phone clips the
+table's row on clips B and E goes from "**0.01 rad/s (1°/s)**" to "**0.013 rad/s (0.75°/s)**" and "**0.011 rad/s
+(0.62°/s)**", and clips A, C and W with a field of view move nothing, since this section's rule already gives them no
+omega. The four exercise pages pass. `tests/test_stars.py`'s check (3 checks): with the change taken out, 2 fail.
+
+**Measured on drawn clips first.** On drawn clips of the real sky with a known k (`m29_k.py` in the round's scratch:
+40 to 60 degrees across, raw and through x264 at CRF 28, and a zoom of 15 % over the clip; 10 seeds each), the median
+focal length over the frames came within 0.01 % of the drawn one (worst 0.04 % through x264), the stated share 0.9 to
+1.0 % (the lens's allowance dominates), and over a zoom the median within 0.001 % of the drawn median, its share 7 %.
+The test (`tests/test_stars.py`, `test_the_stars_k_goes_to_the_scale_step`): a drawn clip of Leo, 40 degrees across,
+the camera turning 3.2 degrees, a point crossing at 1.5 degrees a second, in a phone's copy, through `run`.
+
+**What moved.** On the private phone clips (`run`; before 2643de4, after this branch; the round's scratch, jobs 83321
+and 84421), the stars were named on clips B and E, and their k reached the scale step: 1,062 px a radian (18.5 px a
+degree, to within 0.3 %) over clip B's 94 object frames, 1,591 (27.8 px a degree, to within 0.2 %) over clip E's 460,
+a field of view of 62.2 degrees on both. The kinematics stage's omega became the object's rate on the sky, 0.0130 ±
+0.0002 rad/s on clip B (0.75 degrees a second) and 0.0109 ± 0.0001 on clip E (0.62). Each headline went from "No
+physical conclusion. The object moved about 22 [13] pixels a second across the picture. That is the camera's motion
+and the object's together ..." to "Indeterminate, range needed. Against the stars, the object crosses the sky at
+about 0.75° [0.62°] a second. It is 4 [5] pixels across ...", each kind of object at its distance with its least speed
+across the line of sight (a bird 61-610 m away and at least 1-8 m/s on clip B, 69-690 m and 1-8 m/s on clip E). The
+checklist's real-speed row went from No to Partly ("the stars give how fast it crosses the sky, about 0.75° a
+second; the distance to it would give the rest"); the summary gained k, the field of view and omega, and the four
+unknowns lost k; the value of a better measurement was weighed again without k; the admissible region's figure
+appeared. 28 lines out and 28 in on clip B's report, 27 and 27 on clip E's, every one listed in the round's notes;
+two of them are the stars' own lines of section 144. The summary's omega row read "0.01 rad/s (1°/s)" for 0.75
+degrees a second, an older rounding (AM39, since fixed: below). On clips A and C the stars had no power (at most two stars and one followed
+at once), gave no k, and no line moved; clip D asks no stars, and no line moved. The 15 reference files are no phone's
+or consumer camera's videos, so the stars never run on them: none of their 64 reports changed a line (jobs 84213 and
+84472), and no PURSUE video is in the population (section 118).
+
+## 144. The camera's turn on the sphere, with the focal length fitted, in place of a shift, turn and zoom (`stars._turn`, `_rot_fit`, `_turns`, `_rays`, `_seen`, `_misfit`, `_f_error`, `_use_turn`, `_plane`, `_on_plane`, `_turned`, `_similar`, `_plate`; `stars.field(turn=)`; IDEAS.md AM26, AM34-AM38; added 2026-12-04)
+
+**What was asked.** The amateur handoff's decision 13 (the maintainer, 2026-11-22; open question B4: "0.6.x, in the
+order 29, 24, AM26"): a camera that pans turns about its lens, and a star's place in the picture follows that turn
+through the lens's perspective. Each frame's shift, turn and zoom of the picture (section 104) follows it over a few
+degrees only. Over clip E's 21-degree pan the rest bent the field like a lens, and the lens's term took it (k1
+-0.129). The rotation model was asked for, with the focal length fitted, so that a long pan does not leave its
+curvature in the lens's term, and so that the stars themselves give k.
+
+**The model.** Each frame has a turn A (a rotation from the sky to the camera) and a zoom m; the star map is the stars'
+directions S; one focal length f, pixels a radian at the picture's centre in the part's first fitted frame, holds for
+the whole field. A star falls at o + f m (x/z, y/z), with (x, y, z) = A S, before the lens's term (as `platesolve.Pose`
+draws it). For a given f and k1, `_rot_fit` makes the map and the frames' turns and zooms from each other: each
+frame's turn by the least-squares rotation of its rays onto the stars' directions (the SVD of their sum of products,
+`_turns`), its zoom by least squares on the picture, each star's direction as the mean of its rays carried onto the
+sky, the first fitted frame the gauge (its turn the identity, its zoom one), until no predicted place moves by a
+thousandth of a pixel (200 rounds at most). It starts from the shifts, turns and zooms (the plane of the sky made the
+first frame's picture), and each f tried starts from the last one's answer.
+
+**The focal length, and the lens's term beside it** (`_turn`). f is found over 0.4 to 20 picture widths (about 3 to
+100 degrees across) by golden section on log f with no lens term, then f and k1 together by Nelder-Mead: a barrel
+lens and a longer focal length bend the field alike, and fitted one after the other they stall in the valley between
+them (a 30-degree pan drawn with k1 0.03 came back at f +14.7 % and k1 0.0035). The misses are measured in the
+picture's own pixels (`_misfit`): a miss measured after the lens's term is taken out would let a pincushion term, which
+shrinks the picture's edges, lower the misfit by itself (5-degree pans drawn with no lens came back at f +1.5 to
++3.3 %, a k1 of -0.003 to -0.006 kept). The lens's term is kept where it lowers the misfit by DIST_CHI2 (10.83, 1 in
+1,000 for one term) inside +-K1_REACH. f is kept where (1) the camera turned F_TURN (3 degrees) or more, read from the
+shifts at a focal length of one picture width; (2) the misfit at f falls by DIST_CHI2 below the same fit at F_FAR (200
+picture widths), where a turn is a shift, turn and zoom (the nested fit); (3) f is not at the end of the range; (4)
+its error, from the misfit's curvature (a rise by the misfit's own scatter is one error; with k1 free beside it, the
+2 x 2 curvature's inverse), is at most F_ERR_MAX (2 %, a judgement call, to be calibrated); and (5) the stars' own
+drift against each other (section 104's test of the lens's term) is no larger with it than with the shifts, turns
+and zooms (`_turned`). Kept, the tracks are measured on the plane of the sky: an equidistant map about the part's
+mean axis, f pixels a radian (`_plane`), each point fitted without itself by its frame's turn made again without it
+(`place_without`). They are the tracks the shifts, turns and zooms linked, not linked again: the link's reach is three
+times the frames' fit misses (section 104), the turn's misses are smaller, and linked again clip E's point broke at its
+fast pan, its next two pieces refused by 0.08 and 0.16 px, so it was followed 212 frames in place of 460. The frames'
+shifts, turns and zooms onto that plane are kept for the figure and the plate solve; the zoom said is the turn's own
+(the plane's stretch away from its axis read as a zoom of up to 11 %), and the lens's term is the one under the turn.
+
+**k from the stars themselves: said, not used.** The turn's focal length is k measured from the stars' own motion,
+and on drawn pans it is right to a fraction of a percent. On the clips it was not. Over the frames the plate solve
+placed (`plate.turn_against_plate`), it came to 952.6 px a radian on clip B against the named stars' 1,062.0 (-10.3 %,
+40 times the two errors together), and on clip E to 1,545.5 against 1,592.3 (-2.9 %, 18 times), with stated errors of
+0.17 and 0.10 %. Each
+time its lens term came out higher than the plate's (+0.017 against -0.019 on clip B, -0.007 against -0.026 on clip
+E): a shorter focal length and a weaker barrel bend a pan's field alike, and the plate solve, which knows the stars'
+true angles, tells them apart where the stars' motion alone does not. A picture read row by row during a pan (AM29)
+is another candidate. On clip F, three tracks drifting 6 px/s against each other, it came "to within 0.01 %" with
+nothing to check it (AM36), before the turn was kept to fields with power. On clip G, 27 degrees over 21 parts, the
+keep rule sits on a knife edge: on merlin (job 84470) f came to 3,520.7 with a misfit that did not rise on both sides
+of it, so its error was not measured (said so, and None in the fields, not an infinity in the JSON) and the turn was
+refused; on arthur at the final tree (job 84526) f came to 3,527.0 "to within 0.00 %", the turn was kept, and over the
+frames placed its f was 3,669.4 against the named stars' 2,597.9 (+41.2 %, 48 times their errors). None of the code
+between the two runs touches the misfit (the words, the power gate, an infinity's storage); merlin's run of the final
+tree, job 84625, refused it again with the same 3,520.7 and no error measured: the machine decides, through the
+floating point of two different CPUs (arthur's AVX2 and merlin's older x86-64), not the code. A stated error that small,
+beside a disagreement that large, is AM36: the misfit's curvature is not scaled by how well the model fits. The
+maintainer's choice (c) of 2026-12-05: the error stays as built in 0.6.2, and in 0.7 it is scaled by the misfit per
+degree of freedom and calibrated on a null. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the
+stars are named) and uses it as k nowhere: k from the stars is the plate solve's (section 143). That is the
+maintainer's choice (a) of 2026-12-05 on AM38: the turn's f is never used as k.
+
+**Measured on drawn pans first** (`m26_pan.py` in the round's scratch; 640 x 360, 50 degrees across, f 686.2 px a
+radian, 100 frames at 25 a second, a mover at 1.5 degrees a second, three seeds each; jobs 83505 and 83639):
+
+| drawn pan | lens drawn | shift, turn and zoom: k1 kept | its stars' drift (px/s) | turn on the sphere: f against the drawn | its stated error | k1 | stars' drift (px/s) | the mover (deg/s, drawn 1.5) |
+|---|---|---|---|---|---|---|---|---|
+| 5 degrees | none | -0.086 to -0.087 | 0.15-0.16 | -0.09 to +0.05 % | 0.08-0.14 % | none kept | 0.011-0.013 | 1.4992-1.5015 |
+| 10 degrees | none | -0.087 to -0.089 | 0.28-0.31 | -0.08 to +0.11 % | 0.04-0.08 % | none kept | 0.013-0.015 | 1.4980-1.5010 |
+| 20 degrees | none | -0.082 to -0.089 | 0.54-0.59 | -0.01 to +0.08 % | 0.03-0.05 % | none kept | 0.014-0.017 | 1.4988-1.5002 |
+| 30 degrees | none | -0.078 to -0.087 | 0.71-0.78 | -0.01 to +0.07 % | 0.02-0.05 % | none kept | 0.016-0.027 | 1.4989-1.5006 |
+| 5 degrees | k1 0.03 | -0.064 to -0.065 | 0.15-0.16 | 0.00 to +0.60 % | 0.34-0.64 % | 0.0289-0.0301 | 0.012-0.014 | 1.4909-1.5001 |
+| 10 degrees | k1 0.03 | -0.064 to -0.066 | 0.29-0.31 | -0.12 to +0.04 % | 0.19-0.32 % | 0.0301-0.0304 | 0.014-0.020 | 1.4993-1.5016 |
+| 20 degrees | k1 0.03 | -0.064 to -0.068 | 0.50-0.54 | -0.05 to +0.09 % | 0.12-0.19 % | 0.0298-0.0302 | 0.014-0.017 | 1.4987-1.5007 |
+| 30 degrees | k1 0.03 | -0.063 to -0.068 | 0.66-0.73 | -0.11 to +0.22 % | 0.09-0.16 % | 0.0295-0.0302 | 0.014-0.020 | 1.4968-1.5019 |
+| 20 degrees, 30 across | none | -0.016 to -0.023 | 0.37-0.54 | +0.10 to +0.42 % | 0.25-0.51 % | none kept | 0.023-0.026 | 1.4944-1.4984 |
+| 20 degrees, x264 CRF 28 | none | 0 or -0.100 | 1.7-10 | refused on two (f at the end of its range; no drop), +41 % on one | 2.7 % | -- | 1.5 | 1.10 |
+
+The shifts, turns and zooms keep a lens term on every pan of a 50-degree field, of the same size at 5 degrees as at
+30: a gnomonic picture 50 degrees across stretches its edges by 1/cos^2 of 25 degrees, 1.22, so every pan carries
+its edge stars a fifth faster than its middle ones, and the lens's term is the only term that can bend the field.
+The stated error covered 26 of the 27 raw pans within twice itself (the worst 2.7 times; AM36). Through x264 at CRF 28
+the star field itself breaks at 5 degrees a second, under either model (AM37); the 41 % focal length came with a 2.7 %
+error, and F_ERR_MAX (2 %) now refuses it. With the turn taken out (`field(turn=False)`), `tests/test_sky.py`'s pan
+keeps k1 -0.089 and the stars drift 0.54 px/s, against 0.014 with it.
+
+**Then the clips** (the `stars` command, before 2643de4 and after this branch, both on merlin: jobs 84000 and 84397,
+84398, 84470; `run` on arthur: 83321 and 84421, 84471):
+
+| clip | the turn on the sphere | f over the frames placed: the turn, the named stars | the lens's term: before, under the turn, the plate's | the stars' drift (px/s): before, after | the object |
+|---|---|---|---|---|---|
+| B (frames 188-662) | kept: 11.9 degrees, f 949.4 px a radian (68.0 degrees across), stated 0.17 % | 952.6, 1,062.0 (-10.3 %) | -0.15, not kept (the end of its range); +0.017; -0.019 | 0.80, 0.33 (wander 2.05, 0.86) | CANNOT TELL before and after: 1, then 2, of its 34 stars as fast; on the sky 0.7474 ± 0.0087 degrees a second both |
+| E (frames 1-951) | kept: 18.3 degrees, f 1,539.4 (63.9 across), stated 0.10 % | 1,545.5, 1,592.3 (-2.9 %) | -0.129, kept; -0.007; -0.026 | 0.34, 0.14 (wander 1.13, 0.49) | MOVES before and after: 116, then 184, times its error; against the stars 0.6177 ± 0.0053, then 0.6147 ± 0.0033 degrees a second; on the sky 0.6263 ± 0.0033 both |
+| F (whole clip) | not tried: no power (at most 2 stars followed at once) | -- | -0.15, not kept; --; -- (not solved) | 7.55, 7.55 | NO POWER both |
+| G (whole clip, 21 parts) | merlin: refused, f 3,520.7 px a radian (30.5 across), its error not measured (the misfit does not rise on both sides of f); arthur, final tree: kept, f 3,527.0, stated 0.00 % | arthur: 3,669.4, 2,597.9 (+41.2 %) | -0.15, not kept; merlin -0.071, not used, arthur -0.0708, used; -0.018, not kept | 1.70, merlin 1.70, arthur 1.23 | merlin: the same 5 of 381 tracks named as moving; arthur: 5 of 379, one of them another track (21300 in, 70012 out) |
+| A, C (`run`) | not tried: no power (at most 2 and 1 stars followed at once) | -- | none kept; --; -- | unchanged | NO POWER both |
+
+Clip E's kept k1 of -0.129 was its 21-degree turn, as the maintainer's decision 13 supposed: under the turn its lens
+term is -0.007, against the plate's -0.026. In `run` (clip E's frames 1-606, clip B's 188-662) the turn's f came to
+1,551.7 against 1,591.4 (-2.5 %) and 954.9 against 1,062.0 (-10.1 %).
+
+**What moves.** Where the turn is kept (a field with the power to judge a point, a turn of 3 degrees or more, f
+measured): the lens's term (now the one under the turn), the frames' fit misses (1.3-1.4 px to 0.85-0.92), the stars'
+drift against each other (2.4 to 2.9 times less on clips B and E), the zoom said (the turn's own), no roll said, and
+everything measured against the stars: the object's rate in the plane's pixels and its error, the stars' wander and the
+bound the object is held to, so the verdict's margins (clip E 116 to 184 times its error; clip B 1 to 2 of its 34 stars
+as fast, CANNOT TELL either way). The plate solve's reference k moves with the plane (clip B 18.66 to 18.10 pixels a
+degree at its frame), and with it the object's rate in degrees against the stars (clip B 0.82 to 0.73). What does not
+move: the tracks (the same links), the object's rate on the sky from the named stars' own frames (`path_rate`), and k
+given to the scale step (section 143). In the case reports of clips B and E, two lines of the stars stage move: their
+drift ("about 0.84 pixels a second" to 0.34 on clip B, 0.47 to 0.16 on clip E) and the object against them (clip B
+"about 15 pixels a second, give or take 0.66 (0.82 degrees a second, give or take 0.035) ... the stars' own wander,
+about 2.1 pixels a second. 1 of the 34 stars ..." to "about 13 ..., give or take 0.6 (0.73 ..., 0.033) ... about 0.86
+pixels a second. 2 of the 34 stars ..."; clip E "give or take 0.15 (0.62 degrees a second, give or take 0.0054) ...
+113 times its own error" to "give or take 0.094 (0.61 ..., 0.0034) ... 182 times"). The stage runs 1.1 to 1.4 times
+as long where the turn is fitted (the `stars` command on merlin: clip B 241 to 270 s, clip E 1,363 to 1,870 s).
+
+## 145. An approach's time to contact from the object's own picture on each frame (`approach.tau_own`, `approach.own_sizes`, `approach.scale_at`, `approach.reference`, `approach.axes`, `approach.block_err`, `camera.template_check`, `camera.own_tau`, `stages.link_dark`, `report.tau_source`; IDEAS.md TC1-TC9; added 2026-12-04)
+
+**What it answers.** Section 120 tells a template link's growth as the camera's zoom or the object's own. Where it is
+the object's own (the verdict "own"), the camera stage read the time to contact, tau = R / |dR/dt| (section 33,
+`kinematics.tau_of`), from the link's box: the outline's box at the first mark, grown by TEMPLATE_PAD (a quarter of its
+size) on every side, times the link's scale on each frame. That box is not the object's size. Its margin of sky is
+matched with the object, and the template is refreshed from confident matches (TEMPLATE_REFRESH), so the scale it
+gives is pulled toward the recent frames'. This section measures what the box gives on drawn approaches, and reads tau
+instead from the object's own picture, with an error that holds and a claim whose rate on objects that do not approach
+is measured.
+
+**The drawn clips.** Section 120's lens (`tests/test_camera.GrowingLens`: 52 by 14 px, shaded, over a six-octave sky
+texture, 60 frames of 480 x 360 at 30 a second, the camera turning at 2 px a frame), with growth, noise, blur and shape
+varied (the strand's scratch scripts drawn.py and gen3.py):
+
+- approaches growing x1.2, 1.5, 2, 3 and 4 over the 60 frames at a steady closing speed, noise 2 and 6 DN, blur 0 and
+  2 px, 12 seeds each (240 clips);
+- the same body held at one size (240);
+- its outline wobbling with no approach: its width changing by 10, 20 or 30 % and its height by half that the other
+  way, over periods of 30 to 240 frames at a random phase (384);
+- the camera zooming x2 and x4 (48).
+
+Each set is drawn twice: as test_camera draws the lens, darkening the sky so that the sky's texture shows through it and
+drifts across it as the camera turns; and as a solid body that hides the sky (`GrowingLens(opaque=True)`), as a real
+object does. Each clip is linked from three marks (at 8, 50 and 93 % of the clip) and checked by
+`camera.template_check`. The drawn tau is taken at the frame each reading reads it at (`tau_of` drops a size it calls a
+slip, which can be a steep approach's last frames: TC4).
+
+**The box, the route before.** On the solid body, of the 239 approaches that reached "own" (Cannon phase 3o): 180
+claimed a tau; tau over the drawn one, median 0.98, 16-84 % 0.79-1.06, 5-95 % 0.55-1.12; within 10 % on 62 %. Its
+error, the fit's bootstrap of single frames, holds the drawn tau within two errors on 58 % of them, where 95 % would be
+right. On the see-through lens: 157 of 240 claimed, median 1.00, 16-84 % 0.78-1.08, within 10 % on 60 %, within two
+errors on 70 %. So the box misses tau by more than a fifth on about one approach in five, and says it is sure: its error
+is two to five times too small.
+
+**The outline on each frame, tried and set aside.** The half-maximum outline (`autolink.object_box`) read on each frame:
+its box, and its area as a radius. On the see-through lens its size wanders 5-8 % from frame to frame and over
+stretches: the lens's lighter half sits near the threshold, and the sky's texture moves behind its thin tips. Its area's
+tau: median 0.91, within 10 % on 38 %, within two errors on 40-60 %. On the solid body: 0.95, 66 %, 42-56 %. No better
+than the box.
+
+**The object's own picture.** At a reference frame `approach.reference` takes the link's own template
+(`autolink._template_of`: the outline's box grown by TEMPLATE_PAD, on the template's grid) and gives each pixel a weight:
+how far it stands out of the sky (the median of the template's margin), over the object's 95th percentile, clipped to
+0-1 and spread by one grid step at half weight so the outline's edge counts. The sky behind the object counts for
+nothing, and the template is never refreshed. On each frame `approach.scale_at` samples the frame round the track's point
+on the template's grid at 31 scales, evenly in ln over x0.86-x1.16 of the link's own (SPAN 0.15, STEPS 31). It keeps
+each scale's best weighted correlation over +-2 grid steps (SHIFT) and refines the best scale by a parabola in ln
+scale. A best scale at the search's edge is a frame tried with nothing read.
+
+`approach.own_sizes` takes three references at 8, 50 and 93 % along the track (REF_AT, where a template link's marks
+usually sit; each the first frame from there on where `object_box` takes an outline). Each frame is matched against its
+nearest reference, whose scale is tied to the first reference by the first's picture matched on that reference's own
+frame. The object's radius on a frame is the first reference's outline radius (half the geometric mean of its box's
+sides) times the scale.
+
+Read this way, on the solid body (phase 3o): 179 of 239 claimed; median 0.96, 16-84 % 0.90-1.01, 5-95 % 0.82-1.04;
+within 10 % on 82 %, within 20 % on 97 %; over x2-x4, 132 of 143 claimed and 95 % within 10 %. On the see-through lens:
+124 of 240 claimed, median 0.94, 16-84 % 0.77-1.02, within 10 % on 61 %. Against the first reference alone: 213 of 239
+claimed on the solid body, median 0.97, 16-84 % 0.88-1.02, within 10 % on 79 %, but its error is too small (below), and
+the nearest reference is the one built. On a solid body the size wanders 1-2 % from frame to frame against the box's
+3-4 %. On the see-through lens the object's own picture carries the sky's drifting texture, and the reading is no better
+than the box's in accuracy, only in its error (TC8).
+
+**Its error.** The fit's bootstrap resamples single frames, but a size read off pictures misses by much the same on
+neighbouring frames, so it draws too small an error. `approach.block_err` resamples the fit's misses in blocks of 6
+frames (a moving-block bootstrap, BLOCK 6, 200 draws), and the larger of the two errors is kept; a tau whose error is
+then over TAU_REL (0.3) of it is not placed. With it, on the solid body the nearest-reference reading holds the drawn tau
+within two errors on 94 % of its claims (82 % on the single-frame error): the 68th percentile of |tau - drawn| / error is
+0.83 and the 95th 2.05, against 1 and 2 for an error that holds. On the see-through lens: 86 % (76 %), 1.10 and 2.79.
+Against the first reference alone: 79 % and 77 %, the 68th percentile 1.4-1.5: still too small. The box with the
+wider error: 72 % and 82 %.
+
+**The claim, and its null.** `kinematics.tau_of`'s own gates stand (section 33: the trend in ln size TAU_Z, 4 of its
+sigmas, from none; TAU_GROW 2 px of change; the looming law within QUAD_SLACK of a free quadratic; TAU_REL, now on the
+wider error). Its TAU_CAP_PX is not applied (`tau_of(cap=None)`): that cap is flicker's reach, and a size from the
+object's own picture has none.
+
+The null is the same body, the same size and noise, not approaching:
+
+- **Held at one size.** Of the 480 still bodies, 362 reached the verdict "own": the link's scale wanders past x1.10 on
+  202 of 240 see-through and 160 of 240 solid ones (TC6). The own picture claimed a tau on none of them, 0 of 362 (under
+  1 % at 95 % confidence). The box: 0 of 362.
+- **Its outline wobbling.** Its area changes with its shape by up to about 15 %, which a single scale reads as growth.
+  Before the shape test the own picture claimed 12 of 346 solid and 4 of 363 see-through wobblers that reached "own",
+  all with the shape changing by 20-30 % over periods of 120-240 frames, steadily across the clip; the box claimed 4 and
+  3.
+
+**The shape test** (`approach.axes`). An approach scales the outline's width and height alike, so the ratio of its long
+axis to its short holds; a body that turns or changes its shape changes it. On each frame the outline's axis ratio is
+read from its second moments, each pixel weighted by how far it stands out of the sky (object_box's outline, the sky the
+median of its square less the outline's box). A claim is dropped where the log ratio trends by TAU_Z (4) of its sigmas
+(`kinematics._trend`, widened for the misses' lag-one correlation), the threshold the size's own trend is held to.
+In the probe (phase 3, the outline's moments read as above), the claimed approaches' axis ratio trended at most 3.9
+sigmas (none of 288 at 4 or over), the still bodies' at most 3.5, and 14 of the 16 wobblers' claims went.
+
+**As built** (phase 4: the branch's `camera.template_check` on the same 1,824 clips, Cannon array 66182135; 1,809
+of the 1,824 linked, the 13 that did not were solid wobblers whose third mark stood out of no sky):
+
+- solid body: 188 of the 240 approaches claimed a tau; tau over the drawn one at the frame it is read at, median 0.96,
+  16-84 % 0.88-1.01, 5-95 % 0.78-1.05; within 10 % on 79 % and within 20 % on 94 %; within two of its errors on 92 %
+  (|tau - drawn| / error: 68th percentile 1.06, 95th 2.41). Over x2-x4: 133 of 144, within 10 % on 96 %. Slow
+  approaches (x1.2-x1.5) read short: 55 of 96 claimed, median 0.88, but within two errors on 95 %, the error a fifth of
+  tau;
+- see-through lens: 122 of 239 claimed; median 0.94, 16-84 % 0.80-1.02; within 10 % on 64 %; within two errors on 93 %;
+- the null: none of the 362 still bodies that reached "own", and none of the 708 wobblers that did (the shape test
+  dropped 11 claims: 8 solid, 3 see-through). So 0 of 1,070 non-approaching bodies claimed an approach: under 0.3 %
+  at 95 % confidence. The box claimed 13 of the wobblers;
+- the shape test dropped none of the approaches: their axis ratio trended at most 3.2 sigmas (solid) and 1.0
+  (see-through);
+- the zooms: none read "own", none gave a tau.
+
+Phase 4's box (`tau_box`), set against the drawn tau at the track's last frame (tau_of does not say which frame it
+read the box's at): solid, 205 of 240 claimed, median 0.98, 16-84 % 0.69-1.11, within 10 % on 46 %, within two errors
+on 48 %.
+
+**A zoom.** The object's own picture grows with a zoom exactly as with an approach (its trend reads 13-15 sigmas at the
+95th percentile on the drawn zooms with the zoom left in): only the scene round the object tells the two apart (section
+120). The zooms read "zoom" or "not measured", and none gives a tau. Clip D (one of the seven phone clips, its zoom
+bursts the known non-approach of section 120): with the branch's code (arthur job 84041) the verdict stays "zoom" (the
+scale's slope on the scene's 1.07 +- 0.13), and no tau is read. Read as if the scene check had said "own", the object's
+own picture grows 4.1 times along the track (its three references tied to the first) and still gives no tau: the shape
+test refuses it, its axis ratio growing 1.05 times along the track, steadily. The box gives none either (the looming law
+leaves 7.0 px where a free curve leaves 5.4).
+
+**Real footage.** No track in the data folder, among the 15 reference case files or in the PURSUE set was made by a
+template link (none says "followed by its own picture"); of the amateur clips only clip D was, and it is a zoom. So no
+reference report changes: the 15 reruns (arthur array 83854, the build's code but for this module, which none of them
+reaches), set against the base's (array 83298) by the round's compare_ref.py and sentence_diff.py (job 84491), differ
+in no file of the 15 and in no report line. Nothing here was measured on a real
+approach in the pipeline. The one real, known approach at hand is the Galileo Project's airliners arriving over its
+infrared camera (15 arrivals and 4 controls: 640 by 512 at 60 frames a second, a still camera, tau from the aircraft's
+broadcast positions 11-13 s at the last frame). Each was followed by a template link from three marks at the camera
+model's pixel (arthur array 84042; 17 of the 19 ran: one control ran out of memory, and one met a defect fixed here,
+below). The scene check says "not measured" on all 17: the camera is still, and a still scene matches at no shift
+whatever a zoom did (TC5). Read outside the scene check, on the whole track and on its stretch from the middle mark
+on, the object's own picture claims a tau on none of the 15 arrivals and none of the 2 controls:
+
+- whole track: on 9 arrivals its size is read on too few of the frames tried (TAU_COVER; the aircraft grows 3 to 10
+  times, and the search, which starts from the link's own scale, meets its edge), 5 are under 8 px across over the
+  track (a median of 3 px), and 1 changes its outline's shape;
+- from the middle mark on: 8 read on too few frames, 2 not as the looming law draws them, and 5 refused by the shape
+  test, the outline's axis ratio shrinking 1.14-1.42 times as the aircraft turned toward the camera. Those 5 fits read
+  0.39-0.98 of the true tau;
+- the own picture's size times the range, constant for a perfect size, wanders 11 % (median, from the middle mark on)
+  and 31 % (whole track), where it wanders 1-2 % on a drawn solid body;
+- a perfect size (one over the broadcast range) through the same fit reads tau 1.17-1.28 times the truth (median
+  1.23): the arrivals do not fly straight at the camera, and the looming law takes them as if they did.
+
+So no real, known approach reaches this reading in the pipeline, and outside it the airliners are too small, too far
+from straight at the camera and too changeable in outline to test it. A real test needs an object a template link
+follows (over 8 px across, growing by more than 2 px) toward a camera whose scene round it holds and has texture, with
+its range known: an aircraft landing toward a camera on a tripod over terrain or cloud, or a drone flown at the camera
+with its positions logged (IDEAS TC5, TC9).
+
+**What changes.** Only a case on a template link whose growth the scene check calls the object's own: its tau, its
+error, the frame it is read at (`last_frame`), and one clause in the summary's time-to-contact row (`report.tau_source`:
+"its size on each frame is its own picture's scale against one frame's, matched with no sky in it"). The camera stage's
+record keeps the box's reading beside it (`tau_box`) through 0.6.x; it is to be dropped at 0.7 (the maintainer,
+2026-12-04). Where the shape test or the wider error refuses a tau, the checklist's closing row says why, as for any
+other refused tau.
+
+**Tests.** `test_camera.test_approach_own_picture`: the drawn solid body coming nearer x2 (seed 7): its tau from its
+own picture reads 1.80 +- 0.17 s against the drawn 1.967 s; the box, the route before, reads 1.689 +- 0.072 s, 3.9
+of its own errors off, so the first check fails with the fix taken out. The same body held at one size: its own picture holds within
+x1.10 and claims no tau. A track over a featureless sky gives no size at all, and `tau_own` says so: before this check it
+raised a TypeError there (`kinematics.tau_of` takes no empty list of sizes), as on one of the airliner controls above;
+with that fix taken out the check fails. `test_template_scale_in_a_case`: the same solid body through a whole case,
+whose summary and checklist read its tau (1.79 s) from the camera stage and say how. `test_template_scale_approach`
+(section 120's see-through lens, x4): the box read 0.72 s there; its own picture reads none, its size following the
+looming law less well than a free curve (1.4 px against 0.7), the sky's texture drifting through it (TC8).
+
+**What is left.** TC4-TC9 in IDEAS.md: the slip filter on a steep approach's last frames; a still camera given as the
+scene check's answer; the "own" verdict on a still body; the own picture for a spot link's resolved object; a
+see-through object; a small one.
+
+## 146. The headline's speeds from the blocks' rate, behind a check of their own (`layers.over_blocks`, `layers.carries`, `report.Case.blocks_carry`, `Case.blocks_speeds`, `Case.carry_said`, `Case.at_each_distance`, `Case.at_the_distance`, `Case.at_the_farthest`; IDEAS.md SP1-SP9; added 2026-12-04)
+
+**What was asked.** Open question E26, answered (a) on 2026-11-29: "as built for 0.6.0; the speeds from the blocks'
+rate in 0.6.x behind a check of their own". Since 0.6.0 (section 129, C2), where the match between single frames found
+no motion of the background and whole blocks of frames read it moving across most of the track (`moved_under`'s
+`most`), the report's rate is the object's against those blocks (`layers.over_blocks`, `Case.against_blocks`): PR41's
+27 pixels a second as the camera held it is about 830 against the blocks. With a field of view, though, the headline
+still built its turn across the view, and every speed after it, on the kinematics step's turn: the object's motion in
+the picture as the camera held it. The rate against the background stood beside it in pixels a second. This section
+builds the headline's turn and speeds on the blocks' rate where a check of its own passes. It sets each part of the
+check from a null or from drawn faults, with its rate, except the fourth, which is a judgement (SP7). E25 (a) stands:
+where the blocks stand for part of the track only, `Case.against_blocks` is None, the rate stays the one as the camera
+held it, and nothing here applies.
+
+**What the report does where the check passes.** `Case.blocks_speeds` takes the turn against the background,
+omega_bg = the blocks' median (px/s) / k, in place of the kinematics step's omega:
+
+- with a scale only (`at_each_distance`): "The object crossed the view at about 12° a second against the background.
+  Whole blocks of frames read the background crossing the picture at about 804 pixels a second. As the camera held it,
+  the object crossed the view at about 0.38° a second." Each kind of object at its distance is "moving at least
+  omega_bg R";
+- with a distance (`at_the_distance`): the least speed against the background, omega_bg R, and its label
+  (Supersonic motion at the speed of sound or past it, else Indeterminate, angle needed); with an angle too,
+  `kinematics.relative_speed(omega_bg, R, theta)`;
+- with a farthest range (`at_the_farthest`): at most omega_bg R_max in its typical second (the median) and in its
+  fastest (the windows' largest), and Subsonic motion where the fastest is under the speed of sound.
+
+The card's sentence, the checklist's row of a real speed, the table of variables (a row "angular rate against the
+background", ω_bg, and the transverse speed from it), the admissible region (on omega_bg, without tau: tau is the last
+frame's, and a median is no frame's) and the imprecision domain's "within reach of the speed of sound" (by the median's
+standard error, 1.2533 times half the 16-84 % width over the square root of the seconds) follow it. The bottom line says
+what passed. Where the check fails, the headline is 0.6.0's, and the bottom line says "The headline's speeds stay the
+ones as the camera held it. The blocks' rate failed its own check: ..." with the part that failed. A case file written
+before 2026-12-04 has none of the readings the check weighs, and reads as 0.6.0 did.
+
+What a speed against the background is: omega_bg is the object's turn across the view less the background's. Where
+the background is far (cloud, distant land), that is the line of sight's own turn with the camera's turning taken out,
+and omega_bg R is the Technical Note's |v_obj - v_own| sin theta: the least relative speed, as the bottom line says.
+Where the background is near (the sea under the aircraft), the aircraft's own motion over it is in the blocks' rate
+too, and omega_bg R is the object's speed across the line of sight against a point at its distance that moves with the
+ground behind it (SP6; left to 0.7 by the maintainer on 2026-12-04).
+
+**The readings the check weighs** (`over_blocks`, beside the rate, which is the same to the bit): `blocks_used`, the
+read blocks that hold any of the track's pairs; `smooth_median`, the median with the blocks read as a smooth scene
+(each read block's velocity at its middle, linear between the middles of read blocks that touch); `without_one`, the
+least and the most median with one read block left out in turn; `templates`, where the templates' own read pairs
+(the first pass's, over k frames, moving over 1 px a frame) lie inside read blocks: their number, the median of their
+speed over the block's, and the median angle between them.
+
+**The check (`layers.carries`), part by part.** Harm, throughout: a rate off the whole track's true rate by more than
+both two of the median's standard errors and 5 % (the headline rounds to two figures).
+
+*1. The share of the track the blocks read (SP1; CARRY_SHARE 0.8).* The rate over the part of the track inside read
+blocks stands for the whole track. How much of a track that part must be was measured on real series whose whole rate
+is known: the blocks' own rate on the three objects where blocks read 98 % or more of the track (PR079, PR088 object 1,
+PR41), and the object's rate in the picture on the 11 tracked objects of the reference files with four or more blocks'
+length of track. Each part is made of whole 60-frame blocks: every run of touching blocks, and 400 scattered draws, at
+50 to 95 % of the series (Cannon array 66178494). A part is harmful as above:
+
+| share of the series in the part | parts | harmful | in runs of touching blocks |
+|---|---|---|---|
+| 50-60 % | 10,196 | 16.6 % | 28 of 196 |
+| 60-65 % | 9,715 | 8.4 % | 3 of 115 |
+| 65-70 % | 5,282 | 11.5 % | 4 of 82 |
+| 70-75 % | 2,035 | 10.3 % | 0 of 35 |
+| 75-80 % | 2,843 | 2.6 % | 0 of 43 |
+| 80-95 % | 23,354 | 0 | 0 of 154 |
+
+The part asks for 80 %: none of 23,354 parts there, from 14 series, was harmful, and the worst moved the median 1.95 of
+its standard errors. Below it a part misleads 3 to 17 % of the time. A first try on merlin (job 83540) counted only
+parts whose median left the whole's 16-84 % interval; that missed none above 50 %, a
+criterion too wide to choose by, and its provisional 65 % is replaced. At 80 % or more, 46 % of the parts still moved
+the median by more than 5 %, each within two standard errors: on a short or uneven series the rate's own error is that
+wide (PR097's object 7, five blocks, by up to 91 %). The headline rounds such a rate to two figures and gives no error,
+which SP3's count and part 4 bear on, not this part.
+
+*2. Enough read blocks under the track (SP3; CARRY_BLOCKS 10).* With few blocks, one misread block moves the rate.
+Each read block under the track of the 19 reference objects was misread four ways in turn (its velocity reversed,
+halved, made 1.5 times as fast, or turned 90 degrees; merlin array 83733). On the five objects with 11 or more, every
+run of 5 to 10 touching read blocks was cut out as a track of its own and misread the same way (Cannon array 66180212).
+Harmful as above:
+
+| read blocks under the track | faults | harmful | worst shift |
+|---|---|---|---|
+| 1-4 (12 objects) | 140 | 38 | 51 standard errors; 62 % |
+| 5-6 | 1,336 | 25 (1.9 %) | 3.9 standard errors; 12 % |
+| 7-9 | 1,608 | 13 (0.8 %) | 3.5 standard errors; 6.5 % |
+| 10 or more | 848 | 0 | 1.9 standard errors; 7.4 % |
+
+The part asks for 10: a misread block among 10 or more did not mislead once in 848, and among 7 to 9 it did about once
+in 120. A misread block is rare itself: section 41's coded null read 0 of 326 blocks where there was no scene. No
+reference object has 7 to 9 read blocks under its track, so 7, which the first 19 objects alone suggested, would
+change nothing on them; the maintainer chose 10 on 2026-12-04.
+
+*3. Agreement with the templates' own pairs (SP2; AGREE_PAIRS 5, AGREE_RATIO 0.76-1.17, AGREE_DEG 1.6).* Where both
+read one scene, a template pair's speed over the block's and the angle between them: 49 pairs inside read blocks on
+three reference objects (PR41 20, PR088 object 2 15, PR099 object 3 14; merlin job 83542), ratio median 0.988 (1-99 %:
+0.40-1.28), angle median 0.45 deg. The median of N pairs drawn from them, 100,000 times:
+
+| N pairs | ratio, 0.5-99.5 % | median angle, 99 % |
+|---|---|---|
+| 3 | 0.746-1.219 | 6.06 deg |
+| 5 | 0.761-1.169 | 1.60 deg |
+| 10 | 0.884-1.080 | 1.02 deg |
+| 20 | 0.970-1.030 | 0.80 deg |
+
+The part weighs them from 5 pairs, with the band of 5: a rate whose templates agree is refused 1 % of the time by
+speed and 1 % by direction, at most 2 % in all, and less with more pairs, whose band is narrower (SP8). Under 5 pairs
+it is not weighed: three pairs' band is twice as wide in angle. On the reference objects all three with 5 or more pairs
+pass (medians 0.987, 1.03, 0.972; 0.47, 0.95, 0.18 deg). What it catches is a whole rate misread, a block size or a
+harmonic too far off for the templates to agree, where the templates read at all.
+
+*4. The blocks' own scatter (SP3).* The rate read with a smooth scene, and with any one block left out, inside the
+rate's own 16-84 % interval. On the 19 reference objects with blocks it refuses none (the smooth reading moves the
+median by 0-1.1 of its standard errors, a block left out by 0-1.5; merlin array 83733). On the drawn faults of part 2 it
+catches none of the harmful ones: those faults are caught by the count. It is kept to guard what part 2's faults do
+not draw, a scene whose speed changes inside a block faster than a block's two seconds (section 41: "a block across a
+reversal says one side of it"), where the steps and the smooth reading part. No reference object shows one, and its
+power there is not measured. This fourth part is therefore set by judgement, not by a null, until drawn scenes with a
+reversal or a ramp inside a block measure it (SP7; kept so by the maintainer on 2026-12-04).
+
+*5. Square pixels.* The windows keep each second's speed, not its direction, so a rate in a stretched picture's pixels
+has no one angle (section 40). Refused (SP9).
+
+**On the reference files.** None of the 15 has a scale on an object with blocks read (PR113 alone has one, and its
+blocks read nothing), so no report of theirs changes. Measured again on Cannon by 2643de4 and by the branch, one
+kind of CPU for both (array 66183264; compared by job 66218732): 75 differences, every one a new field of the layers
+step's `against_blocks` (four on each of the 19 objects, three on PR141, which has one read block), every figure the
+same pixel for pixel, and no line of any report changed. The check on those 19 objects:
+
+| object | share read | read blocks under the track | template pairs inside read blocks (ratio, angle) | the check |
+|---|---|---|---|---|
+| PR41 | 98 % | 12 | 20 (0.99, 0.5°) | passes |
+| PR088 object 2 | 83 % | 50 | 15 (1.03, 0.9°) | passes |
+| PR099 object 3 | 91 % | 11 | 14 (0.97, 0.2°) | passes |
+| PR079 | 99 % | 6 | none | fails: the blocks |
+| PR088 object 1 | 100 % | 5 | none | fails: the blocks |
+| PR077 object 2 | 100 % | 3 | none | fails: the blocks |
+| PR135 objects 1-6 | 100 % | 3 each | none | fail: the blocks |
+| PR099 object 1 | 79 % | 4 | none | fails: the share |
+| PR085 | 71 % | 11 | none | fails: the share |
+| PR089 | 65 % | 15 | none | fails: the share |
+| PR141 | 68 % | 1 | none | not weighed: part of the track (E25) |
+| PR077 object 1 | 60 % | 3 | none | not weighed: part of the track |
+| PR099 object 2 | 54 % | 2 | none | not weighed: part of the track |
+| PR44 | 20 % | 1 | none | not weighed: part of the track |
+
+Of the 15 objects whose report gives the rate against the blocks, three pass, the three where the templates read the
+background too and agree; 3 fail on the share and 9 on the blocks. On the other four the blocks stand for part of the
+track only (`moved_under`'s `most`: fewer than half the blocks asked were read, or the templates were left still on
+fewer than 90 % of the pairs), so the report's rate stays the one as the camera held it and no check is made. The
+smooth reading and the one left out move none of the 19 outside its interval (part 4).
+
+**With a field of view given.** `mcdonald report CASE --fov` on copies of three reference objects (Cannon job 66182727 for
+the after side, each case measured again by the branch; camelot job 84379 for the before side, 2643de4's code on
+ref_base's case; the branch's code on ref_base's case, a file from before, gives the before report word for word). The
+fields of view are the objects' own scales where one is known: PR41 0.9984° (1,923 px/deg from its north marker, section
+41), PR088 object 2 1.2736° (1,005 px/deg from its pointer), PR135 0.643° (the MQ-9 sensor's field, section 41).
+
+PR41, which passes:
+
+    before: The object crossed the view at about 0.00017° a second, as the camera held it. Against the background, it
+            moved about 830 pixels a second. Whole blocks of frames read that background crossing the picture at about
+            805 pixels a second. ... As a bird (0.2–2 m), it would be 1.8 km–18 km away. ...
+    after:  The object crossed the view at about 0.43° a second against the background. Whole blocks of frames read the
+            background crossing the picture at about 805 pixels a second. As the camera held it, the object crossed the
+            view at about 0.00017° a second. ... As a bird (0.2–2 m), it would be 1.8 km–18 km away and moving at least
+            13–130 m/s across the line of sight. As a party balloon or a small drone (0.3–1 m), ... at least 20–67 m/s.
+            As a weather balloon (2 m), ... at least 130 m/s. As a balloon cluster (2–5 m), ... at least 130–330 m/s.
+            As a tethered aerostat (...), ... at least 330–1,300 m/s. As a fighter jet (17 m), ... at least 1,100 m/s.
+
+Its bottom line gains "The headline's speeds are built on the rate against the background, which passed a check of its
+own. The blocks read 98% of the track. The rate stayed within its own spread with any one block left out, and with the
+background taken to change smoothly between blocks. Where the match between single frames read the background too, its
+speed was 0.99 times the blocks'.", and its per-metre sentence ends "against the background." where it ended "as the
+camera held it." (its number, 0.0075 × R, was already the blocks' turn in 0.6.0). The checklist's row reads "about
+0.43° a second against the background" where it read "about 0° a second", and the table of variables gains ω_bg,
+0.0075 rad/s (0.43°/s). PR088 object 2 reads the same way: 0.66° a second against the background (0.0024° as the camera
+held it), a bird at 1.2-12 km moving at least 14-140 m/s, the templates 1.03 times the blocks' speed. PR135 object 1
+fails on its blocks: its headline is the same word for word, and its bottom line gains "The headline's speeds stay the
+ones as the camera held it. The blocks' rate failed its own check: only 3 blocks were read along the track, so one
+misread block could move the rate (it needs 10)." The label stays on all three (Beats like a bird). In 0.6.0, with a
+field of view, the camera's hold on these objects left the headline no speed at any distance: the turn as the camera
+held it is 0.04 % of the one against the background on PR41.
+
+**Tests.** test_reduction `test_with_blocks_that_pass_their_check_the_speeds_are_against_the_background` (10 checks):
+the check part by part; with a scale, a distance (with and without an angle) and a farthest range, the headline, the
+card, the label, the bottom line, the checklist's row and the table of variables on the blocks' turn; where the check
+fails (the share, a stretched picture) and in a file from before, 0.6.0's headline; the stage's readings on a drawn
+track. With the change taken out (`blocks_speeds` returning None): 4 of its 10 checks fail (the headline with a scale,
+the bottom line with the checklist's row and the table of variables, a distance, a farthest range); the six on the check
+itself, the failures and the file from before pass, as they should (Cannon job 66181640). The 0.6.0 test of section 129
+passes unchanged: its blocks' field has none of the new readings.
+
+**Decided** (the maintainer, 2026-12-04). E26 goes into 0.6.2 as built: the share at 0.8 and the read blocks at 10, as
+their nulls and drawn faults set them; the smooth and one-left-out readings kept as the check's fourth part, by
+judgement, until measured (SP7); a near background (SP6) left to 0.7.
+
+## 147. Planted fliers on the route from the ranges (`fliers.plant_line`, `fliers._one_line`, `fliers.line_misses`, `fliers.planted_readings`, `fliers.by_direction`, `fliers.said_line`, `drift.fit_line`'s `resamples`; IDEAS.md FL2; added 2026-12-04)
+
+**What was asked.** FL2, decided on 2026-11-29 as recommended (open question E23 (a): "FL2: build after 0.6.0 as
+fliers.plant_line"). Section 67 plants bodies on a case's own geometry and winds where T2 runs from the lines of
+sight, so that the stage says how slow a flier T2 would have caught there. On the route from the ranges (the Yemen
+clip's: slant and horizontal ranges, bearings and the aircraft's heading, `fit_line` and `test_wind`) `--plant`
+answered that planting was "not built yet". Section 135 measured it there in scratch (a drifter passes 100 in 100,
+bodies at 5, 10, 20 and 30 m/s 76, 63, 50 and 13). This section builds it, so that the route's verdict is followed by
+the slowest flier it excludes. Nothing of 0.5.9 changes, which the drift paper cites: the route's T2, its verdict
+and every other field are the same with `--plant` and without (test_drift holds it), and `drift` is imported by
+neither `run` nor `report` (the 15 reference files measured again by the branch differ only in section 146's new
+layers fields).
+
+**How a body is planted.** On the fitted line's place at its first reading, with the line's climb, moving relative to
+the aircraft with an air plus an airspeed in one of `directions` directions measured from the aircraft's heading (0
+along it, 90 to its right; with 8 directions, every 45 deg). It is read at the case's own frames: each slant range,
+horizontal range and bearing is the planted line's value there plus the case's own miss at that reading about its fitted
+line (`line_misses`), its sign drawn afresh and enlarged by sqrt(n / (n - 6)) for the six parameters the fit took out of
+the misses (n = 104 readings here: 6 slant ranges, 5 horizontal ranges and 93 bearings). Its readings go through the
+same `fit_line` and the same `test_wind`, with the same wind samples, since the plant is at the case's heights. The fit
+is the case's least-squares fit without its 300-resample bootstrap (`resamples=0`), which gives only the speed's and the
+direction's spread and which T2 does not read: a plant then takes about 20 ms on one core (2,400 in 47 s), not 4.6 s.
+The case's own readings planted again as they are must come out as the case did (`case_again`: its shortfall and
+tolerance within 0.05 m/s); on the Yemen clip they come out as the case did, 2.67 m/s short of a 6.31 tolerance.
+
+The air (`--plant-air`): "path", the case's own fitted motion relative to the aircraft, which is a drifter's where the
+case drifts; or "winds", for each wind sample in turn, the case's motion along the heading (the airspeed the case
+implies) and that sample's wind difference across it, which is a drifter's exactly in that sample. The path's is the
+default where the case passed T2, and is refused where it failed.
+
+**What comes back.** The rows have section 67's form, so `fliers.summary` reads them as it reads the lines of
+sight's, and two readings more: `by_direction` (for each direction from the heading, the slowest airspeed from which
+every body flying that way failed) and `fails_across_from_m_s`, the slowest airspeed from which every body flying
+straight across the heading, either side, failed, with `along_fails`, the bodies flying along it that failed at any
+speed. The sentence states the slowest flier excluded as a body crossing the heading, since along the heading T2 reads
+only the airspeed the aircraft would need (section 68).
+
+**The Yemen recipe, before and after** (`mcdonald drift --fps 30 ... --airspeed-kn 0,240 --plant`, Cannon job 66178600;
+every line above the plants the same in both):
+
+    before: planted fliers: No bodies were planted: fliers are planted only where the wind test runs from lines of
+            sight, and this case's runs from the ranges, where planting is not built yet.
+    after:  planted fliers: 288 bodies on the fitted line. ...
+            | airspeed, m/s | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 |
+            | passes / cannot say / fails of 32 | 32/0/0 | 24/8/0 | 20/12/0 | 20/8/4 | 16/7/9 | 8/11/13 | 4/12/16 | 4/4/24 | 4/4/24 |
+            fails from, by direction from the heading (deg): 0 -, 45 25, 90 15, 135 25, 180 -, 225 40, 270 30, 315 40 m/s
+            Bodies were planted in air that moved as the object did. On this geometry and these winds, a body flying
+            30 m/s or more straight across the aircraft's heading would have failed the wind test. Flying along the
+            heading, no planted body failed at any speed: there the test reads only the airspeed the aircraft would
+            need. At 5 to 50 m/s the wind test could not say for some or all of the planted bodies. At 50 m/s or less
+            it is not told from a drifter: at least one body planted that slow passed. A planted body that drifted with
+            the air passed 32 times in 32.
+
+The pass rates at 5, 10, 20 and 30 m/s, 75, 63, 50 and 13 %, are section 135's scratch measurement's (76, 63, 50, 13).
+
+**Finer, in both airs and both airspeed bands** (`fl2_runs.py`, Cannon job 66179175: 12 airspeeds, 8 directions, 25
+draws, 2,400 plants a run in about 47 s on one core). Passes / cannot say / fails of 200 at each airspeed; the air the
+case's own path ("path") or each of the 72 wind samples in turn ("winds"); the aircraft's airspeed from the recipe's
+0-240 kn or the sourced 150-240 kn (DR10):
+
+| airspeed, m/s | path, 0-240 kn | winds, 0-240 kn | path, 150-240 kn | winds, 150-240 kn |
+|---|---|---|---|---|
+| 0 | 200/0/0 | 200/0/0 | 200/0/0 | 200/0/0 |
+| 2 | 200/0/0 | 200/0/0 | 200/0/0 | 200/0/0 |
+| 5 | 158/42/0 | 200/0/0 | 158/42/0 | 200/0/0 |
+| 8 | 125/75/0 | 192/8/0 | 125/75/0 | 192/8/0 |
+| 10 | 125/75/0 | 166/34/0 | 125/75/0 | 166/34/0 |
+| 12 | 125/75/0 | 130/70/0 | 125/75/0 | 130/70/0 |
+| 15 | 122/53/25 | 69/131/0 | 109/66/25 | 56/144/0 |
+| 20 | 100/34/66 | 50/120/30 | 74/60/66 | 25/145/30 |
+| 25 | 46/73/81 | 46/98/56 | 21/98/81 | 21/123/56 |
+| 30 | 25/75/100 | 25/36/139 | 0/100/100 | 0/61/139 |
+| 40 | 25/25/150 | 25/25/150 | 0/50/150 | 0/50/150 |
+| 50 | 25/25/150 | 25/25/150 | 0/50/150 | 0/50/150 |
+
+| from the heading, deg | 0 | 45 | 90 | 135 | 180 | 225 | 270 | 315 |
+|---|---|---|---|---|---|---|---|---|
+| every body fails from, m/s, path's air | - | 20 | 15 | 25 | - | 40 | 30 | 40 |
+| the same, winds' air | - | 30 | 25 | 40 | - | 40 | 25 | 40 |
+
+Straight across the heading every body fails from 30 m/s in the path's air and 25 m/s in the winds' (the slower of the
+two sides, at 90 and 270 deg, sets it), in either band. Along the heading none fails at any speed: with 0-240 kn the 25
+bodies flying against the heading pass at 40 and 50 m/s (the aircraft they imply is slower, still within the band); with
+150-240 kn none passes from 30 m/s, and T2 cannot say for them, the aircraft's airspeed out of its range. Those that
+T2 could not judge are otherwise "beyond the winds, not by a flier's margin", section 34's band. A drifter passes 200 in
+200 in every run. So the route's T2, on this clip, rules out a flier crossing the heading at 25-30 m/s or more and no
+flier along it, which section 68's reading of the route says in general.
+
+**Tests.** test_drift `test_fliers_planted_on_a_drawn_line_from_the_ranges` (4 checks): a drawn flight with one wind
+sample in which it drifts exactly passes T2 and, planted again as it is, needs what it did; a drifter passes 12 times in
+12; straight across the heading every body fails from 20 m/s, the first planted speed a flier's 10 m/s past the
+tolerance (5.16 m/s); along it none fails; with the airspeed held to 170-190 kn a body flying along the heading at 10
+m/s or more cannot be judged (`OUT_OF_RANGE`); the same seed gives the same plants; the path's air is refused where the
+case fails; no line, nothing planted. `test_fliers_through_the_stage_change_nothing_else` now plants 8 bodies on the
+Yemen readings and holds every other field and printed result to the run without them. With the change taken out
+(fliers.py and drift.py as at 2643de4): the new test cannot run (`fliers` has no `plant_line`), and the stage test's
+ranges part fails, "No bodies were planted" (Cannon job 66181640).
+
+**Decided** (the maintainer, 2026-12-04). The plants' sentence stays under the VERDICT line, as built. The VERDICT line
+and its reason stay 0.5.9's, which the drift paper cites: T2 from the ranges cannot tell a drifter from a slow flier.
+The plants' sentence follows them, as on the lines of sight (section 67). The report's and the window's words are
+still FL5's.
+
+## 148. Find under a pan that changes speed: the long reach's pan where it brings the still pass's frames on, else a half's (`propose._pan_here`, `_pan_misfits`, `_holds`, `_reach_speed`; `_OnCard._pan_here`, `_OnCard._pan_misfits`; IDEAS.md FV1-FV9, FN5; added 2026-12-04)
+
+At 0.6.0 Find's held-out third, read once at the release (section 78), gave the visible set's first row unchanged and
+its output on nothing up by a quarter: 0.0085 to 0.0106 positions a frame. This round (strand s062-find) looked for the
+cause on the development part only, and cut back what it found there. The held-out third was not run or read: its
+per-clip rows, which would say which clips rose, are not looked at, so the cause there is not known.
+
+**Where the visible output on nothing came from, on the development part (FV2).** 0.5.11's package and 0.6.0's Find
+(2643de4, `rel-0.6.1`), each run whole with 0.6.0's benchmark tool on arthur (`find_bench.py`, camelot 83305 and 83312):
+
+| | 0.5.11 | 0.6.0's Find |
+|---|---|---|
+| infrared first row | 190 of 294 | 212 (23 gained, 1 lost) |
+| infrared output on nothing (less movers); clips whose first row is on nothing | 0.0281 (0.0225); 41 | 0.0170 (0.0121); 25 |
+| visible first row | 164 of 286 | 168 (7 gained, 3 lost) |
+| visible output on nothing (less movers); clips whose first row is on nothing | 0.0228 (0.0113); 27 | 0.0224 (0.0110); 23 |
+| visible first row by class: airplane, bird, drone, helicopter | 30, 29, 69, 36 | 32, 29, 69, 38 |
+| the five flyers' bird first | 5 | 5 |
+| Find's CPU time, visible | 12,451 s | 13,639 s (+10 %) |
+
+On the development part the visible output on nothing did not rise: 1,357 to 1,334 positions. It rose by 380 positions
+in 8 clips and fell by 403 in others. The rises, by the step of the 0.6 line that made each (from the earlier rounds'
+runs of each step, on disk): V_BIRD_047 +112 (a white structure at a treeline) and V_HELICOPTER_057 +72 (two walkers
+on a beach, can't tell), both under section 72's rung rule (FR1); V_BIRD_028 +95 and V_HELICOPTER_018 +79, the slow
+pan's (section 95, FN1), each losing its object from the top; V_DRONE_112 +14, a listed mover; V_DRONE_040,
+V_AIRPLANE_050 and V_BIRD_020 +2 to +3. The falls are the same steps' gains: V_HELICOPTER_003 -174 and V_AIRPLANE_059
+-83 (FN1), V_AIRPLANE_011 -76 (FR1). The third object lost, V_HELICOPTER_033_o1, changed places with the clip's other
+labelled object (now first), not with anything unlabelled. So the held-out third's rise is in clips not seen. On the
+development part what can be cut is the pan's two clips, section 95's "what it still gets wrong" (FN5).
+
+**The pan's two clips.** `long_again` measures the background's motion between the frames 2 s either side, so its
+pan is the average over 4 s. A camera that follows its target changes speed. V_BIRD_028 pans slowly, about (-0.1,
+0.0) px a frame, until about frame 245, then fast: the half from frame 221 to 281 reads (-0.37, -0.91). On frame 211
+the reach (frames 151 to 271) reads (-0.25, -0.47), and the half before it (-0.11, -0.01): over the still pass's half
+second, 15 frames, they differ by 7 px. That pan is the
+frame's background velocity, and the pole's top, which the camera holds nearly still, moves against it and leads
+(section 95). There `_carried`, which asks `_fits`' median (below), leaves the still pass's frames where they are,
+so the pan acts through the velocity. V_HELICOPTER_018's pan speeds up and slows again (0.05, 0.16, 0.04 px a frame)
+under bare branches.
+A pan constant over the reach is rare in the benchmark: the reach's pan fits both halves (frame n-60 and frame n+60
+each brought onto frame n better than left, `_fits`) on 2 of V_BIRD_028's 149 pan frames, 41 of V_HELICOPTER_018's
+129, but also on only 47 of V_AIRPLANE_059's 159 and 20 of V_HELICOPTER_003's 77, which are FN1's gains. So "both
+halves agree", FN5's idea, would refuse most real pans (FV4).
+
+**FV1: the reach's pan where it holds; else a half's.** Where `long_again` finds a pan and the still pass has its two
+frames (half a second either side), `_pan_here` asks whether the pan brings at least one of them onto frame n better
+than leaving it: the mean absolute difference from frame n at every fourth row and column where the still pass looks,
+of the frame moved by (n - m) x pan, under 0.97 of the frame's left where it is (`_pan_misfits`, `_holds`). Where it
+does, it stands. Where it does not, the pan of the half before (frames n-60 to n), then of the half after (n to n+60),
+each measured and tested as the whole reach's is (`_reach_speed`: `background_shift` at half size, CLEAR, at most
+STILL_SPEED, and `_fits`), is taken if it holds by the same test. Where neither does, there is no pan: the still and
+long passes compare the frames as they are, and the frame's velocity is k's, as where `long_again` finds none. Where the
+clip has no frames half a second away, the pan stands.
+
+**Why the mean, not `_fits`' median (FV3).** Most visible clips are mostly sky. There, an 8-bit frame left where it is
+differs from frame n by whole grey levels, or thirds of one where the grey is the mean of three channels, and the
+median of those differences is that rounding: 0.333 on V_AIRPLANE_059's frame 41, where any frame moved by a fraction
+of a pixel is interpolated and scores 0.405. The median says nothing there of the scene the pan carries. Asked by the
+median, the reach's pan fails on 106 of V_AIRPLANE_059's 159 pan frames, and V_AIRPLANE_059's houses come back. The
+four measures tried (Cannon 66182399; frames where the reach's pan does not hold):
+
+| clip | pan frames | median | median of the 10 % most textured pixels | mean |
+|---|---|---|---|---|
+| V_AIRPLANE_059 | 159 | 106 | 13 | 0 |
+| V_BIRD_028 | 149 | 127 | 82 | 74 |
+| V_HELICOPTER_018 | 129 | 81 | 0 | 0 |
+| V_HELICOPTER_059 | 250 | 149 | 12 | 18 |
+| V_AIRPLANE_049 | 235 | 100 | 1 | 1 |
+| IR_HELICOPTER_009 | 88 | 41 | 22 | 21 |
+
+On these six clips the mean fails the reach's pan where it is wrong (V_BIRD_028 near the camera's move) and almost
+nowhere that the median's rounding alone refused it. Forms measured with the median (each a capture of Find on the 117 development clips where `long_again`
+finds a pan, the other 324 from the base's capture, made into a list again and scored, section 83.1; Cannon 66175404,
+66175439, 66170181 and 66175466, replays 66179486, 66179844, 66179886): the pan refused where neither frame fits ("any"),
+the best fit of the reach's pan and each half's, refused where none fits ("best"), and the same without refusing
+("pick"). Each gains V_BIRD_028_o1 or V_HELICOPTER_018_o0, and each brings V_AIRPLANE_059's houses back (4 positions
+to 215, 161 and 128): visible output on nothing 0.0244, 0.0235 and 0.0231 against the base's 0.0224. Not kept (FV3).
+With the mean (Cannon 66184259 and 66184281, replays 66187708 and 66187746), the reach's pan refused where it does not
+hold, with no half ("mean"), and FV1 ("meanhalf") score the same on the benchmark, but on the drawn clip below "mean"
+leaves the still pass's frames where they are, a scene that moves 0.1 px a frame moves 1.5 px between them, and the
+lights still make 5 rows. Not kept (FV4).
+
+**The threshold.** No number is new: 0.97 is `onto`'s margin, which `_fits` uses (section 95), and each half's
+measure and test are `long_again`'s. Its rate, from a null: the frames of the 117 pan clips where both halves' pans
+agree with the reach's, within a tenth of its speed or 0.02 px a frame (a judgement call), are frames of a pan steady
+over 4 s, where the reach's pan is right and the rule should keep it (Cannon 66192192, `null_hold.py`, development
+part). There are 155 such frames, in 9 clips (149 visible, 6 infrared), and the reach's pan fails the hold on 3 of
+them: 0.97 refuses about 2 % of steady pans. The better of the two frames' ratios (moved over left) has a median of
+0.59, a 95th percentile of 0.87 and a 99th of 1.03. The null says almost nothing of infrared, where both halves are
+measured on 109 of 1,340 pan frames.
+
+**How often it acts.** The 117 clips have 4,088 frames with a reach's pan (89 clips; infrared 1,340, visible 2,748). The
+pan stands on 2,446, the half before's is taken on 46 and the half after's on 52, and there is none on 1,544 (infrared
+929, visible 615). In infrared the reach's pan fails on 959 of 1,340 frames, and there a frame moved by it fits a median
+4.0 times worse than the frame left where it is. Either the camera held still over that second and the 4-s pan averages
+a move made before or after, or the sensor's fixed pattern outweighs the scene at half a second; which is not measured
+(FV9). In 0.7 frames of IR_AIRPLANE_049, IR_AIRPLANE_068 and IR_BIRD_033 are to be drawn to tell them apart (the
+maintainer's choice, 2026-12-04). Under `_fits`' median those frames were not moved anyway (`_carried`), so in infrared
+the refusal changes the frame's velocity and the long pass's frames, not the still pass's. The refusals, not the halves,
+are what the benchmark sees: a form that takes a half where it holds and otherwise keeps the reach's pan ("halfonly",
+Cannon 66196131, replay 66199608) lists the same as the base at the top (V_BIRD_028 not mended, one position less on
+nothing).
+
+**What it did** (development part and the flyers, Find run whole as a person runs it: the base on arthur by
+`find_bench.py`, camelot 83312; FV1 on the 117 pan clips on Cannon, 66193028, with the other 324 clips the base's, as
+they never reach `_pan_here`; output on nothing in positions a frame). The base's own run on Cannon (66192987) gives camelot's JSON on
+115 of the 117 clips, paths aside; IR_HELICOPTER_005 differs in the last digit of one row's velocity, V_HELICOPTER_023
+from its 28th row on.
+
+| | 0.6.0's Find | FV1 |
+|---|---|---|
+| infrared first row / shortlist / any row | 212 / 254 / 260 of 294 | 212 / 254 / 260 |
+| infrared output on nothing, first row (less movers); clips whose first row is on nothing | 0.0170 (0.0121); 25 | 0.0170 (0.0121); 25 |
+| infrared output on nothing, shortlist | 0.0982 | 0.0971 |
+| visible first row / shortlist / any row | 168 / 245 / 267 of 286 | 169 / 246 / 267 |
+| visible output on nothing, first row (less movers); clips whose first row is on nothing | 0.0224 (0.0110); 23 | 0.0208 (0.0094); 22 |
+| visible output on nothing, shortlist | 0.1613 | 0.1674 |
+| visible first row by class: airplane, bird, drone, helicopter | 32, 29, 69, 38 | 32, 30, 69, 38 |
+| the five flyers' bird first | 5 | 5 |
+
+One object gained, V_BIRD_028_o1 (a distant bird, second to first), and none lost; infrared the same in every class. The
+first row's output on nothing moves in one clip, V_BIRD_028 (95 positions to 0). The shortlist's rises by 275 positions
+(FV8): V_HELICOPTER_016 +122 (its same two rows on nothing, longer), V_HELICOPTER_008 +105 (three rows on nothing to
+five), V_AIRPLANE_049 +88, V_BIRD_030 +36, V_BIRD_028 +9 and V_BIRD_010 +1, against IR_BIRD_019 -64 and IR_BIRD_033 -22.
+The maintainer took FV1 into 0.6.2 with this rise (2026-12-04), the CHANGELOG stating it. Of the 117 lists, 38 differ
+from the base's (Cannon against Cannon; infrared 13, visible 25, the flyer none), the first row's track or words on 9,
+its object on one. The replay of FV1's capture (66187746) moved the same way: V_BIRD_028_o1 first, 95 positions fewer on
+nothing. Find's CPU time on the 117 clips, the two runs side by side on Cannon: infrared 2,012 to 1,944 s, visible 6,918
+to 6,835 s.
+
+**On the card.** `_OnCard._pan_here` does the same in the CPU's arithmetic: each half's registration from the
+half-size spectra it keeps (`_long`), its test on the card (`_pan_fits`), the differences from frame n made on the card
+(`_shift_on`, which repeats `ndimage.shift`) and their means taken by NumPy on the CPU, so the same numbers in the
+same order. tests/test_gpu.py gains the drawn clip below (`_PanSpeedsUpClip`, 5 checks): every frame's peaks and speed
+and the list must be the CPU's, on the stand-in (NumPy as the card; Cannon 66208103) and on arthur's card.
+
+**Tests.** tests/test_measurement.py `test_zzzzz_propose_a_pan_that_speeds_up_is_measured_where_it_holds` (named to
+sort last, as `--part K/N` deals the sorted names) draws a scene panned (0.1, 0) px a frame to frame 150, then (0.6,
+0.3), lights on the shore, and a bird crossing. The reach's pan at frame 124
+is the average, (+0.243, +0.084). At frame 94, near the scene's speed, it holds and stands, (+0.117, +0.011). On frames
+112-136 it does not: the half before's, +0.099 to +0.100, is the background, and the still pass has no peak on a light
+(0 of 5 frames); one row, the bird. With `_pan_here` taken out, the still pass has peaks on the lights on 5 of 5
+frames, and 5 rows are on a light. The slow pan's test (`test_scenery_a_slow_pan_carries_makes_no_row`) and the lone
+target's pass as before: on the slow pan's 208 frames with a pan, the reach's pan holds on every one (a misfit of
+about 2.1 moved against 4.0 left), and stands.
+
+**The recorded cases and the reference files.** `tools/find_rank.py --link` (Cannon 66175974 the base, 66190044
+FV1): every case's rank and link line the same, word for word. `_pan_here` is reached only from Find's search of each
+frame (`_frame`, `_OnCard.finish`), which `run` never calls, and none of the 15 reference case files records Find: no
+report can move.
+
+**What it does not do.** V_BIRD_047's structure (+112) is under no pan the reach or a half measures: the reach finds one
+on 6 of its 253 looked frames, a half on 3 more, and the structure stays the first row. V_HELICOPTER_057's two walkers
+(+72) are under none either. V_HELICOPTER_018 keeps its row of branches (79 positions): there the reach's pan, which
+speeds up and slows within it, still brings one of the still pass's frames on better than leaving it, by the mean.
+"pick" put the object first there, and brought V_AIRPLANE_059's houses back. `_fits` itself, FN1's test of the reach's
+pan and `_carried`'s of each frame moved, is still the median; whether its rounding refuses right pans elsewhere is
+not measured (FV6). V_BIRD_047 and V_HELICOPTER_057 are FV5, V_HELICOPTER_018 FV7. The held-out third's rise is not
+known to be the pan's: it is read once, at 0.6.2's release, and its visible reading stated there (the maintainer's
+choice, 2026-12-04).

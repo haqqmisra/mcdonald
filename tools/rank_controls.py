@@ -18,7 +18,9 @@ on 10 frames or more and on half the frames both have) and writes the table:
   each labelled object's boxes, frame by frame. Its four classes are the scored classes.
 - **The Galileo flyers** (the data folder's `galileo/`, tracks in tests/golden/flyerN_paper_track.csv, source frames,
   `galileo_clips.csv` giving each clip's first source frame): birds on another camera (640x512, 60 frames a second), a
-  check population, not a scored class (five objects).
+  check population, not a scored class (five objects). Their cameras stand on fixed mounts, so their axes are read with
+  the word that the camera stood still (`rank.axes_of(..., still=True)`, KA8, method section 142): a rate in the picture
+  is their rate against the background. The labelled set's and AARO's cameras are not known to have stood still.
 - **AARO's resolved cases** (the data folder's `aaro/blind/` files, `tests/golden/aaro_blind.json` saying which of each
   run's objects were on the described object): balloons, birds, lanterns, aircraft and one wind-borne object, a check
   population (AARO's answers are an imperfect reference, and no class reaches the 19 a p-value of 0.05 needs).
@@ -124,10 +126,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     data = a.data or os.environ["MCDONALD_DATA"]
     rows, lines = [], ["# The controls' table: what was matched", ""]
-    for name, folder, truths_of, source, scored in (
-            ("labelled infrared set", a.ir, lambda: ir_truths(data), "svanstrom2021", True),
-            ("Galileo flyers", a.galileo, None, "galileo", False),
-            ("AARO's resolved cases", a.aaro, lambda: aaro_truths(data), "aaro", False)):
+    for name, folder, truths_of, source, scored, still in (
+            ("labelled infrared set", a.ir, lambda: ir_truths(data), "svanstrom2021", True, False),
+            ("Galileo flyers", a.galileo, None, "galileo", False, True),
+            ("AARO's resolved cases", a.aaro, lambda: aaro_truths(data), "aaro", False, False)):
         if not folder:
             continue
         head, recs = rank.records(folder, say=print)
@@ -146,14 +148,14 @@ def main(argv=None):
         else:
             truths = truths_of()
             matched, left = rank.match(recs, truths)
-        rows += rank.control_rows(matched, source, scored)
+        rows += rank.control_rows(matched, source, scored, still)
         comp = completeness(truths, matched, recs)
         lines += [f"## {name} ({folder})", "", f"{len(recs)} batch objects; {len(truths)} known objects with a track; "
                   f"{len(matched)} matched; {len(left)} batch objects on no known object.", "",
                   "| class | known | found and followed | share |", "|---|---:|---:|---:|"]
         lines += [f"| {c} | {n} | {k} | {k / n:.0%} |" for c, (n, k) in sorted(comp.items())]
         d = {}
-        for c in rank.control_rows(matched, source, scored):
+        for c in rank.control_rows(matched, source, scored, still):
             if c["defect"]:
                 d[c["defect"]] = d.get(c["defect"], 0) + 1
         lines += ["", "Matched objects with a defect (kept in the table, left out of their class): "

@@ -1321,7 +1321,7 @@ def _trend(t, y):
     return float(b), float(err), float(b * (t[-1] - t[0]))
 
 
-def tau_of(t, size=None, flux=None, level=None, beats=False):
+def tau_of(t, size=None, flux=None, level=None, beats=False, cap=TAU_CAP_PX):
     """tau -- R / |Rdot|, the time to contact, positive closing -- for one object from what the flicker stage reads on its
     frames: its size (`flicker.extent`, a radius in px; None where not read), its brightness over its ring and the ring's
     own level (`flicker.curves(each=)`), at times t (s). Two routes (method section 33):
@@ -1342,7 +1342,8 @@ def tau_of(t, size=None, flux=None, level=None, beats=False):
     The sizes are the frames' where one was read (a NaN in `size` is a frame tried with nothing read, None one not
     tried; a size at the extent's cap, TAU_CAP_PX, is one tried with nothing read): at least TAU_COVER of those tried
     must give one, and a size TAU_ODD of the sizes' MADs off their running median is dropped first (the far ring
-    reaching a neighbour reads 30-80 px on a 5-px bird).
+    reaching a neighbour reads 30-80 px on a 5-px bird). `cap` None takes every size as read: a size from anything but
+    flicker's reach (`approach.tau_own`'s, the object's own picture matched at scales) has no such cap.
 
     Returns dict(route ("looming" or None), tau_s, tau_err_s, closing (True, False, or None), n, tried, dropped,
     median_px, looming, light, why)."""
@@ -1352,7 +1353,8 @@ def tau_of(t, size=None, flux=None, level=None, beats=False):
     resolved = False
     if size is not None:
         sz = np.array([np.nan if v is None else float(v) for v in size])
-        sz[sz >= TAU_CAP_PX] = np.nan                       # read to the cap with no edge: tried, nothing read
+        if cap is not None:                                 # read to the cap with no edge: tried, nothing read
+            sz[sz >= cap] = np.nan
         tried = np.array([v is not None for v in size]) & np.isfinite(t)
         ok = tried & np.isfinite(sz) & (sz > 0)
         idx = np.flatnonzero(ok)

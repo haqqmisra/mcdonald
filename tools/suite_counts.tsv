@@ -7,9 +7,7 @@
 # the audio-paper branch's checks, on its merge with main (job 29121, 2026-11-25); test_audio 203 and test_golden 307 with
 # round 2's checks (job 42474, 2026-11-26); test_audio 222 with round 3's (job 49985, 2026-11-26); test_audio 261 with round 4's (job 54264, 2026-11-27);
 # test_audio 389 with round 5's (job 68996, 2026-11-28, on the integration branch integ5c); test_audio 392 on round 5's
-# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP). test_audio 419 with the quiet-speech reading (branch
-# audio-quiet-speech; arthur run 20261203-122509, 2026-12-03); merged into audio-paper, run 20261203-124717: 29 suites,
-# 4,865 PASS and 1 SKIP (test_golden 313); merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04).
+# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP).
 # test_redact 54 (a new suite, branch redact, 2026-12-02/03; 6 checks of its Cancel) and test_gui 921 with drive_redact, the redaction card (branch redact-gui on rel-0.6, job 82096, 2026-12-03).
 # test_redact 71 and test_gui 929: the card's ticks for what to leave out, its note and its viewing copy (--drop place/tags/chapters/tag:NAME, --note, --viewing-copy); test_measurement 855 and test_phone 62 are 6314fb0's ffmpeg 8/9 checks, not counted then (job 82116, 2026-12-03: 35 suites, 5,589 PASS and 2 SKIP).
 # test_redact 76: the command prints the card's sentence first, a mute in place counts as kept, and --check gives the verdict only with --record (run on its own, 2026-12-03; the next full job confirms it).
@@ -23,6 +21,16 @@
 # card's Sound in the copy (Full sound, Mute, Tone), the check's measure of each silent or tone span, PCM by its bytes,
 # and the check's defects found on real recordings (stream numbers, time bases, a long first packet).
 # test_redact 117 (2026-12-04): --check takes --box for a copy made with other software (SI 2's option 1).
+# test_rank 81 and test_controls 205 (branch s062-rank, 2026-12-04): rank --still-camera (KA8: 16 and 1); test_rank 88
+# and test_controls 206 with "unlike every class" from two classes (RK1: 7 and 1).
+# test_camera 175 (branch s062-approach, 2026-12-04): test_approach_own_picture (3) and a solid approach through a whole
+# case (1), method section 145 (Cannon run 20261204-165422, job 66193365); 176 with the featureless-sky check (arthur 84493).
+# test_measurement 860 and test_gpu 211 (branch s062-find, 2026-12-04): a pan that speeds up, measured where it holds
+# (method section 148; 7 checks), and the card's search of the same drawn clip (5); Cannon run 20261204-174222-s062-find-9b27ed2-wip
+# against the base's Cannon run of 38e5f91 (test_measurement 853, test_gpu 205 there with its one-core lane's FAIL).
+# final code (job 75597, 2026-11-29: 29 suites, 4,832 PASS and 1 SKIP). test_audio 419 with the quiet-speech reading (branch
+# audio-quiet-speech; arthur run 20261203-122509, 2026-12-03); merged into audio-paper, run 20261203-124717: 29 suites,
+# 4,865 PASS and 1 SKIP (test_golden 313); merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04).
 # test_redact 126 (2026-12-04, 7b09fe4): what the MP4 writer changed on its own (a late start, a 1970 creation time,
 # QuickTime's keys), a WMV's copy and an odd-height picture (0.6.1's release test, arthur job 83287; ffmpeg 7.1 and 9.0).
 # test_camera +4 and test_golden +1 with versions-rate (52be343: a frame rate converted by repeating frames is said as
@@ -33,42 +41,48 @@
 # test_gui 988 on s062-wg1 with rel-0.6.1's 9144a5e merged in (the Start over check): measured, arthur job 84492 on
 # 4a73647, 988 PASS and 1 SKIP, 2026-12-05. 173430d has 986 there (0.6.1's release run 84409: 979 PASS and 7 FAIL), so
 # the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
-# test_gui 989 with WG4 (s062-wg1, 2026-12-05): a play stopped behind a shim ends at once (+1); arthur job 84642 on
-# e52b427, 989 PASS and 1 SKIP; test_reduction 809 there.
 # test_redact 127 and test_capture 81 (s062-wg5, 2026-12-05, WG5): redact's and capture's stops behind a shim (+1, +2;
 # measured through srun on arthur). test_capture was 79 since 865e42c (0.6.1's 1b58f4b records it; not merged here).
+# test_capture 79 (an ffmpeg that refuses -thread_queue_size before an input, as 9.1 does) and test_gui 987 (a long
+# Windows folder wraps; Start over with the measuring thread still returning), 0.6.1's CI fixes; arthur job 84483
+# on 9144a5e, 36 suites, 5,789 PASS; golden 318, job 84482 (2026-12-04).
+# test_controls 219 (2026-12-05, strand cells): test_cells, the rates in a case's own cell, 15 checks (217 on Cannon run 20261204-191020, job 66232704; the 14th, each row's own seed, 218 in job 66291667; the 15th, MIN_VIDEOS the number its rule sets, 219 in job 66369471).
+# test_gui 989 with WG4 (s062-wg1, 2026-12-05): a play stopped behind a shim ends at once (+1); arthur job 84642 on
+# e52b427, 989 PASS and 1 SKIP; test_reduction 809 there.
+# test_capture 82 and test_gui 989 (s062-preview, 2026-12-05, CP8): the camera's view as frames come, up to 30 a second
+# (+1 each; measured through srun on arthur).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
 test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
-test_camera	175	0
-test_capture	81	0
+test_camera	180	0
+test_capture	82	0
 test_cli	184	0
-test_controls	204	0
-test_drift	387	0
+test_controls	221	0
+test_drift	391	0
 test_edits	64	0
 test_focus	33	0
 test_golden	318	0
-test_gpu	206	1
-test_gui	989	1
+test_gpu	211	1
+test_gui	990	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	854	0
+test_measurement	861	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0
 test_published	32	0
-test_rank	65	0
+test_rank	88	0
 test_redact	127	0
-test_reduction	809	0
+test_reduction	819	0
 test_satellites	128	0
 test_share	32	0
-test_sky	101	0
+test_sky	108	0
 test_slew	95	0
 test_stabilize	13	0
-test_stars	38	0
+test_stars	60	0
 test_streak	20	0
 test_sweep	20	0
 test_tether	92	0

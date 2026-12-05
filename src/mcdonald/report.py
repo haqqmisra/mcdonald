@@ -214,6 +214,11 @@ STARS_HEAD = {"MOVES": "That is the camera's motion and the object's together; a
               "HOLDS STILL": "That is the camera's motion and the object's together; against the stars, it holds still.",
               "CANNOT TELL": "That is the camera's motion and the object's together, and the stars cannot tell the two apart."}
 # The same, as the card's one short sentence (TU9; at most IN_SHORT_WORDS words)
+# where the stars give the object's angular rate (B4 29; method section 143): how the kinematics stage says it
+# (`stars.sky_rate`), and the headline's first sentence at each distance
+OMEGA_STARS = "the object's rate against the stars"
+STARS_CROSSED = "Against the stars, the object crosses the sky at about {d} a second."
+STARS_K = "the stars"              # as `stages.STARS_K`: a k from the stars starts so
 STARS_SHORT = {"MOVES": "Against the stars, it moves about {r} pixels a second.",
                "HOLDS STILL": "It holds still against the stars, so its motion in the picture was the camera's.",
                "CANNOT TELL": "The stars cannot tell its motion from the camera's."}
@@ -311,9 +316,21 @@ def template_extent(tc):
                   "nearer is not measured")
 
 
+def tau_source(ta):
+    """Where a measured tau (`Case.tau`) comes from, for the summary's time-to-contact row: its size along the track, and
+    for an object followed by its own picture, how that size is read (method section 145); "given" for one a caller gave."""
+    if ta.get("from") == "given":
+        return "given"
+    own = ("; its size on each frame is its own picture's scale against one frame's, matched with no sky in it"
+           if ta.get("stage") == "camera" else "")
+    return ("from its size along the track, which grows as a straight approach draws it (the looming law, its blur's share "
+            f"taken out), at its last frame{own}; R / |Ṙ| with no range or field of view")
+
+
 def template_tau(tc):
     """The tau reading of an object followed by its own picture (`camera.template_check`, method section 120): where the
-    scene round it held its scale, `kinematics.tau_of` on its box's size; otherwise none, with why, and `said`, the
+    scene round it held its scale, its own picture's size on each frame (`approach.tau_own`, method section 145);
+    otherwise none, with why, and `said`, the
     checklist's line. A growth the scene shared is the camera's zoom, and one not set against the scene is neither a
     zoom nor an approach: nothing reads a time to contact from it."""
     if tc["verdict"] == "own":
@@ -361,6 +378,19 @@ def _deg(rad):
     object the camera held does not "move about 0° a second" (clip W's 0.09°, 2026-11-01)."""
     d = math.degrees(rad)
     return f"{d:.0f}°" if d >= 1 else f"{_two(d):g}°"
+
+
+def _omega_row(rad):
+    """The table of variables' angular rate: radians a second to two figures (two decimals from 0.1 up), degrees through
+    `_deg` (IDEAS AM39, the maintainer, 2026-12-05: "in 0.6.2"). Until then a rate from 0.01 to 0.1 rad/s read with two
+    decimals and whole degrees: clip B's 0.75 degrees a second against the stars as "0.01 rad/s (1°/s)"."""
+    return (f"{rad:.2f}" if rad >= 0.1 else f"{rad:.2g}") + f" rad/s ({_deg(rad)}/s)"
+
+
+def _sky_deg(rad):
+    """A rate on the sky against the stars as degrees a second, to two figures at every size (B4 29): measured to a
+    fraction of a percent, 1.5 degrees a second is not "about 2"."""
+    return f"{_two(math.degrees(rad)):g}°"
 
 
 def _kinds():
@@ -853,11 +883,16 @@ class Case:
                          f"given: x_d = x_u (1 + k1 r²), r in units of the focal length ({sf['lens']['f_px']:.0f} px/rad at the axis)"))
             if sf["lens"].get("k2"):
                 rows.append(("the lens's second radial term", "k2", f"{sf['lens']['k2']:g}", "given: x_d = x_u (1 + k1 r² + k2 r⁴)"))
-        rows.append(("angular rate", "ω = v_px f / k", None if om is None else f"{om:.2f} rad/s ({math.degrees(om):.0f}°/s)" if om >= 0.01
-                     else f"{om:.2g} rad/s ({math.degrees(om):.2g}°/s)",
-                     ("from v_px, f and k" if a == 1.0 else
+        rows.append(("angular rate", "ω = v_px f / k", None if om is None else _omega_row(om),
+                     self.omega_said() or (("from v_px, f and k" if a == 1.0 else
                       f"from v_px in square pixels along the track ({kf.get('v_square_px_per_s') or 0:.0f} px/s), f and k") if om is not None
-                     else "needs k"))
+                     else "needs k")))
+        bs = self.blocks_speeds()                       # the turn against the background, from the blocks (E26; method 146)
+        if bs:
+            rows.append(("angular rate against the background", "ω_bg",          # two figures at least: PR088's 0.0115 rad/s
+                         _omega_row(bs["omega"]),
+                         "from the rate against whole blocks of frames and k; it passed its own check (method 146), so the "
+                         "speeds below are built on it, not on ω"))
         p, p_how = self.extent()
         rows.append(("image extent", "p", None if p is None else f"{p:.0f} px" + (f" ({p / a:.0f}–{p:.0f} square px)" if a != 1.0 else ""),
                      f"{p_how}: {SPOT_NOT_MEASURED}" if p_how == SPOT_DEFAULT else p_how))
@@ -882,16 +917,26 @@ class Case:
         rows.append(("platform velocity", "v_own", None if v_cam is None else f"{v_cam:.0f} m/s", v_by or "needs the aircraft's speed"))
         lb, bar = kf.get("lower_bound_m_per_s"), kf.get("scale_bar_m_per_s")
         top = kf.get("upper_bound_m_per_s") if R_max else None
-        if lb is not None:
+        if bs:                                           # the blocks' turn in place of the picture's (E26)
+            lb, top = bs["least"], bs["top"] if R_max else None
+        if lb is not None and bs:
+            rows.append(("transverse relative speed", "ω_bg R", f"{lb:.0f} m/s",
+                         "from ω_bg and R: the least the speed against the background can be, give or take the errors in R and "
+                         "k; a rate from whole blocks of frames, not yet held against aircraft of known speed"))
+        elif lb is not None:
             rows.append(("transverse relative speed", "ωR = |v_obj − v_own| sin θ", f"{lb:.0f} m/s",
                          "from ω and R: the least the speed can be, give or take the errors in R and k (on aircraft of "
                          "known speed, within 20 % nine times in ten). " + ISOTROPIC))
         elif top is not None:
-            fast = kf.get("upper_bound_fastest_m_per_s")
-            rows.append(("transverse relative speed", "ωR", f"at most {_two(top):,g} m/s" + (f" ({_two(fast):,g} at its fastest)" if fast else ""),
-                         "from ω and the farthest range given: the picture's rate, against the line of sight as the camera held "
-                         "it, " + (f"its speed along its path on average, the distance it travelled over the time (at its fastest, "
-                                   f"{_two(fast):,g} m/s); " if fast else "") +
+            fast = bs["fast"] if bs else kf.get("upper_bound_fastest_m_per_s")
+            rows.append(("transverse relative speed", "ω_bg R" if bs else "ωR",
+                         f"at most {_two(top):,g} m/s" + (f" ({_two(fast):,g} at its fastest)" if fast else ""),
+                         ("from ω_bg and the farthest range given: the rate against the background, read from whole blocks of "
+                          "frames, " if bs else
+                          "from ω and the farthest range given: the picture's rate, against the line of sight as the camera held "
+                          "it, ") + (("its median second (in its fastest second, " if bs else
+                                      "its speed along its path on average, the distance it travelled over the time (at its fastest, ")
+                                     + f"{_two(fast):,g} m/s); " if fast else "") +
                          "less if the object is nearer. Its motion toward or away from the camera is not measured"))
         elif bar is not None and kf.get("range_ratio"):
             rows.append(("transverse relative speed", "|v_obj − v_own| sin θ", f"{bar:.0f} m/s",
@@ -985,8 +1030,7 @@ class Case:
         ta, tr = self.tau(), self.tau_reading()
         if ta:
             rows.append(("time to contact", "τ = R / |Ṙ|", f"{pm(abs(ta['tau_s']), ta.get('tau_err_s'))} s, " + ("closing" if ta["tau_s"] > 0 else "receding"),
-                         ("from its size along the track, which grows as a straight approach draws it (the looming law, its blur's "
-                          f"share taken out), at its last frame; R / |Ṙ| with no range or field of view" if ta.get("from") != "given" else "given")
+                         tau_source(ta)
                          + ("" if self.omega_last() is None else
                             f"; with ω at the last frame, tan θ = ω τ: θ = {aspect_from_tau(self.omega_last(), ta['tau_s']):.0f}°")))
         elif tr:
@@ -1333,6 +1377,37 @@ class Case:
                          f"{_heading_words(po['heading_deg'])}.")
         return L
 
+    def on_the_sky(self):
+        """Whether the kinematics stage's angular rate is the object's rate against the stars on the sky (B4 29; method
+        section 143; `stages.kinematics(against_stars=)`): `run` asked the stars, the background gave the object no rate,
+        and the stars were named, so omega is not v_px over k. False for every case without it, and for one written before."""
+        kf = (self.stages.get("kinematics") or {}).get("fields") or {}
+        return kf.get("omega_rad_per_s") is not None and str(kf.get("omega_from") or "").startswith(OMEGA_STARS)
+
+    def omega_said(self):
+        """The summary's words on where omega came from, where the stars gave it or said it is not read (B4 29); else
+        None, and the row says what it said before."""
+        kf = (self.stages.get("kinematics") or {}).get("fields") or {}
+        how = kf.get("omega_from")
+        if not how:
+            return None
+        e = kf.get("omega_err_rad_per_s")
+        return how + (f", ±{_deg(e)} a second" if e and kf.get("omega_rad_per_s") is not None else "")
+
+    def omega_withheld(self):
+        """Why the kinematics stage gave the object no angular rate where a scale was known, in its own words
+        (`omega_from`): the stars say it holds still with them (B4 29), or a phone's or consumer camera's video set it
+        against neither the stars nor the background (`stages.guard_omega`; the maintainer's choice S3, 2026-12-04;
+        IDEAS AM33). None where it gave one, or had no k to give one with."""
+        kf = (self.stages.get("kinematics") or {}).get("fields") or {}
+        k = ((self.stages.get("scale") or {}).get("fields") or {}).get("k_px_per_rad")
+        return kf.get("omega_from") if kf.get("omega_rad_per_s") is None and k else None
+
+    def as_held_words(self):
+        """" as the camera held it", which a speed from the picture's rate carries; nothing where the rate is the
+        object's against the stars (`on_the_sky`)."""
+        return "" if self.on_the_sky() else " as the camera held it"
+
     def not_against_said(self):
         """The first line's sentence or two on why the rate is not one against the background: the picture behind held
         still on screen, or it moved under a pattern fixed on the sensor -- for part of the track where the match between
@@ -1382,7 +1457,8 @@ class Case:
         return ([f"So the speed above is against the background, at each frame inside the blocks that were read: {ab['read_share']:.0%} of "
                  "the track."]
                 + ([f"In the picture alone, the object moved about {held:.0f} pixels a second, as the camera held it."] if held is not None else [])
-                + ["A camera that follows an object keeps it nearly still in the picture while the background streams past."])
+                + ["A camera that follows an object keeps it nearly still in the picture while the background streams past."]
+                + (self.carry_said() or []))
 
     def rate(self):
         """(px/s, against what): the object's rate against the background where the layers check measured
@@ -1431,6 +1507,69 @@ class Case:
                 "from whole blocks of frames. A pattern fixed on the camera's sensor hid that motion from the match between "
                 "single frames.")
 
+    # ---- the headline's speeds from the blocks' rate (open question E26 (a); IDEAS SP1-SP4; method section 146) --------
+    def blocks_carry(self):
+        """Whether the rate against whole blocks of frames (`against_blocks`) passes the check of its own that lets the
+        headline's speeds be built on it (`layers.carries`; Jacob, 2026-11-29, open question E26: "the speeds from the
+        blocks' rate in 0.6.x behind a check of their own"): (True, None), (False, why), or (None, None) where there is
+        no such rate or the case file was written before the check (2026-12-04), which then reads as it did."""
+        ab = self.against_blocks()
+        if not ab:
+            return None, None
+        from .layers import carries
+        return carries(ab, (self.stages.get("scale", {}).get("fields") or {}).get("pixel_aspect") or 1.0)
+
+    def blocks_speeds(self):
+        """The headline's turn and speeds built on the rate against the blocks, where it carries (`blocks_carry`) and the
+        scale is known; else None. A dict: `omega`, the turn across the view against the background (rad/s: the rate's
+        median over k, on square pixels); with a distance given, `least` (omega R, its speed across the line of sight)
+        and, with an angle too, `full` (`kinematics.relative_speed`); with a farthest range, `top` (omega R_max) and
+        `fast`, the same at its fastest second (the windows' largest), where that is faster. These stand where the
+        kinematics step's (omega_rad_per_s, lower_bound_m_per_s, relative_speed_m_per_s, upper_bound_m_per_s and
+        upper_bound_fastest_m_per_s) stood, which are the object's motion in the picture as the camera held it."""
+        ok, _ = self.blocks_carry()
+        k = (self.stages.get("scale", {}).get("fields") or {}).get("k_px_per_rad")
+        if not ok or not k:
+            return None
+        from .kinematics import relative_speed
+        ab, kf = self.against_blocks(), self.stages.get("kinematics", {}).get("fields") or {}
+        om = ab["median"] / k
+        R, theta, top_R = kf.get("range_m"), kf.get("theta_deg"), kf.get("range_max_m")
+        fast = ab.get("max") / k if ab.get("max") and ab["max"] > ab["median"] else None
+        return dict(omega=om, least=om * R if R is not None else None,
+                    full=relative_speed(om, R, theta) if R is not None and theta is not None else None,
+                    top=om * top_R if top_R is not None else None,
+                    fast=fast * top_R if fast is not None and top_R is not None else None)
+
+    def carry_said(self):
+        """The bottom line's sentences on the check (`blocks_carry`): what passed, or why the headline's speeds stay the
+        ones as the camera held it -- or, on a phone's or consumer camera's video, why it gives none (`omega_withheld`:
+        `stages.guard_omega`, S3, AM33), where a person's word that the camera stood still did not keep them. None where
+        no check was made (no rate against the blocks, or a file from before)."""
+        ok, why = self.blocks_carry()
+        if ok is None or not (self.stages.get("scale", {}).get("fields") or {}).get("k_px_per_rad"):
+            return None                                 # no scale, no speed: nothing for the check to decide
+        ab = self.against_blocks()
+        if not ok and self.omega_withheld():         # a hand-held camera: no speed across the view at all (S3, AM33)
+            return [f"The blocks' rate failed its own check: {why}.",
+                    "So the headline gives no speed across the view: its motion in the picture includes the camera's own."]
+        if not ok:
+            return ["The headline's speeds stay the ones as the camera held it.", f"The blocks' rate failed its own check: {why}."]
+        t = ab.get("templates") or {}
+        from .layers import AGREE_PAIRS
+        return (["The headline's speeds are built on the rate against the background, which passed a check of its own.",
+                 f"The blocks read {ab['read_share']:.0%} of the track.",
+                 "The rate stayed within its own spread with any one block left out, and with the background taken to "
+                 "change smoothly between blocks."]
+                + ([f"Where the match between single frames read the background too, its speed was {t['ratio']:.2f} times the "
+                    "blocks'."] if t.get("pairs", 0) >= AGREE_PAIRS else []))
+
+    def blocks_turn_said(self):
+        """The headline's sentence after a turn against the background (`blocks_speeds`): how fast the blocks read the
+        background crossing the picture."""
+        return (f"Whole blocks of frames read the background crossing the picture at about {self.moved_under()['px_per_s']:.0f} "
+                "pixels a second.")
+
     def ranged(self):
         """(R, how, assumed): the object's range where the case gives one -- given; else from a reference of known length
         and the range ratio, with k: the reference is at R_ref = L k / l, the object R_obj / R_ref times as far (ROADMAP
@@ -1468,6 +1607,8 @@ class Case:
         rate in the picture grows, and the track's average would put theta low (a drawn approach: 2° for 6°). None
         without the band or k."""
         kf = self.stages.get("kinematics", {}).get("fields") or {}
+        if self.on_the_sky():                        # the object's rate against the stars: the line's, not the picture's band
+            return kf.get("omega_rad_per_s")
         k = (self.stages.get("scale", {}).get("fields") or {}).get("k_px_per_rad")
         band = kf.get("band") or {}
         return band["v_end"][1] * (kf.get("square_per_px") or 1.0) / k if band.get("v_end") and k else None
@@ -1479,7 +1620,8 @@ class Case:
 
     def tau_reading(self):
         """The object's tau reading (`kinematics.tau_of`, method section 33): for a track followed by its own picture, its
-        box's size as the camera stage read it against the scene round it (`template_tau`); else the flicker stage's, the
+        own picture's size as the camera stage read it, where the scene round it held its scale (`template_tau`); else the
+        flicker stage's, the
         track named "object", else the first; None where neither read one."""
         tc = self.template()
         if tc:
@@ -1523,12 +1665,15 @@ class Case:
         from .kinematics import admissible_region
         kf = self.stages.get("kinematics", {}).get("fields") or {}
         om = kf.get("omega_rad_per_s")
-        if om is None or (kf.get("fit") or {}).get("held"):
+        bs = self.blocks_speeds()                    # the turn against the background, where the blocks carry it (E26)
+        if om is None or ((kf.get("fit") or {}).get("held") and not bs):
             return None
         k = (self.stages.get("scale", {}).get("fields") or {}).get("k_px_per_rad")
         lo, hi, _ = self.range_bounds()
         tau = (self.tau() or {}).get("tau_s")
-        if tau is not None and self.omega_last() is not None:      # tau is the last frame's: so is omega, with it
+        if bs:                                       # a median over the track: no last frame's turn to go with tau
+            om, tau = bs["omega"], None
+        elif tau is not None and self.omega_last() is not None:    # tau is the last frame's: so is omega, with it
             om = self.omega_last()
         p, how = self.extent()
         return admissible_region(om, k=k, p_px=None if how == SPOT_DEFAULT else p, R_min=lo, R_max=hi, tau_s=tau,
@@ -1583,13 +1728,17 @@ class Case:
         sf, sl, kf = st("scale"), st("slew"), st("kinematics")
         out = []
         k, k_from = sf.get("k_px_per_rad"), sf.get("k_from") or ""
+        stars_k = sf.get("stars_k")                  # the stars named in the picture (B4 29; method section 143)
         if k:
             deg = k * math.pi / 180
             if "ASSUMED" in k_from:
                 out.append(sca.route("the field of view " + ("given stretch by stretch" if "fields given" in k_from else "assumed"),
                                      deg, kind="prior"))
-            else:
+            elif not (stars_k and k_from.startswith(STARS_K)):
                 out.append(sca.route("the graticule" if k_from.startswith("graticule") else "the scale given", deg))
+        if stars_k:
+            deg = stars_k["k_px_per_rad"] * math.pi / 180
+            out.append(sca.route(STARS_K, deg, deg * stars_k["share"]))
         best = next((r for r in sl.get("states") or [] if r.get("state") == sl.get("c_state") and r.get("c_px_per_deg")), None)
         c = sl.get("c_px_per_deg")
         if c:
@@ -1710,6 +1859,9 @@ class Case:
         st = lambda name: self.stages.get(name, {}).get("fields") or {}
         kf, sf, sl = st("kinematics"), st("scale"), st("slew")
         v, W = kf.get("v_px_per_s"), sf.get("fov_px") or (self.clip or {}).get("width")
+        if self.on_the_sky():                        # the object's own rate is its rate against the stars (B4 29)
+            om, kk = kf.get("omega_rad_per_s"), sf.get("k_px_per_rad")
+            v = om * kk / (kf.get("square_per_px") or 1.0) if om is not None and kk else None
         if v is None or not W or (kf.get("fit") or {}).get("held"):
             return None
         assumed = "ASSUMED" in (sf.get("k_from") or "")
@@ -1908,14 +2060,27 @@ class Case:
         With `short`, the one sentence the window's card says (`in_short`): how fast it crossed the view, or that the
         camera kept it there."""
         omega, k, p, how, held, point, a = self._scaled()
-        still = not held and self.behind_held_still()
+        sky = self.on_the_sky()                     # its rate against the stars (B4 29): its own, whatever the picture did
+        held = held and not sky
+        still = not held and not sky and self.behind_held_still()
+        # the turn against the background, where the blocks carry it (E26); the stars' rate first, where they gave one
+        # (`stars.wanted` asks them only where the background gave no rate, so the two do not meet in `run`)
+        bs, as_held = (None if sky else self.blocks_speeds()), omega
+        if bs:
+            omega, held, still = bs["omega"], False, False
+        across_ = " against the background." if bs else ", as the camera held it." if still else "."
         if short:
             return ("The camera kept the object in view, so how fast it crossed the view is not measured." if held else
-                    "The object crossed the view at about " + _deg(omega) + " a second" + (", as the camera held it." if still else "."))
+                    STARS_CROSSED.format(d=_sky_deg(omega)) if sky else
+                    "The object crossed the view at about " + _deg(omega) + " a second" + across_)
         if held:
             S = ["The camera kept the object in view, so how fast it crossed the view is the camera's turning, not measured here."]
+        elif sky:
+            S = [STARS_CROSSED.format(d=_sky_deg(omega))]
         else:
-            S = ["The object crossed the view at about " + _deg(omega) + " a second" + (", as the camera held it." if still else ".")]
+            S = ["The object crossed the view at about " + _deg(omega) + " a second" + across_]
+            if bs:
+                S += [self.blocks_turn_said(), f"As the camera held it, the object crossed the view at about {_deg(as_held)} a second."]
             if still:
                 S.append(self.not_against_said())
         no_speed = held or still                    # a speed across the line of sight needs the rate against the world
@@ -1960,6 +2125,12 @@ class Case:
         R, theta = kf.get("range_m"), kf.get("theta_deg")
         if omega is None or R is None:
             return None
+        bs = self.blocks_speeds()                         # against the background, where the blocks carry it (E26)
+        if bs:
+            held = False
+        held_ = " against the background" if bs else self.as_held_words()     # nothing where it is the stars' (B4 29)
+        least_ = lambda: bs["least"] if bs else (omega * R if kf.get("lower_bound_m_per_s") is None else kf["lower_bound_m_per_s"])
+        full_ = lambda: None if theta is None else bs["full"] if bs else kf.get("relative_speed_m_per_s")
         where = f"At the given distance of {_far(R, two=False)}" + (f", moving at {theta:.0f}° to the line of sight" if theta is not None else "")
         size = across = None
         if p and k and how != SPOT_DEFAULT:               # the tracker's default is no measurement: no size from it (N5)
@@ -1971,19 +2142,15 @@ class Case:
             there = f"At the given {_far(R, two=False)}"
             if held:
                 return (f"{there}, it is {across}." if across else KEPT_IN_VIEW), None, None
-            least = kf.get("lower_bound_m_per_s")
-            least = omega * R if least is None else least
-            full = kf.get("relative_speed_m_per_s") if theta is not None else None
-            moving = (f"it moves about {_num(full)} m/s as the camera held it (Mach {full / A_SOUND:.2g})" if full is not None else
+            least, full = least_(), full_()
+            moving = (f"it moves about {_num(full)} m/s{held_} (Mach {full / A_SOUND:.2g})" if full is not None else
                       f"it moves at least {_num(least)} m/s across the line of sight (Mach {least / A_SOUND:.2g})")
             return f"{there}, {moving}.", least, full
         if held:
             return " ".join(([f"{where}, it is {size}."] if size else []) + [KEPT_IN_VIEW]), None, None
-        least = kf.get("lower_bound_m_per_s")
-        least = omega * R if least is None else least
-        full = kf.get("relative_speed_m_per_s") if theta is not None else None
-        moving = (f"it moves about {_num(full)} m/s as the camera held it (Mach {full / A_SOUND:.2g})" if full is not None else
-                  f"it moves at least {_num(least)} m/s across the line of sight as the camera held it (Mach {least / A_SOUND:.2g})")
+        least, full = least_(), full_()
+        moving = (f"it moves about {_num(full)} m/s{held_} (Mach {full / A_SOUND:.2g})" if full is not None else
+                  f"it moves at least {_num(least)} m/s across the line of sight{held_} (Mach {least / A_SOUND:.2g})")
         words = [f"{where}, it is {size}.", moving[0].upper() + moving[1:] + "."] if size else [f"{where}, {moving}."]
         return " ".join(words), least, full
 
@@ -2003,7 +2170,8 @@ class Case:
             return None
         where = f"No farther than the given {_far(R, two=False)}"
         size = f"at most about {_two(p * R / k):g} m across" if p and k and how not in SPOTS else None
-        top, fast = kf.get("upper_bound_m_per_s"), kf.get("upper_bound_fastest_m_per_s")
+        bs = self.blocks_speeds()                    # against the background, where the blocks carry it (E26)
+        top, fast = (bs["top"], bs["fast"]) if bs else (kf.get("upper_bound_m_per_s"), kf.get("upper_bound_fastest_m_per_s"))
         if short:                                    # the one sentence the window's card says (`in_short`): the limit itself
             if top is None:
                 return (f"{where}, it is {size}." if size else KEPT_IN_VIEW), None
@@ -2013,8 +2181,9 @@ class Case:
         if top is None:
             return " ".join(S + [KEPT_IN_VIEW]), None
         most = fast or top
-        moves = (f"moves at most {_two(top):,g} m/s across the line of sight as the camera held it"
-                 + (f", on average along its path, and {_two(fast):,g} m/s at its fastest" if fast else ""))
+        moves = (f"moves at most {_two(top):,g} m/s across the line of sight" + (" against the background" if bs else self.as_held_words())
+                 + ((f" in its typical second, and {_two(fast):,g} m/s in its fastest" if bs else
+                     f", on average along its path, and {_two(fast):,g} m/s at its fastest") if fast else ""))
         S.append(f"It {moves}." if size else f"{where}, it {moves}.")
         S.append(f"That is under the speed of sound (Mach {most / A_SOUND:.2g})." if most < A_SOUND else f"That is Mach {most / A_SOUND:.2g}.")
         return " ".join(S), most
@@ -2670,15 +2839,19 @@ class Case:
         bar, ref = kf.get("scale_bar_m_per_s"), st("scale", "fields").get("reference") or {}
         here = self.at_the_distance() if speed is not None else None
         limit = self.at_the_farthest() if speed is None else None
+        bs = self.blocks_speeds()                    # the speeds against the background, where the blocks carry them (E26)
         if here is not None and here[1] is not None and here[2] is None:   # no angle: omega R is the least it can be
             L += [f"With the given scale and range, it moves {here[1]:.0f} m/s across the line of sight (Mach {here[1] / A_SOUND:.2f}).",
-                  "That is the least its speed as the camera held it can be, because its motion toward or away from the "
-                  "camera is not measured.", "An angle or a range rate would give it.",
-                  "The number carries the errors of the range and the scale given.",
-                  "With both well known, it came within 5 % of aircraft's known speeds half the time, and within 20 % "
-                  "nine times in ten.", RELATIVE]
+                  f"That is the least its speed {'against the background' if bs else 'as the camera held it'} can be, because its "
+                  "motion toward or away from the camera is not measured.", "An angle or a range rate would give it.",
+                  "The number carries the errors of the range and the scale given."]
+            L += (["A rate read from whole blocks of frames has not yet been held against aircraft of known speed."] if bs else
+                  ["With both well known, it came within 5 % of aircraft's known speeds half the time, and within 20 % "
+                   "nine times in ten."])
+            L.append(RELATIVE)
         elif speed is not None:
-            L += [f"With the given scale and range, that is {speed:.0f} m/s relative to the camera.", RELATIVE]
+            L += [f"With the given scale and range, that is {(here[2] if bs and here and here[2] is not None else speed):.0f} m/s "
+                  "relative to the camera" + (", against the background." if bs else "."), RELATIVE]
         if here is not None and max(here[1] or 0, here[2] or 0) >= A_SOUND:
             L += ["Faster than sound relative to the camera is not faster than sound through the air.",
                   "Two aircraft meeting head-on can pass the speed of sound between them."]
@@ -2692,16 +2865,18 @@ class Case:
                 if firm:
                     L.append(f"At the farthest range given, it is {size}.")
             else:
-                fast = kf.get("upper_bound_fastest_m_per_s")
+                top, fast = (bs["top"], bs["fast"]) if bs else (kf["upper_bound_m_per_s"], kf.get("upper_bound_fastest_m_per_s"))
                 L.append(f"With the given scale, and nothing farther than {_far(R, two=False)}, it moves at most "
-                         f"{_two(kf['upper_bound_m_per_s']):,g} m/s across the line of sight"
-                         + (f" on average along its path, and {_two(fast):,g} m/s at its fastest." if fast else "."))
+                         f"{_two(top):,g} m/s across the line of sight"
+                         + ((f" in its typical second, and {_two(fast):,g} m/s in its fastest." if bs else
+                             f" on average along its path, and {_two(fast):,g} m/s at its fastest.") if fast else "."))
                 if firm:
                     L.append(f"It is {size}.")
                 L += ["Both fall with the range, so a nearer object is slower and smaller." if firm else
                       "That falls with the range, so a nearer object is slower.",
                       "That is an upper limit, and it leaves two things out.",
                       "Its motion toward or away from the camera is not measured.",
+                      "And the rate is the one against the background, read from whole blocks of frames." if bs else
                       "And the rate is the one in the picture, against the line of sight as the camera held it.",
                       "If the camera was turning to hold the ground at that range, this is its speed over the ground only at that range.",
                       "A nearer object with the same rate has more of the camera's own speed across the line of sight in it, up to all of it."]
@@ -2727,10 +2902,15 @@ class Case:
                 k, (r, against_) = st("scale", "fields").get("k_px_per_rad"), self.rate()
                 sq, a = kf.get("square_per_px") or 1.0, st("scale", "fields").get("pixel_aspect") or 1.0
                 om = r * sq / k if r is not None and k else kf["omega_rad_per_s"]
+                if self.on_the_sky():                   # against the stars, on the sky (B4 29): the stage's own omega
+                    om, against_ = kf["omega_rad_per_s"], "against the stars"
                 w = f"{om:.2f}" if om >= 0.1 else f"{om:.2g}"          # a slow turn keeps two figures, not "0.00"
                 L.append(f"With the scale, the object turns across the view at {_deg(om)} a second ({w} radians a second) "
                          f"{against_ or 'across the picture'}.")
-                if self.behind_held_still() and not self.against_blocks():
+                if self.on_the_sky():
+                    L.append(f"At a distance of R meters, it would move at least {w} × R meters a second across the line "
+                             "of sight.")
+                elif self.behind_held_still() and not self.against_blocks():
                     L += [f"At a distance of R meters, it would move {w} × R meters a second across the line of sight, "
                           "relative to where the camera pointed.",
                           ("The background moved behind it and could not be followed from frame to frame, so its motion against the "
@@ -2739,7 +2919,8 @@ class Case:
                            "no floor on its speed.")]
                 else:
                     L.append(f"At a distance of R meters, it would move at least {w} × R meters a second across the line "
-                             "of sight, as the camera held it.")
+                             "of sight, " + ("against the background." if self.against_blocks() and self.blocks_carry()[0] is not None
+                                             else "as the camera held it."))
                 L.append(f"Its size in the picture is not measured: the track was followed at a {p:.0f}-pixel spot, "
                          f"{SPOT_NOT_MEASURED}." if p and how == SPOT_DEFAULT else
                          f"It would be {p:.0f}/{k:.0f} × R meters across ({p:.0f} pixels: {how})." if p and k and a == 1.0 else
@@ -3154,6 +3335,10 @@ class Case:
         if kf.get("fit") or rate is not None:
             speed, lb, bar = kf.get("relative_speed_m_per_s"), kf.get("lower_bound_m_per_s"), kf.get("scale_bar_m_per_s")
             top, om, R = kf.get("upper_bound_m_per_s"), kf.get("omega_rad_per_s"), kf.get("range_m")
+            bs = self.blocks_speeds()               # against the background, where the blocks carry it (E26; method 146)
+            if bs:
+                speed = None if speed is None else bs["full"] if bs["full"] is not None else bs["least"]
+                lb, top, om = bs["least"], bs["top"], bs["omega"]
             ledger = {r["symbol"]: r for r in self.ledger()}
             guess = " (the field of view is a guess, so this is too)" if (ledger.get("k") or {}).get("status") == "assumed" else ""
             (p, how), k = self.extent(), st("scale").get("k_px_per_rad")
@@ -3171,9 +3356,13 @@ class Case:
             elif top is not None and kf.get("range_max_m"):
                 add("real", "kinematics", PARTLY, f"at most {_two(top):,g} m/s across the line of sight, with nothing beyond "
                                                   f"{_far(kf['range_max_m'], two=False)}" + guess)
-            elif om is not None:
-                add("real", "kinematics", PARTLY, f"the field of view gives how fast it crosses the view, about {math.degrees(om):.0f}° a second; "
+            elif om is not None and self.on_the_sky():   # the stars give its rate across the sky (B4 29)
+                add("real", "kinematics", PARTLY, f"the stars give how fast it crosses the sky, about {_sky_deg(om)} a second; "
                                                   "the distance to it would give the rest" + guess)
+            elif om is not None:
+                add("real", "kinematics", PARTLY, "the field of view gives how fast it crosses the view, about "
+                                                  + (f"{_deg(om)} a second against the background" if bs else f"{_deg(om)} a second")
+                                                  + "; the distance to it would give the rest" + guess)
             else:
                 need = [w for sym, w in (("k", "the camera's field of view"), ("R", "the distance to the object"))
                         if (ledger.get(sym) or {}).get("status", "missing") in ("missing", "bounded")]
@@ -3452,6 +3641,12 @@ class Case:
                       if kf.get(k) is not None), None)
             band = kf.get("band") or {}
             rel = (band.get("band_err_px_per_s") or 0.0) / kf["v_px_per_s"] if kf.get("v_px_per_s") else 0.0
+            bs = self.blocks_speeds()               # the label's own speed where the blocks carry it (E26), and their spread
+            if bs:
+                ab = self.against_blocks()
+                v = next((x for x in (bs["full"], bs["fast"] or bs["top"], bs["least"]) if x is not None), v)
+                seconds = max(1.0, ab.get("windows", 1) / ((self.clip or {}).get("fps") or 30.0))   # one-second windows apart
+                rel = 1.2533 * (ab["p84"] - ab["p16"]) / 2 / math.sqrt(seconds) / ab["median"]   # the median's standard error
             if v is not None and v * (1 - 2 * rel) <= self.SOUND_RANGE[1] and v * (1 + 2 * rel) >= self.SOUND_RANGE[0]:
                 why.append(f"its speed, about {v:.0f} m/s, is within reach of the speed of sound, which is "
                            f"{self.SOUND_RANGE[0]:.0f} m/s high up and {self.SOUND_RANGE[1]:.0f} m/s at sea level")
@@ -3504,6 +3699,32 @@ class Case:
                 + [f"| {cell(r['test'])} | **{r['answer']}** | {cell(r['said'])} |" for r in rows]
                 + ["", "<details><summary>The reasoning, in one paragraph</summary>", "", self.bottom_line(), "", "</details>", ""])
 
+    def cell_rates(self):
+        """How often each answer of this report that a known population can test was given on known objects in the
+        object's own cell of size, contrast and frame rate (`cells.lookup`; ROADMAP 0.6 item 5, method sections
+        140-141): dict(axes, cell, key, said, rows). Read from the stages' fields and the package's table, so a case
+        file from before has them too; nothing here decides anything."""
+        from . import cells
+        return cells.lookup(self)
+
+    def _rates(self):
+        """The report's section for `cell_rates`: two sentences that place the object in its cell and say what the
+        table counts, then each testable answer on two lines, one for each kind of known object, with how often they got
+        that answer there. [] where there is nothing to place (no testable answer, or a reading of the cell missing)."""
+        got = self.cell_rates()
+        if not got or not got["rows"]:
+            return []
+        cell = lambda s: str(s).replace("|", "\\|")
+        L = ["## How often known objects get these answers", "",
+             f"This object is {got['said']}. Each answer below is set beside how often known objects of that size, "
+             "contrast and frame rate got it. Each share is counted over videos, not objects, and the two numbers in "
+             "brackets bound it at 95 % confidence.", "",
+             "| Answer | Known objects of this size, contrast and frame rate | How often they got it |", "|---|---|---|"]
+        for r in got["rows"]:
+            for i, sd in enumerate(r["sides"]):
+                L.append(f"| {cell(r['answer_said']) if i == 0 else ''} | {cell(sd['who'])} | {cell(sd['said'])} |")
+        return L + [""]
+
     def markdown(self):
         """The report, most wanted first: the conclusion, or the lack of one (Jacob, 2026-10-07: at the top), the
         checklist of the tests with an answer each, the paragraph of reasoning folded under it (2026-11-01),
@@ -3539,6 +3760,7 @@ class Case:
         L += ["## Conclusion", "", f"**{label}.** {head}", ""]
         L += self._reasons()
         L += self._checklist()
+        L += self._rates()
         L += self._summary()
         L += self._ledger()
 

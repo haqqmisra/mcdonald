@@ -296,7 +296,7 @@ with the first new set (E11), outlines at a lower level for bodies still listed 
 
 Each strand built what its answer asked and brought these back. Where a strand recommended an option, **that option
 is what is built** (on `rel-0.6`, or on the strand's branch where it says *not merged*), and the question asks
-whether to keep it. The strands' full reports are in `/scratch/mcdonald/rel-0.6-2026-11-28/<strand>/NOTES.md`.
+whether to keep it. The strands' full reports are in `/hugespace/local/mcdonald-rel-0.6-records/<strand>/NOTES.md` (kept when the scratch folder was cleared).
 
 ### noise (C4), interim report 2026-11-28
 - **E1** (1). The line's p sentence beside the centile: (a) centile only, as built (rec) (b) add s23's p sentence.

@@ -809,7 +809,7 @@ def _slope(x, y, ex, ey):
     return b, err, rho
 
 
-def template_check(clip, track, tpl, masks=None, rows=None):
+def template_check(clip, track, tpl, masks=None, rows=None, dark=None):
     """Is a template link's scale the camera's zoom, the object's own approach, or not known (method section 120)?
 
     `tpl` is `autolink.template_of`'s {frame: (w, h, scale, scale_err)}. Over frame pairs along the track (`scale_pairs`)
@@ -835,7 +835,9 @@ def template_check(clip, track, tpl, masks=None, rows=None):
     templates (px), size_px (the box's median size; for "zoom" with the zoom taken out, in the track's first frame's
     pixels)); for "zoom" also `zoom` {frame: the zoom over the track's first frame} and own_within (how many times its own
     size can have changed and still give this slope: (|1 - slope| + RECORD_Z errors) of the scale's range, as a ratio),
-    for "own" `tau` (`kinematics.tau_of` on the box's size). None where fewer than two tracked frames have a box."""
+    for "own" `tau`, from the object's own picture on each frame (`approach.tau_own`, method section 145; `dark` the
+    link's polarity, `autolink.detector_of`, or None to let the outline choose), and `tau_box` beside it, `kinematics.tau_of`
+    on the link's box (the route before 0.6.2). None where fewer than two tracked frames have a box."""
     from .clip import seconds
     fr = sorted(n for n in tpl if n in track and clip.n0 <= n <= clip.n1)
     if len(fr) < 2:
@@ -890,10 +892,18 @@ def template_check(clip, track, tpl, masks=None, rows=None):
         out["own_within"] = float(math.exp((abs(1.0 - b) + RECORD_Z * err) * math.log(hi / lo)))
     elif abs(b) <= SLOPE_TOL:
         out.update(verdict="own", why="the scene round it held its scale while its picture grew")
-        out["tau"] = kin.tau_of(list(seconds(clip.fps, fr)), [box[n] / 2.0 for n in fr])
+        out["tau"] = own_tau(clip, track, tpl, fr, dark)
+        out["tau_box"] = kin.tau_of(list(seconds(clip.fps, fr)), [box[n] / 2.0 for n in fr])
     else:
         out.update(verdict="partly", why="the scene round it and its picture both grew, by different amounts")
     return out
+
+
+def own_tau(clip, track, tpl, frames, dark=None):
+    """tau of an object whose picture grew while the scene round it held (`template_check`'s "own"), from its own picture
+    on each frame (`approach.tau_own`, method section 145)."""
+    from . import approach
+    return approach.tau_own(clip, track, tpl, frames, dark)
 
 
 def zoomed_out(track, zoom, frame_w, frame_h):
