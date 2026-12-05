@@ -315,7 +315,14 @@ on birds as on aircraft, drones and helicopters, and its 95 % interval `lo`,
 was given; `none` where nothing weighs it), `results.grade` (how sure:
 `level` -- `High`, `Moderate`, `Low` or `Very low` --, `downgrades`, and
 `domains`, each of risk of bias, inconsistency, indirectness and imprecision
-with its `concern` and `why`; null where nothing was concluded), `results.stages`
+with its `concern` and `why`; null where nothing was concluded), `results.rates`
+(how often known objects of the object's own size, contrast and frame rate got each answer a known population can
+test, method §140-141: `axes` -- `size` (pixels) with `size_from`, `contrast` (gray levels), `fps` --, `cell` and `key` (its bins; a
+`-` where a reading is missing, and then `rows` is empty), `said` (the cell in words), and `rows`, each `row`,
+`answer`, `truth` and `answer_said` with its `sides`: `side` (`are`, the known objects that are what the answer is
+about; `not`, those that are not; `both` where neither was measured), `who`, `videos`, `objects`, `rate` (the
+table's row: `said` of `objects`, `rate`, `lo`, `hi` over videos; null under 10 videos) and `said`; it decides
+nothing: no threshold reads it), `results.stages`
 (the lines the report prints), `results.fields` (each stage's findings as numbers),
 `results.identified_by`, and — never dropped — `no_power` (what this clip
 cannot decide, as `[test, why]`) and `needs` (what would close the gap). A test

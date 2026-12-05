@@ -21,6 +21,7 @@
 # card's Sound in the copy (Full sound, Mute, Tone), the check's measure of each silent or tone span, PCM by its bytes,
 # and the check's defects found on real recordings (stream numbers, time bases, a long first packet).
 # test_redact 117 (2026-12-04): --check takes --box for a copy made with other software (SI 2's option 1).
+# test_controls 217 (2026-12-04, strand cells): test_cells, the rates in a case's own cell, 13 checks (Cannon run 20261204-191020, job 66232704).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
@@ -30,7 +31,7 @@ test_breaks	23	0
 test_camera	171	0
 test_capture	78	0
 test_cli	184	0
-test_controls	204	0
+test_controls	217	0
 test_drift	387	0
 test_edits	64	0
 test_focus	33	0

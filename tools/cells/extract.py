@@ -45,9 +45,10 @@ def split_parts():
     """{(set, clip): part} of the Find benchmark's split, read for membership only."""
     out = {}
     p = REPO / "tools" / "find_bench_split.tsv"
-    if p.exists():
-        for r in csv.DictReader(open(p, encoding="utf-8"), delimiter="\t"):
-            out[(r["set"], r["clip"])] = r["part"]
+    if not p.exists():                       # every per-clip table marks the held-out clips: no silent empty column
+        raise SystemExit(f"{p} is not there: the held-out clips cannot be marked")
+    for r in csv.DictReader(open(p, encoding="utf-8"), delimiter="\t"):
+        out[(r["set"], r["clip"])] = r["part"]
     return out
 
 

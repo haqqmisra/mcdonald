@@ -3,6 +3,34 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased (0.6.2)
+
+### Rates in the report's own cell (ROADMAP 0.6 item 5; strand `cells`, 2026-12-04)
+
+A report now says how often each of its answers was given on known objects like the one it measured. A new section,
+"How often known objects get these answers", follows the checklist. It places the object in a cell of three readings
+of its own record. These are its length (up to 8 pixels, 8 to 13, or more), its contrast against its surroundings (up
+to 80 gray levels, 80 to 120, or more) and the video's frame rate. Each answer a known population can test is then set
+beside how often known objects in that cell got it. One line gives the objects that are what the answer is about, and
+one the objects that are not. The answers are the label "Beats like a bird", the beat by its kind, and the rows on the
+camera, a single object, anything moving with it, a train of flashes and the picture's consistency. Each share is
+counted over videos, with a 95 % interval from drawing the videos again at random. A side with fewer than 10 videos in
+the cell says "too few to say", and a side with none says "none measured". No rate is borrowed from a neighboring cell.
+`run --json` and `report --json` carry the same as `rates`. No threshold and no verdict reads the rates. The
+conclusion, the checklist and every number the report gave before are unchanged.
+
+The rates come from 5,668 known objects in 772 videos. The labelled infrared set (432 objects) and visible set (405)
+and the five Galileo flyers were each run through the whole of `mcdonald run` on their own tracks. AARO's 47 resolved
+objects, the standing test's set part (86 objects, counts only) and objects drawn into PURSUE's video were read from
+their own runs' case files. Method section 141 gives what the rates say. "Beats like a bird" was given to 1 % of the
+known objects that are not birds (0 to 8 % by cell), and to 24 % of the birds (14 to 42 % by cell). So the label is
+seldom wrong on them, and its absence says little. On cameras that turned with their target, the camera's row said
+"Can't tell" on 25 to 93 % by cell. No still camera is known at PURSUE's 30 frames a second. Birds are too few to say
+in five of the nine cells PURSUE's objects fill. No rule was set or moved on these rates.
+
+New: `mcdonald.cells` and its table `cells_rates.tsv`; `tools/cells/` (`run_controls.py`, `extract.py`, `table.py`);
+test_controls' `test_cells` (13 checks); method sections 140-141; IDEAS CE1-CE19.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
