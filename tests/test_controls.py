@@ -1511,7 +1511,8 @@ def test_cells():
     measured -- never the tracker's default); each side's rate and interval resampled by video, a video's objects
     together (one video of 40 that all say it, beside ten that do not, is no 80 % to be sure of); none or all
     giving the answer bounded by the exact interval at the number of videos, not of objects; a cell with fewer than
-    MIN_VIDEOS videos says so and borrows nothing from its neighbors; the held-out clips left out on request; and on a
+    MIN_VIDEOS videos says so and borrows nothing from its neighbors, MIN_VIDEOS being the number its stated rule sets
+    (tools/cells/min_videos.tsv); the held-out clips left out on request; and on a
     drawn case, the report's section and `run --json`'s rates from its own cell, with the conclusion and the
     checklist the same with the table or without it: the rates stand beside the words and decide nothing."""
     print("\nthe rates in a case's own cell (cells.py, tools/cells/table.py)")
@@ -1551,7 +1552,7 @@ def test_cells():
     rows = (_cells_drawn(A, 1, 20, 2, 24)                       # birds in A: 24 of 40 named (60 %), over 20 videos
             + _cells_drawn(A, 0, 12, 3, 0)                      # non-birds in A: 0 of 36, over 12 videos
             + _cells_drawn(B, 0, 30, 1, 3)                      # non-birds in B, A's neighbor: 3 of 30
-            + _cells_drawn(C, 0, 6, 4, 2)                       # non-birds in C: 6 videos, too few
+            + _cells_drawn(C, 0, 5, 4, 2)                       # non-birds in C: 5 videos, too few
             + _cells_drawn(D, 1, 1, 40, 40) + _cells_drawn(D, 1, 10, 1, 0, start=1)   # one video of 40 that say it, ten that do not
             + _cells_drawn(A, 0, 5, 1, 5, start=100, heldout="1"))                   # held-out clips: 5 non-birds named
     with tempfile.TemporaryDirectory() as td:
@@ -1595,12 +1596,23 @@ def test_cells():
         drawn[k] = r
     c_no = cells.rate("beat", "named", "not", (0, 0, 0), drawn)
     a_none = cells.rate("beat", "named", "are", (1, 2, 2), drawn)
-    check(c_no is None and cells.count("beat", "named", "not", (0, 0, 0), drawn) == (6, 24)
-          and cells.side_said(c_no, (6, 24)) == "too few to say: 6 videos" and a_none is None
+    check(c_no is None and cells.count("beat", "named", "not", (0, 0, 0), drawn) == (5, 20)
+          and cells.side_said(c_no, (5, 20)) == "too few to say: 5 videos" and a_none is None
           and cells.side_said(a_none, cells.count("beat", "named", "are", (1, 2, 2), drawn)) == "none measured"
           and cells.rate("beat", "named", "not", (1, 2, 2), drawn)["said"] == 3,
-          "a side of 6 videos has no rate (too few to say), and a cell with no birds says none measured, its neighbor's "
+          "a side of 5 videos has no rate (too few to say), and a cell with no birds says none measured, its neighbor's "
           "birds borrowed by no one")
+
+    # MIN_VIDEOS is the number its stated rule sets on the table's own sides, read again from the curve written
+    import calibrate as CAL
+    curve, said = CAL.read_curve(ROOT / "tools" / "cells" / "min_videos.tsv")
+    honest = CAL.least(curve, width=None)
+    check(cells.MIN_VIDEOS == said == CAL.least(curve) and honest is not None and honest <= said
+          and float(next(r["width"] for r in curve if int(r["videos"]) == said)) < CAL.WIDTH
+          <= float(next(r["width"] for r in curve if int(r["videos"]) == said - 1)),
+          f"MIN_VIDEOS ({cells.MIN_VIDEOS}) is the number its rule sets: from it on, the 95 % interval holds the true share "
+          f"at least {CAL.RATE * 100:.0f} % of the time (from {honest} videos) and is narrower than {CAL.WIDTH * 100:.0f} "
+          "points on the median side (tools/cells/min_videos.tsv)")
     zero = dict(drawn[("beat", "named", "bird", "not", A)], said=0, rate=0.0, lo=0.0, hi=T.clopper_pearson(0, 12)[1])
     check(cells.side_said(drawn[("beat", "named", "bird", "are", A)], (20, 40)).startswith("24 of 40: 60 % (")
           and cells.side_said(drawn[("beat", "named", "bird", "are", A)], (20, 40)).endswith(", from 20 videos)")

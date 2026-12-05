@@ -43,8 +43,11 @@ CONTRAST_EDGES = (80.0, 120.0)      # gray levels: the object's contrast against
 FPS_EDGES = (20.0, 27.0, 35.0)      # frames a second: under 20 (10), 20-27 (24, 25), 27-35 (29.97, 30, 30.3), 35 or more (60)
 AXES = ("size", "contrast", "fps")
 EDGES = dict(size=SIZE_EDGES, contrast=CONTRAST_EDGES, fps=FPS_EDGES)
-MIN_VIDEOS = 10     # a side with fewer videos in a cell has no rate there: a judgement call, to be calibrated (the beat's
-                    # weighing on the labelled set asks as many tracks, controls.MIN_TRACKS; counted in videos here)
+MIN_VIDEOS = 6      # a side with fewer videos in a cell has no rate there. Set by a stated rule (method section 141,
+                    # tools/cells/calibrate.py, its curve tools/cells/min_videos.tsv): the least number of videos from
+                    # which on, on the table's own sides, the 95 % interval holds the true share at least 90 % of the time
+                    # (honest from 2 videos) and is narrower than 50 points on the median side (so it can tell an answer
+                    # never given from one given half the time; 52 points at 5 videos, 46 at 6)
 BOOT = 2000         # resamples of videos for each interval (tools/cells/table.py)
 SEED = 140
 

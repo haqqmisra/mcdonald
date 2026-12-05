@@ -321,7 +321,7 @@ test, method §140-141: `axes` -- `size` (pixels) with `size_from`, `contrast` (
 `-` where a reading is missing, and then `rows` is empty), `said` (the cell in words), and `rows`, each `row`,
 `answer`, `truth` and `answer_said` with its `sides`: `side` (`are`, the known objects that are what the answer is
 about; `not`, those that are not; `both` where neither was measured), `who`, `videos`, `objects`, `rate` (the
-table's row: `said` of `objects`, `rate`, `lo`, `hi` over videos; null under 10 videos) and `said`; it decides
+table's row: `said` of `objects`, `rate`, `lo`, `hi` over videos; null under 6 videos, `cells.MIN_VIDEOS`) and `said`; it decides
 nothing: no threshold reads it), `results.stages`
 (the lines the report prints), `results.fields` (each stage's findings as numbers),
 `results.identified_by`, and — never dropped — `no_power` (what this clip

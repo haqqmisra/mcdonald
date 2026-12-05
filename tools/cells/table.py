@@ -14,7 +14,7 @@ seed, from SEED and the row's key, so that no row's interval moves with another'
 none or all gave it, the exact (Clopper-Pearson) bound at the number of videos in place of the degenerate percentile.
 
 Nothing is chosen here: the bins are `cells`', fixed before any rate was read, and every row of every side is written,
-however few its videos (the package says "too few" under `cells.MIN_VIDEOS`)."""
+however few its videos (the package says "too few" under `cells.MIN_VIDEOS`, set by `calibrate.py`)."""
 import argparse
 import csv
 import sys
