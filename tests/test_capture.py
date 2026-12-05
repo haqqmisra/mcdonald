@@ -353,9 +353,13 @@ def test_a_stop_ffmpeg_does_not_hear():
     plan = Deaf(capture.TEST_VIDEO, None, save=str(TMP / "deaf.mkv"))
     stop, asked = threading.Event(), {}
 
-    def tick(st):
-        if st["elapsed"] > 1.0 and not stop.is_set():
-            asked["t"] = time.monotonic()
+    def tick(st):                                 # once the recording is on the disk, so that there is a file to grow:
+        try:                                      # x264's lookahead and Matroska's buffer hold the first 4 s back on
+            on_disk = plan.part.stat().st_size    # arthur, and a stop at 1 s left Windows' hard end nothing (wg1 run 161)
+        except OSError:
+            on_disk = 0
+        if not stop.is_set() and (on_disk >= 65536 or st["elapsed"] > 15):
+            asked.update(t=time.monotonic(), on_disk=on_disk)
             stop.set()
     wait_was, capture.STOP_WAIT_S = capture.STOP_WAIT_S, 1.0
     try:
@@ -370,11 +374,11 @@ def test_a_stop_ffmpeg_does_not_hear():
     sizes = [f.stat().st_size for f in files]
     time.sleep(1.5)
     later = [f.stat().st_size if f.exists() else -1 for f in files]
-    check(asked and back - asked["t"] < 10 and sizes == later,
-          "asked to stop, an ffmpeg that does not hear it is ended a stop-wait later with what it started (on Windows "
-          "the real ffmpeg behind a shim): back within 10 s, and no file grows afterwards",
-          f"back {back - asked.get('t', back):.1f} s after the stop; {[f.name for f in files]} {sizes} then {later}; "
-          f"{got.get('stopped') if isinstance(got, dict) else got}")
+    check(asked and asked["on_disk"] >= 65536 and files and back - asked["t"] < 10 and sizes == later,
+          "asked to stop once 64 KB of it is on the disk, an ffmpeg that does not hear it is ended a stop-wait later with "
+          "what it started (on Windows the real ffmpeg behind a shim): back within 10 s, and the file does not grow "
+          "afterwards", f"{asked.get('on_disk')} bytes on disk at the stop, back {back - asked.get('t', back):.1f} s after "
+          f"it; {[f.name for f in files]} {sizes} then {later}; {got.get('stopped') if isinstance(got, dict) else got}")
     paced = TMP / "paced"
     paced.mkdir()
     t0 = time.monotonic()
@@ -396,24 +400,51 @@ def test_the_windows_view_of_the_camera():
     seen = capture.Plan(cam, mic, preview=TMP / "view.jpg").command()
     j = " ".join(seen)
     check("image2" not in plain and j.startswith(plain) and seen[-1] == str(TMP / "view.jpg")
-          and "-map 0:v:0 -vf fps=4," in j and "-update 1" in j,
-          "asked for, a third output after the command line's own, its frames thinned and small; not asked, none",
-          j[len(plain):][:90])
+          and "-map 0:v:0 -vf select='isnan(t)+isnan(prev_selected_t)+gte(t-prev_selected_t,0.0300)'," in j
+          and "-fps_mode passthrough -update 1" in j and "fps=" not in j[len(plain):],
+          "asked for, a third output after the command line's own, its frames thinned as they come (`select`, not `fps`, "
+          "which holds each picture for a later frame) and small; not asked, none", j[len(plain):][:150])
     check("image2" not in " ".join(capture.Plan(None, mic, preview=TMP / "view.jpg").command()),
           "sound alone: no picture to show")
     view = TMP / "view.jpg"
     plan = capture.Plan(capture.TEST_VIDEO, None, save=str(TMP / "viewed.mkv"), seconds=3, preview=view)
-    shown = []
+    shown, new, done = [], [], threading.Event()
 
     def tick(st):
         if view.exists():
             shown.append(view.read_bytes()[:2])
-    rec = capture.record(plan, tick=tick)
+
+    def watch():                                  # each new picture, as the window looks for one (a new file, or newer)
+        last = None
+        while not done.is_set():
+            try:
+                s = view.stat()
+                at = (s.st_ino, s.st_mtime_ns, s.st_size)
+            except OSError:
+                at = None
+            if at is not None and at != last:
+                new.append(time.monotonic())
+                last = at
+            time.sleep(0.003)
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        rec = capture.record(plan, tick=tick)
+    finally:
+        done.set()
+        watcher.join(5)
     v = rec.get("video") or {}
     w = next((s for s in capture.probe(view)["streams"] if s.get("codec_type") == "video"), {}) if view.exists() else {}
     check(shown and all(b == b"\xff\xd8" for b in shown) and w.get("width") == 640,
           "while it records, a picture of what the camera sees, a JPEG whole each time it is read, 640 wide",
           f"{len(shown)} reads, {w.get('width')} wide")
+    steps = sorted(b - a for a, b in zip(new, new[1:]))
+    rate = (len(new) - 1) / (new[-1] - new[0]) if len(new) > 2 else 0.0
+    check(rate >= 15 and steps[len(steps) // 2] < 0.05,
+          f"... a new picture about as often as the pattern's 30 frames a second, at most {capture.PREVIEW_RATE} (4 until "
+          "0.6.1, each 0.4 s late): at least 15 a second, half of them under 50 ms apart",
+          f"{len(new)} pictures in {new[-1] - new[0]:.1f} s, {rate:.1f} a second, steps median "
+          f"{1000 * steps[len(steps) // 2]:.0f} ms" if len(new) > 2 else f"{len(new)} pictures")
     check(abs(v.get("frames", 0) - 90) <= 3 and v.get("gaps") == 0 and abs(rec["seconds"] - 3.0) < 0.2,
           "and the file's frames as without it: 90 or so in 3 s, none lost", f"{v.get('frames')} frames, {rec['seconds']} s")
 

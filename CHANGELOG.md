@@ -5,6 +5,191 @@ Every version that went out, newest first. The version is written in one place,
 
 ## Unreleased (0.6.2)
 
+### The camera's view keeps up while it records (CP8, 2026-12-05)
+
+While the window records, it shows what the camera sees. That view now changes up to 30 times a second, about 0.1 s
+behind the camera. Before, it changed four times a second and each picture came about half a second late. The
+maintainer saw this with his Razer Kiyo Pro Ultra. The delay came from the filter that thinned the camera's frames: it
+held each picture until a later frame came. A different filter now keeps a frame as soon as it arrives. The window
+also looks for a new picture every 15 ms, where it looked every 250 ms. The recording itself is unchanged: the same
+frames, kept as the camera sent them (docs/method.md section 136).
+
+### `mcdonald rank` on cameras that stood still (KA8, 2026-12-04)
+
+`rank` took an object's speed, in its own widths a second, only where the case measured it against the background.
+On a camera that stands still, the picture behind the object holds still. The case then says "in the picture, as the
+camera held it", and `rank` left the speed out. So 141 of the 144 aircraft videos in the standing test's own class
+had no speed. `mcdonald rank --still-camera` says that every camera of the batch stood still, on a fixed mount or a
+tripod. Then the speed in the picture is the speed against the background. A case run with `--still-camera` says so
+for itself. The word is not used where the layers step saw the background move.
+
+Only a batch said still changes. The labelled classes, the checks from the All-domain Anomaly Resolution Office
+(AARO) and the PURSUE list read as before, and no case report changes. With the word, the class tested one night at a
+time calls 5 of its 142 aircraft videos unlike it at 0.05 (6 before). It calls 8 of the 12 clouds unlike it (3
+before), because clouds drift at a quarter of their width a second and the aircraft at 2.6. None of the three usable
+Galileo flyers comes out unlike it. The standing test gives the word for the Galileo Project's fixed cameras, and the
+controls table reads the five flyers with it. The class and the flyers' rows were made again with this code. They wait,
+staged, for the maintainer's word. Method section 142.
+
+### `mcdonald rank`: "unlike every class" needs two classes (RK1, 2026-12-04)
+
+At 0.6.0 two ordinary balloons came out unlike every class: AARO's PR-006 object 2 and the Middle East Red Balloon.
+The drone class alone judged each of them. The airplanes and the birds refused them for their width, and the
+helicopters had too few tracks of their contrast. "Unlike every class" now needs at least two classes that could
+tell. A table of one class, as the standing test's own class of aircraft, needs its one class. An object that one
+class alone sets apart keeps its place and its p-value in the list, and the page counts it apart.
+
+Measured on the 0.6.0 table, the labelled tracks held out stay under the level: 5 of 296 at 0.05 (7 of 314 before).
+No known object of another kind is called unlike every class (2 of 12 before). On the PURSUE list 1 object of 298 is,
+not 6. Letting each class judge objects a little wider than its own freed the balloons too. But it let other objects
+be judged by one class at the edge of its widths. The rank page's counts change, and it has three new sentences. No row, rank or
+p-value moves, and no case report changes. Method section 142. test_rank 88 checks (65 at 0.6.1), test_controls 206
+(204).
+### An approach's time to contact from the object's own picture (method section 145)
+
+Some objects are followed by their own picture, and some of those grow while the scene round them holds its scale.
+Their time to contact is now read from that picture on each frame, not from the followed box. The box carried a margin
+of sky and a template refreshed from recent frames. On drawn solid bodies coming nearer, the box's time to contact was
+within 10 % of the truth on 62 % of its readings. Its error held the truth on 58 % of them, where 95 % would be right.
+The object's own picture is within 10 % on 79 %, and within two of its errors on 92 %. A reading also needs the
+outline's shape to hold, as an approach's does. Its error now allows for misses that run on from frame to frame. Of
+1,070 drawn bodies that did not approach, none was said to. No reference report changes, because none of them follows
+an object by its own picture.
+### The stars' scale and the object's rate on the sky, in the report (B4 29; method section 143)
+
+`run` asks the stars on a phone's night video where nothing behind the object was followed. Where the plate solve
+names them, the scale step now takes their k, the pixels a radian. It says so: "the stars (the plate solve, N stars
+named, ...), to within S". The kinematics stage now takes the object's rate across the sky against the stars as its
+angular rate. Its rate in the picture over k would include the camera's own turn. Where it holds still with the
+stars, the stage gives no rate and says why. The headline then says "Against the stars, the object crosses the sky
+at about X a second." Its speeds at a distance no longer say "as the camera held it". A field of view given by a
+person still wins, and the routes to k set the stars' k beside it. Report-changer: on two phone videos whose stars
+were named, the headline goes from "No physical conclusion" to "Indeterminate, range needed". It gives the object's
+rate across the sky, 0.75 and 0.62 degrees a second, and each kind of object at its distance. The 15 reference case
+files do not change.
+
+### No angular speed on a hand-held video with nothing to measure it against (AM33; method section 143)
+
+On a phone's video, the object's motion in the picture is the hand's and its own together. Before, a field of view
+given there turned that motion into an angular speed. The headline read it as the object's: "The object crossed the
+view at about 0.44° a second." Now the report gives an angular speed there only where it was measured against the
+stars, or against the background. Against the background means frame by frame, or from whole blocks of frames whose
+rate passes its own check (the entry on the blocks' rate, below). Elsewhere it gives none, and says why. Where
+nothing behind the object was followed, the headline is the one it gives with no field of view. Where the blocks'
+rate failed its check, the headline gives the object's rate against the background in pixels a second. The bottom
+line then says: "So the headline gives no speed across the view: its motion in the picture includes the camera's
+own." Where a person says the camera stood still, the speed is given as before. Videos from other cameras do not
+change. Report-changer: four runs of phone videos with a field of view given,
+nothing behind the object measured against. The headline goes from "Indeterminate, range needed. The object crossed
+the view at about 0.44° [1°; 0.15°; 5°] a second, as the camera held it." to "No physical conclusion. The object
+moved about 8 [17; 51; 231] pixels a second across the picture." The checklist's row on its real speed goes from
+Partly to No. The angular rate in the table becomes a dash, with why. Without a field of view nothing changes, and
+the 15 reference case files do not change.
+
+### The camera's turn on the sphere, with the focal length fitted (AM26; method section 144)
+
+`stars` now fits each frame's turn about the lens, and one focal length for the whole field. It tries this only where
+five stars or more are followed at once, enough to judge a point. It keeps the fit where the camera turned 3 degrees
+or more and the focal length comes back within 2 %. Before, each frame's shift, turn and zoom of the picture left a
+pan's curvature in the lens's term. On drawn pans of 5 to 30 degrees, 50 degrees across, it kept a lens term of -0.06
+to -0.09 that was never drawn. The turn gives the focal length within 0.6 % and the lens's term within 0.001. The
+stars then drift 10 to 50 times less against each other. The turn's focal length is said but never used as k: on one
+phone video it missed the named stars' k by 10 %. Its stated error is to be calibrated in 0.7: on one long video the
+fit is kept on one of our computers and refused on the other. Report-changer: on the same two videos, two lines about
+the stars change. They drift two to three times less against each other, and one object moves 182 times its error in
+place of 113. The verdicts, k and the headline stay the same. The 15 reference case files do not change.
+
+### The angular rate to two figures (AM39; method section 143)
+
+The table of variables and the checklist now give the object's angular rate to two figures under one degree a second.
+Before, the table gave 0.75 degrees a second as "0.01 rad/s (1°/s)", and the checklist gave 0.44 as "about 0° a
+second". Report-changer: on two phone videos whose stars gave the rate, the table's row
+goes from "0.01 rad/s (1°/s)" to "0.013 rad/s (0.75°/s)" and "0.011 rad/s (0.62°/s)". On PR135's first object with a
+field of view given, the checklist's row goes from "about 0° a second" to "about 0.024° a second". The 15 reference
+case files do not change.
+
+- **With a field of view, the headline's speeds are built on the rate against the background, where that rate passes
+  a check of its own** (`layers.carries`, `report.Case.blocks_speeds`; method section 146; IDEAS.md SP1-SP9; open
+  question E26, the maintainer's choice (a) of 2026-11-29). Since 0.6.0 the report gives an object's rate against the
+  background where whole blocks of frames read the background moving across most of the track. But with a field of
+  view, the turn across the view and every speed after it were still built on the motion in the picture as the camera
+  held it. Now, where the blocks' rate passes its check, they are built on the rate against the background: with a
+  field of view alone, at each distance; with a distance, the least speed and its label; with a farthest range, the
+  most. The card, the checklist's row, the table of variables, the admissible region and the "within reach of the
+  speed of sound" test follow it. The check has four parts. Three are set from a null or from drawn faults: the blocks
+  read 80 % or more of the track; enough read blocks lie under the track that one misread block cannot move the rate
+  (10 or more); and where single frames read the background too (5 or more pairs inside read blocks), they agree with
+  the blocks. The fourth, that the rate holds with any one block left out and with the background taken to change
+  smoothly between blocks, is set by judgement until drawn scenes with a reversal or a ramp inside a block measure it.
+  The bottom line says which part failed, or that all passed. Where it fails, and in a case file made before
+  this, the report is as before. A rate against the background has not yet been held against aircraft of known speed,
+  and the bottom line says so where it gives such a speed. None of the 15 reference case files has a field of view on
+  an object whose blocks were read, so no reference report and no exercise page changes. Of the 15 objects in them
+  whose report gives a rate against the background, 3 pass the check. On PR41 with its field of view
+  (1,923 pixels a degree, from its north marker), the headline now reads "The object crossed the view at about 0.43° a
+  second against the background", where it read 0.00017° a second as the camera held it, and each kind of object gets
+  a speed at its distance ("As a bird (0.2–2 m), it would be 1.8 km–18 km away and moving at least 13–130 m/s across
+  the line of sight"), where 0.6.0 gave none. PR135 with its sensor's field of view fails on its 3 blocks: its headline
+  is as before, and its bottom line says why.
+  The new sentences (the rest of the report is unchanged):
+  - the first line, with a field of view: "The object crossed the view at about N° a second against the background.
+    Whole blocks of frames read the background crossing the picture at about N pixels a second. As the camera held it,
+    the object crossed the view at about N° a second." (it was "The object crossed the view at about N° a second, as
+    the camera held it. Against the background, it moved about N pixels a second. Whole blocks of frames read that
+    background crossing the picture at about N pixels a second."), and each kind of object "... and moving at least
+    N m/s across the line of sight";
+  - with a distance: "It moves at least N m/s across the line of sight against the background" (it was "... as the
+    camera held it"), and "A rate read from whole blocks of frames has not yet been held against aircraft of known
+    speed." in place of the sentence on aircraft of known speed;
+  - with a farthest range: "at most N m/s in its typical second, and N m/s in its fastest" from the blocks' rate,
+    with "And the rate is the one against the background, read from whole blocks of frames.";
+  - where the check passed: "The headline's speeds are built on the rate against the background, which passed a check
+    of its own. The blocks read N% of the track. The rate stayed within its own spread with any one block left out,
+    and with the background taken to change smoothly between blocks." and, with 5 or more pairs, "Where the match
+    between single frames read the background too, its speed was N times the blocks'.";
+  - where it failed: "The headline's speeds stay the ones as the camera held it. The blocks' rate failed its own
+    check: " and one of "the blocks read only N% of the track, and it needs N%", "only N blocks were read along the
+    track, so one misread block could move the rate (it needs 10)", "where single frames also read the background,
+    they gave N times the blocks' speed, N° off their direction", "the rate moves beyond its own spread if the
+    background changes smoothly between blocks", "the rate moves beyond its own spread when any one block is left
+    out", "the picture's pixels are not square, so that rate has no one angle";
+  - in the bottom line, "At a distance of R meters, it would move at least N × R meters a second across the line of
+    sight, against the background." where it ended "as the camera held it.", in a case file made from now on whether
+    the check passes or not (PR135 too): its number was the blocks' turn already;
+  - the checklist's row "the field of view gives how fast it crosses the view, about N° a second against the
+    background" (two figures under a degree, where 0.6.0's "about 0° a second" stays for a turn as the camera held
+    it), and a row of the table of variables, "angular rate against the background", ω_bg.
+  The layers step's `against_blocks` field gains `blocks_used`, `smooth_median`, `without_one` and `templates`; its rate
+  and its lines are the same.
+- **`mcdonald drift --plant` on the route from the ranges (the Yemen clip's)** (`fliers.plant_line`; method section
+  147; IDEAS.md FL2; open question E23 (a)). Where the wind test runs from the slant and horizontal ranges and the
+  bearings, `--plant` answered that planting was not built yet. Now it plants bodies on the fitted line, moving with
+  the air plus an airspeed in eight directions from the aircraft's heading. Each is read at the case's own frames with
+  the case's own misses about its line, and goes through the same fit and the same wind test. After the verdict the
+  stage says the slowest flier the test excludes straight across the heading, and that along the heading it excludes
+  none. On the Yemen clip: "On this geometry and these winds, a body flying 30 m/s or more straight across the
+  aircraft's heading would have failed the wind test. Flying along the heading, no planted body failed at any speed:
+  there the test reads only the airspeed the aircraft would need." (it was "No bodies were planted: fliers are planted
+  only where the wind test runs from lines of sight, and this case's runs from the ranges, where planting is not built
+  yet."). A drifter planted there passes 32 times in 32. The verdict, every test and every other field are the same with
+  `--plant` and without, and nothing of 0.5.9 moves: the drift stage is run by neither `run` nor `report`. The line's
+  fit takes `resamples` (300, as before); a plant uses none, since the wind test does not read the bootstrap, so 288
+  plants take 5 seconds.
+### Find under a pan that changes speed (method section 148)
+
+A camera that follows a distant target often pans slowly, and since 0.6.0 Find measures that pan over 4 seconds. But
+such a camera changes speed. Where it starts to move faster, the pan over 4 seconds is an average, and it is wrong for
+the frames before the change. Find then took that wrong pan for the motion of the background. A pole that the camera
+held nearly still seemed to move against it, and became the first row. Find now checks the pan on each frame. Moving
+the frames half a second away by the pan must match this frame better than leaving them where they are. Where it does
+not, Find takes the pan of the 2 seconds before the frame, or else of the 2 seconds after, if that one passes. Where
+neither passes, Find measures no pan on that frame, as it did before 0.6.0. On the Find benchmark's development videos,
+the first row is now on 169 of 286 visible objects (from 168), and none is lost. The first row's output on no labelled
+object falls by 7 % in visible light. The shortlist as a whole has 4 % more of it, in six videos. Infrared's counts
+and the five Galileo flyers are unchanged, and so is every case of `tools/find_rank.py --link`. No report changes: `run` does
+not use Find. At 0.6.0's release the benchmark's held-out third showed more output on nothing in visible light. On the
+development videos it had not risen since 0.5.11, so its cause there is not known. That third is read again only at a
+release.
 ### A stop on Windows stops ffmpeg (WG1, 2026-12-04)
 
 On Windows, a stop did not stop ffmpeg where it was installed by Chocolatey, a package manager. Chocolatey puts a small
@@ -26,7 +211,39 @@ recording whose ffmpeg did not close its file when asked could have gone on reco
 for it. Reading the list of cameras and microphones could also wait past its 20-s limit. The copies and recordings made
 are unchanged.
 
-## 0.6.1 (2026-12-04)
+### Rates in the report's own cell (ROADMAP 0.6 item 5; strand `cells`, 2026-12-04)
+
+A report now says how often each of its answers was given on known objects like the one it measured. A new section,
+"How often known objects get these answers", follows the checklist. It places the object in a cell of three readings
+of its own record. These are its length (up to 8 pixels, 8 to 13, or more), its contrast against its surroundings (up
+to 80 gray levels, 80 to 120, or more) and the video's frame rate. Each answer a known population can test is then set
+beside how often known objects in that cell got it. One line gives the objects that are what the answer is about, and
+one the objects that are not. The answers are the label "Beats like a bird", the beat by its kind, and the rows on the
+camera, a single object, anything moving with it, a train of flashes and the picture's consistency. Each share is
+counted over videos, with a 95 % interval from drawing the videos again at random. A side with fewer than 6 videos in
+the cell says "too few to say", and a side with none says "none measured". No rate is borrowed from a neighboring cell.
+The 6 comes from a stated rule, tested on the table's own sides. From 6 videos on, the 95 % interval holds the true
+share at least 90 % of the time, and on the median side it is narrower than 50 percentage points. So a share can at
+least tell an answer that is never given from one given half the time.
+`run --json` and `report --json` carry the same as `rates`. No threshold and no verdict reads the rates. The
+conclusion, the checklist and every number the report gave before are unchanged.
+
+The answers' rates come from 1,812 known objects. The labelled infrared set (432 objects) and visible set (405)
+and the five Galileo flyers were each run through the whole of `mcdonald run` on their own tracks. AARO's 47 resolved
+objects, the standing test's set part (86 objects, counts only) and objects drawn into PURSUE's video were read from
+their own runs' case files. Method section 141 gives what the rates say. "Beats like a bird" was given to 1 % of the
+known objects that are not birds (0 to 8 % by cell), and to 24 % of the birds (0 to 42 % by cell). So the label is
+seldom wrong on them, and its absence says little. On cameras that turned with their target, the camera's row said
+"Can't tell" on 25 to 93 % by cell. No still camera is known at PURSUE's 30 frames a second. Birds are too few to say
+in three of the nine cells PURSUE's objects fill. The table also holds how often the search found an object drawn
+into PURSUE's video as a row of its table: 2,098 of 14,274 (15 %), from 7 to 43 % by cell. No report reads that: it stays in the table and the method.
+No rule was set or moved on these rates.
+
+New: `mcdonald.cells` and its table `cells_rates.tsv`; `tools/cells/` (`run_controls.py`, `extract.py`, `table.py`,
+and `calibrate.py` with its curve `min_videos.tsv`); test_controls' `test_cells` (15 checks); method sections 140-141;
+IDEAS CE1-CE19.
+
+## 0.6.1 (2026-12-05)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
 records a camera and a microphone into a file the package can measure, with a record of how it was made.

@@ -60,6 +60,9 @@ from . import __version__
 FORMAT = "mcdonald-rank/1"
 MIN_CLASS = 19          # a class's objects in a stratum for a p-value of 0.05 to be possible at all: 1/(n+1) <= 0.05
 LEVEL = 0.05            # the level the corpus summary counts at (and 0.10 beside it)
+ENOUGH = 2              # classes that could tell, for "unlike every class" (RK1, method section 142); a table with fewer
+                        # classes (KA7's one) needs every class. At 0.6.0 one class alone, at the edge of its width
+                        # range, called two ordinary balloons unlike every class. A judgement call, to be calibrated
 MAD_K = 1.4826          # a normal's standard deviation from its median absolute deviation
 MASKED_SHARE = 0.25     # a track on the static masks (overlay, redaction) on this share of its frames or more is a defect
                         # (RULES' "masked"; judgement, stated: a track that slides onto a symbol for a quarter of its
@@ -243,7 +246,7 @@ def extract(row, folder):
                         bent=g(kn, "turn", "bent"), turned=g(kn, "turn", "turned"),
                         r_turn=num(g(kn, "turn", "r_turn_over_D")), breaks=g(kn, "breaks", "found"),
                         width=num(g(kn, "width_px", "px")), smear=num(kn.get("smear")),
-                        body_lengths=num(kn.get("body_lengths_per_s"))),
+                        body_lengths=num(kn.get("body_lengths_per_s")), **still_of_case(kn)),
         camera=dict(size_kind=g(cm, "size_trend", "kind"), size_ratio=num(g(cm, "size_trend", "ratio")),
                     zooms=len([z for z in cm.get("zoom_steps") or [] if z.get("applied", True)]),
                     jumps=len([b for b in cm.get("breaks") or [] if b.get("jump")]),
@@ -544,15 +547,69 @@ FLOOR = dict(beat_amp=1e-4, light_var=1e-4, light_over_bg=1e-3, rate_scene_w=1e-
              size_px=1.0, contrast=0.1, frames=1.0)
 
 
-def axes_of(rec):
-    """{axis: value or None} for one record (`AXES`). Missing is None, never zero."""
+# ---- KA8: the rate in the picture on a camera known to have stood still ----------------------------------------------
+# `report.Case.rate` says how the batch row's rate was read (its `rate_is`): against the background where the layers step
+# read the background moving; "in the picture, as the camera held it" where the picture behind held still on screen
+# (a camera following the object over an empty sky and a camera that stood still both draw that); across the picture
+# where the layers step gave no rate. Without a word, only the first is a rate against the background. Where a person
+# said the camera stood still and did not turn (`--still-camera`, D1, method section 131), the picture is the
+# background's frame, so the rate in it is the rate against the background, as `stages.platform_of` takes it -- unless
+# the pixels disagree (the background seen moving), when the word is not taken (method 131's E4). Method section 142.
+AGAINST = "against the background"
+AS_HELD = "in the picture, as the camera held it"            # report.Case.AS_HELD
+ACROSS = "across the picture"
+
+
+def still_of_case(kn):
+    """What a case's own word that the camera stood still came to (the kinematics stage's `still_camera`, written where
+    `run` or `report` was given `--still-camera`): {} where none was given, else still=True or False (False where the
+    stage found the pixels disagree). A record read before KA8 has neither key, and reads as no word."""
+    st = (kn or {}).get("still_camera")
+    return dict(still=not st.get("contradicts")) if isinstance(st, dict) and st.get("given") else {}
+
+
+def background_moved(rec):
+    """Whether the record's layers step saw the background move across the picture (`stages._platform_seen` on what the
+    record keeps): its blocks of frames read the scene moving under a pattern fixed on the sensor (the step's NO POWER
+    says so), or the templates were still again in half the frame pairs or fewer. False where the picture behind held
+    still on screen, or no pairs were read."""
+    from .layers import SCENE_SHARE, UNDER_WORDS
+    if any(UNDER_WORDS in str(why) for _, why in (rec.get("no_power") or {}).get("layers") or []):
+        return True
+    hs = g(rec, "layers", "held") or {}
+    still = hs.get("still_again_share") if hs.get("share_of_pairs") is not None else None
+    return still is not None and still <= SCENE_SHARE
+
+
+def still_camera(rec, still=False):
+    """Whether the object's camera is known to have stood still, as rank takes it: None with no word (`still`, rank's
+    `--still-camera` for every video of a batch, or the case's own `--still-camera`); True where the word was given and
+    the pixels do not disagree; False where they do (the case's own weighing, or `background_moved`)."""
+    own = g(rec, "kinematics", "still")
+    if not still and own is None:
+        return None
+    if own is False:
+        return False
+    return not background_moved(rec)
+
+
+def rate_against(rec, still=False):
+    """Whether the batch row's rate is the object's rate against the background: the row says so, or it is the rate in
+    the picture (as the camera held it, or across it) of a camera known to have stood still (`still_camera`)."""
+    rate_is = rec["row"].get("rate_is")
+    return rate_is == AGAINST or (rate_is in (AS_HELD, ACROSS) and still_camera(rec, still) is True)
+
+
+def axes_of(rec, still=False):
+    """{axis: value or None} for one record (`AXES`). Missing is None, never zero. `still`: every camera of the batch
+    is known to have stood still (rank's `--still-camera`; KA8, `rate_against`)."""
     row = rec["row"]
     a = dict.fromkeys(AXIS)
     if rec.get("case") is None:
         return a
     fl, kn, cu = rec.get("flicker") or {}, rec.get("kinematics") or {}, rec.get("curves") or {}
     size = fl.get("extent") or kn.get("width") or num(row.get("size_px"))
-    against = row.get("rate_is") == "against the background"
+    against = rate_against(rec, still)
     rate = num(row.get("rate_px_per_s"))
     la = g(rec, "layers", "all") or {}
     ratio = g(rec, "camera", "size_ratio")
@@ -734,6 +791,23 @@ def least_unlike(ps):
     return have[c]["p"], c, len(have)
 
 
+def enough(k, n_classes):
+    """Whether k classes that could tell are enough to call an object unlike every class (RK1): ENOUGH of them, or every
+    class of a table that has fewer. One class can set an object apart for a reason of its own, such as a width at the
+    edge of its tracks' widths."""
+    return k >= min(ENOUGH, n_classes)
+
+
+def p_every(o, n_classes):
+    """The p-value by which an object is called unlike every class: its largest p (`least_unlike`) where enough classes
+    could tell (`enough`); 1 where fewer could, so it is never called so (and counts as 1 under Benjamini-Hochberg and
+    Benjamini-Yekutieli); None with no p-value."""
+    p = o.get("p_max")
+    if p is None:
+        return None
+    return p if enough(o.get("classes_with_power", 0), n_classes) else 1.0
+
+
 # ---- 7. calibration on held-out controls -----------------------------------------------------------------------------
 def calibrate(controls, classes, edges):
     """Each control object against its own class with its own video's objects held out (so neither it nor its
@@ -811,9 +885,10 @@ def video_of(rec):
     return r.get("id") or r.get("unit") or r.get("folder")
 
 
-def rank(recs, controls, classes=None, edges=None):
-    """The whole reading: rows to objects, the defects, the axes, each object's p-values, the order. Returns
-    dict(objects=[...], defects=Counter-like dict, edges, classes)."""
+def rank(recs, controls, classes=None, edges=None, still=False):
+    """The whole reading: rows to objects, the defects, the axes, each object's p-values, the order. `still`: every camera
+    of the batch is known to have stood still (`--still-camera`, KA8). Returns dict(objects=[...], defects=Counter-like
+    dict, edges, classes)."""
     objs = objects(recs)
     classes = classes or sorted({c["class"] for c in controls if c.get("scored", True)})
     edges = strata_edges([c for c in controls if c["class"] in classes]) if edges is None else edges
@@ -821,17 +896,20 @@ def rank(recs, controls, classes=None, edges=None):
     out = []
     for r in objs:
         d = defects(r)
-        ax = axes_of(r)
+        ax = axes_of(r, still)
         o = dict(key=r["key"], video=video_of(r), file=r["row"].get("file"), release=r["row"].get("release"), object=r["row"].get("object"),
                  kind=r.get("kind"), also=r.get("also", []), defects=d, axes=ax, stratum=stratum(ax, edges),
                  label=r["row"].get("label"), grade=r["row"].get("grade"), folder=r.get("folder"),
                  no_power={k: len(v) for k, v in (r.get("no_power") or {}).items()})
+        if still_camera(r, still) is not None:     # a word was given: what it came to, and whether it gave the rate (KA8)
+            o.update(still=still_camera(r, still), rate_from_still=rate_against(r, still) and r["row"].get("rate_is") != AGAINST)
         if not d:
             if o["kind"] == "group":
                 o["ps"] = {c: dict(p=None, why="a group of several points: the control classes are single objects (E5)") for c in classes}
             else:
                 o["ps"] = pvalues(ax, scored_ctl, classes, edges)
             o["p_max"], o["nearest"], o["classes_with_power"] = least_unlike(o["ps"])
+            o["enough"] = enough(o["classes_with_power"], len(classes))
         out.append(o)
     live = [o for o in out if not o["defects"] and o.get("p_max") is not None]
     live.sort(key=lambda o: (o["p_max"], -(o["ps"][o["nearest"]]["score"])))
@@ -866,34 +944,41 @@ def summary(result, levels=(0.05, 0.10), apart=None):
             dfx[k] = dfx.get(k, 0) + 1
     live = [o for o in objs if not o["defects"]]
     pw = [o for o in live if o.get("p_max") is not None]
-    ps = [o["p_max"] for o in pw]
+    n_cls = len(result.get("classes") or [])
+    ps = [p_every(o, n_cls) for o in pw]                # RK1: 1 where too few classes could tell
     out = dict(rows_folded=sum(len(o["also"]) for o in objs), objects=len(objs), defects=dfx,
                defect_objects=sum(1 for o in objs if o["defects"]), ranked=len(pw),
                groups=sum(1 for o in live if o["kind"] == "group"),
                no_power=sum(1 for o in live if o.get("p_max") is None), levels={})
     by_video = {}
-    for o in pw:
-        by_video.setdefault(o["video"], []).append(o["p_max"])
+    for o, p in zip(pw, ps):
+        by_video.setdefault(o["video"], []).append(p)
+    few = [o for o in pw if not enough(o.get("classes_with_power", 0), n_cls)]
+    out["too_few"] = dict(n=len(few), **{f"le_{a:.2f}": sum(o["p_max"] <= a for o in few) for a in levels})
     for a in levels:
         out["levels"][f"{a:.2f}"] = dict(raw=sum(p <= a for p in ps), bh=[pw[i]["key"] for i in bh(ps, a)],
                                           by=[pw[i]["key"] for i in by(ps, a)], share=boot_share(list(by_video.values()), a))
     strata = {}
-    for o in pw:
+    for o, p in zip(pw, ps):
         s = strata.setdefault(str(o["stratum"]), dict(n=0, le05=0))
         s["n"] += 1
-        s["le05"] += o["p_max"] <= 0.05
+        s["le05"] += p <= 0.05
     rel, grade = {}, {}
-    for o in pw:
+    for o, p in zip(pw, ps):
         for d_, k in ((rel, str(o["release"])), (grade, str(o["grade"]))):
             s = d_.setdefault(k, dict(n=0, le05=0))
             s["n"] += 1
-            s["le05"] += o["p_max"] <= 0.05
+            s["le05"] += p <= 0.05
     out.update(by_stratum=strata, by_release=rel, by_grade=grade)
+    said = [o for o in live if "still" in o]
+    if said:                                     # KA8: what the word that the cameras stood still came to
+        out["still"] = dict(given=len(said), rate=sum(bool(o["rate_from_still"]) for o in said),
+                            disagree=sum(o["still"] is False for o in said))
     if apart:
         for name, sel in (("apart", lambda o: o.get("file") in apart), ("rest", lambda o: o.get("file") not in apart)):
-            os_ = [o for o in pw if sel(o)]
-            out[name] = dict(videos=len({o["video"] for o in os_}), ranked=len(os_),
-                             **{f"le_{a:.2f}": sum(o["p_max"] <= a for o in os_) for a in levels})
+            os_ = [p for o, p in zip(pw, ps) if sel(o)]
+            out[name] = dict(videos=len({o["video"] for o in pw if sel(o)}), ranked=len(os_),
+                             **{f"le_{a:.2f}": sum(p <= a for p in os_) for a in levels})
     return out
 
 
@@ -961,14 +1046,15 @@ def match(recs, truths, pad=SAME_PX, frames=SAME_FRAMES):
 CONTROL_COLUMNS = ["source", "class", "scored", "video", "key", "truth", "on", "shared", "kind", "defect"] + [a[0] for a in AXES]
 
 
-def control_rows(matched, source, scored=True):
+def control_rows(matched, source, scored=True, still=False):
     """The controls table's rows for matched known objects: their class, where they came from, their defect (the first,
-    if any: a control that is a defect is kept in the table and left out of its class) and their axes."""
+    if any: a control that is a defect is kept in the table and left out of its class) and their axes (`still`: their
+    cameras are known to have stood still, KA8)."""
     out = []
     for t, r, on, sh in matched:
         d = defects(r)
         out.append(dict(source=source, **{"class": t["cls"]}, scored=bool(scored), video=t["video"], key=key_of(r),
-                        truth=t["name"], on=on, shared=sh, kind=kind_of(r), defect=d[0][0] if d else "", axes=axes_of(r)))
+                        truth=t["name"], on=on, shared=sh, kind=kind_of(r), defect=d[0][0] if d else "", axes=axes_of(r, still)))
     return out
 
 
@@ -1022,7 +1108,7 @@ def checks(controls, classes, edges):
         ps = pvalues(c["axes"], ref, classes, edges)
         p, near, k = least_unlike(ps)
         out.append(dict(key=c["key"], source=c["source"], cls=c["class"], video=c["video"], p_max=p, nearest=near,
-                        classes_with_power=k, ps=ps))
+                        classes_with_power=k, enough=enough(k, len(classes)), ps=ps))
     return out
 
 
@@ -1103,8 +1189,18 @@ def markdown(result, summ, calib, chk, top=20, note=None):
           "class can't tell, and the list says so.", "",
           "The list is ordered by the largest of an object's p-values: the class it is least unlike. The measure column "
           "names the measurement that set it apart from that class, and in which direction. A spread is the class's "
-          "typical distance from its middle.", "",
-          "## Rows that are not objects, and records with defects", ""]
+          "typical distance from its middle.", ""]
+    if len(cls) >= ENOUGH:
+        L += [f"An object is called unlike every class only where at least {ENOUGH} classes could tell. A single class can set "
+              "an object apart for a reason of its own, such as a width at the edge of its tracks' widths.", ""]
+    if summ.get("still"):
+        st = summ["still"]
+        L += [f"It was given that the cameras stood still (--still-camera) for {st['given']} of the objects. On a camera that "
+              "stood still, the background holds still in the picture, so an object's speed across the picture is its speed "
+              f"against the background. That speed was taken for {st['rate']} of them."
+              + (f" On {st['disagree']}, the background was seen moving across the picture, so the given word was not used."
+                 if st["disagree"] else ""), ""]
+    L += ["## Rows that are not objects, and records with defects", ""]
     L += [f"The batch's table has {summ['objects'] + summ['rows_folded']} rows. {summ['rows_folded']} of them are the "
           f"same object as another row, followed onto its track, and are counted through that row. That leaves "
           f"{summ['objects']} objects.", "",
@@ -1134,7 +1230,8 @@ def markdown(result, summ, calib, chk, top=20, note=None):
         L.append(f"| {c} | " + " | ".join(cells) + " |")
     if chk:
         w = [x for x in chk if x["p_max"] is not None]
-        hit = [x for x in w if x["p_max"] <= 0.05]
+        hit = [x for x in w if x["p_max"] <= 0.05 and x.get("enough", True)]
+        alone = [x for x in w if x["p_max"] <= 0.05 and not x.get("enough", True)]
         names = SOURCE_WORDS
         L += ["", f"Known objects of other kinds were held against the same classes: {len(chk)} objects from "
               + " and ".join(names.get(x, x) for x in sorted({x['source'] for x in chk})) + f". {len(w)} had a p-value against at least one class, and "
@@ -1142,6 +1239,10 @@ def markdown(result, summ, calib, chk, top=20, note=None):
               "classes do not hold reaches the top of the list.", ""]
         for x in hit:
             L.append(f"- {x['cls']} ({x['source']}, {x['key']}): least unlike {x['nearest']}, p = {x['p_max']:.3f}")
+        if alone:
+            L += ([""] if hit else []) + [f"{len(alone)} more came out unlike the one class that could tell, at 0.05. One class "
+                                          "is too few to call them unlike every class:", ""]
+            L += [f"- {x['cls']} ({x['source']}, {x['key']}): unlike {x['nearest']} alone, p = {x['p_max']:.3f}" for x in alone]
     L += ["", "## The batch as a whole", ""]
     for a, v in summ["levels"].items():
         s = v["share"]
@@ -1149,6 +1250,11 @@ def markdown(result, summ, calib, chk, top=20, note=None):
                  + (f" ({_pct(s['share'])}; {_pct(s['lo'])} to {_pct(s['hi'])} when whole videos are drawn again at random)" if s.get("n") else "")
                  + f". Allowing for the number of objects tested, {len(v['bh'])} remain by the Benjamini-Hochberg rule. "
                  f"The Benjamini-Yekutieli rule allows for any dependence between the objects, and {len(v['by'])} remain by it.")
+    few = summ.get("too_few") or {}
+    if few.get("le_0.05"):
+        n_ = few["le_0.05"]
+        L.append(f"- {n_} more {'object is' if n_ == 1 else 'objects are'} unlike the one class that could tell, at 0.05. "
+                 "One class is too few to call an object unlike every class, so they are not counted here.")
     if summ.get("apart"):
         a, b = summ["apart"], summ["rest"]
         L += ["", f"Counted apart, the videos of the list given with `--apart` ({a['videos']} videos): {a['le_0.05']} of "
@@ -1200,6 +1306,9 @@ def main(argv=None):
                                                     "object named is set aside as a record, not an object, with the reason")
     ap.add_argument("--apart", metavar="TSV", help="videos to count apart in the summary (a list with a `file` column, such as a "
                                                    "held-out set)")
+    ap.add_argument("--still-camera", action="store_true",
+                    help="every camera of the batch stood still and did not turn (a fixed mount or a tripod), so an object's "
+                         "speed across the picture is its speed against the background")
     ap.add_argument("--top", type=int, default=20, metavar="N", help="objects on the page's list (default 20; the table has all)")
     ap.add_argument("--json", action="store_true", help="print one JSON object on stdout; everything else goes to stderr")
     args = ap.parse_args(argv)
@@ -1233,7 +1342,7 @@ def main(argv=None):
     good = usable(controls)
     classes = sorted({c["class"] for c in good if c["scored"]})
     edges = strata_edges([c for c in good if c["scored"]])
-    result = rank(recs, [c for c in good if c["scored"]], classes, edges)
+    result = rank(recs, [c for c in good if c["scored"]], classes, edges, still=args.still_camera)
     summ = summary(result, apart=read_apart(args.apart) if args.apart else None)
     calib = calibrate([c for c in good if c["scored"]], classes, edges) if classes else dict(own={}, cross={})
     chk = checks(controls, classes, edges) if classes else []
@@ -1256,7 +1365,8 @@ def main(argv=None):
     say(f"the list: {files[0]} (and rank.tsv, rank.json)")
     if args.json:
         live = sorted([o for o in result["objects"] if o.get("rank")], key=lambda o: o["rank"])
-        emit(envelope("rank", dict(batch=args.batch, controls=str(ctl_path or ""), records=args.records), None, files,
+        emit(envelope("rank", dict(batch=args.batch, controls=str(ctl_path or ""), records=args.records,
+                                   **({"still_camera": True} if args.still_camera else {})), None, files,
                       dict(summary=summ, calibration=cal, classes=classes, edges=edges,
                            top=[dict(rank=o["rank"], key=o["key"], video=o["video"], object=o["object"], p=o["p_max"],
                                      least_unlike=o["nearest"], measure=o["ps"][o["nearest"]].get("axis"),

@@ -15,8 +15,8 @@ the bar while it records has the oval that names the command, `capture`; the car
   choices are remembered, as is the folder, which is `recordings` in the storage folder until another is chosen.
 - Record runs `capture.record` in a thread. Its `tick` gives the time, the frames and the sound's loudest level twice a
   second, shown as a level meter; its warnings (the sound clipped, a long silence, little room on the disk) are shown
-  as they come. With a camera, the page shows what it sees a few times a second (`Plan.preview`, a third output of
-  the same ffmpeg; the file's frames are as without it). Stop sets the thread's `stop`; ffmpeg closes its file, and
+  as they come. With a camera, the page shows what it sees up to 30 times a second, about 0.1 s behind (`Plan.preview`,
+  a third output of the same ffmpeg; the file's frames are as without it). Stop sets the thread's `stop`; ffmpeg closes its file, and
   `capture.finish` makes the final file and its record.
 - Then the result, conclusion first, and the next step: Open the recording (a picture: as any video is opened) or
   Measure the sound (sound alone: `audio.measure`, then the window's page of the sound).
@@ -54,14 +54,14 @@ RATES = ("15", "24", "25", "30", "60")
 PLACES = (("", "Not said"), ("aircraft", "On an aircraft"), ("boat", "On a boat"), ("car", "In a car"),
           ("hand", "Held in the hand"))
 STEP_MS = 500                 # how often `tick` comes (capture.record's period), and the meter is redrawn
-PREVIEW_MS = 250              # how often the camera's picture is looked at
+PREVIEW_MS = 15               # how often the camera's picture is looked at for a new one (up to 30 a second come)
 # Where the camera's view is shown while it records. Not on Windows: there a file being read cannot always be replaced,
 # and ffmpeg failing to write one of its outputs (the view) can end the recording with it; a recording is worth more
 # than a view of it
 SHOWS_CAMERA = os.name == "posix"
 PREVIEW_WORDS = {1: "once", 2: "twice", 3: "three times", 4: "four times", 5: "five times"}.get(
     capture.PREVIEW_RATE, f"{capture.PREVIEW_RATE} times")
-LIVE = f"What the camera sees, {PREVIEW_WORDS} a second. The file keeps every frame as the camera sent it."
+LIVE = f"What the camera sees, up to {PREVIEW_WORDS} a second. The file keeps every frame as the camera sent it."
 LAST = "The last picture the camera gave before the recording stopped."
 
 
@@ -366,7 +366,7 @@ class RecordCard(QtWidgets.QFrame):
         self.after.hide()
         lay.addWidget(self.after)
 
-        self.timer = QtCore.QTimer(self)               # the camera's picture, looked at a few times a second
+        self.timer = QtCore.QTimer(self)               # the camera's picture, looked at for a new one
         self.timer.setInterval(PREVIEW_MS)
         self.timer.timeout.connect(self._look_at_picture)
         self.looked.connect(self._looked)
@@ -675,8 +675,9 @@ class RecordCard(QtWidgets.QFrame):
 
     def _look_at_picture(self):
         p = self.plan.preview if self.plan is not None else None
-        try:
-            at = p.stat().st_mtime_ns if p is not None else None
+        try:                                          # a new picture is a new file (renamed in) or a newer one
+            s = p.stat() if p is not None else None
+            at = (s.st_ino, s.st_mtime_ns, s.st_size) if s is not None else None
         except OSError:
             return
         if at is None or at == self._seen_at:

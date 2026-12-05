@@ -10,6 +10,11 @@ Drawn populations, no video (docs/method.md section 64):
 - **NO POWER is an answer** (E5): a class with fewer than 19 objects of the object's width, an object outside a class's
   range of contrast or frame rate, an object with no width, and a group get no p-value and a reason, never a number;
 - **missing is missing**: an axis the object lacks is not scored, and one too few of a class have is let go;
+- **a camera that stood still** (KA8, method section 142): given `--still-camera` (or the case's own word), a rate read in
+  the picture is the rate against the background, unless the pixels show the background moving; a planted speed is
+  then told apart, and without the word nothing is read or added;
+- **two classes to say "unlike every class"** (RK1, method section 142): one class alone that sets an object apart is
+  too few; the object keeps its p-value and is counted apart (a one-class table's class is enough);
 - **rows to objects**: a row on another's track is folded into it; the defects (no track, a failed stage, integrity's
   failure, the overlay, a blend, a scene feature, a track not held on its spot, held pictures) each fire on their own
   drawn record and not on a clean one, and a defect is never ranked;
@@ -42,6 +47,11 @@ def check(cond, label, detail=""):
     if not cond:
         FAIL.append(label)
     return cond
+
+
+def _g(x):
+    """A number for a check's detail, or "none": a missing value fails its check, never the suite."""
+    return "none" if x is None else f"{x:.3g}"
 
 
 def band(n, a, z=3.5):
@@ -195,6 +205,113 @@ def test_calibration_held_out():
     check(x["le_0.05"] > 0.8, "and drawn classes that differ are told apart", f"{x['le_0.05']:.2f} of alpha unlike beta at 0.05")
 
 
+def _as_held(rng, cls="alpha", unit="v1", rate_is=rank.AS_HELD, still_again=1.0, why=None, **kw):
+    """A drawn record of a camera whose picture behind held still (the layers step's NO POWER says so): its batch row
+    gives the rate in the picture, as the camera held it (or across the picture), not against the background."""
+    r = drawn_record(rng, cls=cls, unit=unit, **kw)
+    r["row"]["rate_is"] = rate_is
+    r["layers"]["held"] = dict(share_of_pairs=1.0, still_again_share=still_again)
+    r["no_power"] = {"layers": [["layers", why or "the scene is held still on screen even over 30 frames in 100% of pairs: a "
+                                               "background rate there is an upper limit, not a measurement"]]}
+    return r
+
+
+def test_still_camera():
+    """KA8 (method section 142): where the camera is known to have stood still (`--still-camera`), the rate in the picture
+    is the rate against the background, unless the pixels show the background moving."""
+    rng = np.random.default_rng(42)
+    r = _as_held(rng)
+    rate, size = r["row"]["rate_px_per_s"], r["flicker"]["extent"]
+    a0, a1 = rank.axes_of(r), rank.axes_of(r, still=True)
+    check(all(a0[k] is None for k in ("rate_scene", "rate_scene_w", "speed_spread")),
+          "with no word, a rate read as the camera held the picture is not a rate against the background (missing)")
+    check(a1["rate_scene"] == rate and abs(a1["rate_scene_w"] - rate / size) < 1e-12 and a1["speed_spread"] is not None,
+          "given that the camera stood still, it is: the rate, the rate in widths a second and its spread are read",
+          f"{_g(a1['rate_scene_w'])} widths a second")
+    check(all(a0[k] == a1[k] for k in rank.AXIS if k not in ("rate_scene", "rate_scene_w", "speed_spread")),
+          "and no other axis moves")
+    x = _as_held(rng, rate_is=rank.ACROSS)
+    check(rank.axes_of(x, still=True)["rate_scene_w"] is not None and rank.axes_of(x)["rate_scene_w"] is None,
+          "a rate across the picture, where the layers step gave none, is taken too")
+    u = _as_held(rng, why="the templates found no motion of the scene even over 30 frames in 96% of pairs, but the scene moved "
+                          "under a pattern fixed on the sensor: whole blocks of frames read it at about 25 px a frame")
+    m = _as_held(rng, still_again=0.3)
+    check(rank.axes_of(u, still=True)["rate_scene_w"] is None and rank.still_camera(u, True) is False,
+          "where whole blocks of frames read the background moving, the word is not taken")
+    check(rank.axes_of(m, still=True)["rate_scene_w"] is None and rank.still_camera(m, True) is False,
+          "nor where the background moved in most frame pairs")
+    b = drawn_record(rng)
+    check(rank.axes_of(b, still=True) == rank.axes_of(b),
+          "a rate already against the background is the same with or without the word")
+    check(rank.still_camera(r) is None and rank.still_camera(r, True) is True, "no word is no word; a word the pixels allow holds")
+    own = _as_held(rng)
+    own["kinematics"].update(rank.still_of_case({"still_camera": dict(given=True, moving=False)}))
+    vs = _as_held(rng)
+    vs["kinematics"].update(rank.still_of_case({"still_camera": dict(given=True, moving=True, contradicts=True)}))
+    check(rank.axes_of(own)["rate_scene_w"] is not None and rank.axes_of(vs, still=True)["rate_scene_w"] is None,
+          "a case's own --still-camera counts as the word, and where its stage found the pixels disagree, not even "
+          "rank's --still-camera takes it")
+    check(rank.still_of_case({}) == {} and rank.still_of_case({"still_camera": None}) == {},
+          "a case with no word keeps no key, so a record read before KA8 reads as it did")
+    # planted: a class of still cameras, and an object of it ten times as fast in its own widths a second
+    ctl = []
+    for i in range(60):
+        c = _as_held(rng, unit=f"c{i // 3}", k=i % 3 + 1)
+        ctl.append(dict(source="drawn", **{"class": "alpha"}, scored=True, video=f"c{i // 3}", key=rank.key_of(c), truth="",
+                        on=0, shared=0, defect="", axes=rank.axes_of(c, still=True)))
+    fast = _as_held(rng, unit="fast")
+    fast["row"]["rate_px_per_s"] *= 10
+    fast["layers"]["all"] = {k: v * 10 for k, v in fast["layers"]["all"].items()}
+    edges = rank.strata_edges(ctl)
+    p_word = rank.pvalues(rank.axes_of(fast, still=True), ctl, ["alpha"], edges)["alpha"]
+    p_none = rank.pvalues(rank.axes_of(fast), ctl, ["alpha"], edges)["alpha"]
+    check(p_word.get("p") is not None and p_word["p"] <= 0.05 and p_word["axis"] == "rate_scene_w" and p_word["z"] > 0,
+          "an object of a still camera ten times as fast as the class, in its own widths, is unlike it, by that speed",
+          f"p {_g(p_word.get('p'))} ({p_word.get('axis')})")
+    check(p_none.get("p") is not None and p_none["p"] > 0.05 and "rate_scene_w" not in p_none["axes"],
+          "without the word its speed is not read, and it is not told apart", f"p {_g(p_none.get('p'))}")
+
+
+def _object(key, video, ps):
+    """A ranked object as `rank.rank` leaves it, with these p-values (None: the class could not tell)."""
+    o = dict(key=key, video=video, kind="single", defects=[], also=[], stratum=0, release="01", grade="Low",
+             ps={c: dict(p=p, score=1.0) if p is not None else dict(p=None, why="too few") for c, p in ps.items()})
+    o["p_max"], o["nearest"], o["classes_with_power"] = rank.least_unlike(o["ps"])
+    return o
+
+
+def test_two_classes_to_say_unlike_every_class():
+    """RK1 (method section 142): "unlike every class" needs two classes that could tell, or every class of a table with
+    fewer; an object that one class alone sets apart keeps its place and its p-value, and is counted apart."""
+    check(not rank.enough(1, 4) and rank.enough(2, 4) and rank.enough(1, 1) and not rank.enough(0, 1),
+          "two of four classes are enough, one is not; the one class of a one-class table is")
+    cls = ["a", "b", "c", "d"]
+    objs = [_object("one#1", "v1", dict(a=0.02, b=None, c=None, d=None)),      # one class alone, under 0.05
+            _object("two#1", "v2", dict(a=0.02, b=0.04, c=None, d=None)),      # two classes, both under 0.05
+            _object("mix#1", "v3", dict(a=0.02, b=0.30, c=None, d=None))]      # two classes, one of them not
+    objs += [_object(f"o{i}#1", f"w{i}", dict(a=0.5, b=0.6, c=None, d=None)) for i in range(20)]
+    s = rank.summary(dict(objects=objs, classes=cls, edges=[]))
+    lv = s["levels"]["0.05"]
+    check(lv["raw"] == 1 and s["ranked"] == 23, "of three objects under 0.05 against some class, only the one two classes "
+          "set apart is unlike every class; all three keep their p-value", f"{lv['raw']} of {s['ranked']}")
+    check(s["too_few"] == {"n": 1, "le_0.05": 1, "le_0.10": 1} and "one#1" not in lv["bh"] and "one#1" not in lv["by"],
+          "the object one class alone sets apart is counted apart, and never by Benjamini-Hochberg or -Yekutieli", str(s["too_few"]))
+    check(s["by_stratum"]["0"]["le05"] == 1 and s["by_grade"]["Low"]["le05"] == 1, "the counts by contrast and by grade follow")
+    one = [_object(f"k{i}#1", f"u{i}", dict(aircraft=p)) for i, p in enumerate([0.01] + [0.5] * 19)]
+    s1 = rank.summary(dict(objects=one, classes=["aircraft"], edges=[]))
+    check(s1["levels"]["0.05"]["raw"] == 1 and s1["too_few"]["n"] == 0, "against a one-class table (KA7's), its one class is enough")
+    chk = [dict(key="ball#1", source="aaro", cls="balloon", video="x", p_max=0.026, nearest="a", classes_with_power=1,
+                enough=rank.enough(1, 4), ps={}),
+           dict(key="kite#1", source="aaro", cls="kite", video="y", p_max=0.03, nearest="b", classes_with_power=2,
+                enough=rank.enough(2, 4), ps={})]
+    md = rank.markdown(dict(objects=objs, classes=cls, edges=[]), s, dict(own={}, cross={}), chk)
+    check("only where at least 2 classes could tell" in md and "1 more object is unlike the one class that could tell" in md
+          and "1 of them came out unlike every class" in md and "unlike a alone, p = 0.026" in md,
+          "the page says the rule, counts the object apart, and lists a known object one class alone set apart")
+    md1 = rank.markdown(dict(objects=one, classes=["aircraft"], edges=[]), s1, dict(own={}, cross={}), [])
+    check("classes could tell" not in md1 and "one class that could tell" not in md1, "and says nothing of it for a one-class table")
+
+
 def test_objects_and_defects():
     rng = np.random.default_rng(16)
     a = drawn_record(rng, unit="v1", k=1)
@@ -339,6 +456,41 @@ def test_the_command(tmp):
     md = files[0].read_text(encoding="utf-8")
     check("can't tell" in md and "Benjamini-Hochberg" in md, "the page says what could not tell, and the correction for many objects")
     check(all(w in rank.RULE_WORDS for w in rank.RULES), "every rule has its words for the page")
+
+
+def test_the_command_still(tmp):
+    """`mcdonald rank --still-camera` (KA8): the batch's rates in the picture taken as rates against the background, the
+    page saying so; without it, a batch of the same records ranks as it did, no key added."""
+    import contextlib
+    import io
+    rng = np.random.default_rng(19)
+    ctl = []
+    for i in range(60):
+        c = _as_held(rng, unit=f"c{i // 3}", k=i % 3 + 1)
+        ctl.append(dict(source="drawn", **{"class": "alpha"}, scored=True, video=f"c{i // 3}", key=rank.key_of(c), truth="",
+                        on=0, shared=0, defect="", axes=rank.axes_of(c, still=True)))
+    rank.write_controls(tmp / "ctl.tsv", ctl)
+    recs = [_as_held(rng, unit=f"v{i}") for i in range(6)]
+    recs.append(_as_held(rng, unit="vm", still_again=0.2))
+    rank.write_json(tmp / "rec.json.gz", dict(head={}, records=recs))
+    out = {}
+    for name, extra in (("word", ["--still-camera"]), ("none", [])):
+        with contextlib.redirect_stdout(io.StringIO()):
+            rank.main(["--records", str(tmp / "rec.json.gz"), "--controls", str(tmp / "ctl.tsv"), "--out", str(tmp / name)] + extra)
+        out[name] = (json.loads((tmp / name / "rank.json").read_text()), (tmp / name / "rank.md").read_text())
+    js, md = out["word"]
+    st = js["summary"].get("still") or {}
+    check(st == dict(given=7, rate=6, disagree=1), "the summary counts the objects given the word, those whose speed it gave, "
+          "and those where the pixels disagreed", str(st))
+    check("It was given that the cameras stood still (--still-camera) for 7 of the objects" in md
+          and "On 1, the background was seen moving" in md, "and the page says so")
+    o = next(x for x in js["objects"] if x["key"] == "v0#1")
+    check(o["still"] is True and o["rate_from_still"] and o["axes"]["rate_scene_w"] is not None,
+          "an object's own entry says the word held and gave its speed")
+    js0, md0 = out["none"]
+    check("still" not in js0["summary"] and not any("still" in x for x in js0["objects"]) and "--still-camera" not in md0
+          and all(x["axes"]["rate_scene_w"] is None for x in js0["objects"]),
+          "without the word, nothing is added and no speed in the picture is read")
 
 
 def main():

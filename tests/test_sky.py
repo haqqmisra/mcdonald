@@ -459,11 +459,12 @@ def test_the_plate_solve_refuses():
 
 
 def drawn_clip(n=75, fps=25.0, W=640, H=360, fov=40.0, ra=150.0, dec=13.0, pan=(3.0, 1.0), roll=(10.0, 12.0),
-               mover=(1.5, 60.0), start=(147.0, 18.0), vlim=4.5, extra_radec=None, seed=11):
+               mover=(1.5, 60.0), start=(147.0, 18.0), vlim=4.5, extra_radec=None, seed=11, shake=0.0):
     """A camera turning across the real sky (its axis carried pan[0] degrees east and pan[1] north over the clip, its
     roll from roll[0] to roll[1]), a mover crossing it at mover[0] degrees a second toward mover[1] degrees from
     north through east from `start` (RA, Dec): (clip with grey(n), the mover's picture places, its sky places, the
-    poses). `extra_radec`: a bright point fixed on the sky (a planet)."""
+    poses). `extra_radec`: a bright point fixed on the sky (a planet). `shake`: a hand that shakes the axis by up to
+    this many degrees, at 1.3 Hz east and 2.1 Hz north (as `test_stars.draw` shakes its picture)."""
     from test_stars import Frames
     frames, truth, sky_truth, poses = {}, {}, {}, {}
     rate, pa = mover
@@ -475,7 +476,8 @@ def drawn_clip(n=75, fps=25.0, W=640, H=360, fov=40.0, ra=150.0, dec=13.0, pan=(
     for k in range(n):
         t = k / fps
         u = k / (n - 1)
-        c = sky.unit(np.array([ra + pan[0] * u / math.cos(math.radians(dec))]), np.array([dec + pan[1] * u]))[0]
+        hx, hy = shake * math.sin(2 * math.pi * 1.3 * t), 0.6 * shake * math.sin(2 * math.pi * 2.1 * t + 1)
+        c = sky.unit(np.array([ra + (pan[0] * u + hx) / math.cos(math.radians(dec))]), np.array([dec + pan[1] * u + hy]))[0]
         rr, dd = sky.radec(c)
         pose = pose_for(float(rr), float(dd), roll[0] + (roll[1] - roll[0]) * u, fov, W, H)
         ang = math.radians(rate * t)
@@ -491,6 +493,65 @@ def drawn_clip(n=75, fps=25.0, W=640, H=360, fov=40.0, ra=150.0, dec=13.0, pan=(
         sky_truth[k + 1] = m
         poses[k + 1] = pose
     return Frames(frames, fps), truth, sky_truth, poses
+
+
+def drawn_pan(pan, k1=0.0, fov=50.0, W=640, H=360, n=100, fps=25.0, vlim=5.0, seed=1):
+    """A camera panning `pan` degrees across the real sky at an even rate (toward a random heading, from a random
+    place; its roll turning 1 degree), through a lens with the radial term k1, fov degrees across, a mover crossing
+    at 1.5 degrees a second through the pan's middle: (clip, the mover's picture places, the focal length drawn)."""
+    from test_stars import Frames
+    rng = np.random.default_rng(seed)
+    ra, dec = float(rng.uniform(0, 360)), float(rng.uniform(-30, 50))
+    roll0, hd, pa = (float(x) for x in rng.uniform(0, 360, 3))
+    a0 = sky.unit(np.array([ra]), np.array([dec]))[0]
+    e = np.cross([0.0, 0.0, 1.0], a0)
+    e /= np.linalg.norm(e)
+    nn = np.cross(a0, e)
+    dpan = math.cos(math.radians(hd)) * nn + math.sin(math.radians(hd)) * e
+    dm = math.cos(math.radians(pa)) * nn + math.sin(math.radians(pa)) * e
+    frames, truth, pose = {}, {}, None
+    for k in range(n):
+        th = math.radians(pan * (k / (n - 1) - 0.5))
+        rr, dd = sky.radec(math.cos(th) * a0 + math.sin(th) * dpan)
+        pose = pose_for(float(rr), float(dd), roll0 + k / (n - 1), fov, W, H, k1)
+        ang = math.radians(1.5 * (k - 0.5 * n) / fps)
+        zm, _ = pose.pixel((math.cos(ang) * a0 + math.sin(ang) * dm)[None])
+        frames[k + 1], _ = render(pose, vlim, seed=seed * 1000 + k, extra=[(zm[0].real, zm[0].imag, 200.0)])
+        truth[k + 1] = (float(zm[0].real), float(zm[0].imag))
+    return Frames(frames, fps), truth, pose.f
+
+
+def test_a_long_pan_turns_on_the_sphere():
+    """AM26 (method section 144): a camera panning 20 degrees across the real sky, 50 degrees across (f 686.2 px a
+    radian), drawn with no lens term and then with k1 0.03. The camera's turn on the sphere is fitted in place of the
+    frames' shifts, turns and zooms: f comes back within 0.3 % and four of its stated errors, the lens's term within
+    0.006 of the drawn one (none kept where none is drawn), the stars' own drift under 0.05 pixels a second, the mover
+    at 1.5 degrees a second within 0.01 on the turn's plane at that f -- which is said, not used as k (on clip B it
+    fell 10 % short of the named stars' k). With the turn taken out (`field(turn=False)`:
+    the shifts, turns and zooms alone, as before) the pan with no lens keeps a lens term never drawn, k1 under -0.05,
+    and the stars drift ten times as much."""
+    print("\nsky: a long pan turns on the sphere (AM26)")
+    for k1 in (0.0, 0.03):
+        clip, truth, f_true = drawn_pan(20.0, k1=k1, seed=2)
+        f = stars.measure(clip, track={n: z for n, z in truth.items() if 0 < z[0] < clip.W and 0 < z[1] < clip.H})
+        tf, o = f.fields.get("turn_fit") or {}, f.fields.get("object") or {}
+        if not check(tf.get("used"), f"k1 {k1:g}: the turn on the sphere is fitted and used", str(tf)):
+            continue
+        df = tf["f_px"] / f_true - 1
+        check(abs(df) < 0.003 and abs(df) <= 4 * tf["f_err_rel"] and abs(f.fields["lens_k1"] - k1) < 0.006
+              and f.fields["stars_median_px_s"] < 0.05,
+              f"k1 {k1:g}: f as drawn, the lens's term as drawn, the stars still against each other",
+              f"f {tf['f_px']:.2f} against {f_true:.2f} ({100 * df:+.3f} %, stated {100 * tf['f_err_rel']:.3f} %); "
+              f"k1 {f.fields['lens_k1']:+.4f}; drift {f.fields['stars_median_px_s']:.3f} px/s")
+        rate = math.degrees(o["rate_px_s"] / tf["f_px"]) if o.get("rate_px_s") is not None else None
+        check(rate is not None and abs(rate - 1.5) < 0.01 and f.fields["k_px_per_rad"] is None and o.get("rate_deg_s") is None,
+              f"k1 {k1:g}: the mover at 1.5 degrees a second on the turn's plane at its f; that f is said, not used as k",
+              f"{rate} deg/s; k {f.fields['k_px_per_rad']}")
+        if k1 == 0.0:
+            plain = stars.field(clip, turn=False)
+            check(plain.rot is None and plain.k1 < -0.05 and stars.drift(plain) > 10 * f.fields["stars_median_px_s"],
+                  "the turn taken out: the shifts, turns and zooms keep a lens term never drawn, and the stars drift ten "
+                  "times as much", f"k1 {plain.k1:+.4f}, drift {stars.drift(plain):.3f} px/s")
 
 
 def test_stars_with_the_plate_solve():

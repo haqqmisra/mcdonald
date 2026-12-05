@@ -39,7 +39,7 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   `stars` and a blind plate solve, `sky`, satellites, the object as its own template, the zoom's scale, the hand-held
   guard); `mcdonald audio` for its methods paper; and decision 14's file of open questions,
   [docs/open-questions.md](docs/open-questions.md), whose answers set what 0.6.0 had to meet.
-- **In 0.6.1 (2026-12-04):** two new commands, each with a page in the window: `mcdonald capture` records a camera
+- **In 0.6.1 (2026-12-05):** two new commands, each with a page in the window: `mcdonald capture` records a camera
   and a microphone into a file to measure, with a record of how it was made, and `mcdonald redact` hides part of a
   video for release with only the change a redaction needs, and checks the copy. Also the audio paper's code of
   record (a quiet recording read raised for speech) and `versions` telling a converted frame rate from a relabelled one.
