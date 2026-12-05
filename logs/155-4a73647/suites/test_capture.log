@@ -1,0 +1,112 @@
+
+the device lists, from what ffmpeg prints
+  PASS  Video4Linux: compressed and raw formats with their sizes, a name with colons in it (YUYV 4:2:2) read whole  {'mjpeg': (True, ['640x480', '1280x720', '1920x1080', '3264x2448']), 'yuyv422': (False, ['640x480', '800x600', '1920x1080'])}
+  PASS  a node that is no camera (a UVC camera's metadata) has no formats
+  PASS  PulseAudio: every source, the default starred  [('alsa_input.usb-IPEVO_V4K-02.mono-fallback', 'IPEVO V4K Mono', False), ('alsa_output.usb-Schiit_Modi_5-00.analog-stereo.monitor', 'Monitor of Modi 5 Analog Stereo', False), ('alsa_input.usb-Shure_MVX2U-01.mono-fallback', 'Shure MVX2U GEN 2 Mono', True)]
+  PASS  AVFoundation: cameras and microphones by number, the screens left out  [Source(kind='video', via='avfoundation', name='0', label='FaceTime HD Camera', default=False, plays=False, formats=None), Source(kind='audio', via='avfoundation', name='0', label='MacBook Pro Microphone', default=False, plays=False, formats=None), Source(kind='audio', via='avfoundation', name='1', label='Shure MVX2U GEN 2', default=False, plays=False, formats=None)]
+  PASS  DirectShow as ffmpeg 5 on prints it: each device with its kind, the alternative names left out  [Source(kind='video', via='dshow', name='Integrated Camera', label='Integrated Camera', default=False, plays=False, formats=None), Source(kind='audio', via='dshow', name='Microphone Array (Realtek(R) Audio)', label='Microphone Array (Realtek(R) Audio)', default=False, plays=False, formats=None)]
+  PASS  DirectShow as ffmpeg 4 prints it: under its headings  [Source(kind='video', via='dshow', name='USB2.0 HD UVC WebCam', label='USB2.0 HD UVC WebCam', default=False, plays=False, formats=None), Source(kind='audio', via='dshow', name='Microphone (Realtek High Definition Audio)', label='Microphone (Realtek High Definition Audio)', default=False, plays=False, formats=None)]
+
+choosing a device
+  PASS  the microphones numbered before what the computer plays  ['IPEVO V4K Mono', 'Shure MVX2U GEN 2 Mono', 'Monitor of Modi 5']
+  PASS  by its number in the list
+  PASS  `default`: the one the system marks
+  PASS  by part of its name, any case
+  PASS  `test`: ffmpeg's test tone and pattern
+  PASS  'mono' refused, with why  2 microphones are named like 'mono': give its number from `mcdonald capture --list`
+  PASS  '9' refused, with why  there is no microphone 9: the list has 3 (`mcdonald capture --list`)
+  PASS  'zoom' refused, with why  no microphone is named like 'zoom' (`mcdonald capture --list` shows them, numbered)
+  PASS  no camera at all: said so, and the test pattern offered  no camera was found on this computer (`mcdonald capture --list` says what ffmpeg sees); `-
+  PASS  the list as a person reads it  Cameras: |    1  IPEVO V4K   (/dev/video0, sends compressed frames, kept as sent) |    2  Raw Cam   (/dev/video2) | Microphones: |    1  IPEVO V4K Mono |    2  Shure MVX2U GEN 2 Mono   (the default) |
+
+the plan: the file and the ffmpeg command
+  PASS  a picture: capture-<UTC time>.mkv, recorded into its .part.mkv  capture-20261202-183012Z.mkv
+  PASS  sound alone, into a folder: .flac  /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/capture-20261202-183012Z.flac
+  PASS  a name with no ending gets one
+  PASS  refused with why: .mkv  a recording with a picture is saved as .mkv, not .flac
+  PASS  refused with why: say what  say what to record: --video, --audio or both
+  PASS  refused with why: WIDTHxHEIGHT  --size: give it as WIDTHxHEIGHT, such as 1920x1080, not '1920'
+  PASS  refused with why: frames a second  --rate: give frames a second, such as 30 or 30000/1001, not 'fast'
+  PASS  refused with why: above zero  --seconds: give a time above zero
+  PASS  a camera that sends Motion JPEG: asked for it at 1920x1080 on this computer's clock, and its frames copied  the camera's own frames, as it sent them (mjpeg)
+  PASS  PulseAudio asked for 48,000 a second and two channels; the times kept; FLAC to the file, 16-bit to the levels
+  PASS  every frame kept at its own time (-fps_mode passthrough)
+  PASS  raw frames: encoded once  raw frames, encoded once (H.264 at CRF 12, near lossless)
+  PASS  a Mac: camera and microphone as one input, at 30 a second  -f avfoundation -framerate 30 -i 0:1
+  PASS  Windows: camera and microphone as one DirectShow input  video=Integrated Camera:audio=Microphone (Realtek)
+  PASS  an ffmpeg that refuses -thread_queue_size before an input (9.1) is not given it, on any input  -f avfoundation -framerate 30 -i 0:1
+  PASS  a Mac's camera with the test tone: refused, with why  on a Mac a camera and a microphone are recorded together, or the test sources al
+
+a recording of the test pattern and tone, in time
+  PASS  the final file written, the part file and its note gone
+  PASS  it records in time, not as fast as ffmpeg can draw  5.9 s for 3 s
+  PASS  90 frames or so, steps of 33 ms, none lost  92 frames, step 33.0 ms
+  PASS  --seconds 3: three seconds kept  3.066 s
+  PASS  the test tone's two equal channels kept as one, and said so  its two channels were the same in every sample, one microphone's sound copied by the computer, so one is kept
+  PASS  the record's SHA-256 and size are the file's
+  PASS  the record beside the file: its hash, the notes, the commands
+  PASS  the start by this computer's clock, within seconds of when it was asked  2026-12-05T03:32:34.967Z
+  PASS  the levels and the frames given twice a second while it records; nothing to warn of  9 ticks, last {'elapsed': 4.547656059265137, 'frames': 152, 'peak_db': np.float64(-21.001076593865612), 'mean_db': np.float64(-24.06020819795531), 'clipped': 0, 'quiet_s': 0.0, 'warnings': []}
+  PASS  the package reads it as 30 frames a second on an even clock  even
+  PASS  `audio` decodes its sound: the tone at 440 Hz  440.0 Hz
+  PASS  the record in sentences  Recorded 3.1 s to both.mkv (0.7 MB). | Picture: 92 frames of 640 by 360 from ffmpeg's test pattern, 30.003 a second; raw frames, encoded once (H.264 at CRF 12, near lossless). The commonest step betwe
+  PASS  the next command named, with the platform
+
+sound alone, stopped from another thread
+  PASS  while it records, the note beside the part file already names the devices and the command (for --finish after a cut)  {'audio': {'label': "ffmpeg's test tone (440 Hz in faint noise)", 'via': 'lavfi', 'name': 'sine'}}
+  PASS  sound alone: a FLAC file, no picture
+  PASS  one channel asked, one kept, nothing to say of it  None
+  PASS  stopped when asked, its file closed  2.88 s, asked
+
+the window's view of the camera while it records (`Plan.preview`)
+  PASS  asked for, a third output after the command line's own, its frames thinned and small; not asked, none   -map 0:v:0 -vf fps=4,scale=w='min(640,iw)':h=-2 -q:v 5 -update 1 -atomic_writing 1 -f ima
+  PASS  sound alone: no picture to show
+  PASS  while it records, a picture of what the camera sees, a JPEG whole each time it is read, 640 wide  10 reads, 640 wide
+  PASS  and the file's frames as without it: 90 or so in 3 s, none lost  92 frames, 3.066 s
+
+a microphone that is not there now
+  PASS  a PulseAudio source no longer listed is refused before ffmpeg starts (PulseAudio would record another one under its name), and nothing is written  the microphone A USB microphone is not there now (in.gone): was it unplugged? `mcdonald ca
+  PASS  the test tone is never asked after
+
+the command
+  PASS  --list --json: the sources as fields  ne found
+Microphones:
+   1  Null Audio Device  [uid:NullAudioDevice_UID]
+   2  Apple Virtual Sound Device  [uid:AVIODevice]
+  test  ffmpeg's own test pattern and test tone, for a check with no device
+
+  PASS  --json: the files and the record as fields, with what was said  exit 0; n.
+next: mcdonald look /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/cli.mkv
+next: mcdonald audio /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/cli.mkv
+
+  PASS  a file that is there is not written over  t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/cli.mkv is already there: give another name with --save, or move it
+
+  PASS  a picture into .flac: refused as a usage error  mcdonald: a recording with a picture is saved as .mkv, not .flac
+
+  PASS  --finish on a file that is not there  mcdonald: /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/none.part.mkv is not there
+
+  PASS  a command, its name no wider than the window's oval
+
+the second pass: a recording cut off, finished afterwards
+  PASS  times from zero, the sound's quarter second after the picture kept  {'video': 0.0, 'audio': 0.25}
+  PASS  the gap in the record  0.25
+  PASS  a silent second channel left out, the first kept to the bit  its second channel was zero in every sample, so the first alone is kept
+  PASS  the start from the devices' own times; how it stopped not known  2025-12-02T18:26:40.000Z
+  PASS  the picture copied, every frame  90
+  PASS  two equal channels kept as one, to the bit, at the rate recorded  its two channels were the same in every sample, one microphone's sound copied by the computer, so one is kept
+  PASS  two different channels both kept, to the bit
+
+what is said of a poor recording
+  PASS  a clipped sound: its samples at full scale counted, and said  ['77,400 samples at full scale: the sound was clipped there']
+  PASS  a silent one: said to be silence throughout  ['the sound is silence throughout: the microphone was muted, or the wrong one']
+  PASS  six frames lost: one step of 233 ms, said  1 gaps, longest 233.0 ms
+  PASS  a camera that went from 7.5 to 15 frames a second: two stretches, said, and no frame called lost  0 gaps, rates [[0.13, 2.53, 7.5], [2.53, 5.93, 15.0]]
+  PASS  two clocks far apart: both starts at zero, and said  {'video': 0.0, 'audio': 0.0}
+  PASS  and no start time claimed: neither clock was this computer's when asked  None
+  PASS  the picture on time since boot and the sound on the clock: all the sound kept, the starts lined up, said  240640 samples, 5.013 s
+  PASS  both on time since boot: one clock, the gap kept, and the start in UTC from the clock's reading when it began  2025-12-02T18:26:41.000Z; the devices' own times, on this computer's time since it started, set against its clock when the recording began
+  PASS  a camera that slowed to 7.5 frames a second: said, with the likely cause  ["the camera gave 7.5 frames a second: in dim light many cameras lengthen each exposure and slow down. More light, or th
+  PASS  and against a rate that was asked for
+  PASS  a part file already finished is not there to finish again  /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/mcd-capture-s5fc8hup/clocks.par
+
+all passed
