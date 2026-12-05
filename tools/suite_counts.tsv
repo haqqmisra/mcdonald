@@ -35,6 +35,8 @@
 # the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
 # test_gui 989 with WG4 (s062-wg1, 2026-12-05): a play stopped behind a shim ends at once (+1); arthur job 84642 on
 # e52b427, 989 PASS and 1 SKIP; test_reduction 809 there.
+# test_redact 127 and test_capture 81 (s062-wg5, 2026-12-05, WG5): redact's and capture's stops behind a shim (+1, +2;
+# measured through srun on arthur). test_capture was 79 since 865e42c (0.6.1's 1b58f4b records it; not merged here).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -42,7 +44,7 @@ test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
 test_camera	175	0
-test_capture	78	0
+test_capture	81	0
 test_cli	184	0
 test_controls	204	0
 test_drift	387	0
@@ -59,7 +61,7 @@ test_phone	62	0
 test_plant	83	0
 test_published	32	0
 test_rank	65	0
-test_redact	126	0
+test_redact	127	0
 test_reduction	809	0
 test_satellites	128	0
 test_share	32	0

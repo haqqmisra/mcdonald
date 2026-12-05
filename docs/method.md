@@ -18059,7 +18059,7 @@ this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record wi
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
 
-## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `speaker.Speaker.stop`; IDEAS.md WG1-WG7; added 2026-12-04, the sound 2026-12-05)
+## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `speaker.Speaker.stop`, `redact._watched`, `capture.record`, `capture._run`; IDEAS.md WG1-WG7; added 2026-12-04, the sound, redact and capture 2026-12-05)
 
 **What was seen.** On GitHub's Windows runner, File -> Open while a video's 600 frames were being saved stopped the
 saving too late: all 600 were on disk when the wait was over (runs 135 and 138, 0.6.0's candidates). At 0.5.10 and
@@ -18147,3 +18147,29 @@ it fails without the fix on Windows only, where the fix acts.
 - test_gui (`test_sound_outputs_and_graphics_cards`, +1): `Speaker` playing a stand-in player behind a shim (on Windows
   one that starts it as a child, elsewhere one that `exec`s it), which writes a line every 20 ms: the stop back within
   3 s, and the count of lines the same 0.1 s and 1.1 s after it.
+
+**Redact and capture (WG5, 2026-12-05).** The same pattern was in `mcdonald redact` and `mcdonald capture`, and they
+use `end` too.
+- `redact._watched` (drawbox's one pass, and the viewing copy) killed ffmpeg at a stop and then read its stderr to the
+  end. Behind a shim that was the real ffmpeg's whole encode, with the part file held open meanwhile. It now ends
+  ffmpeg with `end(p, hard=True)` and waits for its output to close for `ENDED_WITHIN` at most, as `_ffmpeg` does.
+- The pipe's decoder and encoder and the check's two decoders are ended the same way. They had ended anyway once their
+  pipes closed.
+- `capture.record` asks ffmpeg to stop with a "q" on its stdin, which reaches the real ffmpeg through the shim. Where
+  ffmpeg has not closed its file `STOP_WAIT_S` (15 s) later, it was given `terminate`, and `kill` once more. Behind a
+  shim those ended the shim alone, and the real ffmpeg went on recording from the device with no end. Both are now
+  `end`.
+- `capture._run`, which reads the device lists, has a time limit of 20 s. subprocess.run's timeout ends the program
+  alone, and on Windows it then waits for its output to close with no limit. `_run` now ends the program with `end`
+  and waits `ENDED_WITHIN` at most.
+- The files and the record are unchanged, as before: the changed lines run only on a stop, a time limit or an error.
+
+What holds it:
+- test_redact (+1, inside its test of the window's Cancel): `_watched` stopped behind the same shim, ffmpeg drawing
+  20 s of frames at their own pace. It is back within 3 s, and no frame is written afterwards.
+- test_capture (`test_a_stop_ffmpeg_does_not_hear`, +2): a recording of the test pattern behind the shim, with
+  `-nostdin` so that ffmpeg does not hear the "q" and `STOP_WAIT_S` set to 1 s. It is back within 10 s of the stop, and
+  no file grows afterwards. Then `_run` with a 2-s limit on 20 s of paced frames: back within 5 s, nothing written
+  afterwards.
+- On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
+  Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
