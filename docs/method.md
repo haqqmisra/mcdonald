@@ -18315,6 +18315,10 @@ open (job 85343). With mark_qt.py as at ed86d98 all three fail: the PermissionEr
 asked at once with the strip open and its thread still running (85344). With only the wait taken out the first fails
 (85347); with only `remove_folder` taken out the second and third fail (85348). test_gui 994 with the driver's tooltip
 check (990 before; job 85349).
+On the Windows runner (PySide6 6.12.1), a build cut to this (run 171, fea47ee): the driver with mark_qt.py as at
+ed86d98 failed all three, with the PermissionError out of `close()` and `unload()`; with the fix all three passed, and
+test_gui passed three times over, 888 checks each (884 before, run 165). The whole Windows run on the branch's code
+(run 172, 68891cd) and the Mac's (run 173, fc722b5) passed every suite: test_gui 888 and 939 checks.
 
 ## 140. The cell: an object's size, contrast and frame rate, and how many PURSUE objects each holds (`cells.axes_of`, `cells.cell_of`, `cells.cell_said`; IDEAS.md E13, CE1, CE2; added 2026-12-04)
 
