@@ -442,9 +442,9 @@ def test_the_windows_view_of_the_camera():
     steps = sorted(b - a for a, b in zip(new, new[1:]))
     rate = (len(new) - 1) / (new[-1] - new[0]) if len(new) > 2 else 0.0
     # What a reader sees depends on the computer's timers too. Where they wake a 3-ms look within 6 ms (arthur: 3.1 ms,
-    # loaded or not), the pattern's frames come evenly and nearly every one is seen. Where they wake it 15-37 ms late (a
+    # loaded or not), the pattern's frames come evenly and nearly every one is seen. Where they wake it 12-37 ms late (a
     # Mac runner, whose macOS gathers timers together), the pattern's own clock (`realtime`) gives its frames in bursts
-    # as well, and a reader sees 12-22 a second of the 30 that ffmpeg writes (method 136). There the bound is twice what
+    # as well, and a reader sees 12-24 a second of the 30 that ffmpeg writes (method 136). There the bound is twice what
     # 0.6.1's view gave on any computer: `fps=4` changed the picture at most 4 times a second, 250 ms apart.
     look = sorted(b - a for a, b in zip(looks, looks[1:]))
     look_ms = 1000 * look[len(look) // 2] if look else 0.0
