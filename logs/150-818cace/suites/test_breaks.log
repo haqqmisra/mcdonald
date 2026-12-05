@@ -1,0 +1,37 @@
+
+the scan: a change of velocity beyond the wander
+  PASS  a wander with no break: named on at most 3 of 20 drawn tracks (5 % stated)  1 of 20
+  PASS  60 px/s at 5 s: found, the date inside its 95 % interval, the change about its size  p 0.0025, 5.00 s in 5.00-5.00, +63 px/s
+  PASS  nothing looked for in the first and last 15 %  [1.5, 8.466666666666667]
+  PASS  a change in the first 15 %: outside the stretch looked in (no power there)  looked 1.50-8.47 s
+  PASS  under 40 points: no scan
+  PASS  the same track gives the same p and interval twice (the draws are seeded)
+
+the scene frame by frame from overlapping five-frame shifts
+  PASS  a held picture comes out as a frame that did not move, then the catch-up, and a second's mean rate is exact  steps -21.0, -0.9, -41.1, -21.0 px; a second's mean -21.000
+  PASS  the five-frame average never shows the held frame (the hold and its catch-up cancel in every window that holds both)  its least step 16.8 px
+  PASS  every step covered, every frame placed
+  PASS  under ten measured pairs: no path
+
+the event study: the object's change set against the scene's
+  PASS  the scene changed and the object with it: the camera's  object -58, scene -59, abnormal +1.8 ± 2.7 px/s
+  PASS  the object changed and the scene did not: not the camera's  object -58, scene +0.7, abnormal -58.2 ± 2.7 px/s
+  PASS  both changed the same way: partly the camera's, about half of it  share 0.50 ± 0.01
+  PASS  a scene held still on screen: no power  the scene is held still on screen even over a second in 90% of its frame pairs: the background's motion is an upper limit there, not a measurement
+  PASS  no scene measured: no power
+
+a group: a change common to its members, and the spread at it
+  PASS  six members with one change each: a common date, inside its interval  p 0.0010 at 5.00 s (4.96-5.03); alone p 0.002, 0.002, 0.002, 0.002, 0.002, 0.002
+  PASS  the same change for all: a common change larger than on ordinary dates, no extra spread  common 24 px/s (placebo median 4), spread at the 7th centile
+  PASS  the objects' page: the three followed over the same frames tested together, the fourth left out  Objects 1, 2 and 3 change their velocity together at 5.00 s, to within a frame or two. In 2,000 sets of tracks drawn with each one's slow weaving alone, none shares a change so large. No one of them s
+
+the kinematics stage records it, and the report says it
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpuq1zemsd/drawn_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpuq1zemsd/drawn_load.png  (7.400 x 4.588 in at 200 dpi)
+  PASS  the stage: the change found and dated, the scene not measured (no layers step)  a change of velocity at 5.00 s (frame 151; between 5.00 and 5.03 s, frames 151-152, the middle 95 % of the dates found again on draws with it in) by (+66.5, +0.
+  PASS  the paragraph: when, how rare, and that the background was not measured  Its velocity changed suddenly at 5.0 s, to within a frame or two, by about 67 pixels a second. Its path weaves slowly all along the track, but none of 400 tracks drawn with that weaving alone shows so large a change. The background's motion was not measured around that moment, so nothing here can say whether that change was the camera's.
+  PASS  a scene that changed with it, and a camera event inside the interval, are said  The background's motion changed by as much at that moment, so the change is the camera's. The camera's own event at frame 151, the picture zooms x2.00, falls inside that interval, so the change is the camera's until shown otherwise.
+  PASS  every sentence under 40 words, and no 'thing'  []
+  PASS  no change found: the paragraph says nothing of it  p 0.958
+
+all passed
