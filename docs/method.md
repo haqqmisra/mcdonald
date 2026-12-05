@@ -18680,3 +18680,164 @@ ranges part fails, "No bodies were planted" (Cannon job 66181640).
 and its reason stay 0.5.9's, which the drift paper cites: T2 from the ranges cannot tell a drifter from a slow flier.
 The plants' sentence follows them, as on the lines of sight (section 67). The report's and the window's words are
 still FL5's.
+
+## 148. Find under a pan that changes speed: the long reach's pan where it brings the still pass's frames on, else a half's (`propose._pan_here`, `_pan_misfits`, `_holds`, `_reach_speed`; `_OnCard._pan_here`, `_OnCard._pan_misfits`; IDEAS.md FV1-FV9, FN5; added 2026-12-04)
+
+At 0.6.0 Find's held-out third, read once at the release (section 78), gave the visible set's first row unchanged and
+its output on nothing up by a quarter: 0.0085 to 0.0106 positions a frame. This round (strand s062-find) looked for the
+cause on the development part only, and cut back what it found there. The held-out third was not run or read: its
+per-clip rows, which would say which clips rose, are not looked at, so the cause there is not known.
+
+**Where the visible output on nothing came from, on the development part (FV2).** 0.5.11's package and 0.6.0's Find
+(2643de4, `rel-0.6.1`), each run whole with 0.6.0's benchmark tool on arthur (`find_bench.py`, camelot 83305 and 83312):
+
+| | 0.5.11 | 0.6.0's Find |
+|---|---|---|
+| infrared first row | 190 of 294 | 212 (23 gained, 1 lost) |
+| infrared output on nothing (less movers); clips whose first row is on nothing | 0.0281 (0.0225); 41 | 0.0170 (0.0121); 25 |
+| visible first row | 164 of 286 | 168 (7 gained, 3 lost) |
+| visible output on nothing (less movers); clips whose first row is on nothing | 0.0228 (0.0113); 27 | 0.0224 (0.0110); 23 |
+| visible first row by class: airplane, bird, drone, helicopter | 30, 29, 69, 36 | 32, 29, 69, 38 |
+| the five flyers' bird first | 5 | 5 |
+| Find's CPU time, visible | 12,451 s | 13,639 s (+10 %) |
+
+On the development part the visible output on nothing did not rise: 1,357 to 1,334 positions. It rose by 380 positions
+in 8 clips and fell by 403 in others. The rises, by the step of the 0.6 line that made each (from the earlier rounds'
+runs of each step, on disk): V_BIRD_047 +112 (a white structure at a treeline) and V_HELICOPTER_057 +72 (two walkers
+on a beach, can't tell), both under section 72's rung rule (FR1); V_BIRD_028 +95 and V_HELICOPTER_018 +79, the slow
+pan's (section 95, FN1), each losing its object from the top; V_DRONE_112 +14, a listed mover; V_DRONE_040,
+V_AIRPLANE_050 and V_BIRD_020 +2 to +3. The falls are the same steps' gains: V_HELICOPTER_003 -174 and V_AIRPLANE_059
+-83 (FN1), V_AIRPLANE_011 -76 (FR1). The third object lost, V_HELICOPTER_033_o1, changed places with the clip's other
+labelled object (now first), not with anything unlabelled. So the held-out third's rise is in clips not seen. On the
+development part what can be cut is the pan's two clips, section 95's "what it still gets wrong" (FN5).
+
+**The pan's two clips.** `long_again` measures the background's motion between the frames 2 s either side, so its
+pan is the average over 4 s. A camera that follows its target changes speed. V_BIRD_028 pans slowly, about (-0.1,
+0.0) px a frame, until about frame 245, then fast: the half from frame 221 to 281 reads (-0.37, -0.91). On frame 211
+the reach (frames 151 to 271) reads (-0.25, -0.47), and the half before it (-0.11, -0.01): over the still pass's half
+second, 15 frames, they differ by 7 px. That pan is the
+frame's background velocity, and the pole's top, which the camera holds nearly still, moves against it and leads
+(section 95). There `_carried`, which asks `_fits`' median (below), leaves the still pass's frames where they are,
+so the pan acts through the velocity. V_HELICOPTER_018's pan speeds up and slows again (0.05, 0.16, 0.04 px a frame)
+under bare branches.
+A pan constant over the reach is rare in the benchmark: the reach's pan fits both halves (frame n-60 and frame n+60
+each brought onto frame n better than left, `_fits`) on 2 of V_BIRD_028's 149 pan frames, 41 of V_HELICOPTER_018's
+129, but also on only 47 of V_AIRPLANE_059's 159 and 20 of V_HELICOPTER_003's 77, which are FN1's gains. So "both
+halves agree", FN5's idea, would refuse most real pans (FV4).
+
+**FV1: the reach's pan where it holds; else a half's.** Where `long_again` finds a pan and the still pass has its two
+frames (half a second either side), `_pan_here` asks whether the pan brings at least one of them onto frame n better
+than leaving it: the mean absolute difference from frame n at every fourth row and column where the still pass looks,
+of the frame moved by (n - m) x pan, under 0.97 of the frame's left where it is (`_pan_misfits`, `_holds`). Where it
+does, it stands. Where it does not, the pan of the half before (frames n-60 to n), then of the half after (n to n+60),
+each measured and tested as the whole reach's is (`_reach_speed`: `background_shift` at half size, CLEAR, at most
+STILL_SPEED, and `_fits`), is taken if it holds by the same test. Where neither does, there is no pan: the still and
+long passes compare the frames as they are, and the frame's velocity is k's, as where `long_again` finds none. Where the
+clip has no frames half a second away, the pan stands.
+
+**Why the mean, not `_fits`' median (FV3).** Most visible clips are mostly sky. There, an 8-bit frame left where it is
+differs from frame n by whole grey levels, or thirds of one where the grey is the mean of three channels, and the
+median of those differences is that rounding: 0.333 on V_AIRPLANE_059's frame 41, where any frame moved by a fraction
+of a pixel is interpolated and scores 0.405. The median says nothing there of the scene the pan carries. Asked by the
+median, the reach's pan fails on 106 of V_AIRPLANE_059's 159 pan frames, and V_AIRPLANE_059's houses come back. The
+four measures tried (Cannon 66182399; frames where the reach's pan does not hold):
+
+| clip | pan frames | median | median of the 10 % most textured pixels | mean |
+|---|---|---|---|---|
+| V_AIRPLANE_059 | 159 | 106 | 13 | 0 |
+| V_BIRD_028 | 149 | 127 | 82 | 74 |
+| V_HELICOPTER_018 | 129 | 81 | 0 | 0 |
+| V_HELICOPTER_059 | 250 | 149 | 12 | 18 |
+| V_AIRPLANE_049 | 235 | 100 | 1 | 1 |
+| IR_HELICOPTER_009 | 88 | 41 | 22 | 21 |
+
+On these six clips the mean fails the reach's pan where it is wrong (V_BIRD_028 near the camera's move) and almost
+nowhere that the median's rounding alone refused it. Forms measured with the median (each a capture of Find on the 117 development clips where `long_again`
+finds a pan, the other 324 from the base's capture, made into a list again and scored, section 83.1; Cannon 66175404,
+66175439, 66170181 and 66175466, replays 66179486, 66179844, 66179886): the pan refused where neither frame fits ("any"),
+the best fit of the reach's pan and each half's, refused where none fits ("best"), and the same without refusing
+("pick"). Each gains V_BIRD_028_o1 or V_HELICOPTER_018_o0, and each brings V_AIRPLANE_059's houses back (4 positions
+to 215, 161 and 128): visible output on nothing 0.0244, 0.0235 and 0.0231 against the base's 0.0224. Not kept (FV3).
+With the mean (Cannon 66184259 and 66184281, replays 66187708 and 66187746), the reach's pan refused where it does not
+hold, with no half ("mean"), and FV1 ("meanhalf") score the same on the benchmark, but on the drawn clip below "mean"
+leaves the still pass's frames where they are, a scene that moves 0.1 px a frame moves 1.5 px between them, and the
+lights still make 5 rows. Not kept (FV4).
+
+**The threshold.** No number is new: 0.97 is `onto`'s margin, which `_fits` uses (section 95), and each half's
+measure and test are `long_again`'s. Its rate, from a null: the frames of the 117 pan clips where both halves' pans
+agree with the reach's, within a tenth of its speed or 0.02 px a frame (a judgement call), are frames of a pan steady
+over 4 s, where the reach's pan is right and the rule should keep it (Cannon 66192192, `null_hold.py`, development
+part). There are 155 such frames, in 9 clips (149 visible, 6 infrared), and the reach's pan fails the hold on 3 of
+them: 0.97 refuses about 2 % of steady pans. The better of the two frames' ratios (moved over left) has a median of
+0.59, a 95th percentile of 0.87 and a 99th of 1.03. The null says almost nothing of infrared, where both halves are
+measured on 109 of 1,340 pan frames.
+
+**How often it acts.** The 117 clips have 4,088 frames with a reach's pan (89 clips; infrared 1,340, visible 2,748). The
+pan stands on 2,446, the half before's is taken on 46 and the half after's on 52, and there is none on 1,544 (infrared
+929, visible 615). In infrared the reach's pan fails on 959 of 1,340 frames, and there a frame moved by it fits a median
+4.0 times worse than the frame left where it is. Either the camera held still over that second and the 4-s pan averages
+a move made before or after, or the sensor's fixed pattern outweighs the scene at half a second; which is not measured
+(FV9). In 0.7 frames of IR_AIRPLANE_049, IR_AIRPLANE_068 and IR_BIRD_033 are to be drawn to tell them apart (the
+maintainer's choice, 2026-12-04). Under `_fits`' median those frames were not moved anyway (`_carried`), so in infrared
+the refusal changes the frame's velocity and the long pass's frames, not the still pass's. The refusals, not the halves,
+are what the benchmark sees: a form that takes a half where it holds and otherwise keeps the reach's pan ("halfonly",
+Cannon 66196131, replay 66199608) lists the same as the base at the top (V_BIRD_028 not mended, one position less on
+nothing).
+
+**What it did** (development part and the flyers, Find run whole as a person runs it: the base on arthur by
+`find_bench.py`, camelot 83312; FV1 on the 117 pan clips on Cannon, 66193028, with the other 324 clips the base's, as
+they never reach `_pan_here`; output on nothing in positions a frame). The base's own run on Cannon (66192987) gives camelot's JSON on
+115 of the 117 clips, paths aside; IR_HELICOPTER_005 differs in the last digit of one row's velocity, V_HELICOPTER_023
+from its 28th row on.
+
+| | 0.6.0's Find | FV1 |
+|---|---|---|
+| infrared first row / shortlist / any row | 212 / 254 / 260 of 294 | 212 / 254 / 260 |
+| infrared output on nothing, first row (less movers); clips whose first row is on nothing | 0.0170 (0.0121); 25 | 0.0170 (0.0121); 25 |
+| infrared output on nothing, shortlist | 0.0982 | 0.0971 |
+| visible first row / shortlist / any row | 168 / 245 / 267 of 286 | 169 / 246 / 267 |
+| visible output on nothing, first row (less movers); clips whose first row is on nothing | 0.0224 (0.0110); 23 | 0.0208 (0.0094); 22 |
+| visible output on nothing, shortlist | 0.1613 | 0.1674 |
+| visible first row by class: airplane, bird, drone, helicopter | 32, 29, 69, 38 | 32, 30, 69, 38 |
+| the five flyers' bird first | 5 | 5 |
+
+One object gained, V_BIRD_028_o1 (a distant bird, second to first), and none lost; infrared the same in every class. The
+first row's output on nothing moves in one clip, V_BIRD_028 (95 positions to 0). The shortlist's rises by 275 positions
+(FV8): V_HELICOPTER_016 +122 (its same two rows on nothing, longer), V_HELICOPTER_008 +105 (three rows on nothing to
+five), V_AIRPLANE_049 +88, V_BIRD_030 +36, V_BIRD_028 +9 and V_BIRD_010 +1, against IR_BIRD_019 -64 and IR_BIRD_033 -22.
+The maintainer took FV1 into 0.6.2 with this rise (2026-12-04), the CHANGELOG stating it. Of the 117 lists, 38 differ
+from the base's (Cannon against Cannon; infrared 13, visible 25, the flyer none), the first row's track or words on 9,
+its object on one. The replay of FV1's capture (66187746) moved the same way: V_BIRD_028_o1 first, 95 positions fewer on
+nothing. Find's CPU time on the 117 clips, the two runs side by side on Cannon: infrared 2,012 to 1,944 s, visible 6,918
+to 6,835 s.
+
+**On the card.** `_OnCard._pan_here` does the same in the CPU's arithmetic: each half's registration from the
+half-size spectra it keeps (`_long`), its test on the card (`_pan_fits`), the differences from frame n made on the card
+(`_shift_on`, which repeats `ndimage.shift`) and their means taken by NumPy on the CPU, so the same numbers in the
+same order. tests/test_gpu.py gains the drawn clip below (`_PanSpeedsUpClip`, 5 checks): every frame's peaks and speed
+and the list must be the CPU's, on the stand-in (NumPy as the card; Cannon 66208103) and on arthur's card.
+
+**Tests.** tests/test_measurement.py `test_zzzzz_propose_a_pan_that_speeds_up_is_measured_where_it_holds` (named to
+sort last, as `--part K/N` deals the sorted names) draws a scene panned (0.1, 0) px a frame to frame 150, then (0.6,
+0.3), lights on the shore, and a bird crossing. The reach's pan at frame 124
+is the average, (+0.243, +0.084). At frame 94, near the scene's speed, it holds and stands, (+0.117, +0.011). On frames
+112-136 it does not: the half before's, +0.099 to +0.100, is the background, and the still pass has no peak on a light
+(0 of 5 frames); one row, the bird. With `_pan_here` taken out, the still pass has peaks on the lights on 5 of 5
+frames, and 5 rows are on a light. The slow pan's test (`test_scenery_a_slow_pan_carries_makes_no_row`) and the lone
+target's pass as before: on the slow pan's 208 frames with a pan, the reach's pan holds on every one (a misfit of
+about 2.1 moved against 4.0 left), and stands.
+
+**The recorded cases and the reference files.** `tools/find_rank.py --link` (Cannon 66175974 the base, 66190044
+FV1): every case's rank and link line the same, word for word. `_pan_here` is reached only from Find's search of each
+frame (`_frame`, `_OnCard.finish`), which `run` never calls, and none of the 15 reference case files records Find: no
+report can move.
+
+**What it does not do.** V_BIRD_047's structure (+112) is under no pan the reach or a half measures: the reach finds one
+on 6 of its 253 looked frames, a half on 3 more, and the structure stays the first row. V_HELICOPTER_057's two walkers
+(+72) are under none either. V_HELICOPTER_018 keeps its row of branches (79 positions): there the reach's pan, which
+speeds up and slows within it, still brings one of the still pass's frames on better than leaving it, by the mean.
+"pick" put the object first there, and brought V_AIRPLANE_059's houses back. `_fits` itself, FN1's test of the reach's
+pan and `_carried`'s of each frame moved, is still the median; whether its rounding refuses right pans elsewhere is
+not measured (FV6). V_BIRD_047 and V_HELICOPTER_057 are FV5, V_HELICOPTER_018 FV7. The held-out third's rise is not
+known to be the pan's: it is read once, at 0.6.2's release, and its visible reading stated there (the maintainer's
+choice, 2026-12-04).

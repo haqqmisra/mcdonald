@@ -1930,6 +1930,33 @@ class _SlowPanClip:
         return np.repeat(self.grey(n)[..., None], 3, axis=2)
 
 
+class _PanSpeedsUpClip(_SlowPanClip):
+    """`_SlowPanClip`'s shore and lights under a pan of 0.1 px a frame that speeds up to (0.6, 0.3) at frame P: before P
+    the long reach's pan is the average of the two, and each half's is measured too (method section 148)."""
+    n1, P, FAST = 130, 80, (0.6, 0.3)
+
+    def __init__(self):
+        from scipy import ndimage
+        rng = np.random.default_rng(23)
+        H, W = self.H + 120, self.W + 160
+        scene = ndimage.gaussian_filter(rng.normal(0, 1, (H, W)), 3.0) * 120 + 90
+        yy, xx = np.mgrid[0:H, 0:W]
+        for x, y in self.LIGHTS:
+            scene = scene + 200 * np.exp(-0.5 * ((xx - x - 120) ** 2 + (yy - y - 60) ** 2) / 1.2 ** 2)
+        self._scene = scene
+        self._pattern = ndimage.gaussian_filter(rng.normal(0, 1, (self.H, self.W)), 1.0) * 3
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def grey(self, n):
+        from scipy import ndimage
+        s, f = min(n, self.P) - 1, max(0, n - self.P)
+        ox, oy = self.PAN[0] * s + self.FAST[0] * f, self.PAN[1] * s + self.FAST[1] * f
+        g = ndimage.shift(self._scene, (oy, ox), order=3, mode="nearest")[60:60 + self.H, 120:120 + self.W]
+        yy, xx = self._yx
+        g = g + self._pattern + np.random.default_rng(1000 + n).normal(0, 2.0, (self.H, self.W))
+        return (g + 60 * np.exp(-0.5 * ((xx - 60 - 0.6 * n) ** 2 + (yy - 140 + 0.15 * n) ** 2) / 2.0 ** 2)).astype(np.float32)
+
+
 class _LoneTargetClip(_SlowPanClip):
     """A bare sky held still, a sensor's pattern, new noise every frame, and one bright target drifting 0.17 px a frame:
     over the long reach the registration finds the target, and the test refuses it as the background (method 95)."""
@@ -1968,7 +1995,8 @@ def _find_cases(td):
     out = [("a scene sliding under the camera", _PanClip()), ("a still scene and a crawler", _StillClip()),
            ("a scene drifting behind a fixed pattern", _DriftClip()),
            ("a pan too slow for a second, measured over the long reach", _SlowPanClip()),
-           ("a lone target in a bare sky, not the background", _LoneTargetClip())]
+           ("a lone target in a bare sky, not the background", _LoneTargetClip()),
+           ("a slow pan that speeds up, measured on the half of the reach that holds", _PanSpeedsUpClip())]
     if shutil.which("ffmpeg") is not None:
         out.append(("its frames on disk, their bytes sent to the card", _find_video(td, _PanClip(), "find")))
     return out
@@ -1995,7 +2023,7 @@ def test_finds_frames_on_the_card_are_the_cpus():
             if isinstance(clip, _DriftClip):
                 check(again > 0, "the drifting scene's speed is found again over a second on some frames", f"{again} frames")
             if isinstance(clip, (_SlowPanClip, _LoneTargetClip)):
-                slow = type(clip) is _SlowPanClip
+                slow = type(clip) in (_SlowPanClip, _PanSpeedsUpClip)
                 vx, vy = (0.1, 0.0) if slow else (0.17, 0.03)            # the pan; the lone target's own motion
                 panned = sum(1 for r in ref if r[3] and abs(r[2][0] - vx) < 0.015 and abs(r[2][1] - vy) < 0.015)
                 check(panned >= 30 if slow else panned == 0,
