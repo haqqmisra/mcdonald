@@ -28,6 +28,9 @@
 # test_camera +4 and test_golden +1 with versions-rate (52be343: a frame rate converted by repeating frames is said as
 # converted, not relabelled), merged into rel-0.6.1 for 0.6.1 on Jacob's word (2026-12-04). Confirmed by 0.6.1's release
 # test on fb23ae8 (with audio-paper's test_audio 419): arthur job 83293, 36 suites, 5,786 PASS; golden 318, job 83292.
+# test_capture 79 (an ffmpeg that refuses -thread_queue_size before an input, as 9.1 does) and test_gui 987 (a long
+# Windows folder wraps; Start over with the measuring thread still returning), 0.6.1's CI fixes; arthur job 84483
+# on 9144a5e, 36 suites, 5,789 PASS; golden 318, job 84482 (2026-12-04).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -35,7 +38,7 @@ test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
 test_camera	175	0
-test_capture	78	0
+test_capture	79	0
 test_cli	184	0
 test_controls	204	0
 test_drift	387	0
@@ -43,7 +46,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	206	1
-test_gui	985	1
+test_gui	987	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	853	0
