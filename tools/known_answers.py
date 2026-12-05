@@ -115,6 +115,10 @@ LEVEL = 0.95                  # the exact (Clopper-Pearson) interval's level
 G_STAGES = "ingest,survey,track,verify,layers,scale,kinematics,camera,groups,flicker,integrity,report"
 G_HALF = 3.0                  # px: a box's half-size where the kit has the track's centres alone (rank_controls' FLYER_HALF)
 G_AT = 0.05                   # the level `rank`'s list counts at (rank.LEVEL)
+# KA8: the kit's cameras stand on fixed mounts (the Galileo Project's ring and zenith cameras), so G gives `rank` the word
+# `--still-camera`: a rate in the picture is then a rate against the background (method section 142). A kit of cameras
+# that moved says "still_camera": false in its kit.json.
+G_STILL = True
 STEPS = "flicker,run,drift,one,batch,rank,class"
 # KA7: the standing test's own class, made from the set part by --make-class (method section 126)
 CLASS_SOURCE = "galileo-standing"       # the controls table's `source` for the class's rows and its checks
@@ -435,7 +439,8 @@ def run_object(oid, K, args, run, cpus):
             times["batch"] = (rc, w, u)
         if "rank" in args.steps and cl and there(g / "batch" / "batch.json") and (args.again or not there(g / "known.json")):
             ctl = Path(args.controls).resolve()
-            rc, w, u = step([py, "-m", "mcdonald", "rank", g / "batch", "--controls", ctl, "--out", g / "rank", "--json"],
+            still = ["--still-camera"] if cfg.get("still_camera", G_STILL) else []
+            rc, w, u = step([py, "-m", "mcdonald", "rank", g / "batch", "--controls", ctl, "--out", g / "rank", "--json", *still],
                             None, g, env, g / "rank.log", alone=alone)
             truths = []
             for c in cl:
@@ -451,7 +456,9 @@ def run_object(oid, K, args, run, cpus):
         if ("class" in args.steps and args.cls and cl and there(g / "known.json") and there(recs)
                 and (args.again or not there(g / "known_class.json"))):
             cls = Path(args.cls).resolve()
-            rc, w, u = step([py, "-m", "mcdonald", "rank", "--records", recs, "--controls", cls, "--out", g / "rank_class", "--json"],
+            still = ["--still-camera"] if cfg.get("still_camera", G_STILL) else []
+            rc, w, u = step([py, "-m", "mcdonald", "rank", "--records", recs, "--controls", cls, "--out", g / "rank_class", "--json",
+                             *still],
                             None, g, env, g / "rank_class.log", alone=alone)
             if rc == 0:
                 step([py, "-c", CLASS_SNIPPET, g / "rank_class", g / "known.json", cls, objs[oid].get("session", "")],
@@ -931,12 +938,18 @@ def g_clips(got, mem):
     return out, n
 
 
+ENOUGH = 2   # rank.ENOUGH (RK1): "unlike every class" needs two classes that could tell, or every class of a smaller table
+
+
 def unlike(r, cls=None, at=G_AT):
-    """Whether a rank reading (`object` or `letgo`) is unlike every class with power at `at` (or unlike `cls`)."""
+    """Whether a rank reading (`object` or `letgo`) is unlike every class with power at `at` (or unlike `cls`); as
+    `rank.p_every`, enough classes must have power (RK1)."""
     if not r:
         return None
     if cls is None:
-        return None if r.get("p_max") is None else r["p_max"] <= at
+        if r.get("p_max") is None:
+            return None
+        return r["p_max"] <= at and r.get("classes_with_power", 0) >= min(ENOUGH, len(r.get("ps") or {}))
     p = ((r.get("ps") or {}).get(cls) or {}).get("p")
     return None if p is None else p <= at
 

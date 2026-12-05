@@ -984,6 +984,10 @@ def test_known_answers_rank():
               "the aircraft's clips: three found, one a defect (added), one with no power, one with power")
         check(got[("G rank", "air", "unlike every class at 0.05")][:2] == (1, 1) and got[("G rank", "air", "unlike airplanes at 0.05")][:2] == (1, 1),
               "the aircraft drawn far out: unlike every class, and unlike the airplanes")
+        one = dict(p_max=0.01, classes_with_power=1, ps=dict(airplane=dict(p=0.01), bird=dict(p=None)))
+        check(ka.unlike(one) is False and ka.unlike(dict(one, classes_with_power=2)) is True
+              and ka.unlike(dict(one, ps=dict(aircraft=dict(p=0.01)))) is True,
+              "unlike every class needs two classes that could tell, or the one class of a one-class table (RK1, as rank)")
         check(got[("G no power", "fliers", "airplane: frame rate")][:2] == (1, 2) and got[("G no power", "fliers", "bird: frame rate")][:2] == (1, 2)
               and got[("G no power", "fliers", "airplane: power")][:2] == (1, 2) and got[("G no power", "fliers", "airplane: width")][:2] == (0, 2),
               "NO POWER counted class by class with its reason: the 60-fps clip refused by each class for the frame rate, the 30-fps one not",
@@ -1406,6 +1410,9 @@ def test_known_answers_class():
                for oid in recs if (run / "obj" / oid / "g" / "class.rc").exists()}
         check(len(made) == len(recs) and set(rcs.values()) == {"0"},
               "the class step ran `rank --records` against the table and the held-out reading on every object", f"{len(made)}, {rcs}")
+        said = (json.loads((run / "obj" / "air05" / "g" / "rank_class" / "rank.json").read_text())["summary"].get("still") or {})
+        check(said.get("given") == 4 and "still_camera" not in json.loads((kit / "kit.json").read_text()),
+              "the kit's cameras stand still, so G gives rank the word --still-camera (KA8, method section 142)", str(said))
         c0 = made["air05"]["clips"][0]
         own_n, held_n = c0["object"]["ps"]["aircraft"].get("n"), c0["held"]["ps"]["aircraft"].get("n")
         check(made["air05"]["shares_night"] and made["air05"]["n_held"]["aircraft"] == 43 and own_n is not None
