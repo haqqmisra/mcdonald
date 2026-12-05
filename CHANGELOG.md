@@ -19,6 +19,11 @@ winget installs, as the READMEs advise, comes with no shim, as far as is known. 
 fails again on Windows when the saving is not stopped part way, as it does elsewhere. A new check holds that nothing
 saves a frame once the wait is over.
 
+`mcdonald redact` and `mcdonald capture` had the same fault, and use the same fix (WG5, 2026-12-05). A redaction
+cancelled on Windows waited for ffmpeg to finish the whole copy. A recording whose ffmpeg did not close its file when
+asked could have gone on recording after the package stopped waiting for it. Reading the list of cameras and
+microphones could also wait past its 20-s limit. The copies and recordings made are unchanged.
+
 ## 0.6.1 (2026-12-04)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
