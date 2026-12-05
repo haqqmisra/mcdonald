@@ -1,0 +1,82 @@
+
+stars: the points on one frame, their centres
+  PASS  every star is found, and nothing else  30 points for 30 stars
+  PASS  their centres to about a tenth of a pixel  0.077 px rms
+  PASS  a defocused disc 20 px across is one point, at its centre  1 points at (200.32, 130.68)
+  PASS  noise alone gives no point above 5 times its own floor  0 points
+
+stars: a point crossing a shaken, zooming, turning field through a lens
+  PASS  the point MOVES against the stars  MOVES: faster than all 29 stars, and 245 times its own error
+  PASS  its rate within twice its stated error  12.999 ± 0.053 px/s, drawn 13.000
+  PASS  toward the direction drawn  66.97 deg, drawn 67.38
+  PASS  every star followed two seconds or more holds still with the others  {'HOLDS STILL': 29}
+  PASS  the lens's radial term, as drawn  k1 0.0296 (drawn 0.03): {'k1': 0.029624944875195527, 'chi2_drop': 21017.708059718556, 'kept': True, 'why': None, 'stars_drift_with_px_s': 0.003735152790618624, 'stars_drift_without_px_s': 0.06010465076058667}
+  PASS  the picture's zoom, 1 to 1.03  1.0000 to 1.0301
+  PASS  and its turn, 0 to 0.6 degrees  -0.000 to +0.602
+  PASS  the stars' rates are as large as their stated errors make them (a 2-D rate over its error: 1.18 at the median)  1.14 at the median, over 29 stars
+
+stars: no lens term where none was drawn
+  PASS  the radial term is none, or under a tenth of the one drawn before  k1 +0.0000: {'k1': 0.00020721234742587216, 'chi2_drop': 1.5306932931825636, 'kept': False, 'why': 'the misfit falls by less than chance would give'}
+
+stars: tracks carried across gaps
+  PASS  the point, hidden twice, is one track from the first frames to the last  3 pieces, frames 1-125
+  PASS  and its rate is right  13.010 ± 0.008 px/s
+  PASS  a star hidden for a second is taken up again  2 pieces, frames 1-125
+
+stars: no stars, no power
+  PASS  noise alone: no power, too few stars  [('stars', 'too few stars. At most 0 points of light were followed for 2 seconds or more at the same time, and the test needs 5: a point and 4 others')]; 0 followed at once
+  PASS  a lone light, named by its track: no power, too few stars  NO POWER: too few stars. At most 0 other points of light were followed for 2 seconds or more at the same time, and the test needs 4
+
+stars: too few stars to say it moves at 1 in 20
+  PASS  CANNOT TELL: 19 stars are needed to say it at 1 in 20  CANNOT TELL: faster than every one of its 10 stars, but 19 stars are needed to say so at 1 in 20 (10 controls)
+
+stars: through x264 at CRF 28
+  PASS  the frames went through libx264
+  PASS  the point MOVES, its rate within twice its error  MOVES: 12.998 ± 0.030 px/s, drawn 13.000
+  PASS  every star holds still  {'HOLDS STILL': 26}
+  PASS  noise through the codec: no power  [('stars', 'too few stars. At most 0 points of light were followed for 2 seconds or more at the same time, and the test needs 5: a point and 4 others')]
+
+stars: a picture that is not a night sky is said to be one
+  PASS  a sky of 120 grey levels: the note  median grey 120; ['The picture is not a night sky: its typical brightness is 120 of 255. The points of light followed against each other may be features of the scene, not stars.']
+  PASS  a sky of 20: no note  median grey 20
+
+stars: the plate solve is a hook (IDEAS F53)
+  PASS  with no solver, no plate solve
+  PASS  a solver given is called with the map and the frame's size  {'k_px_per_rad': 480.0, 'n': 2}
+
+stars: the command
+  PASS  --json gives one object on stdout  f0gc/at/drawn_stars_tracks.csv
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmp4bccf0gc/at/drawn_stars_map.csv
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmp4bccf0gc/at/drawn_stars_object.csv
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmp4bccf0gc/at/drawn_stars.png
+
+  PASS  the point MOVES  exit 0, MOVES: faster than all 21 stars, and 2334 times its own error
+  PASS  --fov 40: degrees a second at k = (W / 2) / tan(20 deg)  1.1294024695686675 deg/s
+  PASS  the field, the tracks, the map, the object's path and the figure are written  drawn_stars.png, drawn_stars_field.csv, drawn_stars_map.csv, drawn_stars_object.csv, drawn_stars_tracks.csv
+  PASS  the object's path: its place in the picture and against the stars, frame by frame  125 rows
+  PASS  the same point named by its track: the same verdict and rate  12.995841139451908 against 12.997848605198678
+  PASS  noise: exit code 5, no power, too few stars  exit 5: too few stars. At most 0 points of light were followed for 2 seconds or more at the same time, and the test needs 5: a point and 4 others
+
+stars: a stage of run, on a dark sky
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/case/night_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/case/night_track_frame.png  (7.400 x 4.553 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/case/night_size_speed.png  (7.400 x 6.068 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/case/night_case.{md,json}
+  PASS  the layers step gave no rate against the background on a dark sky, and run asked the stars  layers rate (11.09923406419945, 'across the picture'); stages ['ingest', 'symbology', 'track', 'layers', 'stars', 'kinematics']
+  PASS  the point MOVES against the stars at about its drawn 13 pixels a second; the stage's own command is recorded, and its need of a scale is left to the scale step  MOVES, 13.0019332887965, grey 20.0
+  PASS  the report's row of the object's motion answers from the stars, and the bottom line says what they found  about 13 pixels a second against the stars, faster than all 20 stars measured over the same frames
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/skip/night_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/skip/night_track_frame.png  (7.400 x 4.553 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/skip/night_size_speed.png  (7.400 x 6.068 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/skip/night_case.{md,json}
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/lit/lit_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/lit/lit_track_frame.png  (7.400 x 4.553 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/lit/lit_size_speed.png  (7.400 x 6.068 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/lit/lit_case.{md,json}
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/plain/plain_speed.png  (7.400 x 6.364 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/plain/plain_track_frame.png  (7.400 x 4.553 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/plain/plain_size_speed.png  (7.400 x 6.068 in at 200 dpi)
+wrote /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmpeuvlsqj7/plain/plain_case.{md,json}
+  PASS  with the stage left out, on the same field drawn bright (grey over NIGHT), and on the same dark field in a file that no phone or consumer program wrote (a sensor's: ffmpeg alone), run asks no stars  ['ingest', 'symbology', 'track', 'layers', 'kinematics']; ['ingest', 'symbology', 'track', 'layers', 'kinematics']; ['ingest', 'symbology', 'track', 'layers', 'kinematics']
+
+all passed
