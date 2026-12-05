@@ -18173,3 +18173,15 @@ What holds it:
   afterwards.
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
+- On the runner (2026-12-05, s062-wg1 with s062-wg5 merged, the Windows job cut to test_gui's sound test, test_redact
+  and test_capture), with `end` taken out of speaker, redact and capture (run 162, 7435dbd, each suite under a 10-minute
+  limit): the sound's check failed as in run 156. test_redact passed 125 checks and then gave no answer at `_watched`'s
+  check until the limit stopped it, 590 s later. Most likely the real ffmpeg, left running, filled the progress pipe
+  that nobody read any more, waited to write and never ended, and the stop waited for its stderr to close. A redaction
+  cancelled there could so have waited with no end, not just for the copy. test_capture's two checks failed: `record`
+  came back 6.5 s after the stop and the part file went on growing (786,432 bytes, then 1,572,864 1.5 s later), and
+  `_run` came back after 19.6 s of its 20, with all 600 frames. Run 160 (582f2a1), the same build without the limit, was
+  still in its suites over half an hour later. With `end` (run 161, f3486f1) all passed: the sound back in 0.06 s,
+  `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71 frames. `record` came back
+  1.1 s after the stop with no file left: one second of recording had not yet reached the disk, so it was "nothing was
+  recorded", and no file grew.
