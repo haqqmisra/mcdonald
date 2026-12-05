@@ -14,10 +14,11 @@ video's frames were being saved waited until all of them were saved; before 0.6.
 Windows test machine showed it: all 600 frames saved after a stop at the 15th.
 
 Now a stop ends the shim and every program it started (`clip.end`; docs/method.md section 138). A run stopped while its
-list of the video's frames is read now ends that list at once there too. No file and no number changes. The ffmpeg that
-winget installs, as the READMEs advise, comes with no shim, as far as is known. The window's test of this (test_gui)
-fails again on Windows when the saving is not stopped part way, as it does elsewhere. A new check holds that nothing
-saves a frame once the wait is over.
+list of the video's frames is read now ends that list at once there too. A video's sound also stops at once now (WG4).
+Chocolatey's ffplay, which plays it, is a shim as well, and the sound used to play on to the end of its part. No file
+and no number changes. The ffmpeg that winget installs, as the READMEs advise, comes with no shim, as far as is known.
+The window's test of this (test_gui) fails again on Windows when the saving is not stopped part way, as it does
+elsewhere. New checks hold that nothing saves a frame once the wait is over, and that no sound plays on after a stop.
 
 ## 0.6.1 (2026-12-04)
 
