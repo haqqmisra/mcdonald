@@ -2254,7 +2254,7 @@ def test_a_search_goes_where_the_rule_says():
         n = progress.workers(4, clip.W * clip.H)              # four, where this computer has them (a Mac runner has 3)
         check(one[0] == f"on the graphics card, {c.name}, which on frames this size is faster than 1 CPU core"
               and four[0] == (f"on {n} CPU cores, which on frames this size are faster than a graphics card" if n >= 4 else
-                              f"on the graphics card, {c.name}, which on frames this size is faster than {n} CPU cores")
+                              f"on the graphics card, {c.name}, which on frames this size is faster than {n} CPU core{'s' if n != 1 else ''}")
               and yes[0] == f"on the graphics card, {c.name}, as asked (--find-card yes)",
               f"{c.name}: the card with one worker, the pool with four, the card with four where it is asked for",
               f"{one[0]!r}; {four[0]!r}")
