@@ -18120,13 +18120,14 @@ them: 0.97 refuses about 2 % of steady pans. The better of the two frames' ratio
 0.59, a 95th percentile of 0.87 and a 99th of 1.03. The null says almost nothing of infrared, where both halves are
 measured on 109 of 1,340 pan frames.
 
-**How often it acts.** The 117 clips have 4,088 frames with a reach's pan (89 clips; infrared 1,340, visible 2,748).
-The pan stands on 2,446, the half before's is taken on 46 and the half after's on 52, and there is none on 1,544
-(infrared 929, visible 615). In infrared the reach's pan fails on 959 of 1,340 frames, and there a frame moved by it
-fits a median 4.0 times worse than the frame left where it is. Either the camera held still over that second and the
-4-s pan averages a move made before or after, or the sensor's fixed pattern outweighs the scene at half a second; which
-is not measured (FV9). Under `_fits`' median those frames were not moved anyway (`_carried`), so in infrared the
-refusal changes the frame's velocity and the long pass's frames, not the still pass's. The refusals, not the halves,
+**How often it acts.** The 117 clips have 4,088 frames with a reach's pan (89 clips; infrared 1,340, visible 2,748). The
+pan stands on 2,446, the half before's is taken on 46 and the half after's on 52, and there is none on 1,544 (infrared
+929, visible 615). In infrared the reach's pan fails on 959 of 1,340 frames, and there a frame moved by it fits a median
+4.0 times worse than the frame left where it is. Either the camera held still over that second and the 4-s pan averages
+a move made before or after, or the sensor's fixed pattern outweighs the scene at half a second; which is not measured
+(FV9). In 0.7 frames of IR_AIRPLANE_049, IR_AIRPLANE_068 and IR_BIRD_033 are to be drawn to tell them apart (the
+maintainer's choice, 2026-12-04). Under `_fits`' median those frames were not moved anyway (`_carried`), so in infrared
+the refusal changes the frame's velocity and the long pass's frames, not the still pass's. The refusals, not the halves,
 are what the benchmark sees: a form that takes a half where it holds and otherwise keeps the reach's pan ("halfonly",
 Cannon 66196131, replay 66199608) lists the same as the base at the top (V_BIRD_028 not mended, one position less on
 nothing).
@@ -18148,14 +18149,15 @@ from its 28th row on.
 | visible first row by class: airplane, bird, drone, helicopter | 32, 29, 69, 38 | 32, 30, 69, 38 |
 | the five flyers' bird first | 5 | 5 |
 
-One object gained, V_BIRD_028_o1 (a distant bird, second to first), and none lost; infrared the same in every
-class. The first row's output on nothing moves in one clip, V_BIRD_028 (95 positions to 0). The shortlist's rises by
-275 positions (FV8): V_HELICOPTER_016 +122 (its same two rows on nothing, longer), V_HELICOPTER_008 +105 (three rows on
-nothing to five), V_AIRPLANE_049 +88, V_BIRD_030 +36, V_BIRD_028 +9 and V_BIRD_010 +1, against IR_BIRD_019 -64 and
-IR_BIRD_033 -22. Of the 117 lists, 38 differ from the base's (Cannon against Cannon; infrared 13, visible 25, the flyer
-none), the first row's track or words on 9, its object on one. The replay of FV1's capture (66187746) moved the same
-way: V_BIRD_028_o1 first, 95 positions fewer on nothing. Find's CPU time on the 117 clips, the two runs side by side on
-Cannon: infrared 2,012 to 1,944 s, visible 6,918 to 6,835 s.
+One object gained, V_BIRD_028_o1 (a distant bird, second to first), and none lost; infrared the same in every class. The
+first row's output on nothing moves in one clip, V_BIRD_028 (95 positions to 0). The shortlist's rises by 275 positions
+(FV8): V_HELICOPTER_016 +122 (its same two rows on nothing, longer), V_HELICOPTER_008 +105 (three rows on nothing to
+five), V_AIRPLANE_049 +88, V_BIRD_030 +36, V_BIRD_028 +9 and V_BIRD_010 +1, against IR_BIRD_019 -64 and IR_BIRD_033 -22.
+The maintainer took FV1 into 0.6.2 with this rise (2026-12-04), the CHANGELOG stating it. Of the 117 lists, 38 differ
+from the base's (Cannon against Cannon; infrared 13, visible 25, the flyer none), the first row's track or words on 9,
+its object on one. The replay of FV1's capture (66187746) moved the same way: V_BIRD_028_o1 first, 95 positions fewer on
+nothing. Find's CPU time on the 117 clips, the two runs side by side on Cannon: infrared 2,012 to 1,944 s, visible 6,918
+to 6,835 s.
 
 **On the card.** `_OnCard._pan_here` does the same in the CPU's arithmetic: each half's registration from the
 half-size spectra it keeps (`_long`), its test on the card (`_pan_fits`), the differences from frame n made on the card
@@ -18185,4 +18187,5 @@ speeds up and slows within it, still brings one of the still pass's frames on be
 "pick" put the object first there, and brought V_AIRPLANE_059's houses back. `_fits` itself, FN1's test of the reach's
 pan and `_carried`'s of each frame moved, is still the median; whether its rounding refuses right pans elsewhere is
 not measured (FV6). V_BIRD_047 and V_HELICOPTER_057 are FV5, V_HELICOPTER_018 FV7. The held-out third's rise is not
-known to be the pan's: it is read again only at a release.
+known to be the pan's: it is read once, at 0.6.2's release, and its visible reading stated there (the maintainer's
+choice, 2026-12-04).
