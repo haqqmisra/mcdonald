@@ -1,7 +1,8 @@
 """Why the Record page's view (CP8) gave 12 pictures a second on the Mac CI runner (run 166): measurements.
 
 Strand s062-macpreview, 2026-12-05. Runs on arthur (through Slurm) and on a CI runner alike.
-Usage: python diag_preview.py OUTDIR [SECONDS] [REPEAT]
+Usage: python diag_preview.py OUTDIR [SECONDS] [REPEAT] [HOGS] [VARIANTS]
+HOGS busy loops (`yes`) run beside it, a loaded computer; VARIANTS a comma list (default all but fps4).
 
 Variants, each one ffmpeg run of the test pattern at 640x360, 30 a second (capture.TEST_VIDEO):
   record    capture.record with the preview, exactly as test_capture's check, and its watcher (stat every 3 ms)
@@ -9,6 +10,7 @@ Variants, each one ffmpeg run of the test pattern at 640x360, 30 a second (captu
   numbered  Plan.command() with the preview written as numbered files (no -update): what ffmpeg writes, and when
   nox264    numbered, the preview output alone (the recording's x264 output taken out): is the encoder the cost?
   x264t1    numbered, x264 given one thread
+  fps4      0.6.1's view put back (`fps=4`, no passthrough), watched: the mutant
 Prints one line a variant and writes OUTDIR/diag.json.
 """
 import json
@@ -33,6 +35,8 @@ from mcdonald import capture
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("diag-out")
 SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 5.0
 REPEAT = int(sys.argv[3]) if len(sys.argv) > 3 else 2
+HOGS = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+VARIANTS = sys.argv[5].split(",") if len(sys.argv) > 5 else ["record", "plain", "numbered", "nox264", "x264t1"]
 OUT.mkdir(parents=True, exist_ok=True)
 
 
@@ -178,7 +182,12 @@ def variant(name, k):
                         file_frames=v.get("frames"), gaps=v.get("gaps"), seconds=rec.get("seconds"), **w.summary())
         cmd = plan.command()
         first, last = preview_parts(cmd)
-        if name == "plain":
+        if name in ("plain", "fps4"):
+            if name == "fps4":              # 0.6.1's view: fps=4, each picture held for a later frame, no passthrough
+                j = cmd.index("-vf", last)
+                cmd[j + 1] = "fps=4,scale=" + cmd[j + 1].split(",scale=", 1)[1]
+                f = cmd.index("-fps_mode", last)
+                del cmd[f:f + 2]
             with Watcher(view) as w:
                 r = run_direct(cmd, SECONDS, OUT / f"{name}-{k}.log")
             return dict(variant=name, k=k, **r, **w.summary())
@@ -224,13 +233,21 @@ def main():
             env[key] = subprocess.run(["sysctl", "-n", key], capture_output=True, text=True).stdout.strip()
         env["taskinfo"] = subprocess.run(["ps", "-o", "pid,ni,pri,command", "-p", str(os.getpid())],
                                          capture_output=True, text=True).stdout.strip()
+    env["hogs"] = HOGS
     print("env", json.dumps(env), flush=True)
+    hogs = [subprocess.Popen(["yes"], stdout=subprocess.DEVNULL) for _ in range(HOGS)]
     rows = []
-    for k in range(REPEAT):
-        for name in ("record", "plain", "numbered", "nox264", "x264t1"):
-            r = variant(name, k)
-            rows.append(r)
-            print(json.dumps(r), flush=True)
+    try:
+        for k in range(REPEAT):
+            for name in VARIANTS:
+                r = variant(name, k)
+                r["hogs"] = HOGS
+                rows.append(r)
+                print(json.dumps(r), flush=True)
+    finally:
+        for h in hogs:
+            h.kill()
+            h.wait()
     env["sleep3ms_after"] = sleep_test()
     print("sleep after", env["sleep3ms_after"], flush=True)
     (OUT / "diag.json").write_text(json.dumps(dict(env=env, rows=rows), indent=1))

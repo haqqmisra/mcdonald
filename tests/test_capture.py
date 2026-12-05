@@ -408,7 +408,7 @@ def test_the_windows_view_of_the_camera():
           "sound alone: no picture to show")
     view = TMP / "view.jpg"
     plan = capture.Plan(capture.TEST_VIDEO, None, save=str(TMP / "viewed.mkv"), seconds=3, preview=view)
-    shown, new, done = [], [], threading.Event()
+    shown, new, looks, done = [], [], [], threading.Event()
 
     def tick(st):
         if view.exists():
@@ -417,6 +417,7 @@ def test_the_windows_view_of_the_camera():
     def watch():                                  # each new picture, as the window looks for one (a new file, or newer)
         last = None
         while not done.is_set():
+            looks.append(time.monotonic())
             try:
                 s = view.stat()
                 at = (s.st_ino, s.st_mtime_ns, s.st_size)
@@ -440,11 +441,21 @@ def test_the_windows_view_of_the_camera():
           f"{len(shown)} reads, {w.get('width')} wide")
     steps = sorted(b - a for a, b in zip(new, new[1:]))
     rate = (len(new) - 1) / (new[-1] - new[0]) if len(new) > 2 else 0.0
-    check(rate >= 15 and steps[len(steps) // 2] < 0.05,
+    # What a reader sees depends on the computer's timers too. Where they wake a 3-ms look within 6 ms (arthur: 3.1 ms,
+    # loaded or not), the pattern's frames come evenly and nearly every one is seen. Where they wake it 15-37 ms late (a
+    # Mac runner, whose macOS gathers timers together), the pattern's own clock (`realtime`) gives its frames in bursts
+    # as well, and a reader sees 12-22 a second of the 30 that ffmpeg writes (method 136). There the bound is twice what
+    # 0.6.1's view gave on any computer: `fps=4` changed the picture at most 4 times a second, 250 ms apart.
+    look = sorted(b - a for a, b in zip(looks, looks[1:]))
+    look_ms = 1000 * look[len(look) // 2] if look else 0.0
+    least, apart = (15, 0.05) if look_ms <= 6 else (8, 0.125)
+    check(len(new) > 2 and rate >= least and steps[len(steps) // 2] < apart,
           f"... a new picture about as often as the pattern's 30 frames a second, at most {capture.PREVIEW_RATE} (4 until "
-          "0.6.1, each 0.4 s late): at least 15 a second, half of them under 50 ms apart",
-          f"{len(new)} pictures in {new[-1] - new[0]:.1f} s, {rate:.1f} a second, steps median "
-          f"{1000 * steps[len(steps) // 2]:.0f} ms" if len(new) > 2 else f"{len(new)} pictures")
+          "0.6.1, each 0.4 s late): at least 15 a second, half of them under 50 ms apart; where this computer wakes a "
+          "3-ms look after more than 6 ms (a Mac runner), at least 8, half under 125 ms (twice 0.6.1's 4 a second)",
+          (f"{len(new)} pictures in {new[-1] - new[0]:.1f} s, {rate:.1f} a second, steps median "
+           f"{1000 * steps[len(steps) // 2]:.0f} ms" if len(new) > 2 else f"{len(new)} pictures")
+          + f"; looks {look_ms:.1f} ms apart, so at least {least}")
     check(abs(v.get("frames", 0) - 90) <= 3 and v.get("gaps") == 0 and abs(rec["seconds"] - 3.0) < 0.2,
           "and the file's frames as without it: 90 or so in 3 s, none lost", f"{v.get('frames')} frames, {rec['seconds']} s")
 
