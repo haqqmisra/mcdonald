@@ -134,11 +134,26 @@ Tests on that tree:
   Chocolatey's ffmpeg shim; the real ffmpeg.exe, its child, writes on, and `_ffmpeg` waits for it (since 0.6.0). The
   fix (`clip.end`, taskkill /T) is on rel-0.6.2.
 
+2026-12-05, on Jacob's pointer to this section: 22c9dcf points method's drift record and open-questions' strand
+reports at /hugespace/local/mcdonald-rel-0.6-records (the 0.6.0 scratch folder is gone); e8195d9 dates 0.6.1
+2026-12-05 in the four places (test_reduction ALL PASS through srun). The head for the tag is the commit that adds
+this paragraph (docs only); its code and tests are 9144a5e's. main (a566d2b = origin/main) fast-forwards to it; no
+window was open, and the running Slurm jobs (the catalog strand's batch) import a snapshot, not main's checkout.
+Find's code (propose, find*, autolink) is unchanged since v0.6.0, so no SkyBench or C-TAP row is due for 0.6.1.
+
 Left, Jacob's: look at the window on rel-0.6.1 (`cd /hugespace/models/mcdonald-rel061; PYTHONPATH=$PWD/src python3
--m mcdonald.gui`); if he releases on another day, move the date in the four places (as 8942b54 did); the tag, main
-(fast-forward to rel-0.6.1 with his window closed) and PyPI; then the version DOI in CITATION.cff. SI 2's option 4,
-the plain ffmpeg command, needs `-movie_timescale` when a stream starts late and `-movflags +use_metadata_tags` for a
-file that keeps QuickTime keys (his manuscript).
+-m mcdonald.gui`); if he releases on a day other than 2026-12-05, move the date in the four places again. Then, as
+for 0.6.0 (the tag and a public push are his):
+
+    cd /hugespace/models/mcdonald
+    git merge --ff-only rel-0.6.1 && git push origin main
+    git tag -a v0.6.1 -m "mcdonald 0.6.1" && git push origin v0.6.1
+    gh release create v0.6.1 --title 0.6.1 --notes-file <(awk '/^## 0.6.1/{f=1} /^## 0.6.0/{f=0} f' CHANGELOG.md)
+
+The tag starts PyPI's publish and the site; the GitHub release starts Zenodo's version DOI, which then goes into
+CITATION.cff (as a566d2b did for 0.6.0). At the tag, tell session mcdonald-e0 (it merges v0.6.1 into rel-0.6.2 and
+dev-0.7). SI 2's option 4, the plain ffmpeg command, needs `-movie_timescale` when a stream starts late and
+`-movflags +use_metadata_tags` for a file that keeps QuickTime keys (his manuscript).
 
 ## Before: to finalize and merge (as of 2026-12-03 evening)
 
