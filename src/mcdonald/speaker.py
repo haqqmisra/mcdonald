@@ -294,9 +294,9 @@ class Speaker:
         with self._lock:
             p, self.proc = self.proc, None
             if p is not None and p.poll() is None:
-                end(p)
+                p.terminate()
                 try:
                     p.wait(timeout=1.0)
                 except subprocess.TimeoutExpired:
-                    end(p, hard=True)
+                    p.kill()
                     p.wait()
