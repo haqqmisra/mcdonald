@@ -1663,7 +1663,7 @@ def drive_getting_in(td):
           "go once the frames are saved (Jacob, 2026-10-15)", f"{cards}, {got.busy_slot.count() if got else '-'} left")
     if got is not None:
         got.close()
-    (Path(td) / "store" / "videos" / "far.mp4").unlink()             # downloaded again, and then no part chosen
+    unlink_when_free(Path(td) / "store" / "videos" / "far.mp4")       # downloaded again, and then no part chosen
     windows = []
     mark_qt.choose_range = lambda clip, parent=None, **_: windows.append(parent) and None
     check(mark_qt.open_session("PR999", cases=str(cases)) is None and len(windows) == 1 and windows[0].busy_slot.count() == 0,
@@ -2933,21 +2933,36 @@ def drive_opening_another(td):
               "one, and the next video opens and stays -- before, it opened over the first's page, which then opened the "
               "first over it", str(log) + (f"; {said[-1][:80]}" if said else ""))
 
-        # its frames being saved: stopped, and the other opens in its place
+        # its frames being saved: stopped, and the other opens in its place. Asked for once ffmpeg has written a frame
+        # past the 30 saved above, so that the stop finds it writing (docs/method.md section 138)
         w.unload()
-        log = []
+        log, when = [], {}
+        whole = vf.Clip(str(first), None, 1, 600, extract=False)
+
+        def stamp(what):
+            when.setdefault(what, (time.monotonic(), whole.n_extracted()))
 
         def busy(parent, box):
             keep[2](parent, box)
             if box.title_.startswith("Saving") and not log:
                 log.append(box.label.text())
+                stamp("shown")
                 on_chooser(w, lambda d2: (log.append(("then asks", w.busy_slot.count())), choose(d2, 1, 20)), "then.mp4")
-                QtCore.QTimer.singleShot(0, lambda: w.do("open_clip"))      # from inside the wait, as a menu is
+                cancel = box.cancel
+                box.cancel = lambda: (stamp("stopped"), cancel())
+
+                def open_once_writing():                  # from inside the wait, as a menu is
+                    if whole.n_extracted() <= when["shown"][1] and time.monotonic() < when["shown"][0] + 20 * PATIENCE:
+                        QtCore.QTimer.singleShot(10, open_once_writing)
+                        return
+                    stamp("Open")
+                    w.do("open_clip")
+                QtCore.QTimer.singleShot(0, open_once_writing)
         mark_qt.show_busy = busy
         on_chooser(w, lambda d: choose(d, 1, 600), "first.mp4")
         got = mark_qt.open_session(str(first), cases=str(home / "cases"), window=w)
+        stamp("then.mp4 open")
         mark_qt.show_busy = keep[2]
-        whole = vf.Clip(str(first), None, 1, 600, extract=False)
         check(got is w and w.ms.tag == "then" and log[:1] == ["Saving 600 frames from first.mp4"] and log[1:] == [("then asks", 0)]
               and w.busy_slot.count() == 0 and w._opening is None and not said,
               "File -> Open while a video's frames are being saved: that wait goes (its card gone), and the next video "
@@ -2955,14 +2970,24 @@ def drive_opening_another(td):
               str(log) + (f"; {said[-1][:80]}" if said else "")
               + f"; got the window {got is w}, open {getattr(w.ms, 'tag', None)}, cards {w.busy_slot.count()}, "
                 f"opening {w._opening is not None}")
-        # ... and stopped part way. On GitHub's Windows runner the first's 600 frames were all saved before the Open
-        # stopped the saving (runs 135, 138; at 0.5.10 it held there, and it holds on Linux): said there, not failed,
-        # until it is understood (the maintainer, 2026-12-03: release 0.6.0, look again in 0.6.1).
-        if whole.extracted() and sys.platform == "win32":
-            print("  NOTE  the first's frames were all saved before the Open stopped the saving (Windows; 0.6.1 looks)")
-        else:
-            check(not whole.extracted(), "and its saving stopped part way: the first's frames not all saved",
-                  f"the first's frames all saved {whole.extracted()}")
+        # ... and stopped part way, and nothing goes on saving them. On GitHub's Windows runner the 600 frames were all
+        # saved before the stop landed (runs 135, 138; said, not failed, in 0.6.0 and 0.6.1): its ffmpeg.exe is
+        # Chocolatey's shim, which starts the real ffmpeg.exe as a child of its own, and the stop ended the shim alone.
+        # The child wrote on to the last frame, and the extraction waited for it, its output being the child's too (run
+        # 147, without the fix: the stop set 0.02 s after the card came, the output closed 2.0 s later with all 600). At
+        # 0.5.10 it held there by luck: the extraction did not wait, and the check read the frames while the child was
+        # still writing them (run 146: 95 when it came back, 600 1.3 s later). `clip.end` ends the shim and what it
+        # started (section 138; run 148, with it: the output closed 0.4 s after the stop, with 57).
+        QtTest_wait(lambda: False, 1.0)
+        stamp("a second later")
+        t0 = when["shown"][0]
+        said_when = ", ".join(f"{k} {t - t0:+.2f} s ({n})" for k, (t, n) in sorted(when.items(), key=lambda kv: kv[1][0]))
+        check(not whole.extracted() and when.get("Open", (0, 0))[1] > when["shown"][1],
+              "and its saving was stopped part way: of the first's 600 frames, ffmpeg had saved more when the Open came, and "
+              "not all of them", f"(the frames on disk then) {said_when}")
+        check(when["a second later"][1] == when["then.mp4 open"][1],
+              "and nothing went on saving them once its wait was over: no ffmpeg left running, nor any program it started",
+              said_when)
         w._closing = True
         w.close()
 
@@ -3980,6 +4005,23 @@ def yellow_pixels(widget):
     a = np.frombuffer(img.constBits(), np.uint8, img.bytesPerLine() * img.height()).reshape(img.height(), -1, 4)
     b, g, r = (a[..., i].astype(int) for i in range(3))   # RGB32 is B, G, R, A in memory
     return int(((r > 200) & (g > 170) & (b < 110)).sum())
+
+
+def unlink_when_free(path, seconds=10):
+    """Remove a file the window has just let go of. Windows does not remove a file another process has open: on its runner
+    far.mp4 was still open just after its window closed (run 146), most likely by the window's sound check (ffprobe, in a
+    thread of its own, `SoundControl.check`). Waited for, and said, rather than a crash of the whole drive."""
+    end, t0 = time.monotonic() + seconds * PATIENCE, time.monotonic()
+    while True:
+        try:
+            Path(path).unlink()
+            break
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            QtTest_wait(lambda: False, 0.05)
+    if time.monotonic() - t0 > 0.04:
+        print(f"  NOTE  {Path(path).name} was held open {time.monotonic() - t0:.2f} s after its window let it go")
 
 
 def QtTest_wait(cond, seconds):

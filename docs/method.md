@@ -18058,3 +18058,72 @@ several GB and takes minutes to encode on a laptop; the card says the copy's siz
 this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record with the rest of its results, since they
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
+
+## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`; IDEAS.md WG1-WG7; added 2026-12-04)
+
+**What was seen.** On GitHub's Windows runner, File -> Open while a video's 600 frames were being saved stopped the
+saving too late: all 600 were on disk when the wait was over (runs 135 and 138, 0.6.0's candidates). At 0.5.10 and
+0.5.11 the same check passed there (runs 131, 133), and it passes on Linux and the Mac. 0.6.0 released with the check
+said, not failed, on Windows (the maintainer, 2026-12-03: "look in 0.6.1").
+
+**What was measured** (a diagnostic build, run 146; `tests/diag_wg1.py`, kept in the round's scratch, not in the
+repository). The runner's `ffmpeg` is `C:\ProgramData\Chocolatey\bin\ffmpeg.EXE`, 392,704 bytes. Asked `--shimgen-help`,
+it says it is a shim made by Chocolatey's ShimGenerator, whose target is the real
+`C:\ProgramData\Chocolatey\lib\ffmpeg\tools\ffmpeg\bin\ffmpeg.exe` (110,590,976 bytes), with "Wait for exit: True".
+While a window is extracted there are two processes: the shim, whose parent is Python, and the real ffmpeg.exe, whose
+parent is the shim. The runner is not too fast for the check: it saves the 600 frames of 1280x720 in 1.6-2.0 s (arthur:
+1.9-2.2 s), and the stops below came at 15 to 219 frames.
+
+| how the extraction was stopped, on the runner | stop set (frames on disk) | back | frames then | 4 s later | left running |
+|---|---|---|---|---|---|
+| 0.6.1's `_ffmpeg`, the shim | +0.11 s (15) | 1.81 s later | 600 | 600 | none |
+| the same | +0.32 s (99) | 1.33 s later | 600 | 600 | none |
+| the same | +0.62 s (219) | 1.03 s later | 600 | 600 | none |
+| 0.5.11's `Clip.extract` (no pipe), the shim | +0.32 s (95) | 0.01 s later | 95 | 600 | the real ffmpeg.exe |
+| 0.6.1's `_ffmpeg`, the real ffmpeg.exe first on the PATH | +0.30 s (101) | 0.04 s later | 115 | 115 | none |
+| 0.6.1's `_ffmpeg` with `taskkill /F /T` (0.15 s) | +0.32 s (62) | 0.28 s later | 155 | 155 | none |
+
+`Popen.terminate` and `kill` are TerminateProcess on Windows: they end the shim, and the real ffmpeg.exe, its child,
+writes on to the last frame. Since 0.6.0 the extraction reads ffmpeg's standard output (the numbering of section 86,
+`_PRINT`), and after the stop it read the rest of that output (`communicate`), which closes only when every process
+holding it has ended: the child's end, with all 600 frames written (the last frame 1 ms before the extraction came
+back). 0.5.10 and 0.5.11 read no output: the wait for the shim came back at once, and the check counted the frames while
+the child was still writing them (95 when it came back, all 600 1.3 s later). That check passed by luck, and the child
+went on saving frames nobody wanted. PySide6 changed between runs 133 and 135 (6.12.0 to 6.12.1); it is not the cause.
+The same happens on Linux with a shim that starts ffmpeg as its child (a Python one, on arthur): the stop at 52 frames,
+`_ffmpeg` back 1.73 s later with all 600.
+
+**The fix.** `clip.end(p)` ends a process and, on Windows, every process it started: `taskkill /F /T /PID` (Windows'
+own, from System32, with no console window), then TerminateProcess if the process is still there. Elsewhere a program
+on the PATH is the program itself, or a script that `exec`s it, and `end` sends SIGTERM as before (SIGKILL where
+`hard`). `clip._ffmpeg` ends ffmpeg with `end` at the stop, and then waits for its output to close for `ENDED_WITHIN`
+(5 s) at most, so that a stop never waits on a process that outlived it. `integrity._listed`, the frame list's ffprobe
+(Chocolatey shims ffprobe.exe too), had the same pattern: a stopped run waited for the whole list. It and
+`_end_listing`, which ends a list still being read as the program exits, use `end(p, hard=True)`. The files and the
+numbers written are unchanged: only when a stop lands, on Windows behind a shim.
+
+`mcdonald setup` and the READMEs advise `winget install Gyan.FFmpeg`, which is not a shim; Chocolatey's ffmpeg is the
+GitHub runner's, and a person's who installs it that way. Scoop also puts shims on the PATH.
+
+**On Linux** (arthur, ffmpeg 7.1.5) a stop lands within half a second, and about 200 frames of 1280x720 are written
+after it whenever it comes (203-218 in four tries with the stop at 2 to 169 frames). ffmpeg 7 looks at its signals
+once a stats period (`-stats_period`, 0.5 s): SIGTERM is acted on at the next one (WG7). Not changed.
+
+**In the window, on the runner** (runs 147 and 148: the checks below, the Windows job cut to them, with timing traces
+behind an environment variable that only those builds had). Without the fix: the Open handled and the stop set 0.02 s
+after the card came, `_ffmpeg` saw the stop 0.1 s later and `terminate` came back at once; the frames went on from 30
+(those saved before) to 600, and ffmpeg's output closed 1.9 s after the stop, with frame 600. The check failed; and
+test_measurement's check below failed too: back 19.5 s after the stop, with all 600 of its frames. With the fix: the
+stop seen 0.13 s after it was set, `end` (taskkill) done 0.25 s later, the output closed at once, 57 frames, and still
+57 a second later. test_measurement's: back 0.09 s after the stop, with 14 frames, and 14 1.5 s later.
+
+**What holds it.**
+- test_gui (`drive_opening_another`): File -> Open is made once ffmpeg has saved a frame past those saved before, so
+  that the stop finds it writing; "its saving was stopped part way" is a check on every platform again (it was said, not failed, on
+  Windows in 0.6.0 and 0.6.1), and a new one holds that the count of frames is the same a second after the wait is over
+  (+1). The check's detail gives the times from the card shown: the Open, the stop, the wait over and a second later,
+  each with the frames on disk.
+- test_measurement (`test_a_clip_can_be_opened_before_it_is_extracted`, +1): `_ffmpeg` stopped behind a shim, as each
+  system has them (on Windows one that starts ffmpeg as its child, elsewhere one that `exec`s it), ffmpeg drawing 20 s of
+  frames at their own pace (`-re`): back within 3 s, and no frame written afterwards. Inside the existing test, so that
+  the suite's parts and its shared random numbers do not move.

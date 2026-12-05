@@ -47,6 +47,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import catalog, forensics as vf
+from .clip import ENDED_WITHIN, end
 from .progress import PROCS_HELP, Ahead, to_stderr
 from .report import Found, emit, inputs_of, plain, said_to_stderr
 
@@ -181,24 +182,28 @@ def _listed(cmd, stop=None):
                 return None if _listing.get(p) else out   # ended by `_end_listing`: what it had read is not the list
             except subprocess.TimeoutExpired:          # asked again: communicate keeps what it has read so far
                 if stop():
-                    p.kill()
-                    p.communicate()
+                    end(p, hard=True)                  # with what it started: Chocolatey's ffprobe.exe is a shim (WG2)
+                    try:
+                        p.communicate(timeout=ENDED_WITHIN)
+                    except subprocess.TimeoutExpired:
+                        pass
                     return None
     finally:
         if p.poll() is None:                           # left by an error (in `stop`, say): not left to run on
-            p.kill()
+            end(p, hard=True)
             p.wait()
         with _frame_lists_lock:
             _listing.pop(p, None)
 
 
 def _end_listing():
-    """As the process exits: end every ffprobe still reading a frame list, which nobody will read now."""
+    """As the process exits: end every ffprobe still reading a frame list, which nobody will read now (and, on Windows,
+    what each started: `clip.end`)."""
     with _frame_lists_lock:
         for p in list(_listing):
             _listing[p] = True
             try:
-                p.kill()
+                end(p, hard=True)
             except OSError:
                 pass
 
