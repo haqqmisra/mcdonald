@@ -23,13 +23,15 @@
 # test_redact 117 (2026-12-04): --check takes --box for a copy made with other software (SI 2's option 1).
 # test_rank 81 and test_controls 205 (branch s062-rank, 2026-12-04): rank --still-camera (KA8: 16 and 1); test_rank 88
 # and test_controls 206 with "unlike every class" from two classes (RK1: 7 and 1).
+# test_camera 175 (branch s062-approach, 2026-12-04): test_approach_own_picture (3) and a solid approach through a whole
+# case (1), method section 145 (Cannon run 20261204-165422, job 66193365); 176 with the featureless-sky check (arthur 84493).
 suite	pass	skip
 test_aspect	10	0
 test_audio	413	0
 test_batch	97	0
 test_beat	77	0
 test_breaks	23	0
-test_camera	171	0
+test_camera	176	0
 test_capture	78	0
 test_cli	184	0
 test_controls	206	0

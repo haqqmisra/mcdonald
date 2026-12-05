@@ -18203,3 +18203,179 @@ Benjamini-Hochberg before or after. The page's sentences that change, before -> 
 **Not done.** The labelled set's frame rate still refuses the flyers (60 frames a second against 30, E5): with the word
 their speed is an axis against the KA7 class, but not against the labelled classes. A batch of mixed cameras needs a
 word per video, not per batch (RK5).
+
+## 145. An approach's time to contact from the object's own picture on each frame (`approach.tau_own`, `approach.own_sizes`, `approach.scale_at`, `approach.reference`, `approach.axes`, `approach.block_err`, `camera.template_check`, `camera.own_tau`, `stages.link_dark`, `report.tau_source`; IDEAS.md TC1-TC9; added 2026-12-04)
+
+**What it answers.** Section 120 tells a template link's growth as the camera's zoom or the object's own. Where it is
+the object's own (the verdict "own"), the camera stage read the time to contact, tau = R / |dR/dt| (section 33,
+`kinematics.tau_of`), from the link's box: the outline's box at the first mark, grown by TEMPLATE_PAD (a quarter of its
+size) on every side, times the link's scale on each frame. That box is not the object's size. Its margin of sky is
+matched with the object, and the template is refreshed from confident matches (TEMPLATE_REFRESH), so the scale it
+gives is pulled toward the recent frames'. This section measures what the box gives on drawn approaches, and reads tau
+instead from the object's own picture, with an error that holds and a claim whose rate on objects that do not approach
+is measured.
+
+**The drawn clips.** Section 120's lens (`tests/test_camera.GrowingLens`: 52 by 14 px, shaded, over a six-octave sky
+texture, 60 frames of 480 x 360 at 30 a second, the camera turning at 2 px a frame), with growth, noise, blur and shape
+varied (the strand's scratch scripts drawn.py and gen3.py):
+
+- approaches growing x1.2, 1.5, 2, 3 and 4 over the 60 frames at a steady closing speed, noise 2 and 6 DN, blur 0 and
+  2 px, 12 seeds each (240 clips);
+- the same body held at one size (240);
+- its outline wobbling with no approach: its width changing by 10, 20 or 30 % and its height by half that the other
+  way, over periods of 30 to 240 frames at a random phase (384);
+- the camera zooming x2 and x4 (48).
+
+Each set is drawn twice: as test_camera draws the lens, darkening the sky so that the sky's texture shows through it and
+drifts across it as the camera turns; and as a solid body that hides the sky (`GrowingLens(opaque=True)`), as a real
+object does. Each clip is linked from three marks (at 8, 50 and 93 % of the clip) and checked by
+`camera.template_check`. The drawn tau is taken at the frame each reading reads it at (`tau_of` drops a size it calls a
+slip, which can be a steep approach's last frames: TC4).
+
+**The box, the route before.** On the solid body, of the 239 approaches that reached "own" (Cannon phase 3o): 180
+claimed a tau; tau over the drawn one, median 0.98, 16-84 % 0.79-1.06, 5-95 % 0.55-1.12; within 10 % on 62 %. Its
+error, the fit's bootstrap of single frames, holds the drawn tau within two errors on 58 % of them, where 95 % would be
+right. On the see-through lens: 157 of 240 claimed, median 1.00, 16-84 % 0.78-1.08, within 10 % on 60 %, within two
+errors on 70 %. So the box misses tau by more than a fifth on about one approach in five, and says it is sure: its error
+is two to five times too small.
+
+**The outline on each frame, tried and set aside.** The half-maximum outline (`autolink.object_box`) read on each frame:
+its box, and its area as a radius. On the see-through lens its size wanders 5-8 % from frame to frame and over
+stretches: the lens's lighter half sits near the threshold, and the sky's texture moves behind its thin tips. Its area's
+tau: median 0.91, within 10 % on 38 %, within two errors on 40-60 %. On the solid body: 0.95, 66 %, 42-56 %. No better
+than the box.
+
+**The object's own picture.** At a reference frame `approach.reference` takes the link's own template
+(`autolink._template_of`: the outline's box grown by TEMPLATE_PAD, on the template's grid) and gives each pixel a weight:
+how far it stands out of the sky (the median of the template's margin), over the object's 95th percentile, clipped to
+0-1 and spread by one grid step at half weight so the outline's edge counts. The sky behind the object counts for
+nothing, and the template is never refreshed. On each frame `approach.scale_at` samples the frame round the track's point
+on the template's grid at 31 scales, evenly in ln over x0.86-x1.16 of the link's own (SPAN 0.15, STEPS 31). It keeps
+each scale's best weighted correlation over +-2 grid steps (SHIFT) and refines the best scale by a parabola in ln
+scale. A best scale at the search's edge is a frame tried with nothing read.
+
+`approach.own_sizes` takes three references at 8, 50 and 93 % along the track (REF_AT, where a template link's marks
+usually sit; each the first frame from there on where `object_box` takes an outline). Each frame is matched against its
+nearest reference, whose scale is tied to the first reference by the first's picture matched on that reference's own
+frame. The object's radius on a frame is the first reference's outline radius (half the geometric mean of its box's
+sides) times the scale.
+
+Read this way, on the solid body (phase 3o): 179 of 239 claimed; median 0.96, 16-84 % 0.90-1.01, 5-95 % 0.82-1.04;
+within 10 % on 82 %, within 20 % on 97 %; over x2-x4, 132 of 143 claimed and 95 % within 10 %. On the see-through lens:
+124 of 240 claimed, median 0.94, 16-84 % 0.77-1.02, within 10 % on 61 %. Against the first reference alone: 213 of 239
+claimed on the solid body, median 0.97, 16-84 % 0.88-1.02, within 10 % on 79 %, but its error is too small (below), and
+the nearest reference is the one built. On a solid body the size wanders 1-2 % from frame to frame against the box's
+3-4 %. On the see-through lens the object's own picture carries the sky's drifting texture, and the reading is no better
+than the box's in accuracy, only in its error (TC8).
+
+**Its error.** The fit's bootstrap resamples single frames, but a size read off pictures misses by much the same on
+neighbouring frames, so it draws too small an error. `approach.block_err` resamples the fit's misses in blocks of 6
+frames (a moving-block bootstrap, BLOCK 6, 200 draws), and the larger of the two errors is kept; a tau whose error is
+then over TAU_REL (0.3) of it is not placed. With it, on the solid body the nearest-reference reading holds the drawn tau
+within two errors on 94 % of its claims (82 % on the single-frame error): the 68th percentile of |tau - drawn| / error is
+0.83 and the 95th 2.05, against 1 and 2 for an error that holds. On the see-through lens: 86 % (76 %), 1.10 and 2.79.
+Against the first reference alone: 79 % and 77 %, the 68th percentile 1.4-1.5: still too small. The box with the
+wider error: 72 % and 82 %.
+
+**The claim, and its null.** `kinematics.tau_of`'s own gates stand (section 33: the trend in ln size TAU_Z, 4 of its
+sigmas, from none; TAU_GROW 2 px of change; the looming law within QUAD_SLACK of a free quadratic; TAU_REL, now on the
+wider error). Its TAU_CAP_PX is not applied (`tau_of(cap=None)`): that cap is flicker's reach, and a size from the
+object's own picture has none.
+
+The null is the same body, the same size and noise, not approaching:
+
+- **Held at one size.** Of the 480 still bodies, 362 reached the verdict "own": the link's scale wanders past x1.10 on
+  202 of 240 see-through and 160 of 240 solid ones (TC6). The own picture claimed a tau on none of them, 0 of 362 (under
+  1 % at 95 % confidence). The box: 0 of 362.
+- **Its outline wobbling.** Its area changes with its shape by up to about 15 %, which a single scale reads as growth.
+  Before the shape test the own picture claimed 12 of 346 solid and 4 of 363 see-through wobblers that reached "own",
+  all with the shape changing by 20-30 % over periods of 120-240 frames, steadily across the clip; the box claimed 4 and
+  3.
+
+**The shape test** (`approach.axes`). An approach scales the outline's width and height alike, so the ratio of its long
+axis to its short holds; a body that turns or changes its shape changes it. On each frame the outline's axis ratio is
+read from its second moments, each pixel weighted by how far it stands out of the sky (object_box's outline, the sky the
+median of its square less the outline's box). A claim is dropped where the log ratio trends by TAU_Z (4) of its sigmas
+(`kinematics._trend`, widened for the misses' lag-one correlation), the threshold the size's own trend is held to.
+In the probe (phase 3, the outline's moments read as above), the claimed approaches' axis ratio trended at most 3.9
+sigmas (none of 288 at 4 or over), the still bodies' at most 3.5, and 14 of the 16 wobblers' claims went.
+
+**As built** (phase 4: the branch's `camera.template_check` on the same 1,824 clips, Cannon array 66182135; 1,809
+of the 1,824 linked, the 13 that did not were solid wobblers whose third mark stood out of no sky):
+
+- solid body: 188 of the 240 approaches claimed a tau; tau over the drawn one at the frame it is read at, median 0.96,
+  16-84 % 0.88-1.01, 5-95 % 0.78-1.05; within 10 % on 79 % and within 20 % on 94 %; within two of its errors on 92 %
+  (|tau - drawn| / error: 68th percentile 1.06, 95th 2.41). Over x2-x4: 133 of 144, within 10 % on 96 %. Slow
+  approaches (x1.2-x1.5) read short: 55 of 96 claimed, median 0.88, but within two errors on 95 %, the error a fifth of
+  tau;
+- see-through lens: 122 of 239 claimed; median 0.94, 16-84 % 0.80-1.02; within 10 % on 64 %; within two errors on 93 %;
+- the null: none of the 362 still bodies that reached "own", and none of the 708 wobblers that did (the shape test
+  dropped 11 claims: 8 solid, 3 see-through). So 0 of 1,070 non-approaching bodies claimed an approach: under 0.3 %
+  at 95 % confidence. The box claimed 13 of the wobblers;
+- the shape test dropped none of the approaches: their axis ratio trended at most 3.2 sigmas (solid) and 1.0
+  (see-through);
+- the zooms: none read "own", none gave a tau.
+
+Phase 4's box (`tau_box`), set against the drawn tau at the track's last frame (tau_of does not say which frame it
+read the box's at): solid, 205 of 240 claimed, median 0.98, 16-84 % 0.69-1.11, within 10 % on 46 %, within two errors
+on 48 %.
+
+**A zoom.** The object's own picture grows with a zoom exactly as with an approach (its trend reads 13-15 sigmas at the
+95th percentile on the drawn zooms with the zoom left in): only the scene round the object tells the two apart (section
+120). The zooms read "zoom" or "not measured", and none gives a tau. Clip D (one of the seven phone clips, its zoom
+bursts the known non-approach of section 120): with the branch's code (arthur job 84041) the verdict stays "zoom" (the
+scale's slope on the scene's 1.07 +- 0.13), and no tau is read. Read as if the scene check had said "own", the object's
+own picture grows 4.1 times along the track (its three references tied to the first) and still gives no tau: the shape
+test refuses it, its axis ratio growing 1.05 times along the track, steadily. The box gives none either (the looming law
+leaves 7.0 px where a free curve leaves 5.4).
+
+**Real footage.** No track in the data folder, among the 15 reference case files or in the PURSUE set was made by a
+template link (none says "followed by its own picture"); of the amateur clips only clip D was, and it is a zoom. So no
+reference report changes: the 15 reruns (arthur array 83854, the build's code but for this module, which none of them
+reaches), set against the base's (array 83298) by the round's compare_ref.py and sentence_diff.py (job 84491), differ
+in no file of the 15 and in no report line. Nothing here was measured on a real
+approach in the pipeline. The one real, known approach at hand is the Galileo Project's airliners arriving over its
+infrared camera (15 arrivals and 4 controls: 640 by 512 at 60 frames a second, a still camera, tau from the aircraft's
+broadcast positions 11-13 s at the last frame). Each was followed by a template link from three marks at the camera
+model's pixel (arthur array 84042; 17 of the 19 ran: one control ran out of memory, and one met a defect fixed here,
+below). The scene check says "not measured" on all 17: the camera is still, and a still scene matches at no shift
+whatever a zoom did (TC5). Read outside the scene check, on the whole track and on its stretch from the middle mark
+on, the object's own picture claims a tau on none of the 15 arrivals and none of the 2 controls:
+
+- whole track: on 9 arrivals its size is read on too few of the frames tried (TAU_COVER; the aircraft grows 3 to 10
+  times, and the search, which starts from the link's own scale, meets its edge), 5 are under 8 px across over the
+  track (a median of 3 px), and 1 changes its outline's shape;
+- from the middle mark on: 8 read on too few frames, 2 not as the looming law draws them, and 5 refused by the shape
+  test, the outline's axis ratio shrinking 1.14-1.42 times as the aircraft turned toward the camera. Those 5 fits read
+  0.39-0.98 of the true tau;
+- the own picture's size times the range, constant for a perfect size, wanders 11 % (median, from the middle mark on)
+  and 31 % (whole track), where it wanders 1-2 % on a drawn solid body;
+- a perfect size (one over the broadcast range) through the same fit reads tau 1.17-1.28 times the truth (median
+  1.23): the arrivals do not fly straight at the camera, and the looming law takes them as if they did.
+
+So no real, known approach reaches this reading in the pipeline, and outside it the airliners are too small, too far
+from straight at the camera and too changeable in outline to test it. A real test needs an object a template link
+follows (over 8 px across, growing by more than 2 px) toward a camera whose scene round it holds and has texture, with
+its range known: an aircraft landing toward a camera on a tripod over terrain or cloud, or a drone flown at the camera
+with its positions logged (IDEAS TC5, TC9).
+
+**What changes.** Only a case on a template link whose growth the scene check calls the object's own: its tau, its
+error, the frame it is read at (`last_frame`), and one clause in the summary's time-to-contact row (`report.tau_source`:
+"its size on each frame is its own picture's scale against one frame's, matched with no sky in it"). The camera stage's
+record keeps the box's reading beside it (`tau_box`) through 0.6.x; it is to be dropped at 0.7 (the maintainer,
+2026-12-04). Where the shape test or the wider error refuses a tau, the checklist's closing row says why, as for any
+other refused tau.
+
+**Tests.** `test_camera.test_approach_own_picture`: the drawn solid body coming nearer x2 (seed 7): its tau from its
+own picture reads 1.80 +- 0.17 s against the drawn 1.967 s; the box, the route before, reads 1.689 +- 0.072 s, 3.9
+of its own errors off, so the first check fails with the fix taken out. The same body held at one size: its own picture holds within
+x1.10 and claims no tau. A track over a featureless sky gives no size at all, and `tau_own` says so: before this check it
+raised a TypeError there (`kinematics.tau_of` takes no empty list of sizes), as on one of the airliner controls above;
+with that fix taken out the check fails. `test_template_scale_in_a_case`: the same solid body through a whole case,
+whose summary and checklist read its tau (1.79 s) from the camera stage and say how. `test_template_scale_approach`
+(section 120's see-through lens, x4): the box read 0.72 s there; its own picture reads none, its size following the
+looming law less well than a free curve (1.4 px against 0.7), the sky's texture drifting through it (TC8).
+
+**What is left.** TC4-TC9 in IDEAS.md: the slip filter on a steep approach's last frames; a still camera given as the
+scene check's answer; the "own" verdict on a still body; the own picture for a spot link's resolved object; a
+see-through object; a small one.

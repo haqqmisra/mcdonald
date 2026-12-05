@@ -44,6 +44,7 @@ import math
 import subprocess
 import sys
 import tempfile
+import types
 from fractions import Fraction
 from pathlib import Path
 
@@ -1125,15 +1126,19 @@ class GrowingLens:
     - "blank": the zoom, with no texture behind the object (an empty sky);
     - "held": the approach with the camera still, so the scene held still on screen.
 
+    `opaque` draws the lens as a solid body that hides the scene behind it (its own shading, no texture of the scene's
+    through it), as a real object does (method section 145); by default it darkens the scene, whose texture shows
+    through and drifts across it.
+
     `z(n)` is the picture's zoom, `s(n)` the object's size over the first frame's, `obj(n)` its centre, `tau_last()` the
     approach's time to contact at the last frame (s)."""
     W, H, N, fps = 480, 360, 60, 30.0
     A, B, DEPTH = 26.0, 7.0, 60.0
     RES = 4                                   # the scene's pixels to a picture's pixel at the first frame's zoom
 
-    def __init__(self, mode, grow=4.0, seed=7, pan=(2.0, 0.6), noise=2.0):
+    def __init__(self, mode, grow=4.0, seed=7, pan=(2.0, 0.6), noise=2.0, opaque=False):
         from scipy import ndimage
-        self.mode, self.grow, self.pan, self.noise, self.seed = mode, grow, pan, noise, seed
+        self.mode, self.grow, self.pan, self.noise, self.seed, self.opaque = mode, grow, pan, noise, seed, opaque
         self.n0, self.n1 = 1, self.N
         rng = np.random.default_rng(seed)
         R = self.RES
@@ -1183,7 +1188,11 @@ class GrowingLens:
         (cx, cy), s = self.obj(n), self.s(n)
         u, v = (xx - cx) / s, (yy - cy) / s
         r = np.sqrt((u / self.A) ** 2 + (v / self.B) ** 2)
-        g = g - self.DEPTH / (1.0 + np.exp((r - 1.0) / 0.12)) * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))
+        if self.opaque:                       # a solid body: its own shading over the sky's level, the scene hidden
+            body = 1.0 / (1.0 + np.exp((r - 1.0) / 0.12))
+            g = g * (1.0 - body) + (150.0 - self.DEPTH * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))) * body
+        else:
+            g = g - self.DEPTH / (1.0 + np.exp((r - 1.0) / 0.12)) * (1.0 + 0.3 * np.clip(v / self.B, -1, 1))
         g = g + np.random.default_rng(self.seed * 1000 + n).normal(0, self.noise, g.shape)
         self._cache[n] = g.astype(np.float32)
         return self._cache[n]
@@ -1260,7 +1269,8 @@ def test_template_scale_zoom():
 def test_template_scale_approach():
     """The same object coming nearer while the camera turns over a still scene (method section 120): its picture grows
     four times, the scene round it holds its scale, so that is no zoom: the object came nearer, or grew. No size step of
-    the object's is taken as a zoom, and its time to contact is read from its box's size, as the looming law reads one."""
+    the object's is taken as a zoom, and its time to contact is read from its own picture's size, as the looming law
+    reads one (method section 145)."""
     print("\nthe object's own picture grown by an approach: the scene round it holds its scale")
     from mcdonald.report import template_extent, template_tau
     clip = GrowingLens("approach")
@@ -1277,8 +1287,51 @@ def test_template_scale_approach():
     p, how = template_extent(f.fields["template"])
     r = template_tau(f.fields["template"])
     check(p and "held its scale" in how and r is not None and ("tau_s" in r or "why" in r) and "said" not in r,
-          "its size is its box on the median frame, and its time to contact is read from that box as from any size",
+          "its size is its box on the median frame, and its time to contact is read from its own picture's size",
           f"{p:.1f} px; " + (f"tau {r['tau_s']:.2f} s (drawn {clip.tau_last():.2f})" if r.get("tau_s") else r.get("why") or ""))
+
+
+def test_approach_own_picture():
+    """An approach's time to contact from the object's own picture on each frame (method section 145, IDEAS TC1-TC3): a
+    drawn solid body coming nearer twice over 60 frames while the camera turns over a still scene. The scene round it
+    holds its scale (the "own" verdict), and its tau from its own picture is the drawn one within its error. The link's
+    box, the route before (`tau_box`), misses it by more than two of its own errors: the test with the fix taken out.
+    The same body held at one size claims none, and its own picture holds its size."""
+    print("\nan approach's time to contact from the object's own picture")
+    from mcdonald import approach
+    clip = GrowingLens("approach", grow=2.0, opaque=True)
+    with tempfile.TemporaryDirectory() as td:
+        L, _, tpl = _template_track(clip, td, "own")
+    c = camera.template_check(clip, L.track, tpl, dark=True)
+    t, b = c.get("tau") or {}, c.get("tau_box") or {}
+    last = max(n for n in tpl if n in L.track)
+    drawn = clip.tau_last() + (clip.N - last) / clip.fps
+    check(c["verdict"] == "own" and t.get("route") == "looming" and abs(t["tau_s"] - drawn) <= 2 * t["tau_err_s"]
+          and t["tau_err_s"] <= 0.15 * drawn,
+          "its tau from its own picture is the drawn one, within two of its errors",
+          f"tau {t.get('tau_s') or float('nan'):.3f} +- {t.get('tau_err_s') or float('nan'):.3f} s, drawn {drawn:.3f} s; "
+          f"the reference frames {(t.get('own') or {}).get('refs')}, the median match {(t.get('own') or {}).get('score') or 0:.3f}")
+    check(b.get("route") is None or abs(b["tau_s"] - drawn) > 2 * b["tau_err_s"],
+          "the link's box, the route before, misses it by more than two of its own errors",
+          f"tau {b.get('tau_s') or float('nan'):.3f} +- {b.get('tau_err_s') or float('nan'):.3f} s" if b.get("route") else b.get("why"))
+    still = GrowingLens("approach", grow=1.0, opaque=True)
+    with tempfile.TemporaryDirectory() as td:
+        L, _, tpl = _template_track(still, td, "still")
+    fr = sorted(n for n in tpl if n in L.track)
+    got = approach.own_sizes(still, L.track, tpl, fr, True)
+    sz = [v for v in got["size"].values() if np.isfinite(v)]
+    n = approach.tau_own(still, L.track, tpl, fr, True)
+    check(n["route"] is None and len(sz) >= 0.9 * len(fr) and math.log(max(sz) / min(sz)) < camera.SCALE_MOVE,
+          "held at one size, its own picture holds its size (within the x1.10 the scene check calls held) and claims no "
+          "time to contact",
+          f"{min(sz):.2f} to {max(sz):.2f} px on {len(sz)} of {len(fr)} frames; {n['why'][:70]}")
+    # a track over a featureless sky: no frame has an outline, so there is no size at all, and tau_own says so (it
+    # crashed on one of the Galileo airliner controls, whose outline stood out of no frame's sky: 2026-12-04)
+    flat = types.SimpleNamespace(fps=30.0, n0=1, n1=20, grey=lambda n: np.full((360, 480), 120.0))
+    pts = {n: (240.0, 180.0) for n in range(1, 21)}
+    e = approach.tau_own(flat, pts, {n: (20.0, 20.0, 1.0, 0.0) for n in pts}, sorted(pts), True)
+    check(e["route"] is None and e["tau_s"] is None and "none of its frames" in (e["why"] or ""),
+          "over a featureless sky no outline stands out, and it says so without a tau", e["why"])
 
 
 def test_template_scale_not_measured():
@@ -1310,7 +1363,8 @@ def test_template_scale_not_measured():
 def test_template_scale_in_a_case():
     """A whole case on a template link's track (method section 120): `run`'s camera stage checks its scale on the scene
     round the object, and the report reads it -- the checklist's approach row and the image extent -- for the zoom and
-    for an empty sky. A case on a track that is not a template's has none of it."""
+    for an empty sky; and for a solid body coming nearer, whose time to contact the case reads from its own picture
+    (method section 145). A case on a track that is not a template's has none of it."""
     print("\na template link's scale through a case")
     import csv
     from mcdonald import autolink, stages
@@ -1335,6 +1389,22 @@ def test_template_scale_in_a_case():
                   and (p is not None) == size,
                   f"{mode}: the case's camera stage reads it, and the checklist and the size say so",
                   f"{row['answer'] if row else None}: {row['said'][:80] if row else ''}; extent {p if p is None else round(p, 1)}")
+        # a solid body coming nearer (method section 145): the scene holds, so the case reads its time to contact from its
+        # own picture, and the summary and the checklist say so
+        solid = GrowingLens("approach", grow=2.0, opaque=True)
+        mkv_own = solid.write(td)
+        clip_own = Clip(mkv_own, f"{td}/frames_own")
+        L_own = list(autolink.link_from_marks(clip_own, solid.marks(), procs=0, follow="template"))[-1]
+        tcsv = autolink.write_track_csv(f"{td}/own_autotrack.csv", L_own, mkv_own, clip_own.fps)
+        case, _, _ = stages.run_case(mkv_own, track=tcsv, workdir=f"{td}/frames_own", out=f"{td}/own", only=only, say=quiet)
+        t = case.stages["camera"]["fields"].get("template") or {}
+        ta = case.tau() or {}
+        row = next((r for r in case.checklist() if r["key"] == "closing"), None)
+        how = next((h for name, _, _, h in case.summary() if name == "time to contact"), "")
+        check(t.get("verdict") == "own" and ta.get("stage") == "camera" and ta.get("tau_s", 0) > 0 and row is not None
+              and row["stage"] == "camera" and "coming closer" in row["said"] and "its own picture's scale" in how,
+              "a solid body coming nearer: the case reads its time to contact from its own picture, and says so",
+              f"tau {ta.get('tau_s') or float('nan'):.2f} s (drawn {solid.tau_last():.2f}); {row['said'][:60] if row else ''}")
         with open(f"{td}/plain.csv", "w", newline="") as fh:
             w = csv.writer(fh)
             w.writerow(["frame", "x", "y"])
@@ -1378,6 +1448,7 @@ def main():
     test_versions()
     test_template_scale_zoom()
     test_template_scale_approach()
+    test_approach_own_picture()
     test_template_scale_not_measured()
     test_template_scale_in_a_case()
     test_commands()
