@@ -190,6 +190,38 @@ cancelled on Windows waited for ffmpeg to finish the whole copy. A recording who
 asked could have gone on recording after the package stopped waiting for it. Reading the list of cameras and
 microphones could also wait past its 20-s limit. The copies and recordings made are unchanged.
 
+### Rates in the report's own cell (ROADMAP 0.6 item 5; strand `cells`, 2026-12-04)
+
+A report now says how often each of its answers was given on known objects like the one it measured. A new section,
+"How often known objects get these answers", follows the checklist. It places the object in a cell of three readings
+of its own record. These are its length (up to 8 pixels, 8 to 13, or more), its contrast against its surroundings (up
+to 80 gray levels, 80 to 120, or more) and the video's frame rate. Each answer a known population can test is then set
+beside how often known objects in that cell got it. One line gives the objects that are what the answer is about, and
+one the objects that are not. The answers are the label "Beats like a bird", the beat by its kind, and the rows on the
+camera, a single object, anything moving with it, a train of flashes and the picture's consistency. Each share is
+counted over videos, with a 95 % interval from drawing the videos again at random. A side with fewer than 6 videos in
+the cell says "too few to say", and a side with none says "none measured". No rate is borrowed from a neighboring cell.
+The 6 comes from a stated rule, tested on the table's own sides. From 6 videos on, the 95 % interval holds the true
+share at least 90 % of the time, and on the median side it is narrower than 50 percentage points. So a share can at
+least tell an answer that is never given from one given half the time.
+`run --json` and `report --json` carry the same as `rates`. No threshold and no verdict reads the rates. The
+conclusion, the checklist and every number the report gave before are unchanged.
+
+The answers' rates come from 1,812 known objects. The labelled infrared set (432 objects) and visible set (405)
+and the five Galileo flyers were each run through the whole of `mcdonald run` on their own tracks. AARO's 47 resolved
+objects, the standing test's set part (86 objects, counts only) and objects drawn into PURSUE's video were read from
+their own runs' case files. Method section 141 gives what the rates say. "Beats like a bird" was given to 1 % of the
+known objects that are not birds (0 to 8 % by cell), and to 24 % of the birds (0 to 42 % by cell). So the label is
+seldom wrong on them, and its absence says little. On cameras that turned with their target, the camera's row said
+"Can't tell" on 25 to 93 % by cell. No still camera is known at PURSUE's 30 frames a second. Birds are too few to say
+in three of the nine cells PURSUE's objects fill. The table also holds how often the search found an object drawn
+into PURSUE's video as a row of its table: 2,098 of 14,274 (15 %), from 7 to 43 % by cell. No report reads that: it stays in the table and the method.
+No rule was set or moved on these rates.
+
+New: `mcdonald.cells` and its table `cells_rates.tsv`; `tools/cells/` (`run_controls.py`, `extract.py`, `table.py`,
+and `calibrate.py` with its curve `min_videos.tsv`); test_controls' `test_cells` (15 checks); method sections 140-141;
+IDEAS CE1-CE19.
+
 ## 0.6.1 (2026-12-05)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`

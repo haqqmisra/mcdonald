@@ -46,6 +46,7 @@
 # test_capture 79 (an ffmpeg that refuses -thread_queue_size before an input, as 9.1 does) and test_gui 987 (a long
 # Windows folder wraps; Start over with the measuring thread still returning), 0.6.1's CI fixes; arthur job 84483
 # on 9144a5e, 36 suites, 5,789 PASS; golden 318, job 84482 (2026-12-04).
+# test_controls 219 (2026-12-05, strand cells): test_cells, the rates in a case's own cell, 15 checks (217 on Cannon run 20261204-191020, job 66232704; the 14th, each row's own seed, 218 in job 66291667; the 15th, MIN_VIDEOS the number its rule sets, 219 in job 66369471).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -55,7 +56,7 @@ test_breaks	23	0
 test_camera	180	0
 test_capture	81	0
 test_cli	184	0
-test_controls	206	0
+test_controls	221	0
 test_drift	391	0
 test_edits	64	0
 test_focus	33	0

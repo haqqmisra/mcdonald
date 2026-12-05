@@ -1487,6 +1487,217 @@ def test_rotor_record():
           "; ".join(got["helicopters"]["tracks"]) + f" (the report says {want['helicopters']}, {want['birds']})")
 
 
+def _cells_rows(path, rows):
+    """A drawn table of known objects in `tools/cells/extract.py`'s columns."""
+    from extract import COLUMNS
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, COLUMNS, delimiter="\t", extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in COLUMNS})
+
+
+def _cells_drawn(cell, side_bird, videos, per, yes, answer="named", other="none", cls=None, start=0, heldout="0"):
+    """`videos` drawn videos of `per` objects each in `cell` (a bird or not), the first `yes` objects across them saying
+    the beat's `answer`, the rest `other`."""
+    out, k = [], 0
+    for v in range(videos):
+        for o in range(per):
+            said = answer if k < yes else other
+            out.append(dict(source="drawn", unit=f"drawn:{cell}:{side_bird}:{start + v}", clip=f"v{start + v}", object=str(o),
+                            cls=cls or ("BIRD" if side_bird else "DRONE"), heldout=heldout, bird=str(side_bird), cell=cell,
+                            label="Conclusion", words=f"beat={said};camera=Can't tell"))
+            k += 1
+    return out
+
+
+def test_cells():
+    """The rates in a case's own cell (`mcdonald.cells`, `tools/cells/table.py`; ROADMAP 0.6 item 5, method sections
+    140-141), on drawn known objects whose rates are set beforehand: the bins and their words; the size read from the
+    record in its order (the camera's length, the brightness stage's width, the width at half peak, a spot that was
+    measured -- never the tracker's default); each side's rate and interval resampled by video, a video's objects
+    together (one video of 40 that all say it, beside ten that do not, is no 80 % to be sure of); none or all
+    giving the answer bounded by the exact interval at the number of videos, not of objects; a cell with fewer than
+    MIN_VIDEOS videos says so and borrows nothing from its neighbors, MIN_VIDEOS being the number its stated rule sets
+    (tools/cells/min_videos.tsv); the held-out clips left out on request; and on a
+    drawn case, the report's section and `run --json`'s rates from its own cell, with the conclusion and the
+    checklist the same with the table or without it: the rates stand beside the words and decide nothing."""
+    print("\nthe rates in a case's own cell (cells.py, tools/cells/table.py)")
+    import json
+    import tempfile
+    sys.path.insert(0, str(ROOT / "tools" / "cells"))
+    from mcdonald import cells, report
+    import table as T
+
+    # the bins: an edge falls below; a missing reading is no bin; the words
+    check([cells.bin_of(v, cells.SIZE_EDGES) for v in (3.0, 8.0, 8.01, 13.0, 40.0, None)] == [0, 0, 1, 1, 2, None]
+          and [cells.bin_of(v, cells.FPS_EDGES) for v in (10.0, 24.0, 25.0, 29.97, 30.3, 59.94)] == [0, 1, 1, 2, 2, 3]
+          and cells.cell_of(dict(size=9.0, contrast=None, fps=30.0)) == (1, None, 2) and cells.key((1, None, 2)) == "1,-,2"
+          and cells.cell_said((1, 2, 2)) == ("8 to 13 pixels long, more than 120 brightness levels from its surroundings, and "
+                                             "filmed at 27 to 35 frames a second")
+          and cells.bin_said("fps", 3) == "35 frames a second or more" and cells.bin_said("size", 0) == "up to 8 pixels long",
+          "the bins: a value on an edge falls below it, a missing reading is no bin, and each bin in words",
+          cells.cell_said((0, 0, 3)))
+
+    # the size, in its order of sources
+    st = lambda **f: {k: dict(fields=v) for k, v in f.items()}
+    length = st(camera=dict(size_trend=dict(stretches_px=[9.0, 11.0, 10.0, 12.0, 10.5, 9.5])), flicker=dict(extent_px=dict(object=4.0)),
+                kinematics=dict(resolution=dict(object_fwhm_px=3.0)), track=dict(object_size_px=6.0, object_size_from="marks"),
+                verify=dict(contrast_dn=dict(median=101.0, minimum=40.0)))
+    ax = [cells.axes_of(length, dict(fps=29.97)),
+          cells.axes_of({k: v for k, v in length.items() if k != "camera"}, dict(fps=25.0)),
+          cells.axes_of({k: v for k, v in length.items() if k not in ("camera", "flicker")}, {}),
+          cells.axes_of({k: v for k, v in length.items() if k not in ("camera", "flicker", "kinematics")}, {}),
+          cells.axes_of(st(track=dict(object_size_px=12.0, object_size_from="default")), {})]
+    check([(a["size"], a["size_from"]) for a in ax] == [(10.25, "length"), (4.0, "extent"), (3.0, "fwhm"), (6.0, "spot"), (None, None)]
+          and ax[0]["contrast"] == 101.0 and ax[0]["fps"] == 29.97 and ax[2]["fps"] is None and ax[4]["contrast"] is None,
+          "the size is the camera's length at half peak, else the brightness stage's width, else the width at half peak, else a "
+          "spot that was measured; the tracker's default is no size", str([(a["size"], a["size_from"]) for a in ax]))
+
+    # drawn known objects with their rates set beforehand
+    A, B, C, D = "1,1,2", "1,2,2", "0,0,0", "2,2,3"
+    rows = (_cells_drawn(A, 1, 20, 2, 24)                       # birds in A: 24 of 40 named (60 %), over 20 videos
+            + _cells_drawn(A, 0, 12, 3, 0)                      # non-birds in A: 0 of 36, over 12 videos
+            + _cells_drawn(B, 0, 30, 1, 3)                      # non-birds in B, A's neighbor: 3 of 30
+            + _cells_drawn(C, 0, 5, 4, 2)                       # non-birds in C: 5 videos, too few
+            + _cells_drawn(D, 1, 1, 40, 40) + _cells_drawn(D, 1, 10, 1, 0, start=1)   # one video of 40 that say it, ten that do not
+            + _cells_drawn(A, 0, 5, 1, 5, start=100, heldout="1"))                   # held-out clips: 5 non-birds named
+    with tempfile.TemporaryDirectory() as td:
+        _cells_rows(f"{td}/rows.tsv", rows)
+        got = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r for r in T.build(T.read([f"{td}/rows.tsv"]))}
+        held = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r
+                for r in T.build(T.read([f"{td}/rows.tsv"], without_heldout=True))}
+        _cells_rows(f"{td}/more.tsv", _cells_drawn(C, 1, 15, 2, 5, start=200))     # birds added in another cell
+        more = {(r["row"], r["answer"], r["truth"], r["side"], r["cell"]): r
+                for r in T.build(T.read([f"{td}/rows.tsv", f"{td}/more.tsv"]))}
+    num = lambda r: {k: (float(r[k]) if k in ("rate", "lo", "hi") else r[k]) for k in r}
+    a_yes = num(got[("beat", "named", "bird", "are", A)])
+    check(a_yes["said"] == 24 and a_yes["objects"] == 40 and a_yes["videos"] == 20 and a_yes["rate"] == 0.6
+          and 0.35 < a_yes["lo"] < 0.6 < a_yes["hi"] < 0.85,
+          "birds in a cell: 24 of 40 named, 60 %, its interval from resampling its 20 videos about the share",
+          f"{a_yes['lo']:.3f}-{a_yes['hi']:.3f}")
+    cp_videos, cp_objects = T.clopper_pearson(0, 17)[1], T.clopper_pearson(0, 41)[1]
+    a_no = num(got[("beat", "named", "bird", "not", A)])
+    a_held = num(held[("beat", "named", "bird", "not", A)])
+    check(a_no["said"] == 5 and a_no["videos"] == 17 and a_held["said"] == 0 and a_held["videos"] == 12 and a_held["objects"] == 36
+          and a_held["lo"] == 0.0 and abs(a_held["hi"] - T.clopper_pearson(0, 12)[1]) < 1e-4 and a_held["hi"] > T.clopper_pearson(0, 36)[1],
+          "none of 36 non-birds named over 12 videos: at most the exact bound at 12 videos (26 %), not at 36 objects (10 %); the "
+          "held-out clips counted unless left out on request", f"{a_held['hi']:.3f} against {T.clopper_pearson(0, 36)[1]:.3f}; "
+          f"with them {a_no['said']} of {a_no['objects']} ({cp_videos:.2f}, {cp_objects:.2f})")
+    d_yes = num(got[("beat", "named", "bird", "are", D)])
+    check(d_yes["rate"] == 0.8 and d_yes["videos"] == 11 and d_yes["lo"] < T.clopper_pearson(40, 50)[0] - 0.3,
+          "one video of 40 birds that all say it, beside ten of one that do not: 80 %, but resampled by video its interval "
+          "reaches far below the 66 % that 50 objects would give", f"{d_yes['lo']:.2f}-{d_yes['hi']:.2f}")
+    same = [k for k in got if k[4] != "all" and k[4] != C]
+    check(same and all((got[k]["lo"], got[k]["hi"]) == (more[k]["lo"], more[k]["hi"]) for k in same)
+          and ("beat", "named", "bird", "are", C) in more and ("beat", "named", "bird", "are", C) not in got,
+          "each row's interval is its own: birds added in another cell move no other cell's interval (each row's resampling "
+          "seeded by its own key)", f"{len(same)} rows the same")
+    drawn = {}
+    for k, r in got.items():
+        r = dict(r)
+        for f in ("videos", "objects", "said"):
+            r[f] = int(r[f])
+        for f in ("rate", "lo", "hi"):
+            r[f] = float(r[f])
+        drawn[k] = r
+    c_no = cells.rate("beat", "named", "not", (0, 0, 0), drawn)
+    a_none = cells.rate("beat", "named", "are", (1, 2, 2), drawn)
+    check(c_no is None and cells.count("beat", "named", "not", (0, 0, 0), drawn) == (5, 20)
+          and cells.side_said(c_no, (5, 20)) == "too few to say: 5 videos" and a_none is None
+          and cells.side_said(a_none, cells.count("beat", "named", "are", (1, 2, 2), drawn)) == "none measured"
+          and cells.rate("beat", "named", "not", (1, 2, 2), drawn)["said"] == 3,
+          "a side of 5 videos has no rate (too few to say), and a cell with no birds says none measured, its neighbor's "
+          "birds borrowed by no one")
+
+    # MIN_VIDEOS is the number its stated rule sets on the table's own sides, read again from the curve written
+    import calibrate as CAL
+    curve, said = CAL.read_curve(ROOT / "tools" / "cells" / "min_videos.tsv")
+    honest = CAL.least(curve, width=None)
+    check(cells.MIN_VIDEOS == said == CAL.least(curve) and honest is not None and honest <= said
+          and float(next(r["width"] for r in curve if int(r["videos"]) == said)) < CAL.WIDTH
+          <= float(next(r["width"] for r in curve if int(r["videos"]) == said - 1)),
+          f"MIN_VIDEOS ({cells.MIN_VIDEOS}) is the number its rule sets: from it on, the 95 % interval holds the true share "
+          f"at least {CAL.RATE * 100:.0f} % of the time (from {honest} videos) and is narrower than {CAL.WIDTH * 100:.0f} "
+          "points on the median side (tools/cells/min_videos.tsv)")
+    zero = dict(drawn[("beat", "named", "bird", "not", A)], said=0, rate=0.0, lo=0.0, hi=T.clopper_pearson(0, 12)[1])
+    check(cells.side_said(drawn[("beat", "named", "bird", "are", A)], (20, 40)).startswith("24 of 40: 60 % (")
+          and cells.side_said(drawn[("beat", "named", "bird", "are", A)], (20, 40)).endswith(", from 20 videos)")
+          and cells.side_said(drawn[("beat", "named", "bird", "not", A)], (17, 41)).startswith("5 of 41: 12 % (")
+          and "(at most 26 %, from 17 videos)" in cells.side_said(zero, (12, 36)),
+          "each side in words: the count, the share, and its range over the videos (at most a bound where none got it)",
+          cells.side_said(drawn[("beat", "named", "bird", "are", A)], (20, 40)))
+
+    # a drawn case in cell A: its section, its rates in run --json's words, and nothing decided by them
+    c = report.Case("t", "/tmp/x.mp4")
+    c.clip = dict(width=1920, height=1080, fps=30.0, fps_exact="30", n0=1, n1=60)
+    c.add("track", {"frames": 60}, fields=dict(frames=60, object_size_px=9.0, object_size_from="marks"))
+    c.add("verify", {"frames": 60}, fields=dict(frames=60, detected=60, contrast_dn=dict(median=101.0, minimum=60.0)))
+    c.add("groups", {"several": "no"}, fields=dict(several=False))           # "A single object: Yes"
+    c.add("tether", {"finding": "none"}, fields=dict(finding=True, r_max=40))  # "Something moves with it: No"
+    said_here = cells.words_of(c)
+    check(cells.cell_of(cells.axes(c)) == (1, 1, 2), "a drawn case lies in its cell by its record: 9 px, a contrast of 101, 30 frames a second")
+    plant = {}
+    for i, (row, answer) in enumerate(said_here):
+        for truth in cells.ROWS[row][:1]:
+            plant[(row, answer, truth, "are", A)] = dict(population="birds", videos=20, objects=40, said=24, rate=0.6, lo=0.45, hi=0.74)
+            plant[(row, answer, truth, "not", A)] = dict(population="drones", videos=4, objects=9, said=1, rate=0.11, lo=0.0, hi=0.4)
+            plant[(row, answer, truth, "not", B)] = dict(population="drones", videos=30, objects=30, said=3, rate=0.1, lo=0.0, hi=0.2)
+    look = cells.lookup(c, plant)
+    before = (c.conclusion(), json.dumps(c.checklist(), sort_keys=True, default=str))
+    orig = cells.table
+    try:
+        cells.table = lambda: plant
+        md = c.markdown()
+        rates = c.cell_rates()
+        during = (c.conclusion(), json.dumps(c.checklist(), sort_keys=True, default=str))
+        cells.table = lambda: {}
+        md_none = c.markdown()
+    finally:
+        cells.table = orig
+    sides = lambda r: {sd["side"]: sd for sd in r["sides"]}
+    check(bool(said_here) and len(look["rows"]) == len(said_here)
+          and all(sides(r)["are"]["rate"]["said"] == 24 and sides(r)["not"]["rate"] is None for r in look["rows"])
+          and all(sides(r)["not"]["said"] == "too few to say: 4 videos" and sides(r)["are"]["said"].startswith("24 of 40")
+                  and sides(r)["are"]["who"] == cells.TRUTHS[r["truth"]][0] for r in look["rows"])
+          and rates["key"] == A and rates["rows"] == look["rows"],
+          "the drawn case's answers get their own cell's rates, its 4 videos of drones too few to say, the neighboring cell's "
+          "30 not borrowed", "; ".join(r["answer_said"] for r in look["rows"]))
+    yes, no = cells.TRUTHS[look["rows"][0]["truth"]]
+    check("## How often known objects get these answers" in md and f"| {yes} | 24 of 40: 60 % (45 to 74 %, from 20 videos) |" in md
+          and "This object is 8 to 13 pixels long, 80 to 120 brightness levels from its surroundings, and filmed at 27 to 35 "
+              "frames a second." in md
+          and f"| {look['rows'][0]['answer_said']} | {yes} |" in md and f"| {no} | too few to say: 4 videos |" in md,
+          "the report's section places the object in its cell and gives each answer beside both kinds of known object")
+    check(before == during and "How often known objects" in md_none
+          and md_none.count("| known objects of either kind | none measured |") == len(look["rows"]),
+          "the conclusion and the checklist are the same with the rates or without them: the rates decide nothing (with none, "
+          "each answer says in one line that no known object of either kind was measured)")
+
+    # "Beats like a bird" is the beat's "named": said once, as the label
+    words = cells.words_of
+    try:
+        cells.words_of = lambda case: [("label", report.BIRD), ("beat", "named"), ("camera", "Yes")]
+        once = cells.lookup(c, {})
+    finally:
+        cells.words_of = words
+    check([(r["row"], r["answer"]) for r in once["rows"]] == [("label", report.BIRD), ("camera", "Yes")]
+          and once["rows"][0]["answer_said"] == "Beats like a bird (the conclusion)",
+          "the label \"Beats like a bird\" and the beat's \"named\" are one answer: the table gives it once, as the label")
+
+    # the package's table, where it is built: whole, consistent and private by construction
+    tab = cells.table()
+    if not tab:
+        print(f"  SKIP  {cells.TABLE.name} is not built in this tree")
+        SKIP.append("the package's rates table")
+        return
+    ok = all(0 <= r["said"] <= r["objects"] and r["videos"] <= r["objects"] and r["lo"] - 1e-9 <= r["rate"] <= r["hi"] + 1e-9
+             and r["side"] in ("are", "not") and (r["cell"] == "all" or len(r["cell"].split(",")) == 3) for r in tab.values())
+    names = {"sphere-", "hideout-", "wildhorse-", "cam-"}         # the triangulated objects' clips: none may be named
+    check(ok and set(cells.COLUMNS) == set(next(iter(tab.values()))) and not any(n in str(r).lower() for r in tab.values() for n in names),
+          f"the package's table: {len(tab)} rows, every count, share and interval consistent, no clip, object or site named")
+
+
 def main():
     global ONLY
     if "--only" in sys.argv:
@@ -1507,6 +1718,7 @@ def main():
     test_known_set()
     test_known_answers_class()
     test_rotor_record()
+    test_cells()
     print(f"\n{len(PASS)} PASS, {len(FAIL)} FAIL, {len(SKIP)} SKIP")
     if FAIL:
         print(f"{len(FAIL)} FAILED: {', '.join(FAIL)}")

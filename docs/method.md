@@ -18159,6 +18159,259 @@ What holds it:
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
 
+## 140. The cell: an object's size, contrast and frame rate, and how many PURSUE objects each holds (`cells.axes_of`, `cells.cell_of`, `cells.cell_said`; IDEAS.md E13, CE1, CE2; added 2026-12-04)
+
+**What it answers.** A rate measured on known objects says how often a word is right on objects like them. The
+labelled infrared set's birds are mostly a few pixels wide, bright against the sky and filmed at 30 frames a second; a
+PURSUE object may be none of those. ROADMAP 0.6's item 5 asks for each conclusion's false-alarm and miss rate "at the
+case's own size, contrast and frame rate, with errors over videos, not tracks", and IDEAS E13 for "matched controls:
+each false-alarm rate also in the case's own cell". This section defines the cell; section 141 measures the rates in it.
+
+**The three readings** (`cells.axes_of`, from a case's stage fields and its clip; nothing measured again):
+
+- **size**: the object's length at half its peak, the median of the camera stage's six stretches along its track
+  (`camera.size_trend`'s `stretches_px`, read on every tracked frame, zoom steps taken out). It is there on all 698
+  PURSUE objects the catalog run of 2026-11-13 measured, and on every known object run here through the whole `run`.
+  The brightness stage's width (`flicker`'s `extent_px`, which `rank.axes_of` reads first) is missing on the labelled
+  tracks: on the pilot's infrared airplane the extent's fit held on 0 of 20 frames. So the length comes first, then
+  the extent, then the kinematics stage's width at half its peak, then the spot size the track was followed at where
+  marks or `--size` set it. The tracker's default spot is no measurement and gives no size. On PURSUE's objects the
+  length runs about 1.5 times the extent.
+- **contrast**: the verify stage's contrast against the surround, the median over the track's frames (gray levels,
+  the track sheet's `contrast_dn`): the brightest (or darkest) pixel of the object's box against the median of the
+  ring outside it.
+- **frame rate**: the clip's.
+
+**The bins** were set from these three readings of the 698 PURSUE objects alone, before any rate was read: round
+numbers near their terciles (length 7.7 and 13.1 px, contrast 81 and 121), and the frame rates the corpus has.
+
+| reading | bins |
+|---|---|
+| size | up to 8 px; 8 to 13; over 13 |
+| contrast | up to 80 gray levels; 80 to 120; over 120 |
+| frame rate | under 20 a second (10); 20 to 27 (24, 25); 27 to 35 (29.97, 30, 30.3); 35 or more (60) |
+
+A value on an edge falls below it. A cell is written "size,contrast,rate" by bin number (`cells.key`): "1,2,2" is
+8-13 px, over 120 gray levels, 27-35 a second. A case with any reading missing has no cell, and the report places no
+rate.
+
+**PURSUE in the cells** (the catalog run of 2026-11-13, 786 object folders in 99 videos, read with today's code by
+`tools/cells/extract.py --batch`; merlin job 83781):
+
+| size \ contrast (27-35 a second) | up to 80 | 80 to 120 | over 120 |
+|---|---|---|---|
+| up to 8 px | 77 objects, 38 videos | 93, 37 | 74, 24 |
+| 8 to 13 px | 67, 38 | 79, 35 | 70, 29 |
+| over 13 px | 79, 34 | 63, 29 | 66, 34 |
+
+At 20-27 a second: 21 objects over 13 px and over 120 (4 videos), 4 over 13 px at 80-120 (2), 2 up to 8 px over 120
+(1), 1 at 8-13 px over 120 (1); at 10 a second, 2 at 8-13 px over 120 (1). No PURSUE object was filmed at 60.
+
+Almost every PURSUE object is filmed at 27-35 frames a second, so nine cells hold 668 of the 698 placed objects. The 88
+objects with no cell are object folders whose case holds no size reading and no contrast. s07-catalog's new full run
+(147 videos, code 2643de4) lands after this was written; the bins stay as they are, and the counts are made again on
+it when it lands (CE2; the maintainer's choice, 2026-12-05).
+
+**What it cannot do.** Three readings are not all that sets a rate. The background (sea, cloud, open sky), the camera's
+band (infrared or visible) and its motion, the distance and the compression of the file move rates too, and a cell
+holds them mixed as its known objects happen to mix them. The bins are round terciles of one corpus: a judgement
+call, to be calibrated (E5's population check, section 64, is the other half of the question: whether an object lies
+inside the controls at all).
+
+## 141. Rates in the case's own cell: each answer on known objects that are, and are not, what it says, over videos (`cells.lookup`, `cells.side_said`, `report.Case.cell_rates`, `Case._rates`, `tools/cells/run_controls.py`, `extract.py`, `table.py`, `calibrate.py`; IDEAS.md E13, E10, CE3-CE19; added 2026-12-04, MIN_VIDEOS set by its rule 2026-12-05)
+
+**What it answers.** Each answer of the checklist a known population can test, and the label "Beats like a bird", set
+beside how often known objects in the object's own cell (section 140) got that answer: those that are what the
+answer is about, and those that are not. "Beats like a bird" on birds is its hit rate and on everything else its
+false-alarm rate. The rates stand beside the words. No threshold and no verdict reads them, and none was set or moved
+on them: a rate that argues for a change of rule is a choice for the maintainer (CE15-CE19).
+
+**The known objects** (`tools/cells/run_controls.py`; every object through the whole `mcdonald run` on its own track,
+with no Find, no size given and nothing chosen by hand, the code of 0.6.1 (2643de4); only the case file kept):
+
+| source | objects | in a cell | failed to run | measured on |
+|---|---|---|---|---|
+| the labelled infrared set (on the labels' tracks) | 432 | 432 | 0 | arthur |
+| the labelled visible-band set (on the labels' tracks) | 405 | 405 | 0 | Cannon |
+| the Galileo Project's five flyers | 5 | 5 | 0 | arthur |
+| AARO's resolved cases (the blind run's files) | 47 | 47 | 0 | its own run |
+| lights drawn into PURSUE's video (2026-11-16) | 747 | 0 | 0 | its own run |
+| the standing test's set part (aircraft and clouds) | 176 | 176 | 0 | Cannon |
+| objects drawn into PURSUE's video, run144 (strand complete; the search only) | 14,274 | 14,095 | 0 | strand complete |
+
+A row is one object in one video, and the videos are what is resampled: a labelled clip, a flyer's clip, an AARO case's
+video, the PURSUE video a light was drawn into. The standing test's 176 rows are its 86 objects, each seen in the clips
+of one to three cameras: there an object, with its clips together, is the unit resampled.
+
+The labelled sets are run on the labels' own tracks, not through Find, because Find's benchmark holds a third of those
+clips out (section 78): every per-clip table here marks a held-out clip (`heldout`, from `tools/find_bench_split.tsv`,
+read for its membership only), and the table is made with them and without them (`--without-heldout`). The
+package's table keeps the held-out clips (the maintainer's choice, 2026-12-05; CE3). AARO's cases and
+the planted videos are read from the case files their own runs left (sections 46 and 62), with today's report: a case
+measured by an earlier release says what a person reopening it would read. The standing test's set part is read on
+Cannon, where its data are (section 97): its rows never leave it, only its counts in the table.
+
+**The answers and what they are tested on** (`cells.ROWS`, `cells.TRUTHS`; set before any rate was read):
+
+| answer (row) | what it is tested on | known objects that are | known objects that are not |
+|---|---|---|---|
+| "Beats like a bird" (the label), and the beat row by its kind (`controls.KINDS`) | a bird | the labelled sets' birds; the five flyers; AARO's birds | the labelled sets' drones, airplanes and helicopters; AARO's balloons, sky lanterns, aircraft and wind-borne objects; the standing test's aircraft and clouds |
+| the same | a drawn beat (`beating`) | lights drawn into real video with a beat at 3-12 Hz | steady lights drawn into real video |
+| Did the camera move? | the camera turned with its target | the labelled sets (a pan-and-tilt platform that follows its target, section 44) | the flyers' and the standing test's cameras, fixed to the ground |
+| Consistent with the camera's own picture? | added afterwards | none | every real object |
+| A single object? | a group | none | a labelled object alone in its clip; the standing test's aircraft |
+| Anything moving along with it? | something tied to it | none | a drone, helicopter or bird alone in its clip (an airplane may draw a trail, which does move with it) |
+| A regular train of flashes? | a light that flashes | strobes drawn into real video | birds; steady lights drawn into real video |
+| (the search) found as a row of the batch's table, or missed | drawn into the video | planted objects (strand `complete`'s tables) | none |
+
+The plants of 2026-11-16 ran without the verify stage, so they have no contrast and no cell: they count only in "all".
+The labelled sets' "Did the camera move?" counts a clip as turning with its target even where the target hung still
+and the platform with it, so "No" there is not always a miss.
+
+**The rates** (`tools/cells/table.py`). For each answer, truth, side and cell: the videos and objects of that side whose
+report has that row, how many got the answer, the share, and a 95 % interval from 2,000 resamples of the **videos**
+(each row its own seed, from 140 and the row's key, so that no row's interval moves with another's objects),
+each video's objects together (E10: a video's objects are not independent; one video of 40 birds that all beat does
+not make 40 independent birds). Where none or all got it the percentile interval is degenerate, and the exact
+(Clopper-Pearson) bound at the number of videos stands in its place. A side with fewer than 6 videos in a cell has no
+rate there (`cells.MIN_VIDEOS`, set by the rule below). The report then says "too few to say" with the number of videos,
+or "none measured"; it never takes a neighboring cell's rate. The table also has a cell "all" (every cell together, and
+the known objects with no cell), for the method and the controls' own record; the report never reads it.
+
+**How many videos give a rate** (`tools/cells/calibrate.py`; its curve `tools/cells/min_videos.tsv`; Cannon job
+66367598). The number is set by a stated rule, measured on the table's own sides. A side is given a share from the
+least number of videos at which two things hold, and at every larger number too:
+
+- *Its interval is honest.* It holds the true share at least 90 % of the time: a 95 % interval allowed to fall short by
+  at most 5 points. This must hold for each kind of interval the report prints: the resampled one, where some of the
+  objects got the answer and some did not ("mixed"), and the exact bound, where none or all did.
+- *Its interval says something.* On the median side it is narrower than 50 percentage points. A narrower interval
+  cannot hold both 0 % and 50 %, so the share at least tells an answer that is never given from one given half the
+  time, as often as a coin falls heads.
+
+The test. Each side with 40 videos or more on which the answer was given to some objects and not to others is taken as
+the truth: 116 sides, its share over all its videos the true share. From each, 400 samples of V videos were drawn with
+replacement, a video's objects together, and each sample's interval was made as the table makes it. The curve (each
+kind's share of samples whose interval held the true share, and the median width over the 116 sides):
+
+| videos | mixed: held | none or all: held | median width |
+|---|---|---|---|
+| 1 | 0.0 % of 1,007 | 99.5 % of 45,393 | 98 points |
+| 2 | 94.4 % of 9,280 | 99.7 % of 37,120 | 84 points |
+| 3 | 98.0 % of 13,167 | 99.8 % of 33,233 | 71 points |
+| 4 | 97.9 % of 16,063 | 99.7 % of 30,337 | 60 points |
+| 5 | 96.3 % of 18,152 | 99.8 % of 28,248 | 52 points |
+| 6 | 95.8 % of 19,654 | 99.9 % of 26,746 | 46 points |
+| 7 | 95.5 % of 21,192 | 99.6 % of 25,208 | 41 points |
+| 8 | 96.0 % of 22,404 | 99.7 % of 23,996 | 37 points |
+| 9 | 95.8 % of 23,485 | 99.8 % of 22,915 | 34 points |
+| 10 | 95.7 % of 24,539 | 99.7 % of 21,861 | 31 points |
+| 11 | 96.1 % of 25,282 | 99.8 % of 21,118 | 28 points |
+| 12 | 96.1 % of 26,027 | 99.8 % of 20,373 | 26 points |
+| 13 | 95.9 % of 26,893 | 99.6 % of 19,507 | 25 points |
+| 14 | 95.9 % of 27,546 | 99.7 % of 18,854 | 23 points |
+| 15 | 96.1 % of 28,321 | 99.8 % of 18,079 | 22 points |
+| 17 | 95.9 % of 29,563 | 99.7 % of 16,837 | 20 points |
+| 20 | 95.7 % of 31,080 | 99.8 % of 15,320 | 17 points |
+| 25 | 95.3 % of 33,005 | 99.7 % of 13,395 | 14 points |
+| 30 | 95.9 % of 34,572 | 99.2 % of 11,828 | 16 points |
+| 40 | 95.5 % of 37,264 | 99.4 % of 9,136 | 14 points |
+
+The intervals are honest from 2 videos (from 3 videos on, 95 to 98 % on mixed samples and 99 % or more on the rest): a few videos give a wide interval, not a wrong one. One video gives no interval on a mixed sample (its resamples are all the same). So the width sets the
+number: 52 points at 5 videos and 46 at 6. MIN_VIDEOS is 6. Until 2026-12-05 it was 10, a judgement call (the number
+of tracks the beat's weighing on the labelled set asks, `controls.MIN_TRACKS`). The rule was chosen after a first
+form, the coverage over every sample together, was seen to set 3 (most samples of a rare answer have none, and take
+the exact bound); the gap between an answer's two sides was looked at as a yardstick for the width and dropped, its
+median being 5 to 7 points (most answers do not tell the two kinds apart).
+
+The table is `src/mcdonald/cells_rates.tsv` (562 rows, 56 kB), package data beside `cells.py`. It names no
+clip, object or site.
+
+**What the table says** (the cells that hold PURSUE's objects, all at 27-35 frames a second; each side's share, its
+95 % interval over videos, and the videos; "few" under 6 videos; the full table is the package's file):
+
+| cell (size, contrast) | birds called a bird | others called a bird | turning cameras: camera moved Yes | turning cameras: Can't tell | real objects: Inconsistent | birds: flashes Yes |
+|---|---|---|---|---|---|---|
+| up to 8 px, up to 80 | 12/86: 14 % (7-22), 58 | 3/76: 4 % (0-8), 74 | 32/161: 20 % (12-29), 131 | 86/161: 53 % (44-62), 131 | 7/161: 4 % (1-8), 131 | 0/85: 0 % (0-6), 57 |
+| up to 8 px, 80-120 | 10/51: 20 % (8-32), 39 | 1/79: 1 % (0-4), 76 | 13/129: 10 % (3-18), 114 | 84/129: 65 % (55-75), 114 | 4/129: 3 % (1-6), 114 | 0/51: 0 % (0-9), 39 |
+| up to 8 px, over 120 | 25/60: 42 % (24-57), 45 | 0/122: 0 % (0-3), 120 | 4/179: 2 % (1-4), 163 | 167/179: 93 % (87-98), 163 | 10/179: 6 % (2-9), 163 | 0/60: 0 % (0-8), 45 |
+| 8-13 px, up to 80 | few (1 video) | 0/6: 0 % (0-46), 6 | 4/6: 67 % (33-100), 6 | 2/6: 33 % (0-67), 6 | 0/6: 0 % (0-46), 6 | few (1 video) |
+| 8-13 px, 80-120 | 0/13: 0 % (0-34), 9 | 3/38: 8 % (0-18), 35 | 6/47: 13 % (2-27), 42 | 23/47: 49 % (33-64), 42 | 0/47: 0 % (0-8), 42 | 0/13: 0 % (0-34), 9 |
+| 8-13 px, over 120 | 6/23: 26 % (8-50), 17 | 0/87: 0 % (0-5), 78 | 3/98: 3 % (0-7), 90 | 91/98: 93 % (87-98), 90 | 7/99: 7 % (2-12), 91 | 0/22: 0 % (0-21), 16 |
+| over 13 px, up to 80 | few (4 videos) | 0/31: 0 % (0-11), 31 | 14/35: 40 % (26-56), 33 | 18/35: 51 % (34-69), 33 | 4/35: 11 % (3-22), 33 | few (4 videos) |
+| over 13 px, 80-120 | 1/9: 11 % (0-25), 6 | 1/72: 1 % (0-4), 60 | 29/76: 38 % (27-51), 61 | 19/76: 25 % (15-35), 61 | 2/76: 3 % (0-7), 61 | 0/9: 0 % (0-46), 6 |
+| over 13 px, over 120 | few (3 videos) | 2/119: 2 % (0-4), 96 | 18/106: 17 % (10-25), 95 | 74/106: 70 % (60-78), 95 | 3/106: 3 % (0-6), 95 | few (3 videos) |
+| every cell, and none | 63/258: 24 % (18-32), 137 | 10/807: 1 % (0-2), 619 | 123/837: 15 % (12-18), 650 | 564/837: 67 % (63-71), 650 | 45/1019: 4 % (3-6), 742 | 0/689: 0 % (0-3), 143 |
+
+The columns: "Beats like a bird" on birds (how often a bird gets the label) and on everything else (how often
+something else does); "Did the camera move?" on the labelled sets' turning cameras, "Yes" and "Can't tell";
+"Consistent with the camera's own picture?" answered "Inconsistent" on real objects; and "A regular train of flashes?"
+answered "Yes" on birds. Each entry is how many got it of how many, the share, its interval and the videos.
+
+What it says:
+
+- **"Beats like a bird" is rare on anything else and missing on most birds.** On drones, airplanes, helicopters,
+  balloons, clouds and the rest it is 0 to 8 % in every cell with 6 videos or more, and 1 % (0 to 2 %) over 619
+  videos in all. On birds it is 14 % in the smallest, dimmest cell, 20 % at 80-120 gray levels and 42 % over 120;
+  26 % at 8-13 px over 120; 0 of 13 at 8-13 px and 80-120 (9 videos) and 1 of 9 over 13 px at 80-120 (6 videos);
+  24 % (18 to 32 %) over 137 videos in all. So the label, where given, is seldom wrong on these known objects, and its
+  absence says little.
+- **The camera's row on cameras that turned with their target** says "Yes" on 2 to 40 % of them in the cells with 10
+  videos or more (4 of 6 in the one cell of 6 videos, 8-13 px at up to 80 gray levels), and "Can't tell" on 25 to
+  93 %: on small, bright objects (the commonest cell in PURSUE) "Can't tell" 93 % of the time.
+  Known still cameras exist only at 60 frames a second (the flyers' and the standing test's): "Yes" on 0 of 181
+  views, "Can't tell" on 178. At PURSUE's 27-35 a second the still side is "none measured" in every cell.
+- **"Inconsistent with the camera's own picture" on real objects** is 0 to 11 % in the cells with 10 videos or more,
+  and 3 of 7 (6 videos) on the standing test's airplanes and clouds over 13 px and over 120 gray levels at 60 frames a
+  second; 4 % (3 to 6 %) over 742 videos in all: the integrity row's false alarm on real footage. Nothing known was added to a picture afterwards.
+- **"A single object? No" on objects alone in their clips** is 0 to 7 % by cell, 1 % in all; **"Anything moving along
+  with it? Yes" on drones, helicopters and birds alone** is 0 to 15 % by cell (15 % at over 13 px, 80-120), 5 % in
+  all. Neither has known objects of the other kind.
+- **"A regular train of flashes? Yes"** on birds: 0 of 689. On strobes drawn into video, 3 of 14, in 5 videos.
+- **Drawn beats** (lights drawn into PURSUE's video with a beat, 2026-11-16): the label on 141 of 257 (55 %), on steady
+  lights 2 of 473; but they lie in 8 PURSUE videos and in no cell, so no report shows them.
+- **The search** (strand `complete`'s run144: objects drawn into every PURSUE video, 143 videos, two seeds each, the
+  base code's batch, rule 2 and members): found as a row of the batch's table on 7 to 11 % of those at up to 80 gray
+  levels, and on 22 to 43 % at more contrast; 2,098 of 14,274 (15 %, 13 to 16 %) in all. Each of the nine cells PURSUE
+  fills has 82 to 132 videos. No report reads these rates: they stay in the table and here
+  (the maintainer's choice, 2026-12-05; CE7). They replace part 1's (the 0.5.8 plants rescored,
+  rule 1, 8 videos: 775 of 3,856, 20 %, every cell under 10 videos).
+- **Where PURSUE is and the known objects are not.** Birds have under 6 videos in three of the nine cells PURSUE
+  fills (8-13 px at up to 80 gray levels, and over 13 px at up to 80 and over 120): 212 of PURSUE's placed objects lie
+  where the bird's hit rate is "too few to say" (354 in five cells under the earlier 10). The cell 8-13 px at up to
+  80 has at most 6 videos of known objects for any answer, so its shares' intervals are 46 to 67 points wide, beside
+  67 PURSUE objects (CE18).
+- **The held-out third.** Made without the clips of Find's held-out third (693 videos in place of 907), 2 of the
+  387 rows with 6 videos or more in both tables have a share outside the other's interval. The package's table holds
+  every clip; `cells_rates_without_heldout.tsv` is kept beside the strand's notes.
+
+**The report** (`Case.cell_rates`, `Case._rates`; after the checklist). Two sentences place the object and say what is
+counted: "This object is 8 to 13 pixels long, 80 to 120 brightness levels from its surroundings, and filmed at 27 to 35
+frames a second. Each answer below is set beside how often known objects of that size, contrast and frame rate got it.
+Each share is counted over videos, not objects, and the two numbers in brackets bound it at 95 % confidence." A table
+follows, one answer on two lines, one for each kind of known object: "| Beats like a bird (the conclusion) | birds |
+16 of 46: 35 % (14 to 55 %, from 33 videos) |". Where the known objects are named by their classes (the bird answers)
+the line says which ("drones, airplanes and helicopters"); elsewhere by what makes them the other kind ("cameras that
+stood still"). "Beats like a bird" and the beat's "named" are one answer, given once, as the label. An answer with no
+known object of either kind in the cell is one line, "none measured". A side no known object measures is kept,
+"none measured", so the reader sees which kind is missing (the maintainer's choice, 2026-12-05; CE19); the controls it
+lacks are a 0.6.x theme (CE8-CE11, CE18). The section's form is the one the maintainer chose on 2026-12-05 (CE5). `run --json` and `report --json` carry the same
+as `rates` (the readings, the cell, and each answer's two sides with their table rows), and the window's report page
+shows the section as the report has it. A case file written before reads the same: the section is made from its
+stage fields and the package's table when the report is written again.
+
+**What is held** (`tests/test_controls.py`, `test_cells`, 15 checks): the bins and their words; the size's order of
+sources; on drawn known objects whose rates are set beforehand, the share and its interval by video, the exact bound
+at the number of videos where none got it (26 % at 12 videos, not 10 % at 36 objects), one video of 40 that all got
+it beside ten of one that did not (80 %, its interval reaching 0), a side of 5 videos too few to say, MIN_VIDEOS the
+number its rule sets (read again from its curve), a cell with none
+of a kind borrowing nothing from its neighbor, the held-out clips left out on request, each row's interval its own
+(birds added in another cell move no other cell's interval); on a drawn case, the report's
+section and `cell_rates` from its own cell, the conclusion and the checklist the same with the table and without it,
+the bird's answer given once; and the package's table whole and consistent, naming no clip, object or site. Taken out
+one at a time, resampling by video (2 checks fail), the minimum of videos (4), the exact bound (1) and each row's own
+seed (2) are each held.
+
 ## 142. `rank` on a camera that stood still, and "unlike every class" from two classes (`rank.axes_of`, `still_camera`, `rate_against`, `background_moved`, `still_of_case`, `enough`, `p_every`; `tools/known_answers.py` G_STILL, `unlike`; `tools/rank_controls.py`; IDEAS.md KA8, RK1-RK9; added 2026-12-04)
 
 **Why it exists.** Two things `rank` (section 64) said at 0.6.0 that its controls did not support.

@@ -1,0 +1,565 @@
+# The rates in a case's own cell (mcdonald.cells; docs/method.md sections 140-141), made by tools/cells/table.py: the cells strand, 2026-12-04 (code 4c9b95e + each row its own seed; complete run144, rule 2 and members)
+# from 16086 known objects in 907 videos; bins: size (8.0, 13.0) px, contrast (80.0, 120.0) gray levels, frame rate (20.0, 27.0, 35.0) a second; 2000 resamples of videos, seed 140
+row	answer	truth	side	cell	population	sources	videos	objects	said	rate	lo	hi
+added	Can't tell	added	not	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	0	0.0000	0.0000	0.0278
+added	Consistent	added	not	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	154	0.9565	0.9217	0.9868
+added	Inconsistent	added	not	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	7	0.0435	0.0131	0.0779
+added	Can't tell	added	not	0,0,3	airplanes and clouds	standing	45	55	14	0.2545	0.1403	0.3750
+added	Consistent	added	not	0,0,3	airplanes and clouds	standing	45	55	41	0.7455	0.6250	0.8546
+added	Inconsistent	added	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+added	Can't tell	added	not	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	0	0.0000	0.0000	0.0318
+added	Consistent	added	not	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	125	0.9690	0.9350	0.9925
+added	Inconsistent	added	not	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	4	0.0310	0.0073	0.0648
+added	Can't tell	added	not	0,1,3	airplanes and clouds	standing	43	48	12	0.2500	0.1333	0.3673
+added	Consistent	added	not	0,1,3	airplanes and clouds	standing	43	48	36	0.7500	0.6304	0.8571
+added	Inconsistent	added	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+added	Can't tell	added	not	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	0	0.0000	0.0000	0.0224
+added	Consistent	added	not	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	169	0.9441	0.9096	0.9745
+added	Inconsistent	added	not	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	10	0.0559	0.0237	0.0899
+added	Can't tell	added	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	8	0.1702	0.0652	0.2973
+added	Consistent	added	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	36	0.7660	0.6326	0.8750
+added	Inconsistent	added	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	3	0.0638	0.0000	0.1400
+added	Can't tell	added	not	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	0	0.0000	0.0000	0.4593
+added	Consistent	added	not	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	6	1.0000	0.5407	1.0000
+added	Inconsistent	added	not	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	0	0.0000	0.0000	0.4593
+added	Can't tell	added	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+added	Consistent	added	not	1,0,3	clouds and airplanes	standing	4	4	4	1.0000	0.3976	1.0000
+added	Inconsistent	added	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+added	Can't tell	added	not	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	0	0.0000	0.0000	0.0841
+added	Consistent	added	not	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	47	1.0000	0.9159	1.0000
+added	Inconsistent	added	not	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	0	0.0000	0.0000	0.0841
+added	Can't tell	added	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+added	Consistent	added	not	1,1,3	clouds and airplanes	standing	4	4	4	1.0000	0.3976	1.0000
+added	Inconsistent	added	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+added	Can't tell	added	not	1,2,2	drones, birds, helicopters and airplanes	aaro,ir,visible	91	99	0	0.0000	0.0000	0.0397
+added	Consistent	added	not	1,2,2	drones, birds, helicopters and airplanes	aaro,ir,visible	91	99	92	0.9293	0.8750	0.9706
+added	Inconsistent	added	not	1,2,2	drones, birds, helicopters and airplanes	aaro,ir,visible	91	99	7	0.0707	0.0217	0.1237
+added	Can't tell	added	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+added	Consistent	added	not	1,2,3	airplanes and clouds	standing	4	5	5	1.0000	0.3976	1.0000
+added	Inconsistent	added	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+added	Can't tell	added	not	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	0	0.0000	0.0000	0.1058
+added	Consistent	added	not	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	31	0.8857	0.7838	0.9706
+added	Inconsistent	added	not	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	4	0.1143	0.0294	0.2162
+added	Can't tell	added	not	2,0,3	airplanes and clouds	standing	8	8	2	0.2500	0.0000	0.6250
+added	Consistent	added	not	2,0,3	airplanes and clouds	standing	8	8	4	0.5000	0.1250	0.8750
+added	Inconsistent	added	not	2,0,3	airplanes and clouds	standing	8	8	2	0.2500	0.0000	0.5000
+added	Can't tell	added	not	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	0	0.0000	0.0000	0.0587
+added	Consistent	added	not	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	74	0.9737	0.9306	1.0000
+added	Inconsistent	added	not	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	2	0.0263	0.0000	0.0704
+added	Can't tell	added	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+added	Consistent	added	not	2,1,3	clouds and airplanes	standing	3	3	3	1.0000	0.2924	1.0000
+added	Inconsistent	added	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+added	Can't tell	added	not	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	0	0.0000	0.0000	0.0381
+added	Consistent	added	not	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	103	0.9717	0.9358	1.0000
+added	Inconsistent	added	not	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	3	0.0283	0.0000	0.0642
+added	Can't tell	added	not	2,2,3	airplanes and clouds	standing	6	7	2	0.2857	0.0000	0.6667
+added	Consistent	added	not	2,2,3	airplanes and clouds	standing	6	7	2	0.2857	0.0000	0.5714
+added	Inconsistent	added	not	2,2,3	airplanes and clouds	standing	6	7	3	0.4286	0.1429	0.7143
+added	Can't tell	added	not	all	airplanes, drones, birds, helicopters and clouds	aaro,flyers,ir,standing,visible	742	1019	38	0.0373	0.0249	0.0523
+added	Consistent	added	not	all	airplanes, drones, birds, helicopters and clouds	aaro,flyers,ir,standing,visible	742	1019	936	0.9185	0.9017	0.9364
+added	Inconsistent	added	not	all	airplanes, drones, birds, helicopters and clouds	aaro,flyers,ir,standing,visible	742	1019	45	0.0442	0.0310	0.0572
+beat	band	bird	are	0,0,2	birds	aaro,ir,visible	58	86	1	0.0116	0.0000	0.0395
+beat	deaf	bird	are	0,0,2	birds	aaro,ir,visible	58	86	38	0.4419	0.3205	0.5670
+beat	faint	bird	are	0,0,2	birds	aaro,ir,visible	58	86	0	0.0000	0.0000	0.0616
+beat	named	bird	are	0,0,2	birds	aaro,ir,visible	58	86	12	0.1395	0.0723	0.2179
+beat	none	bird	are	0,0,2	birds	aaro,ir,visible	58	86	8	0.0930	0.0330	0.1667
+beat	once	bird	are	0,0,2	birds	aaro,ir,visible	58	86	0	0.0000	0.0000	0.0616
+beat	refused	bird	are	0,0,2	birds	aaro,ir,visible	58	86	27	0.3140	0.2069	0.4239
+beat	shaken	bird	are	0,0,2	birds	aaro,ir,visible	58	86	0	0.0000	0.0000	0.0616
+beat	band	bird	are	0,1,2	birds	ir,visible	39	51	1	0.0196	0.0000	0.0667
+beat	deaf	bird	are	0,1,2	birds	ir,visible	39	51	20	0.3922	0.2592	0.5185
+beat	faint	bird	are	0,1,2	birds	ir,visible	39	51	0	0.0000	0.0000	0.0903
+beat	named	bird	are	0,1,2	birds	ir,visible	39	51	10	0.1961	0.0769	0.3175
+beat	none	bird	are	0,1,2	birds	ir,visible	39	51	12	0.2353	0.1224	0.3696
+beat	once	bird	are	0,1,2	birds	ir,visible	39	51	2	0.0392	0.0000	0.1034
+beat	refused	bird	are	0,1,2	birds	ir,visible	39	51	6	0.1176	0.0208	0.2292
+beat	shaken	bird	are	0,1,2	birds	ir,visible	39	51	0	0.0000	0.0000	0.0903
+beat	band	bird	are	0,2,2	birds	ir,visible	45	60	2	0.0333	0.0000	0.0862
+beat	deaf	bird	are	0,2,2	birds	ir,visible	45	60	8	0.1333	0.0556	0.2188
+beat	faint	bird	are	0,2,2	birds	ir,visible	45	60	1	0.0167	0.0000	0.0566
+beat	named	bird	are	0,2,2	birds	ir,visible	45	60	25	0.4167	0.2499	0.5807
+beat	none	bird	are	0,2,2	birds	ir,visible	45	60	20	0.3333	0.2029	0.4821
+beat	once	bird	are	0,2,2	birds	ir,visible	45	60	0	0.0000	0.0000	0.0787
+beat	refused	bird	are	0,2,2	birds	ir,visible	45	60	4	0.0667	0.0000	0.1475
+beat	shaken	bird	are	0,2,2	birds	ir,visible	45	60	0	0.0000	0.0000	0.0787
+beat	band	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	deaf	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	faint	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	named	bird	are	0,2,3	birds	flyers	5	5	5	1.0000	0.4782	1.0000
+beat	none	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	once	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	refused	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	shaken	bird	are	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+beat	band	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	deaf	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	faint	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	named	bird	are	1,0,2	birds	visible	1	1	1	1.0000	0.0250	1.0000
+beat	none	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	once	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	refused	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	shaken	bird	are	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+beat	band	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+beat	deaf	bird	are	1,1,2	birds	visible	9	13	5	0.3846	0.0833	0.7000
+beat	faint	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+beat	named	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+beat	none	bird	are	1,1,2	birds	visible	9	13	4	0.3077	0.0000	0.5714
+beat	once	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+beat	refused	bird	are	1,1,2	birds	visible	9	13	4	0.3077	0.0833	0.5385
+beat	shaken	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+beat	band	bird	are	1,2,2	birds	aaro,ir,visible	17	23	1	0.0435	0.0000	0.1500
+beat	deaf	bird	are	1,2,2	birds	aaro,ir,visible	17	23	3	0.1304	0.0000	0.2609
+beat	faint	bird	are	1,2,2	birds	aaro,ir,visible	17	23	0	0.0000	0.0000	0.1951
+beat	named	bird	are	1,2,2	birds	aaro,ir,visible	17	23	6	0.2609	0.0908	0.5000
+beat	none	bird	are	1,2,2	birds	aaro,ir,visible	17	23	9	0.3913	0.1579	0.5835
+beat	once	bird	are	1,2,2	birds	aaro,ir,visible	17	23	0	0.0000	0.0000	0.1951
+beat	refused	bird	are	1,2,2	birds	aaro,ir,visible	17	23	4	0.1739	0.0435	0.3333
+beat	shaken	bird	are	1,2,2	birds	aaro,ir,visible	17	23	0	0.0000	0.0000	0.1951
+beat	band	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	deaf	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	faint	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	named	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	none	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	once	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	refused	bird	are	2,0,2	birds	ir,visible	4	6	6	1.0000	0.3976	1.0000
+beat	shaken	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+beat	band	bird	are	2,1,2	birds	ir,visible	6	9	1	0.1111	0.0000	0.3333
+beat	deaf	bird	are	2,1,2	birds	ir,visible	6	9	6	0.6667	0.4286	0.8750
+beat	faint	bird	are	2,1,2	birds	ir,visible	6	9	0	0.0000	0.0000	0.4593
+beat	named	bird	are	2,1,2	birds	ir,visible	6	9	1	0.1111	0.0000	0.2500
+beat	none	bird	are	2,1,2	birds	ir,visible	6	9	0	0.0000	0.0000	0.4593
+beat	once	bird	are	2,1,2	birds	ir,visible	6	9	0	0.0000	0.0000	0.4593
+beat	refused	bird	are	2,1,2	birds	ir,visible	6	9	1	0.1111	0.0000	0.4286
+beat	shaken	bird	are	2,1,2	birds	ir,visible	6	9	0	0.0000	0.0000	0.4593
+beat	band	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	deaf	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	faint	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	named	bird	are	2,2,2	birds	visible	3	4	3	0.7500	0.0000	1.0000
+beat	none	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	once	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	refused	bird	are	2,2,2	birds	visible	3	4	1	0.2500	0.0000	1.0000
+beat	shaken	bird	are	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+beat	band	bird	are	all	birds	aaro,flyers,ir,visible	137	258	6	0.0233	0.0075	0.0430
+beat	deaf	bird	are	all	birds	aaro,flyers,ir,visible	137	258	80	0.3101	0.2442	0.3782
+beat	faint	bird	are	all	birds	aaro,flyers,ir,visible	137	258	1	0.0039	0.0000	0.0129
+beat	named	bird	are	all	birds	aaro,flyers,ir,visible	137	258	63	0.2442	0.1773	0.3178
+beat	none	bird	are	all	birds	aaro,flyers,ir,visible	137	258	53	0.2054	0.1515	0.2661
+beat	once	bird	are	all	birds	aaro,flyers,ir,visible	137	258	2	0.0078	0.0000	0.0198
+beat	refused	bird	are	all	birds	aaro,flyers,ir,visible	137	258	53	0.2054	0.1440	0.2653
+beat	shaken	bird	are	all	birds	aaro,flyers,ir,visible	137	258	0	0.0000	0.0000	0.0266
+beat	band	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	0	0.0000	0.0000	0.0486
+beat	deaf	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	27	0.3553	0.2500	0.4667
+beat	faint	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	0	0.0000	0.0000	0.0486
+beat	named	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	3	0.0395	0.0000	0.0921
+beat	none	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	29	0.3816	0.2692	0.4935
+beat	once	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	0	0.0000	0.0000	0.0486
+beat	refused	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	17	0.2237	0.1333	0.3205
+beat	shaken	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	0	0.0000	0.0000	0.0486
+beat	band	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+beat	deaf	bird	not	0,0,3	airplanes and clouds	standing	45	55	47	0.8545	0.7255	0.9630
+beat	faint	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+beat	named	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+beat	none	bird	not	0,0,3	airplanes and clouds	standing	45	55	7	0.1273	0.0345	0.2501
+beat	once	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+beat	refused	bird	not	0,0,3	airplanes and clouds	standing	45	55	1	0.0182	0.0000	0.0577
+beat	shaken	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+beat	band	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	0	0.0000	0.0000	0.0474
+beat	deaf	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	21	0.2658	0.1666	0.3671
+beat	faint	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	0	0.0000	0.0000	0.0474
+beat	named	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	1	0.0127	0.0000	0.0390
+beat	none	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	46	0.5823	0.4756	0.6883
+beat	once	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	0	0.0000	0.0000	0.0474
+beat	refused	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	11	0.1392	0.0658	0.2152
+beat	shaken	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	0	0.0000	0.0000	0.0474
+beat	band	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	deaf	bird	not	0,1,3	airplanes and clouds	standing	43	48	21	0.4375	0.2917	0.5769
+beat	faint	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	named	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	none	bird	not	0,1,3	airplanes and clouds	standing	43	48	27	0.5625	0.4231	0.7111
+beat	once	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	refused	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	shaken	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+beat	band	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	0	0.0000	0.0000	0.0303
+beat	deaf	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	5	0.0410	0.0083	0.0813
+beat	faint	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	8	0.0656	0.0246	0.1148
+beat	named	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	0	0.0000	0.0000	0.0303
+beat	none	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	98	0.8033	0.7258	0.8780
+beat	once	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	3	0.0246	0.0000	0.0574
+beat	refused	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	8	0.0656	0.0248	0.1190
+beat	shaken	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	0	0.0000	0.0000	0.0303
+beat	band	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	deaf	bird	not	0,2,3	airplanes and clouds	standing	27	42	9	0.2143	0.0980	0.3889
+beat	faint	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	named	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	none	bird	not	0,2,3	airplanes and clouds	standing	27	42	33	0.7857	0.6206	0.9070
+beat	once	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	refused	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	shaken	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+beat	band	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+beat	deaf	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	1	0.1667	0.0000	0.5000
+beat	faint	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+beat	named	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+beat	none	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	3	0.5000	0.1667	0.8333
+beat	once	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+beat	refused	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	2	0.3333	0.0000	0.6667
+beat	shaken	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+beat	band	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	deaf	bird	not	1,0,3	clouds and airplanes	standing	4	4	1	0.2500	0.0000	0.7500
+beat	faint	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	named	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	none	bird	not	1,0,3	clouds and airplanes	standing	4	4	3	0.7500	0.2500	1.0000
+beat	once	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	refused	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	shaken	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	band	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	1	0.0263	0.0000	0.0833
+beat	deaf	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	9	0.2368	0.0833	0.3955
+beat	faint	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	0	0.0000	0.0000	0.1000
+beat	named	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	3	0.0789	0.0000	0.1796
+beat	none	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	16	0.4211	0.2666	0.5946
+beat	once	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	1	0.0263	0.0000	0.0857
+beat	refused	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	8	0.2105	0.0833	0.3514
+beat	shaken	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	0	0.0000	0.0000	0.1000
+beat	band	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	deaf	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	faint	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	named	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	none	bird	not	1,1,3	clouds and airplanes	standing	4	4	4	1.0000	0.3976	1.0000
+beat	once	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	refused	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	shaken	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+beat	band	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	1	0.0115	0.0000	0.0375
+beat	deaf	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	6	0.0690	0.0000	0.1474
+beat	faint	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	0	0.0000	0.0000	0.0462
+beat	named	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	0	0.0000	0.0000	0.0462
+beat	none	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	76	0.8736	0.7889	0.9512
+beat	once	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	2	0.0230	0.0000	0.0602
+beat	refused	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	2	0.0230	0.0000	0.0581
+beat	shaken	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	0	0.0000	0.0000	0.0462
+beat	band	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	deaf	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	faint	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	named	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	none	bird	not	1,2,3	airplanes and clouds	standing	4	5	5	1.0000	0.3976	1.0000
+beat	once	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	refused	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	shaken	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+beat	band	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	deaf	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	faint	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	named	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	none	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	once	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	refused	bird	not	2,0,0	balloons	aaro	1	1	1	1.0000	0.0250	1.0000
+beat	shaken	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+beat	band	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	0	0.0000	0.0000	0.1122
+beat	deaf	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	4	0.1290	0.0323	0.2581
+beat	faint	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	0	0.0000	0.0000	0.1122
+beat	named	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	0	0.0000	0.0000	0.1122
+beat	none	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	10	0.3226	0.1613	0.4839
+beat	once	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	0	0.0000	0.0000	0.1122
+beat	refused	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	16	0.5161	0.3548	0.7097
+beat	shaken	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	1	0.0323	0.0000	0.0968
+beat	band	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	deaf	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	faint	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	named	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	none	bird	not	2,0,3	airplanes and clouds	standing	8	8	8	1.0000	0.6306	1.0000
+beat	once	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	refused	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	shaken	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+beat	band	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	0	0.0000	0.0000	0.0596
+beat	deaf	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	10	0.1389	0.0658	0.2222
+beat	faint	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	4	0.0556	0.0130	0.1160
+beat	named	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	1	0.0139	0.0000	0.0448
+beat	none	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	44	0.6111	0.5000	0.7200
+beat	once	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	1	0.0139	0.0000	0.0455
+beat	refused	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	11	0.1528	0.0746	0.2338
+beat	shaken	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	1	0.0139	0.0000	0.0455
+beat	band	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	deaf	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	faint	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	named	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	none	bird	not	2,1,3	clouds and airplanes	standing	3	3	3	1.0000	0.2924	1.0000
+beat	once	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	refused	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	shaken	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+beat	band	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	1	0.0084	0.0000	0.0270
+beat	deaf	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	15	0.1261	0.0583	0.2034
+beat	faint	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	9	0.0756	0.0248	0.1405
+beat	named	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	2	0.0168	0.0000	0.0443
+beat	none	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	78	0.6555	0.5672	0.7479
+beat	once	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	0	0.0000	0.0000	0.0377
+beat	refused	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	14	0.1176	0.0648	0.1707
+beat	shaken	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	0	0.0000	0.0000	0.0377
+beat	band	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	deaf	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	faint	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	named	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	none	bird	not	2,2,3	airplanes and clouds	standing	6	7	6	0.8571	0.6667	1.0000
+beat	once	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	refused	bird	not	2,2,3	airplanes and clouds	standing	6	7	1	0.1429	0.0000	0.3333
+beat	shaken	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+beat	band	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	3	0.0037	0.0000	0.0087
+beat	deaf	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	176	0.2181	0.1855	0.2525
+beat	faint	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	21	0.0260	0.0147	0.0382
+beat	named	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	10	0.0124	0.0052	0.0207
+beat	none	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	496	0.6146	0.5771	0.6524
+beat	once	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	7	0.0087	0.0025	0.0154
+beat	refused	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	92	0.1140	0.0922	0.1376
+beat	shaken	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	2	0.0025	0.0000	0.0063
+beat	band	beating	are	all	lights drawn into real video with a beat	plants	8	257	0	0.0000	0.0000	0.3694
+beat	deaf	beating	are	all	lights drawn into real video with a beat	plants	8	257	64	0.2490	0.1798	0.3262
+beat	faint	beating	are	all	lights drawn into real video with a beat	plants	8	257	0	0.0000	0.0000	0.3694
+beat	named	beating	are	all	lights drawn into real video with a beat	plants	8	257	141	0.5486	0.4722	0.6279
+beat	none	beating	are	all	lights drawn into real video with a beat	plants	8	257	1	0.0039	0.0000	0.0114
+beat	once	beating	are	all	lights drawn into real video with a beat	plants	8	257	5	0.0195	0.0082	0.0312
+beat	refused	beating	are	all	lights drawn into real video with a beat	plants	8	257	46	0.1790	0.1416	0.2200
+beat	shaken	beating	are	all	lights drawn into real video with a beat	plants	8	257	0	0.0000	0.0000	0.3694
+beat	band	beating	not	all	steady lights drawn into real video	plants	8	473	0	0.0000	0.0000	0.3694
+beat	deaf	beating	not	all	steady lights drawn into real video	plants	8	473	301	0.6364	0.4660	0.7648
+beat	faint	beating	not	all	steady lights drawn into real video	plants	8	473	1	0.0021	0.0000	0.0082
+beat	named	beating	not	all	steady lights drawn into real video	plants	8	473	2	0.0042	0.0000	0.0104
+beat	none	beating	not	all	steady lights drawn into real video	plants	8	473	108	0.2283	0.1300	0.3482
+beat	once	beating	not	all	steady lights drawn into real video	plants	8	473	0	0.0000	0.0000	0.3694
+beat	refused	beating	not	all	steady lights drawn into real video	plants	8	473	61	0.1290	0.0841	0.1842
+beat	shaken	beating	not	all	steady lights drawn into real video	plants	8	473	0	0.0000	0.0000	0.3694
+camera	Can't tell	camera moved	are	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	86	0.5342	0.4395	0.6250
+camera	Partly	camera moved	are	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	43	0.2671	0.1948	0.3410
+camera	Yes	camera moved	are	0,0,2	birds, drones, airplanes and helicopters	ir,visible	131	161	32	0.1988	0.1187	0.2866
+camera	Can't tell	camera moved	are	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	84	0.6512	0.5515	0.7460
+camera	Partly	camera moved	are	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	32	0.2481	0.1654	0.3334
+camera	Yes	camera moved	are	0,1,2	birds, drones, airplanes and helicopters	ir,visible	114	129	13	0.1008	0.0323	0.1840
+camera	Can't tell	camera moved	are	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	167	0.9330	0.8743	0.9827
+camera	Partly	camera moved	are	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	8	0.0447	0.0059	0.0938
+camera	Yes	camera moved	are	0,2,2	birds, drones, airplanes and helicopters	ir,visible	163	179	4	0.0223	0.0056	0.0450
+camera	Can't tell	camera moved	are	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	2	0.3333	0.0000	0.6667
+camera	Partly	camera moved	are	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	0	0.0000	0.0000	0.4593
+camera	Yes	camera moved	are	1,0,2	drones, helicopters, airplanes and birds	visible	6	6	4	0.6667	0.3333	1.0000
+camera	Can't tell	camera moved	are	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	23	0.4894	0.3269	0.6445
+camera	Partly	camera moved	are	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	18	0.3830	0.2407	0.5435
+camera	Yes	camera moved	are	1,1,2	drones, birds, helicopters and airplanes	visible	42	47	6	0.1277	0.0217	0.2745
+camera	Can't tell	camera moved	are	1,2,2	drones, birds, helicopters and airplanes	ir,visible	90	98	91	0.9286	0.8660	0.9794
+camera	Partly	camera moved	are	1,2,2	drones, birds, helicopters and airplanes	ir,visible	90	98	4	0.0408	0.0099	0.0833
+camera	Yes	camera moved	are	1,2,2	drones, birds, helicopters and airplanes	ir,visible	90	98	3	0.0306	0.0000	0.0680
+camera	Can't tell	camera moved	are	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	18	0.5143	0.3429	0.6857
+camera	Partly	camera moved	are	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	3	0.0857	0.0000	0.1892
+camera	Yes	camera moved	are	2,0,2	airplanes, helicopters, birds and drones	ir,visible	33	35	14	0.4000	0.2571	0.5588
+camera	Can't tell	camera moved	are	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	19	0.2500	0.1538	0.3530
+camera	Partly	camera moved	are	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	28	0.3684	0.2658	0.4795
+camera	Yes	camera moved	are	2,1,2	helicopters, airplanes, drones and birds	ir,visible	61	76	29	0.3816	0.2667	0.5062
+camera	Can't tell	camera moved	are	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	74	0.6981	0.6037	0.7843
+camera	Partly	camera moved	are	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	14	0.1321	0.0721	0.1981
+camera	Yes	camera moved	are	2,2,2	drones, helicopters, airplanes and birds	ir,visible	95	106	18	0.1698	0.1028	0.2453
+camera	Can't tell	camera moved	are	all	drones, birds, airplanes and helicopters	ir,visible	650	837	564	0.6738	0.6322	0.7128
+camera	Partly	camera moved	are	all	drones, birds, airplanes and helicopters	ir,visible	650	837	150	0.1792	0.1500	0.2090
+camera	Yes	camera moved	are	all	drones, birds, airplanes and helicopters	ir,visible	650	837	123	0.1470	0.1153	0.1804
+camera	Can't tell	camera moved	not	0,0,3	airplanes and clouds	standing	45	55	54	0.9818	0.9412	1.0000
+camera	Partly	camera moved	not	0,0,3	airplanes and clouds	standing	45	55	1	0.0182	0.0000	0.0600
+camera	Yes	camera moved	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+camera	Can't tell	camera moved	not	0,1,3	airplanes and clouds	standing	43	48	47	0.9792	0.9333	1.0000
+camera	Partly	camera moved	not	0,1,3	airplanes and clouds	standing	43	48	1	0.0208	0.0000	0.0667
+camera	Yes	camera moved	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+camera	Can't tell	camera moved	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	46	0.9787	0.9268	1.0000
+camera	Partly	camera moved	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	1	0.0213	0.0000	0.0770
+camera	Yes	camera moved	not	0,2,3	airplanes, birds and clouds	flyers,standing	32	47	0	0.0000	0.0000	0.1089
+camera	Can't tell	camera moved	not	1,0,3	clouds and airplanes	standing	4	4	4	1.0000	0.3976	1.0000
+camera	Partly	camera moved	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+camera	Yes	camera moved	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+camera	Can't tell	camera moved	not	1,1,3	clouds and airplanes	standing	4	4	4	1.0000	0.3976	1.0000
+camera	Partly	camera moved	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+camera	Yes	camera moved	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+camera	Can't tell	camera moved	not	1,2,3	airplanes and clouds	standing	4	5	5	1.0000	0.3976	1.0000
+camera	Partly	camera moved	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+camera	Yes	camera moved	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+camera	Can't tell	camera moved	not	2,0,3	airplanes and clouds	standing	8	8	8	1.0000	0.6306	1.0000
+camera	Partly	camera moved	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+camera	Yes	camera moved	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+camera	Can't tell	camera moved	not	2,1,3	clouds and airplanes	standing	3	3	3	1.0000	0.2924	1.0000
+camera	Partly	camera moved	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+camera	Yes	camera moved	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+camera	Can't tell	camera moved	not	2,2,3	airplanes and clouds	standing	6	7	7	1.0000	0.5407	1.0000
+camera	Partly	camera moved	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+camera	Yes	camera moved	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+camera	Can't tell	camera moved	not	all	airplanes, clouds and birds	flyers,standing	91	181	178	0.9834	0.9611	1.0000
+camera	Partly	camera moved	not	all	airplanes, clouds and birds	flyers,standing	91	181	3	0.0166	0.0000	0.0368
+camera	Yes	camera moved	not	all	airplanes, clouds and birds	flyers,standing	91	181	0	0.0000	0.0000	0.0397
+flash	No	flashes	are	all	strobes drawn into real video	plants	5	14	11	0.7857	0.7143	0.9091
+flash	Yes	flashes	are	all	strobes drawn into real video	plants	5	14	3	0.2143	0.0909	0.2857
+flash	No	flashes	not	0,0,2	birds	ir,visible	57	85	85	1.0000	0.9373	1.0000
+flash	Yes	flashes	not	0,0,2	birds	ir,visible	57	85	0	0.0000	0.0000	0.0627
+flash	No	flashes	not	0,1,2	birds	ir,visible	39	51	51	1.0000	0.9097	1.0000
+flash	Yes	flashes	not	0,1,2	birds	ir,visible	39	51	0	0.0000	0.0000	0.0903
+flash	No	flashes	not	0,2,2	birds	ir,visible	45	60	60	1.0000	0.9213	1.0000
+flash	Yes	flashes	not	0,2,2	birds	ir,visible	45	60	0	0.0000	0.0000	0.0787
+flash	No	flashes	not	0,2,3	birds	flyers	5	5	5	1.0000	0.4782	1.0000
+flash	Yes	flashes	not	0,2,3	birds	flyers	5	5	0	0.0000	0.0000	0.5218
+flash	No	flashes	not	1,0,2	birds	visible	1	1	1	1.0000	0.0250	1.0000
+flash	Yes	flashes	not	1,0,2	birds	visible	1	1	0	0.0000	0.0000	0.9750
+flash	No	flashes	not	1,1,2	birds	visible	9	13	13	1.0000	0.6637	1.0000
+flash	Yes	flashes	not	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+flash	No	flashes	not	1,2,2	birds	ir,visible	16	22	22	1.0000	0.7941	1.0000
+flash	Yes	flashes	not	1,2,2	birds	ir,visible	16	22	0	0.0000	0.0000	0.2059
+flash	No	flashes	not	2,0,2	birds	ir,visible	4	6	6	1.0000	0.3976	1.0000
+flash	Yes	flashes	not	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+flash	No	flashes	not	2,1,2	birds	ir,visible	6	9	9	1.0000	0.5407	1.0000
+flash	Yes	flashes	not	2,1,2	birds	ir,visible	6	9	0	0.0000	0.0000	0.4593
+flash	No	flashes	not	2,2,2	birds	visible	3	4	4	1.0000	0.2924	1.0000
+flash	Yes	flashes	not	2,2,2	birds	visible	3	4	0	0.0000	0.0000	0.7076
+flash	No	flashes	not	all	steady lights drawn into real video and birds	flyers,ir,plants,visible	143	689	689	1.0000	0.9745	1.0000
+flash	Yes	flashes	not	all	steady lights drawn into real video and birds	flyers,ir,plants,visible	143	689	0	0.0000	0.0000	0.0255
+found	a row	planted	are	0,0,0	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	6	226	12	0.0531	0.0297	0.0918
+found	missed	planted	are	0,0,0	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	6	226	214	0.9469	0.9091	0.9705
+found	a row	planted	are	0,0,1	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	5	329	40	0.1216	0.0299	0.2167
+found	missed	planted	are	0,0,1	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	5	329	289	0.8784	0.7833	0.9701
+found	a row	planted	are	0,0,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	132	7401	782	0.1057	0.0888	0.1238
+found	missed	planted	are	0,0,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	132	7401	6619	0.8943	0.8769	0.9115
+found	a row	planted	are	0,1,0	objects drawn into real video and strobes drawn into real video	complete2	3	19	3	0.1579	0.0000	0.3333
+found	missed	planted	are	0,1,0	objects drawn into real video and strobes drawn into real video	complete2	3	19	16	0.8421	0.6667	1.0000
+found	a row	planted	are	0,1,1	objects drawn into real video	complete2	3	10	2	0.2000	0.0000	1.0000
+found	missed	planted	are	0,1,1	objects drawn into real video	complete2	3	10	8	0.8000	0.0000	1.0000
+found	a row	planted	are	0,1,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	110	592	200	0.3378	0.2855	0.3901
+found	missed	planted	are	0,1,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	110	592	392	0.6622	0.6083	0.7163
+found	a row	planted	are	0,2,0	objects drawn into real video and lights drawn into real video with a beat	complete2	5	34	15	0.4412	0.2955	0.5909
+found	missed	planted	are	0,2,0	objects drawn into real video and lights drawn into real video with a beat	complete2	5	34	19	0.5588	0.4091	0.7073
+found	a row	planted	are	0,2,1	objects drawn into real video, strobes drawn into real video and lights drawn into real video with a beat	complete2	5	53	14	0.2642	0.1111	0.4359
+found	missed	planted	are	0,2,1	objects drawn into real video, strobes drawn into real video and lights drawn into real video with a beat	complete2	5	53	39	0.7358	0.5652	0.9000
+found	a row	planted	are	0,2,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	129	980	375	0.3827	0.3271	0.4398
+found	missed	planted	are	0,2,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	129	980	605	0.6173	0.5586	0.6710
+found	a row	planted	are	1,0,0	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	6	86	0	0.0000	0.0000	0.4593
+found	missed	planted	are	1,0,0	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	6	86	86	1.0000	0.5407	1.0000
+found	a row	planted	are	1,0,1	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	5	143	13	0.0909	0.0283	0.1529
+found	missed	planted	are	1,0,1	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	5	143	130	0.9091	0.8462	0.9732
+found	a row	planted	are	1,0,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	132	2481	281	0.1133	0.0905	0.1394
+found	missed	planted	are	1,0,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	132	2481	2200	0.8867	0.8614	0.9104
+found	a row	planted	are	1,1,0	objects drawn into real video	complete2	4	13	3	0.2308	0.0000	0.3750
+found	missed	planted	are	1,1,0	objects drawn into real video	complete2	4	13	10	0.7692	0.6250	1.0000
+found	a row	planted	are	1,1,1	objects drawn into real video	complete2	3	11	0	0.0000	0.0000	0.7076
+found	missed	planted	are	1,1,1	objects drawn into real video	complete2	3	11	11	1.0000	0.2924	1.0000
+found	a row	planted	are	1,1,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	99	295	64	0.2169	0.1531	0.2816
+found	missed	planted	are	1,1,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	99	295	231	0.7831	0.7196	0.8476
+found	a row	planted	are	1,2,0	objects drawn into real video and strobes drawn into real video	complete2	3	12	7	0.5833	0.0000	1.0000
+found	missed	planted	are	1,2,0	objects drawn into real video and strobes drawn into real video	complete2	3	12	5	0.4167	0.0000	1.0000
+found	a row	planted	are	1,2,1	objects drawn into real video and lights drawn into real video with a beat	complete2	4	8	0	0.0000	0.0000	0.6024
+found	missed	planted	are	1,2,1	objects drawn into real video and lights drawn into real video with a beat	complete2	4	8	8	1.0000	0.3976	1.0000
+found	a row	planted	are	1,2,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	106	377	162	0.4297	0.3513	0.5108
+found	missed	planted	are	1,2,2	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	106	377	215	0.5703	0.4886	0.6459
+found	a row	planted	are	2,0,0	objects drawn into real video	complete2	6	22	0	0.0000	0.0000	0.4593
+found	missed	planted	are	2,0,0	objects drawn into real video	complete2	6	22	22	1.0000	0.5407	1.0000
+found	a row	planted	are	2,0,1	objects drawn into real video	complete2	5	36	2	0.0556	0.0000	0.1000
+found	missed	planted	are	2,0,1	objects drawn into real video	complete2	5	36	34	0.9444	0.9000	1.0000
+found	a row	planted	are	2,0,2	objects drawn into real video	complete2	131	622	45	0.0723	0.0522	0.0936
+found	missed	planted	are	2,0,2	objects drawn into real video	complete2	131	622	577	0.9277	0.9057	0.9492
+found	a row	planted	are	2,1,0	objects drawn into real video	complete2	3	5	0	0.0000	0.0000	0.7076
+found	missed	planted	are	2,1,0	objects drawn into real video	complete2	3	5	5	1.0000	0.2924	1.0000
+found	a row	planted	are	2,1,1	objects drawn into real video	complete2	3	5	1	0.2000	0.0000	0.3333
+found	missed	planted	are	2,1,1	objects drawn into real video	complete2	3	5	4	0.8000	0.6667	1.0000
+found	a row	planted	are	2,1,2	objects drawn into real video	complete2	100	177	39	0.2203	0.1515	0.2840
+found	missed	planted	are	2,1,2	objects drawn into real video	complete2	100	177	138	0.7797	0.7151	0.8447
+found	a row	planted	are	2,2,0	objects drawn into real video	complete2	5	7	0	0.0000	0.0000	0.5218
+found	missed	planted	are	2,2,0	objects drawn into real video	complete2	5	7	7	1.0000	0.4782	1.0000
+found	a row	planted	are	2,2,1	objects drawn into real video	complete2	2	6	0	0.0000	0.0000	0.8419
+found	missed	planted	are	2,2,1	objects drawn into real video	complete2	2	6	6	1.0000	0.1581	1.0000
+found	a row	planted	are	2,2,2	objects drawn into real video	complete2	82	145	38	0.2621	0.1852	0.3357
+found	missed	planted	are	2,2,2	objects drawn into real video	complete2	82	145	107	0.7379	0.6643	0.8095
+found	a row	planted	are	all	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	143	14274	2098	0.1470	0.1298	0.1649
+found	missed	planted	are	all	objects drawn into real video, lights drawn into real video with a beat and strobes drawn into real video	complete2	143	14274	12176	0.8530	0.8357	0.8699
+label	Beats like a bird	bird	are	0,0,2	birds	aaro,ir,visible	58	86	12	0.1395	0.0722	0.2165
+label	Beats like a bird	bird	are	0,1,2	birds	ir,visible	39	51	10	0.1961	0.0800	0.3226
+label	Beats like a bird	bird	are	0,2,2	birds	ir,visible	45	60	25	0.4167	0.2414	0.5736
+label	Beats like a bird	bird	are	0,2,3	birds	flyers	5	5	5	1.0000	0.4782	1.0000
+label	Beats like a bird	bird	are	1,0,2	birds	visible	1	1	1	1.0000	0.0250	1.0000
+label	Beats like a bird	bird	are	1,1,2	birds	visible	9	13	0	0.0000	0.0000	0.3363
+label	Beats like a bird	bird	are	1,2,2	birds	aaro,ir,visible	17	23	6	0.2609	0.0833	0.5000
+label	Beats like a bird	bird	are	2,0,2	birds	ir,visible	4	6	0	0.0000	0.0000	0.6024
+label	Beats like a bird	bird	are	2,1,2	birds	ir,visible	6	9	1	0.1111	0.0000	0.2500
+label	Beats like a bird	bird	are	2,2,2	birds	visible	3	4	3	0.7500	0.0000	1.0000
+label	Beats like a bird	bird	are	all	birds	aaro,flyers,ir,visible	137	258	63	0.2442	0.1772	0.3154
+label	Beats like a bird	bird	not	0,0,2	drones, airplanes and helicopters	ir,visible	74	76	3	0.0395	0.0000	0.0811
+label	Beats like a bird	bird	not	0,0,3	airplanes and clouds	standing	45	55	0	0.0000	0.0000	0.0787
+label	Beats like a bird	bird	not	0,1,2	drones, airplanes and helicopters	aaro,ir,visible	76	79	1	0.0127	0.0000	0.0390
+label	Beats like a bird	bird	not	0,1,3	airplanes and clouds	standing	43	48	0	0.0000	0.0000	0.0822
+label	Beats like a bird	bird	not	0,2,2	drones, airplanes, helicopters and balloons	aaro,ir,visible	120	122	0	0.0000	0.0000	0.0303
+label	Beats like a bird	bird	not	0,2,3	airplanes and clouds	standing	27	42	0	0.0000	0.0000	0.1277
+label	Beats like a bird	bird	not	1,0,2	drones, helicopters, airplanes and balloons	aaro,visible	6	6	0	0.0000	0.0000	0.4593
+label	Beats like a bird	bird	not	1,0,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+label	Beats like a bird	bird	not	1,1,2	drones, helicopters, airplanes, balloons and sky lanterns	aaro,visible	35	38	3	0.0789	0.0000	0.1795
+label	Beats like a bird	bird	not	1,1,3	clouds and airplanes	standing	4	4	0	0.0000	0.0000	0.6024
+label	Beats like a bird	bird	not	1,2,2	drones, balloons, helicopters and airplanes	aaro,ir,visible	78	87	0	0.0000	0.0000	0.0462
+label	Beats like a bird	bird	not	1,2,3	airplanes and clouds	standing	4	5	0	0.0000	0.0000	0.6024
+label	Beats like a bird	bird	not	2,0,0	balloons	aaro	1	1	0	0.0000	0.0000	0.9750
+label	Beats like a bird	bird	not	2,0,2	airplanes, helicopters, drones, wind-borne objects and balloons	aaro,ir,visible	31	31	0	0.0000	0.0000	0.1122
+label	Beats like a bird	bird	not	2,0,3	airplanes and clouds	standing	8	8	0	0.0000	0.0000	0.3694
+label	Beats like a bird	bird	not	2,1,2	airplanes, helicopters, drones, balloons and sky lanterns	aaro,ir,visible	60	72	1	0.0139	0.0000	0.0448
+label	Beats like a bird	bird	not	2,1,3	clouds and airplanes	standing	3	3	0	0.0000	0.0000	0.7076
+label	Beats like a bird	bird	not	2,2,2	drones, helicopters, airplanes and balloons	aaro,ir,visible	96	119	2	0.0168	0.0000	0.0448
+label	Beats like a bird	bird	not	2,2,3	airplanes and clouds	standing	6	7	0	0.0000	0.0000	0.4593
+label	Beats like a bird	bird	not	all	airplanes, drones, helicopters, balloons, clouds, sky lanterns and wind-borne objects	aaro,ir,standing,visible	619	807	10	0.0124	0.0050	0.0207
+label	Beats like a bird	beating	are	all	lights drawn into real video with a beat	plants	8	257	141	0.5486	0.4730	0.6284
+label	Beats like a bird	beating	not	all	steady lights drawn into real video	plants	8	473	2	0.0042	0.0000	0.0096
+single	No	group	not	0,0,2	drones, birds, airplanes and helicopters	ir,visible	92	92	1	0.0109	0.0000	0.0326
+single	Yes	group	not	0,0,2	drones, birds, airplanes and helicopters	ir,visible	92	92	91	0.9891	0.9674	1.0000
+single	No	group	not	0,0,3	airplanes	standing	42	50	0	0.0000	0.0000	0.0841
+single	Yes	group	not	0,0,3	airplanes	standing	42	50	50	1.0000	0.9159	1.0000
+single	No	group	not	0,1,2	drones, airplanes, birds and helicopters	ir,visible	82	82	1	0.0122	0.0000	0.0366
+single	Yes	group	not	0,1,2	drones, airplanes, birds and helicopters	ir,visible	82	82	81	0.9878	0.9634	1.0000
+single	No	group	not	0,1,3	airplanes	standing	37	42	0	0.0000	0.0000	0.0949
+single	Yes	group	not	0,1,3	airplanes	standing	37	42	42	1.0000	0.9051	1.0000
+single	No	group	not	0,2,2	drones, airplanes, birds and helicopters	ir	133	133	1	0.0075	0.0000	0.0226
+single	Yes	group	not	0,2,2	drones, airplanes, birds and helicopters	ir	133	133	132	0.9925	0.9774	1.0000
+single	No	group	not	0,2,3	airplanes	standing	26	41	0	0.0000	0.0000	0.1323
+single	Yes	group	not	0,2,3	airplanes	standing	26	41	41	1.0000	0.8677	1.0000
+single	No	group	not	1,0,2	drones and helicopters	visible	3	3	0	0.0000	0.0000	0.7076
+single	Yes	group	not	1,0,2	drones and helicopters	visible	3	3	3	1.0000	0.2924	1.0000
+single	No	group	not	1,0,3	airplanes	standing	1	1	0	0.0000	0.0000	0.9750
+single	Yes	group	not	1,0,3	airplanes	standing	1	1	1	1.0000	0.0250	1.0000
+single	No	group	not	1,1,2	drones, helicopters and airplanes	visible	26	26	0	0.0000	0.0000	0.1323
+single	Yes	group	not	1,1,2	drones, helicopters and airplanes	visible	26	26	26	1.0000	0.8677	1.0000
+single	No	group	not	1,1,3	airplanes	standing	1	1	0	0.0000	0.0000	0.9750
+single	Yes	group	not	1,1,3	airplanes	standing	1	1	1	1.0000	0.0250	1.0000
+single	No	group	not	1,2,2	drones, airplanes, helicopters and birds	ir,visible	64	64	1	0.0156	0.0000	0.0469
+single	Yes	group	not	1,2,2	drones, airplanes, helicopters and birds	ir,visible	64	64	63	0.9844	0.9531	1.0000
+single	No	group	not	1,2,3	airplanes	standing	2	3	0	0.0000	0.0000	0.8419
+single	Yes	group	not	1,2,3	airplanes	standing	2	3	3	1.0000	0.1581	1.0000
+single	No	group	not	2,0,2	helicopters, airplanes, drones and birds	ir,visible	24	24	0	0.0000	0.0000	0.1425
+single	Yes	group	not	2,0,2	helicopters, airplanes, drones and birds	ir,visible	24	24	24	1.0000	0.8575	1.0000
+single	No	group	not	2,0,3	airplanes	standing	6	6	0	0.0000	0.0000	0.4593
+single	Yes	group	not	2,0,3	airplanes	standing	6	6	6	1.0000	0.5407	1.0000
+single	No	group	not	2,1,2	helicopters, airplanes, drones and birds	ir,visible	43	43	3	0.0698	0.0000	0.1628
+single	Yes	group	not	2,1,2	helicopters, airplanes, drones and birds	ir,visible	43	43	40	0.9302	0.8372	1.0000
+single	No	group	not	2,1,3	airplanes	standing	1	1	0	0.0000	0.0000	0.9750
+single	Yes	group	not	2,1,3	airplanes	standing	1	1	1	1.0000	0.0250	1.0000
+single	No	group	not	2,2,2	drones, helicopters and airplanes	ir,visible	73	73	1	0.0137	0.0000	0.0411
+single	Yes	group	not	2,2,2	drones, helicopters and airplanes	ir,visible	73	73	72	0.9863	0.9589	1.0000
+single	No	group	not	2,2,3	airplanes	standing	5	6	0	0.0000	0.0000	0.5218
+single	Yes	group	not	2,2,3	airplanes	standing	5	6	6	1.0000	0.4782	1.0000
+single	No	group	not	all	airplanes, drones, helicopters and birds	ir,standing,visible	609	691	8	0.0116	0.0043	0.0204
+single	Yes	group	not	all	airplanes, drones, helicopters and birds	ir,standing,visible	609	691	683	0.9884	0.9798	0.9957
+with	Can't tell	tied	not	0,0,2	drones, birds and helicopters	ir,visible	70	70	1	0.0143	0.0000	0.0429
+with	No	tied	not	0,0,2	drones, birds and helicopters	ir,visible	70	70	67	0.9571	0.9000	1.0000
+with	Yes	tied	not	0,0,2	drones, birds and helicopters	ir,visible	70	70	2	0.0286	0.0000	0.0714
+with	Can't tell	tied	not	0,1,2	drones, birds and helicopters	ir,visible	64	64	0	0.0000	0.0000	0.0560
+with	No	tied	not	0,1,2	drones, birds and helicopters	ir,visible	64	64	61	0.9531	0.8906	1.0000
+with	Yes	tied	not	0,1,2	drones, birds and helicopters	ir,visible	64	64	3	0.0469	0.0000	0.1094
+with	Can't tell	tied	not	0,2,2	drones, birds and helicopters	ir	92	92	0	0.0000	0.0000	0.0393
+with	No	tied	not	0,2,2	drones, birds and helicopters	ir	92	92	90	0.9783	0.9457	1.0000
+with	Yes	tied	not	0,2,2	drones, birds and helicopters	ir	92	92	2	0.0217	0.0000	0.0543
+with	Can't tell	tied	not	1,0,2	drones and helicopters	visible	3	3	0	0.0000	0.0000	0.7076
+with	No	tied	not	1,0,2	drones and helicopters	visible	3	3	2	0.6667	0.0000	1.0000
+with	Yes	tied	not	1,0,2	drones and helicopters	visible	3	3	1	0.3333	0.0000	1.0000
+with	Can't tell	tied	not	1,1,2	drones and helicopters	visible	24	24	0	0.0000	0.0000	0.1425
+with	No	tied	not	1,1,2	drones and helicopters	visible	24	24	21	0.8750	0.7500	1.0000
+with	Yes	tied	not	1,1,2	drones and helicopters	visible	24	24	3	0.1250	0.0000	0.2500
+with	Can't tell	tied	not	1,2,2	drones, helicopters and birds	ir,visible	58	58	0	0.0000	0.0000	0.0616
+with	No	tied	not	1,2,2	drones, helicopters and birds	ir,visible	58	58	58	1.0000	0.9384	1.0000
+with	Yes	tied	not	1,2,2	drones, helicopters and birds	ir,visible	58	58	0	0.0000	0.0000	0.0616
+with	Can't tell	tied	not	2,0,2	helicopters, drones and birds	ir,visible	17	17	0	0.0000	0.0000	0.1951
+with	No	tied	not	2,0,2	helicopters, drones and birds	ir,visible	17	17	17	1.0000	0.8049	1.0000
+with	Yes	tied	not	2,0,2	helicopters, drones and birds	ir,visible	17	17	0	0.0000	0.0000	0.1951
+with	Can't tell	tied	not	2,1,2	helicopters, drones and birds	ir,visible	33	33	0	0.0000	0.0000	0.1058
+with	No	tied	not	2,1,2	helicopters, drones and birds	ir,visible	33	33	28	0.8485	0.6970	0.9697
+with	Yes	tied	not	2,1,2	helicopters, drones and birds	ir,visible	33	33	5	0.1515	0.0303	0.2727
+with	Can't tell	tied	not	2,2,2	drones and helicopters	ir,visible	66	66	1	0.0152	0.0000	0.0455
+with	No	tied	not	2,2,2	drones and helicopters	ir,visible	66	66	60	0.9091	0.8333	0.9697
+with	Yes	tied	not	2,2,2	drones and helicopters	ir,visible	66	66	5	0.0758	0.0152	0.1364
+with	Can't tell	tied	not	all	drones, helicopters and birds	ir,visible	427	427	2	0.0047	0.0000	0.0117
+with	No	tied	not	all	drones, helicopters and birds	ir,visible	427	427	404	0.9461	0.9251	0.9672
+with	Yes	tied	not	all	drones, helicopters and birds	ir,visible	427	427	21	0.0492	0.0304	0.0703
