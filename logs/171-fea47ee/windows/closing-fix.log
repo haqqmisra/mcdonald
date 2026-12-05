@@ -1,0 +1,7 @@
+
+finder: closing while a track strip is being written
+  PASS  closing the window while a link's thread writes its track strip: the window waits for the thread, then removes its folder, and the close does not fail (Windows CI run 170: a file being written cannot be deleted there)  strip held 3 s; removal asked 3.00 s into the close with 0 file(s) open; close took 3.02 s; thread still running: False
+  PASS  a folder the window cannot remove (on Windows, a file in it held open by a virus scanner or a viewer) does not stop the video going, as it does when another is opened: the window is left empty and ready  removal refused 1 time(s)
+  PASS  nor the window closing: it closes, and the folder is left for the system's own cleaning of its temporary files  removal refused 1 time(s)
+drive_closing: 8 s; all checks passed
+exit 0
