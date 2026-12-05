@@ -20,14 +20,21 @@ files do not change.
 
 ### No angular speed on a hand-held video with nothing to measure it against (AM33; method section 143)
 
-On a phone's video where nothing behind the object was followed, its motion in the picture is the hand's and its own
-together. Before, a field of view given there turned that motion into an angular speed. The headline read it as the
-object's: "The object crossed the view at about 0.44° a second." Now the report gives no angular speed there unless
-the stars or the background measured one, and it says why. The headline is then the one it gives with no field of
-view. Where a person says the camera stood still, the speed is given as before. Report-changer: on two phone videos
-with a field of view given, the headline goes from "Indeterminate, range needed" to "No physical conclusion". The
-checklist's row on its real speed goes from Partly to No. The angular rate in the table becomes a dash, with why.
-Without a field of view, nothing changes.
+On a phone's video, the object's motion in the picture is the hand's and its own together. Before, a field of view
+given there turned that motion into an angular speed. The headline read it as the object's: "The object crossed the
+view at about 0.44° a second." Now the report gives an angular speed there only where it was measured against the
+stars, or against the background. Against the background means frame by frame, or from whole blocks of frames whose
+rate passes its own check (the entry on the blocks' rate, below). Elsewhere it gives none, and says why. Where
+nothing behind the object was followed, the headline is the one it gives with no field of view. Where the blocks'
+rate failed its check, the headline gives the object's rate against the background in pixels a second. The bottom
+line then says: "So the headline gives no speed across the view: its motion in the picture includes the camera's
+own." Where a person says the camera stood still, the speed is given as before. Videos from other cameras do not
+change. Report-changer: four runs of phone videos with a field of view given,
+nothing behind the object measured against. The headline goes from "Indeterminate, range needed. The object crossed
+the view at about 0.44° [1°; 0.15°; 5°] a second, as the camera held it." to "No physical conclusion. The object
+moved about 8 [17; 51; 231] pixels a second across the picture." The checklist's row on its real speed goes from
+Partly to No. The angular rate in the table becomes a dash, with why. Without a field of view nothing changes, and
+the 15 reference case files do not change.
 
 ### The camera's turn on the sphere, with the focal length fitted (AM26; method section 144)
 

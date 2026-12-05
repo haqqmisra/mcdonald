@@ -1377,6 +1377,15 @@ class Case:
         e = kf.get("omega_err_rad_per_s")
         return how + (f", ±{_deg(e)} a second" if e and kf.get("omega_rad_per_s") is not None else "")
 
+    def omega_withheld(self):
+        """Why the kinematics stage gave the object no angular rate where a scale was known, in its own words
+        (`omega_from`): the stars say it holds still with them (B4 29), or a phone's or consumer camera's video set it
+        against neither the stars nor the background (`stages.guard_omega`; the maintainer's choice S3, 2026-12-04;
+        IDEAS AM33). None where it gave one, or had no k to give one with."""
+        kf = (self.stages.get("kinematics") or {}).get("fields") or {}
+        k = ((self.stages.get("scale") or {}).get("fields") or {}).get("k_px_per_rad")
+        return kf.get("omega_from") if kf.get("omega_rad_per_s") is None and k else None
+
     def as_held_words(self):
         """" as the camera held it", which a speed from the picture's rate carries; nothing where the rate is the
         object's against the stars (`on_the_sky`)."""
@@ -1517,11 +1526,16 @@ class Case:
 
     def carry_said(self):
         """The bottom line's sentences on the check (`blocks_carry`): what passed, or why the headline's speeds stay the
-        ones as the camera held it. None where no check was made (no rate against the blocks, or a file from before)."""
+        ones as the camera held it -- or, on a phone's or consumer camera's video, why it gives none (`omega_withheld`:
+        `stages.guard_omega`, S3, AM33), where a person's word that the camera stood still did not keep them. None where
+        no check was made (no rate against the blocks, or a file from before)."""
         ok, why = self.blocks_carry()
         if ok is None or not (self.stages.get("scale", {}).get("fields") or {}).get("k_px_per_rad"):
             return None                                 # no scale, no speed: nothing for the check to decide
         ab = self.against_blocks()
+        if not ok and self.omega_withheld():         # a hand-held camera: no speed across the view at all (S3, AM33)
+            return [f"The blocks' rate failed its own check: {why}.",
+                    "So the headline gives no speed across the view: its motion in the picture includes the camera's own."]
         if not ok:
             return ["The headline's speeds stay the ones as the camera held it.", f"The blocks' rate failed its own check: {why}."]
         t = ab.get("templates") or {}

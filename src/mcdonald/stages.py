@@ -929,31 +929,43 @@ def stars_said(fields):
     return (k, stars.sky_rate(fields)) if k else (None, None)
 
 
-# the kinematics stage's angular rate on a hand-held guard clip that nothing set against (AM33; method section 143)
+# the kinematics stage's angular rate on a hand-held clip that nothing set the object against (AM33; method section 143)
 GUARD_OMEGA = ("nothing behind it could be measured against, so its motion in the picture is the camera's and its own "
                "together")
+GUARD_BLOCKS = ("the background's rate from whole blocks of frames failed its own check, so its motion in the picture is "
+                "the camera's and its own together")
 
 
 def guard_omega(case, sky_omega, still=None, own_ship=None):
-    """The angular rate the kinematics stage is given (`kinematics(against_stars=)`): the stars' where they gave one
-    (`stars_said`, method section 143, the HOLDS STILL's none included); else, on a hand-held guard clip
-    (`report.Case.nothing_behind`, method section 106: a phone's or consumer camera's video with no rate against the
-    background), none, said why (GUARD_OMEGA); else None, and the stage takes the picture's rate over k as before.
-    Its rate in the picture over k would read the hand's turn as the object's, and with a field of view given the
-    headline said "The object crossed the view at about X a second" (clips A and C; IDEAS AM33; the maintainer,
-    2026-12-04: "the headline must not give an angular speed unless it is measured against the stars or against the
-    background"). A rate against the background, the blocks' included, lifts the guard (`nothing_behind`), and so does
-    a person's word that the camera stood still where the pixels do not disagree (`platform_of`: a tripod, method
-    section 131), read here from the word itself, since the kinematics stage that records it has not run yet. Without
-    a k there is no angular rate to withhold, and the stage says "needs k" as before."""
+    """The angular rate the kinematics stage is given (`kinematics(against_stars=)`; the maintainer's choice S3,
+    2026-12-04: "On a hand-held guard clip with no stars, the headline must not give an angular speed unless it is
+    measured against the stars or against the background"), in this order:
+
+    - the stars' rate where they gave one (`stars_said`, method section 143; HOLDS STILL's none included);
+    - else None, and the stage takes the picture's rate over k as before, where the scale step has no k, the video is
+      not a phone's or a consumer camera's (`report.Case.consumer`, the hand-held guard's population, method section
+      106: a gimbal's video keeps its rate as the camera held it), a person said the camera stood still and the pixels
+      do not disagree (`platform_of`, method section 131: a tripod, read here from the word itself since the
+      kinematics stage that records it has not run yet), the layers step measured the object against the background
+      frame by frame, or the rate against whole blocks of frames passes its own check (`report.Case.blocks_carry`,
+      `layers.carries`, open question E26, method section 146: the headline's speeds are then built on that rate);
+    - else none, said why: GUARD_BLOCKS where the blocks' rate failed its check, GUARD_OMEGA where nothing behind the
+      object was measured against (`report.Case.nothing_behind`, the clips A and C of AM33).
+
+    The picture's rate over k there is the hand's turn and the object's together: with a field of view given the
+    headline said "The object crossed the view at about X a second" (clips A and C; IDEAS AM33). A case without
+    the layers step reads as before."""
     k = ((case.stages.get("scale") or {}).get("fields") or {}).get("k_px_per_rad")
-    if sky_omega is not None or not k or not case.nothing_behind():
+    if sky_omega is not None or not k or "layers" not in case.stages or not case.consumer() or case.still_holds():
         return sky_omega
     if still:
         st = platform_of(own_ship, (case.stages.get("layers") or {}).get("fields"), still)
         if st.get("given") and not st.get("contradicts"):
             return None
-    return dict(omega_rad_per_s=None, err_rad_per_s=None, how=GUARD_OMEGA)
+    ok, _ = case.blocks_carry()
+    if ok or (ok is None and case.rate()[1] == "against the background"):
+        return None
+    return dict(omega_rad_per_s=None, err_rad_per_s=None, how=GUARD_BLOCKS if ok is False else GUARD_OMEGA)
 
 
 def stars_scale(stars, width, alpha, res, fields):
@@ -1174,7 +1186,7 @@ def kinematics(track, fps, width, tag="", scale=None, t0=None, t1=None, n0=None,
     object no rate, so its motion in the picture is the camera's and its own together and v_px over k is no angular rate
     of the object's. The angular rate omega is then the object's rate against the stars on the sky (dict(omega_rad_per_s,
     err_rad_per_s, how)), or none (omega_rad_per_s None, with why: where they say it holds still, and on a hand-held
-    guard clip that neither the stars nor the background set against, `guard_omega`, AM33), and every speed and bound
+    clip that neither the stars nor the background set the object against, `guard_omega`, AM33), and every speed and bound
     from omega follows it; the fields say where it came from (`omega_from`). v_px, the band and the rest stay the
     picture's."""
     from . import projective

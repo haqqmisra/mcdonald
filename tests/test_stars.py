@@ -619,6 +619,72 @@ def test_a_field_of_view_on_a_hand_held_guard_clip_gives_no_angular_speed():
                 os.environ["MCDONALD_HOME"] = home
 
 
+def test_a_hand_held_clip_whose_blocks_fail_their_check_gives_no_angular_speed():
+    """S3 with E26 (the maintainer, 2026-12-04, through the coordinator: "against the stars, or else against a passing
+    blocks rate, or else no angular speed under the hand-held guard"; IDEAS AM33; method sections 143 and 146;
+    `stages.guard_omega`, `report.Case.carry_said`). E26's drawn case (whole blocks of frames read the background across
+    the track; method 146's test in test_reduction) on a phone's video: where the blocks' rate fails its own check, the
+    kinematics stage gets no angular rate, said why; the headline gives the rate against the background in pixels and
+    no turn across the view, and the bottom line says the headline gives no speed across the view. Where the check
+    passes, E26's headline stands; on a video that is not a phone's (a gimbal's) the failed check leaves E26's words
+    ("The headline's speeds stay the ones as the camera held it."); a person's word that the camera stood still, which
+    the pixels contradict, does not lift it; a case file from before the check reads as 0.6.0 did."""
+    print("\nstars: a hand-held clip whose blocks fail their check gives no angular speed (S3 with E26)")
+    from mcdonald import layers, report, stages
+    good = dict(median=830.4, p16=759.0, p84=929.0, min=700.0, max=950.0, windows=380, read_share=0.95, blocks_read=13,
+                blocks_used=12, smooth_median=826.0, without_one=[812.0, 845.0], templates=dict(pairs=20, ratio=0.99, apart_deg=0.5))
+    bad = dict(good, read_share=layers.CARRY_SHARE - 0.05)
+    old = {k: v for k, v in good.items() if k not in ("blocks_used", "smooth_median", "without_one", "templates")}
+    npw = ("layers", "the templates found no motion of the scene even over 30 frames in 98% of pairs, but the scene moved under a "
+                     "pattern fixed on the sensor: whole blocks of frames read it at about 27 px a frame on 13 of 13 blocks (method 41)")
+
+    def case(ab, phone=True, still=None):
+        c = report.Case("t", "/tmp/x.mov")
+        c.clip = dict(width=1280, height=720, fps=30.0)
+        report.Found("ingest", {}, fields=dict(n0=1, n1=600, width=1280, height=720,
+                                               **({"phone": dict(found=True)} if phone else {}))).into(c)
+        c.add("track", {"frames": 600}, fields=dict(frames=600, first=1, last=600, object_size_px=9.0))
+        report.Found("scale", {"k": "4102 px/rad"}, fields=dict(k_px_per_rad=4102.0, fov_deg=15.0)).into(c)
+        sc = dict(blocks=13, read=13, speed_px_frame=dict(median=26.8, min=24.7, max=31.3), velocity_px_frame=[-26.4, -4.9], block_frames=60)
+        report.Found("layers", {}, fields=dict(
+            tracked=True, names={"striated": "striated"}, px_per_s={"all": dict(median=27.4)},
+            over_track={"all": dict(median=27.4, windows=20, read_share=0.98)}, scene=sc, against_blocks=ab,
+            held_still=dict(over_frames=5, share_of_pairs=0.976, again_over_frames=30, still_again_share=0.976, unmoved_share=0.0)),
+            no_power=[npw]).into(c)
+        sky = stages.guard_omega(c, None, still)          # as `run` and `add_known` give it to the kinematics stage
+        kf = dict(v_px_per_s=27.4, omega_rad_per_s=27.4 / 4102.0)
+        if sky:
+            kf.update(omega_rad_per_s=sky["omega_rad_per_s"], omega_from=sky["how"], omega_err_rad_per_s=sky["err_rad_per_s"])
+        report.Found("kinematics", {"v_px": "27 px/s"}, fields=kf).into(c)
+        return c, sky
+
+    c, sky = case(bad)
+    label, head = c.conclusion()
+    b, rows = c.bottom_line(), {r["key"]: r for r in c.checklist()}
+    check(sky is not None and sky["omega_rad_per_s"] is None and sky["how"] == stages.GUARD_BLOCKS and c.omega_withheld() == stages.GUARD_BLOCKS,
+          "a phone's video whose blocks' rate fails its check: no angular rate, and why", str(sky))
+    check(label == "No physical conclusion" and head.startswith("The object moved about 830 pixels a second against the background.")
+          and "crossed the view" not in head and "m/s" not in head and rows["real"]["answer"] == "No"
+          and "The blocks' rate failed its own check: the blocks read only" in b
+          and "So the headline gives no speed across the view: its motion in the picture includes the camera's own." in b
+          and "The headline's speeds stay the ones as the camera held it." not in b,
+          "its headline: the rate against the background in pixels, no turn across the view; the bottom line says why",
+          f"{label}: {head[:120]} | {rows['real']['answer']}")
+    p, psky = case(good)
+    check(psky is None and p.conclusion()[1].startswith("The object crossed the view at about 12° a second against the background."),
+          "where the blocks' rate passes its check, E26's headline stands", p.conclusion()[1][:90])
+    g, gsky = case(bad, phone=False)
+    check(gsky is None and g.conclusion()[1].startswith("The object crossed the view at about 0.38° a second, as the camera held it.")
+          and "The headline's speeds stay the ones as the camera held it." in g.bottom_line(),
+          "a gimbal's video (not a phone's): the failed check leaves E26's headline and words", g.conclusion()[1][:90])
+    w, wsky = case(bad, still=True)
+    check(wsky is not None and wsky["how"] == stages.GUARD_BLOCKS,
+          "a person's word that the camera stood still, which the pixels contradict, does not lift it", str(wsky))
+    o, osky = case(old)
+    check(osky is None and o.conclusion()[1].startswith("The object crossed the view at about 0.38° a second, as the camera held it."),
+          "a case file from before the check: as 0.6.0 read it", o.conclusion()[1][:90])
+
+
 def main():
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

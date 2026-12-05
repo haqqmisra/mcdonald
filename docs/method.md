@@ -18029,7 +18029,7 @@ this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record wi
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
 
-## 143. The stars' scale given to the scale step, and the object's rate on the sky as its angular rate (`stars.scale_k`, `stars.sky_rate`, `stars._k_over`, `stages.stars_scale`, `stages.stars_said`, `stages._omega_against_stars`, `stages.guard_omega`, `report.Case.on_the_sky`, `omega_said`, `as_held_words`; IDEAS.md AM26, AM31-AM33, AM39; open question B4 29; added 2026-12-04)
+## 143. The stars' scale given to the scale step, and the object's rate on the sky as its angular rate (`stars.scale_k`, `stars.sky_rate`, `stars._k_over`, `stages.stars_scale`, `stages.stars_said`, `stages._omega_against_stars`, `stages.guard_omega`, `report.Case.on_the_sky`, `omega_said`, `as_held_words`, `omega_withheld`; IDEAS.md AM26, AM31-AM33, AM39; open question B4 29; added 2026-12-04)
 
 **What was asked.** Open question B4, item 29 (the maintainer, 2026-11-28: "0.6.x, in the order 29, 24, AM26"):
 where `run` asks the stars (section 118) and the plate solve names them (sections 114-115), the stars give the
@@ -18063,30 +18063,56 @@ crosses the sky at about X a second." and the speeds at a distance lose "as the 
 the band's last rate (`omega_last`), the value of a better measurement and the checklist's real-speed row ("the
 stars give how fast it crosses the sky") read the stage's omega in place of v_px / k.
 
-**Where neither the stars nor the background measured it** (`stages.guard_omega`; IDEAS AM33; the maintainer's choice
-of 2026-12-04: "the headline must not give an angular speed unless it is measured against the stars or against the
-background"). Before, a field of view given on a hand-held guard clip (section 106) made the kinematics stage's omega
-the picture's rate over k, the hand's turn and the object's together, and the headline read it as the object's: the
-turn across the view, each kind of object at its distance, the checklist's real-speed row ("Partly"), the bottom line's
-"With the scale, the object turns across the view at ...", and the admissible region drawn from it. Now `run` and
-`add_known` give the kinematics stage no angular rate there, and say why (GUARD_OMEGA: "nothing behind it could be
-measured against, so its motion in the picture is the camera's and its own together"), as for an object that holds
-still with the stars; the report then gives the guard's own headline, the one it gives with no field of view. Where the
-stars gave a rate, it stands. A rate against the background lifts the guard (`Case.nothing_behind`), the blocks'
-included: `Case.against_blocks` needs the blocks to read most of the track (`moved_under`'s `most`), which is the guard's
-own exception, so the guard and the headline's speeds from the blocks' rate where it passes its own check (open question
-E26, section 146 on the speeds strand's branch, which needs `against_blocks`) never meet on one clip. A person's word that
-the camera stood still lifts the guard where the pixels do not disagree (section 131), read from the word itself since
-the kinematics stage has not yet run. Without a k nothing is withheld: the stage says "needs k" as before. A case file
-written before reads as it did. On clips A and C with a field of view of 65 degrees given (the
-rule measured first as a patch, jobs 84211 against 84212 in the round's scratch), 12 report lines go out and 8 come in
-on each: the headline goes from "Indeterminate, range needed. The object crossed the view at about 0.44° [1°] a
-second, as the camera held it. ..." to the guard's "No physical conclusion. The object moved about 8 [17] pixels a
-second across the picture. ...", the checklist's real-speed row from Partly to No, the angular-rate row from 0.0076
-[0.017] rad/s to a dash with why, and the bottom line's "With the scale ..." and the admissible region go. Without a
-field of view nothing moves. On the drawn clip of section 143's test, with the rule taken out, the conclusion reads
-"Indeterminate, range needed: The object crossed the view at about 0.48° a second, as the camera held it" (omega
-0.0084 rad/s), where the drawn point crosses the sky at 1.5 degrees a second.
+**Where neither the stars nor the background measured it** (`stages.guard_omega`, `report.Case.omega_withheld`,
+`carry_said`; IDEAS AM33; the maintainer's choice S3 of 2026-12-04: "On a hand-held guard clip with no stars, the
+headline must not give an angular speed unless it is measured against the stars or against the background"; with E26,
+the coordinator's order: "against the stars, or else against a passing blocks rate, or else no angular speed under the
+hand-held guard"). Before, a field of view given on a phone's or consumer camera's video (`Case.consumer`, the hand-held
+guard's population, section 106) made the kinematics stage's omega the picture's rate over k, the hand's turn and the
+object's together, and the headline read it as the object's: the turn across the view, each kind of object at its
+distance, the checklist's real-speed row ("Partly"), the bottom line's "With the scale, the object turns across the
+view at ...", and the admissible region drawn from it. Now `run` and `add_known` give the kinematics stage, in this
+order: the stars' rate where they gave one (this section); else the picture's rate over k as before where the
+background set the object against something -- the templates' rate against it frame by frame, or the blocks' rate
+where it passes its own check (`Case.blocks_carry`, `layers.carries`, section 146, whose `blocks_speeds` then build the
+headline's speeds on it); else no angular rate, said why. The why is GUARD_OMEGA ("nothing behind it could be measured
+against, so its motion in the picture is the camera's and its own together") where nothing behind was measured against
+(`Case.nothing_behind`, clips A and C), or GUARD_BLOCKS ("the background's rate from whole blocks of frames failed its
+own check, so ...") where whole blocks read the background across most of the track but their rate failed section
+146's check. The first gives the guard's own headline, the one it gives with no field of view. The second gives the
+rate against the blocks in pixels a second, as in 0.6.0 before a field of view, and no turn across the view; the bottom
+line says "The blocks' rate failed its own check: ... So the headline gives no speed across the view: its motion in the
+picture includes the camera's own." where section 146 says "The headline's speeds stay the ones as the camera held it."
+On a video that is not a phone's or a consumer camera's (a gimbal's: PR135, whose blocks fail the check with a field of
+view) section 146's words and speeds stand. A person's word that the camera stood still lifts the rule where the pixels
+do not disagree (section 131), read from the word itself since the kinematics stage has not yet run. Without a k
+nothing is withheld: the stage says "needs k" as before. A case file written before reads as it did.
+
+Where it touches section 146: none of its functions is changed; the rule sits before the kinematics stage, and the
+report reads its result. Section 146's speeds stand only where `blocks_speeds` gives them, which is where the rule
+keeps omega, so the two never disagree on a case: `blocks_speeds` None on a phone's video is where the rule withholds
+omega, and on any other video where the speeds stay as the camera held it. `carry_said` gains the one branch above.
+`stars.wanted` asks the stars only where the background gave the object no rate, so the stars' rate and the blocks'
+do not meet in `run`; in `at_each_distance` the stars' rate is read first. 
+
+On the phone clips (`run` on arthur, the final tree against E26's aa7dcce and against the round's base 2643de4,
+which give the same lines: jobs 84521, 84522 against 84523, 84524 and 84497, 84525), the rule moves four runs, each
+with a field of view given and nothing behind the object measured against: clips A and C with 65 degrees, and clip
+W's objects 1 and 2 with the 24.4 degrees of its earlier run. Each loses 12 report lines and gains 8. The headline
+goes from "Indeterminate, range needed. The object crossed the view at about 0.44° [1°; 0.15°; 5°] a second, as the
+camera held it. ..." to "No physical conclusion. The object moved about 8 [17; 51; 231] pixels a second ... Nothing
+behind it could be measured against, so that is the camera's motion and the object's together. Its real speed and
+size cannot be found from this video alone."; "How sure" from very low to low (the field of view no longer rests on
+anything); the checklist's real-speed row from Partly to No ("it needs the distance to the object"); the table's
+angular rate from 0.0076 [0.017; 0.0026; 0.093] rad/s to a dash with GUARD_OMEGA's words; the bottom line's "With the
+scale, the object turns across the view at ..." gives way to the paragraph on the three quantities the video does not
+give; the figure of the admissible region goes. Without a field of view (clips A, C, D; B and E, whose rates come from
+the stars) the rule moves nothing, and E26 alone moves no line on any phone clip. No phone clip reaches GUARD_BLOCKS:
+none has the blocks read across most of its track. The 15 reference files: no report line moves (`sentence_diff`
+against the coordinator's ref_base); the case files differ only by E26's 75 new layers fields (job 84519). E26's three
+objects with their fields of view (section 146's PR41, PR088 object 2 and PR135 object 1, the last failing its check
+on 3 blocks) read word for word as on aa7dcce: none is a phone's video. The four exercise pages pass (job 84520).
+`tests/test_stars.py`'s two tests (10 checks): with the rule taken out, 6 fail and the 4 controls pass (job 84518).
 
 **Measured on drawn clips first.** On drawn clips of the real sky with a known k (`m29_k.py` in the round's scratch:
 40 to 60 degrees across, raw and through x264 at CRF 28, and a zoom of 15 % over the clip; 10 seeds each), the median
@@ -18163,9 +18189,14 @@ time its lens term came out higher than the plate's (+0.017 against -0.019 on cl
 E): a shorter focal length and a weaker barrel bend a pan's field alike, and the plate solve, which knows the stars'
 true angles, tells them apart where the stars' motion alone does not. A picture read row by row during a pan (AM29)
 is another candidate. On clip F, three tracks drifting 6 px/s against each other, it came "to within 0.01 %" with
-nothing to check it (AM36), before the turn was kept to fields with power. On clip G, 27 degrees over 21 parts, it
-came to 3,521 against the named stars' 1,604, with a misfit that did not rise on both sides of f: its error is then
-not measured (said so, and None in the fields, not an infinity in the JSON), and the turn is refused. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the stars are
+nothing to check it (AM36), before the turn was kept to fields with power. On clip G, 27 degrees over 21 parts, the
+keep rule sits on a knife edge: on merlin (job 84470) f came to 3,520.7 with a misfit that did not rise on both sides
+of it, so its error was not measured (said so, and None in the fields, not an infinity in the JSON) and the turn was
+refused; on arthur at the final tree (job 84526) f came to 3,527.0 "to within 0.00 %", the turn was kept, and over the
+frames placed its f was 3,669.4 against the named stars' 2,597.9 (+41.2 %, 48 times their errors). None of the code
+between the two runs touches the misfit (the words, the power gate, an infinity's storage); merlin's run of the final
+tree is job 84625. A stated error that small, beside a disagreement that large, is AM36: the misfit's curvature is
+not scaled by how well the model fits. So the stage says it (`turn_fit`, and `plate.turn_against_plate` where the stars are
 named) and uses it as k nowhere: k from the stars is the plate solve's (section 143). Using it is AM38, a decision
 for the maintainer.
 
@@ -18201,7 +18232,7 @@ keeps k1 -0.089 and the stars drift 0.54 px/s, against 0.014 with it.
 | B (frames 188-662) | kept: 11.9 degrees, f 949.4 px a radian (68.0 degrees across), stated 0.17 % | 952.6, 1,062.0 (-10.3 %) | -0.15, not kept (the end of its range); +0.017; -0.019 | 0.80, 0.33 (wander 2.05, 0.86) | CANNOT TELL before and after: 1, then 2, of its 34 stars as fast; on the sky 0.7474 ± 0.0087 degrees a second both |
 | E (frames 1-951) | kept: 18.3 degrees, f 1,539.4 (63.9 across), stated 0.10 % | 1,545.5, 1,592.3 (-2.9 %) | -0.129, kept; -0.007; -0.026 | 0.34, 0.14 (wander 1.13, 0.49) | MOVES before and after: 116, then 184, times its error; against the stars 0.6177 ± 0.0053, then 0.6147 ± 0.0033 degrees a second; on the sky 0.6263 ± 0.0033 both |
 | F (whole clip) | not tried: no power (at most 2 stars followed at once) | -- | -0.15, not kept; --; -- (not solved) | 7.55, 7.55 | NO POWER both |
-| G (whole clip, 21 parts) | refused: over 27 degrees f came to 3,520.7 px a radian (30.5 across, the named stars' about 1,604), its error not measured (the misfit does not rise on both sides of f), so over F_ERR_MAX | -- | -0.15, not kept; -0.071, not used; -0.018, not kept | 1.70, 1.70 | as before: the same 5 of 381 tracks named as moving |
+| G (whole clip, 21 parts) | merlin: refused, f 3,520.7 px a radian (30.5 across), its error not measured (the misfit does not rise on both sides of f); arthur, final tree: kept, f 3,527.0, stated 0.00 % | arthur: 3,669.4, 2,597.9 (+41.2 %) | -0.15, not kept; merlin -0.071, not used, arthur -0.0708, used; -0.018, not kept | 1.70, merlin 1.70, arthur 1.23 | merlin: the same 5 of 381 tracks named as moving; arthur: 5 of 379, one of them another track (21300 in, 70012 out) |
 | A, C (`run`) | not tried: no power (at most 2 and 1 stars followed at once) | -- | none kept; --; -- | unchanged | NO POWER both |
 
 Clip E's kept k1 of -0.129 was its 21-degree turn, as the maintainer's decision 13 supposed: under the turn its lens
