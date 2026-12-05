@@ -180,15 +180,17 @@ video's frames were being saved waited until all of them were saved; before 0.6.
 Windows test machine showed it: all 600 frames saved after a stop at the 15th.
 
 Now a stop ends the shim and every program it started (`clip.end`; docs/method.md section 138). A run stopped while its
-list of the video's frames is read now ends that list at once there too. No file and no number changes. The ffmpeg that
-winget installs, as the READMEs advise, comes with no shim, as far as is known. The window's test of this (test_gui)
-fails again on Windows when the saving is not stopped part way, as it does elsewhere. A new check holds that nothing
-saves a frame once the wait is over.
+list of the video's frames is read now ends that list at once there too. A video's sound also stops at once now (WG4).
+Chocolatey's ffplay, which plays it, is a shim as well, and the sound used to play on to the end of its part. No file
+and no number changes. The ffmpeg that winget installs, as the READMEs advise, comes with no shim, as far as is known.
+The window's test of this (test_gui) fails again on Windows when the saving is not stopped part way, as it does
+elsewhere. New checks hold that nothing saves a frame once the wait is over, and that no sound plays on after a stop.
 
 `mcdonald redact` and `mcdonald capture` had the same fault, and use the same fix (WG5, 2026-12-05). A redaction
-cancelled on Windows waited for ffmpeg to finish the whole copy. A recording whose ffmpeg did not close its file when
-asked could have gone on recording after the package stopped waiting for it. Reading the list of cameras and
-microphones could also wait past its 20-s limit. The copies and recordings made are unchanged.
+cancelled on Windows waited for ffmpeg to finish the whole copy, and a long one could wait with no end (method 138). A
+recording whose ffmpeg did not close its file when asked could have gone on recording after the package stopped waiting
+for it. Reading the list of cameras and microphones could also wait past its 20-s limit. The copies and recordings made
+are unchanged.
 
 ### Rates in the report's own cell (ROADMAP 0.6 item 5; strand `cells`, 2026-12-04)
 

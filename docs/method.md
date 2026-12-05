@@ -18059,7 +18059,7 @@ this segment over…) moves a whole video's `<tag>_redacted.<ext>` and record wi
 start with the tag; whether they should stay, as a shared file's thread does (`clear.KEEP`), is the maintainer's
 question.
 
-## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `redact._watched`, `capture.record`, `capture._run`; IDEAS.md WG1-WG7; added 2026-12-04)
+## 138. A stop that ends ffmpeg and what it started: Chocolatey's shim on Windows (`clip.end`, `clip._ffmpeg`, `clip.ENDED_WITHIN`, `integrity._listed`, `integrity._end_listing`, `speaker.Speaker.stop`, `redact._watched`, `capture.record`, `capture._run`; IDEAS.md WG1-WG7; added 2026-12-04, the sound, redact and capture 2026-12-05)
 
 **What was seen.** On GitHub's Windows runner, File -> Open while a video's 600 frames were being saved stopped the
 saving too late: all 600 were on disk when the wait was over (runs 135 and 138, 0.6.0's candidates). At 0.5.10 and
@@ -18122,6 +18122,18 @@ test_measurement's check below failed too: back 19.5 s after the stop, with all 
 stop seen 0.13 s after it was set, `end` (taskkill) done 0.25 s later, the output closed at once, 57 frames, and still
 57 a second later. test_measurement's: back 0.09 s after the stop, with 14 frames, and 14 1.5 s later.
 
+**The sound, too** (WG4, 2026-12-05). `speaker.Speaker.stop` ended ffplay with `terminate`, so behind Chocolatey's
+ffplay.exe the sound played on to the end of its part. Chocolatey makes a shim for each program of a package; ffmpeg's
+was seen on the runner (run 146), ffplay's was not looked at on its own. `stop` now uses `end`, and `end(p, hard=True)`
+where it used `kill`. On the runner, a stand-in player behind a shim that starts it as a child (test_gui's check below,
+the Windows job cut to that test): without the fix the stop came back at once and the player wrote on, 5 lines at the
+stop, 10 0.1 s later and 59 a second after that (run 156, 29824a5); with it the stop came back in 0.05 s, and the count
+stayed at 7 (run 157, f4dafee). On Linux the same check with a shim that starts the player as a child fails with and
+without the fix, since off Windows `end` is `terminate` and SIGTERM ends the shim alone (srun 84634, 5 lines at the
+stop, about 60 a second later either way); with one that `exec`s the player it passes either way. So, as
+test_measurement's check of `_ffmpeg`, it is held with a child-starting shim on Windows and an `exec`ing one elsewhere:
+it fails without the fix on Windows only, where the fix acts.
+
 **What holds it.**
 - test_gui (`drive_opening_another`): File -> Open is made once ffmpeg has saved a frame past those saved before, so
   that the stop finds it writing. "Its saving was stopped part way" is a check on every platform again (it was said,
@@ -18132,6 +18144,9 @@ stop seen 0.13 s after it was set, `end` (taskkill) done 0.25 s later, the outpu
   system has them (on Windows one that starts ffmpeg as its child, elsewhere one that `exec`s it), ffmpeg drawing 20 s of
   frames at their own pace (`-re`): back within 3 s, and no frame written afterwards. Inside the existing test, so that
   the suite's parts and its shared random numbers do not move.
+- test_gui (`test_sound_outputs_and_graphics_cards`, +1): `Speaker` playing a stand-in player behind a shim (on Windows
+  one that starts it as a child, elsewhere one that `exec`s it), which writes a line every 20 ms: the stop back within
+  3 s, and the count of lines the same 0.1 s and 1.1 s after it.
 
 **Redact and capture (WG5, 2026-12-05).** The same pattern was in `mcdonald redact` and `mcdonald capture`, and they
 use `end` too.
@@ -18158,6 +18173,18 @@ What holds it:
   afterwards.
 - On arthur (ffmpeg 7.1.5) these pass with and without the change, because there the shim is ffmpeg itself. Only
   Windows behind Chocolatey's shim tells the two apart, as for test_measurement's check above.
+- On the runner (2026-12-05, s062-wg1 with s062-wg5 merged, the Windows job cut to test_gui's sound test, test_redact
+  and test_capture), with `end` taken out of speaker, redact and capture (run 162, 7435dbd, each suite under a 10-minute
+  limit): the sound's check failed as in run 156. test_redact passed 125 checks and then gave no answer at `_watched`'s
+  check until the limit stopped it, 590 s later. Most likely the real ffmpeg, left running, filled the progress pipe
+  that nobody read any more, waited to write and never ended, and the stop waited for its stderr to close. A redaction
+  cancelled there could so have waited with no end, not just for the copy. test_capture's two checks failed: `record`
+  came back 6.5 s after the stop and the part file went on growing (786,432 bytes, then 1,572,864 1.5 s later), and
+  `_run` came back after 19.6 s of its 20, with all 600 frames. Run 160 (582f2a1), the same build without the limit, was
+  still in its suites two hours on, where run 161's took 2.5 minutes. With `end` (run 161, f3486f1) all passed: the
+  sound back in 0.06 s, `_watched` back in 0.06 s with 28 frames and 28 1.5 s later, `_run` back in 2.1 s with 71
+  frames. `record` came back 1.1 s after the stop with no file left: one second of recording had not yet reached the
+  disk, so it was "nothing was recorded", and no file grew.
 
 ## 140. The cell: an object's size, contrast and frame rate, and how many PURSUE objects each holds (`cells.axes_of`, `cells.cell_of`, `cells.cell_said`; IDEAS.md E13, CE1, CE2; added 2026-12-04)
 
