@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## 0.6.1 (2026-12-04)
+## 0.6.1 (2026-12-05)
 
 Two new commands, each with a page in the window, for footage before and after it is measured. `mcdonald capture`
 records a camera and a microphone into a file the package can measure, with a record of how it was made.
