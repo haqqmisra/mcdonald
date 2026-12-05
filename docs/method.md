@@ -18038,9 +18038,10 @@ no motion of the background and whole blocks of frames read it moving across mos
 27 pixels a second as the camera held it is about 830 against the blocks. With a field of view, though, the headline
 still built its turn across the view, and every speed after it, on the kinematics step's turn: the object's motion in
 the picture as the camera held it. The rate against the background stood beside it in pixels a second. This section
-builds the headline's turn and speeds on the blocks' rate where a check of its own passes, and sets each part of the
-check from a null or from drawn faults, with its rate. E25 (a) stands: where the blocks stand for part of the track only,
-`Case.against_blocks` is None, the rate stays the one as the camera held it, and nothing here applies.
+builds the headline's turn and speeds on the blocks' rate where a check of its own passes. It sets each part of the
+check from a null or from drawn faults, with its rate, except the fourth, which is a judgement (SP7). E25 (a) stands:
+where the blocks stand for part of the track only, `Case.against_blocks` is None, the rate stays the one as the camera
+held it, and nothing here applies.
 
 **What the report does where the check passes.** `Case.blocks_speeds` takes the turn against the background,
 omega_bg = the blocks' median (px/s) / k, in place of the kinematics step's omega:
@@ -18068,7 +18069,7 @@ the background is far (cloud, distant land), that is the line of sight's own tur
 and omega_bg R is the Technical Note's |v_obj - v_own| sin theta: the least relative speed, as the bottom line says.
 Where the background is near (the sea under the aircraft), the aircraft's own motion over it is in the blocks' rate
 too, and omega_bg R is the object's speed across the line of sight against a point at its distance that moves with the
-ground behind it (SP6).
+ground behind it (SP6; left to 0.7 by the maintainer on 2026-12-04).
 
 **The readings the check weighs** (`over_blocks`, beside the rate, which is the same to the bit): `blocks_used`, the
 read blocks that hold any of the track's pairs; `smooth_median`, the median with the blocks read as a smooth scene
@@ -18120,7 +18121,7 @@ Harmful as above:
 The part asks for 10: a misread block among 10 or more did not mislead once in 848, and among 7 to 9 it did about once
 in 120. A misread block is rare itself: section 41's coded null read 0 of 326 blocks where there was no scene. No
 reference object has 7 to 9 read blocks under its track, so 7, which the first 19 objects alone suggested, would
-change nothing on them; it is the maintainer's choice (the report's last part).
+change nothing on them; the maintainer chose 10 on 2026-12-04.
 
 *3. Agreement with the templates' own pairs (SP2; AGREE_PAIRS 5, AGREE_RATIO 0.76-1.17, AGREE_DEG 1.6).* Where both
 read one scene, a template pair's speed over the block's and the angle between them: 49 pairs inside read blocks on
@@ -18146,7 +18147,8 @@ median by 0-1.1 of its standard errors, a block left out by 0-1.5; merlin array 
 catches none of the harmful ones: those faults are caught by the count. It is kept to guard what part 2's faults do
 not draw, a scene whose speed changes inside a block faster than a block's two seconds (section 41: "a block across a
 reversal says one side of it"), where the steps and the smooth reading part. No reference object shows one, and its
-power there is not measured: a judgement call to keep, to be calibrated (SP7).
+power there is not measured. This fourth part is therefore set by judgement, not by a null, until drawn scenes with a
+reversal or a ramp inside a block measure it (SP7; kept so by the maintainer on 2026-12-04).
 
 *5. Square pixels.* The windows keep each second's speed, not its direction, so a rate in a stretched picture's pixels
 has no one angle (section 40). Refused (SP9).
@@ -18220,6 +18222,10 @@ track. With the change taken out (`blocks_speeds` returning None): 4 of its 10 c
 the bottom line with the checklist's row and the table of variables, a distance, a farthest range); the six on the check
 itself, the failures and the file from before pass, as they should (Cannon job 66181640). The 0.6.0 test of section 129
 passes unchanged: its blocks' field has none of the new readings.
+
+**Decided** (the maintainer, 2026-12-04). E26 goes into 0.6.2 as built: the share at 0.8 and the read blocks at 10, as
+their nulls and drawn faults set them; the smooth and one-left-out readings kept as the check's fourth part, by
+judgement, until measured (SP7); a near background (SP6) left to 0.7.
 
 ## 147. Planted fliers on the route from the ranges (`fliers.plant_line`, `fliers._one_line`, `fliers.line_misses`, `fliers.planted_readings`, `fliers.by_direction`, `fliers.said_line`, `drift.fit_line`'s `resamples`; IDEAS.md FL2; added 2026-12-04)
 
@@ -18319,6 +18325,7 @@ Yemen readings and holds every other field and printed result to the run without
 (fliers.py and drift.py as at 2643de4): the new test cannot run (`fliers` has no `plant_line`), and the stage test's
 ranges part fails, "No bodies were planted" (Cannon job 66181640).
 
-**Left.** The VERDICT line itself still says only that T2 from the ranges cannot tell a drifter from a slow flier; the
-plants' sentence follows it, as on the lines of sight (section 67). Whether the verdict's reason should name the
-slowest flier excluded is the maintainer's (with FL5, the report's and the window's words).
+**Decided** (the maintainer, 2026-12-04). The plants' sentence stays under the VERDICT line, as built. The VERDICT line
+and its reason stay 0.5.9's, which the drift paper cites: T2 from the ranges cannot tell a drifter from a slow flier.
+The plants' sentence follows them, as on the lines of sight (section 67). The report's and the window's words are
+still FL5's.

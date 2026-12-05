@@ -13,11 +13,12 @@ Every version that went out, newest first. The version is written in one place,
   held it. Now, where the blocks' rate passes its check, they are built on the rate against the background: with a
   field of view alone, at each distance; with a distance, the least speed and its label; with a farthest range, the
   most. The card, the checklist's row, the table of variables, the admissible region and the "within reach of the
-  speed of sound" test follow it. The check has four parts, each set from a null or from drawn faults: the blocks read
-  80 % or more of the track; enough read blocks lie under the track that one misread block cannot move the rate
-  (10 or more); where single frames read the background too (5 or more pairs inside read blocks), they agree with the
-  blocks; and the rate holds with any one block left out, and with the background taken to change smoothly between
-  blocks. The bottom line says which part failed, or that all passed. Where it fails, and in a case file made before
+  speed of sound" test follow it. The check has four parts. Three are set from a null or from drawn faults: the blocks
+  read 80 % or more of the track; enough read blocks lie under the track that one misread block cannot move the rate
+  (10 or more); and where single frames read the background too (5 or more pairs inside read blocks), they agree with
+  the blocks. The fourth, that the rate holds with any one block left out and with the background taken to change
+  smoothly between blocks, is set by judgement until drawn scenes with a reversal or a ramp inside a block measure it.
+  The bottom line says which part failed, or that all passed. Where it fails, and in a case file made before
   this, the report is as before. A rate against the background has not yet been held against aircraft of known speed,
   and the bottom line says so where it gives such a speed. None of the 15 reference case files has a field of view on
   an object whose blocks were read, so no reference report and no exercise page changes. Of the 15 objects in them
