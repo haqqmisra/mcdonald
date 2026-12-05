@@ -1,0 +1,194 @@
+
+boxes: static, for a span of frames, and along a track
+  PASS  the command ran and printed its JSON  [exit 0: hows).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redaction_note.txt
+]
+  PASS  it says the window's sentence first: the redaction successful  [hows).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\out\clip_redaction_note.txt
+]
+  PASS  the redacted copy is written beside its record  [clip_redacted.mp4]
+  PASS  8-bit YUV: the boxes drawn by ffmpeg's drawbox, in one pass  [drawbox]
+  PASS  the same number of frames  [90 -> 90]
+  PASS  every frame at its own presentation time (ffprobe, decoded)
+  PASS  the boxes that cover only some frames are named, with their frames  [{'200,180,40,40': [10, 30], 'following track.csv': [20, 60]}]
+  PASS  ... and said to a person, with what a track must cover  [Box following track.csv: covers only frames 20-60 (0.63-1.97 s) of 90; what it hides shows in the others (a track must reach every frame whe]
+  PASS  outside the boxes every pixel of every frame is the original's (Y, U and V)
+  PASS  inside the boxes every pixel is black: Y 16, U and V 128 (limited range)
+  PASS  every box grown outward to the 2-px chroma grid (11,9,61,31 -> 10,8 to 72,40)  [(10, 8, 72, 40)]
+  PASS  a box for frames 10-30 is drawn on frame 30 and not on 31
+  PASS  the track's box is centred on a position drawn between the tracked frames, and only within them  [(134, 118, 154, 138)]
+  PASS  the same filters read from a file draw the same frames, and the file is removed after  [43 drawbox filters]
+  PASS  the sound's coded frames are the original's, byte for byte
+  PASS  the check says so too
+  PASS  the check agrees on the frames and the pixels
+  PASS  a place in the tags is said  [a place in its tags (location-eng, location); a subtitle stream (mov_text, stream 2)]
+  PASS  the subtitle stream is kept, packet for packet
+
+muting a span of the sound in place
+  PASS  the command ran  [exit 0: e).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redaction_note.txt
+]
+  PASS  a mute in place still counts as successful: only its span's frames replaced  [e).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute\clip_redaction_note.txt
+]
+  PASS  the same number of samples  [144000 -> 144000]
+  PASS  the silent span covers 1.0-1.5 s  [[0.9813333333333333, 1.5146666666666666]]
+  PASS  the silent span decodes to exact zeros  [25600 samples]
+  PASS  before the span the record gives, every sample is the original's  [from 0.9600 s]
+  PASS  every change above -60 dB lies inside that span  [0.9620-1.5346 s, record [0.96, 1.536]]
+  PASS  and that span is the mute plus at most two AAC frames either side  [3.56 frames]
+  PASS  after it, only the decoder's substituted noise differs (here AAC noise substitution), below -60 dB  [0.0e+00]
+  PASS  every coded sound frame keeps its size
+  PASS  only the frames the record names are replaced  [26]
+  PASS  no replaced frame lies away from the muted span  [0]
+  PASS  a sound encoded again with the span silenced is said to be encoded again, not decoder noise  [90 frames away from the span]
+  PASS  and the check of that copy, given the record, says first that it differs in more than the boxes  [⚠ The copy differs from the original in more than the boxes. Read what the check found, below.
+muted_again.mp4 against c]
+  PASS  without the record (no boxes known) the check gives no verdict line, only what it found  [muted_again.mp4 against clip.mp4:
+  Frames: all 90 kept, each at its own time.
+  Picture: 8,638 pixel values changed out]
+  PASS  with no box, the picture's coded frames are the original's, byte for byte, each at its time
+  PASS  and with no box it says every pixel is original, not that boxes are black  [ers\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute_only\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute_only\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\mute_only\clip_redaction_note.txt
+]
+
+silent AAC frames
+  PASS  each is exactly its size and decodes to zeros, with no decoder error (1, 2, 6 channels)
+  PASS  the smallest silent frames (4 bytes for one channel, 6 for two, as an encoder codes silence, 19 for six) decode to zeros too, and a smaller frame is refused, not mangled  [{1: 4, 2: 6, 6: 19}]
+
+a tone over a span of the sound, in place (SWGDE 18-M-001, section 9)
+  PASS  the command ran  [exit 0: e).
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\tone\clip_redacted.mp4
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\tone\clip_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\tone\clip_redaction_note.txt
+]
+  PASS  the record says a tone, its frequency (the coder's line 43 at 48 kHz: 1007.8 Hz) and its size, -19.6 dB  [tone, 1007.8125 Hz, -19.6 dB]
+  PASS  no sample is added or lost, and the span that holds the tone alone covers 1.0-1.5 s  [[0.9813333333333333, 1.5146666666666666]]
+  PASS  the span decodes to one sine of that frequency and size in both channels and nothing else: with a sine of that frequency cancelled sample by sample, under -100 dB is left (of the 440 Hz sound that was there, -55 dB)  [left 5.5e-08 (the original's span: 1.3e-03), size 0.1051 for 0.1051]
+  PASS  the check's own measure (`tone_left`: the tone fitted to each coded frame's samples and taken out) leaves under -120 dB of the tone, and the 440 Hz sound, 0.088 of full scale, that was there whole  [2.5e-08, 0.092]
+  PASS  outside the span the record gives the sound is the original's (after it, the decoder's substituted noise)  [0.0e+00]
+  PASS  every coded sound frame keeps its size, and only the frames the record names are replaced  [26]
+  PASS  the check measures the span itself: it holds only the tone, and the redaction is successful  [ne over the muted span; outside it no sample changed. From 0.981 to 1.515 s it holds only the tone (1,008 Hz).]
+  PASS  the note says a tone covers the sound, and where  [Sound covered by a tone of 1,008 Hz at -20 dB relative to full scale: 0.981 to 1.515 s (stream 1), 26 coded frames replaced in place]
+  PASS  a copy whose span is silent where its record says a tone is no success, and the check says what it holds
+  PASS  nor is a copy with a tone where its record says silence
+
+the whole sound: --tone all and --mute all, with no box
+  PASS  --tone all with no box: the picture's coded frames are the original's, and it says every pixel is
+  PASS  the tone runs from the sound's start to its end, in frames of the original's sizes  [[0.0, 5.013333333333334], 236 of 236 frames]
+  PASS  longer than 3 s, it is a quarter of its size (-12 dB) between its first and last half second, as the guideline suggests for a long span  [0.1051, 0.0263, 0.1051]
+  PASS  all of it is the tone alone, at its two sizes and falling and rising between them a step a frame: frame by frame, under -120 dB is left besides (the check's threshold is -80 dB), and the check says so  [2.5e-08; the check's own 2.5e-08]
+  PASS  a coded frame too small for the tone (the encoder's last, 7 bytes, on ffmpeg 7.1 and 9.0) is made silent, counted, and said  [0 for 0]
+  PASS  --mute all: the whole sound decodes to exact zeros, and the check says it is silent
+  PASS  a sound that starts half a second into the video: the spans are found by the file's times, 1.0-1.5 s silent and 2.0-3.0 s the tone, and the check measures both where they are  [sound from 0.479 s; silence 0.991-1.503 ok True, tone 1.993-3.017 ok True]
+  PASS  a file can delay its sound with one long packet (as Twitter's files do): the packet lasts several frames and decodes to one, so a time is not a count of samples  [packet 1 lasts 4800 samples, decodes to 1024]
+  PASS  ... and the check finds the spans among the decoded samples by the decoded frames' own times: the tone alone in one, silence in the other (they were looked for 0.1 s late)  [silence 1.999-2.511 ok True, tone 0.996-1.508 ok True]
+  PASS  a file with its sound stored first: the record numbers the stream as the copy does, picture first, and the check pairs them (a mute in such a file was said to have failed)  [Sound (stream 0): 26 of 142 coded frames replaced, silencing the muted span; outside it no sample changed. From 0.981 to]
+  PASS  coded frames are compared at their times in seconds, whatever each file's time base (a copy that keeps them in another was said to be encoded again)  [-8/375, 0, 8/375]
+  PASS  real sound holds frames of coded silence here and there (6 bytes; the tone needs 14): each is made silent and counted, the tone dips there, and the check still finds the tone alone, frame by frame  [13 small frames, 13 counted, left 2.5e-08]
+  PASS  sound coded as silence in most of its frames cannot hold the tone: refused with a sentence, nothing written  [ stream 1: most of the sound there (94 of 95 coded frames) is coded as silence, in frames too short to hold the tone; it can be muted instead, or left as it is
+]
+  PASS  --mute all takes it: a 6-byte frame of coded silence is replaced by a silent frame of 6 bytes (a pair's two channels sharing one window)  [6 bytes]
+  PASS  two spans that overlap are refused, since the one written second would undo the first  [mcdonald: two spans of sound to silence or cover overlap: 0 s to the end and 1 s to 1.5 s
+]
+
+frames of the tone
+  PASS  at each of AAC's twelve sampling rates a run of them decodes to one sine within half a line of 1000 Hz, of the tone's size, with under -100 dB besides (1, 2 and 6 channels, the bass silent), each frame its size  [largest left 5.7e-08, size off by 0.00%]
+  PASS  the quiet frames of a long span decode to a quarter of that size  [0.0263]
+  PASS  a frame too small to hold one, or a rate with no table, is refused, not mangled
+  PASS  a run of the tone's frames at any sizes, some silent, taken frame by frame: each frame's samples are two sines (the tone's line and the next), and `tone_left` leaves under -120 dB; a 300 Hz sound under it is left whole  [left 2.6e-08; of the other sound 1.00]
+
+PCM sound: the tone and silence over its samples
+  PASS  a box alone: every stored sample is the original's, however the copy's packets are cut (resampled to 44.1 kHz, the copy's packets are not the original's, and it was called changed)
+  PASS  PCM, a tone over one span and silence over another: every sample outside the two is the original's
+  PASS  the silent span is zeros, and the other a 1000 Hz sine of the tone's size that rises from nothing and falls to it over 10 ms  [left 7.1e-08, peak 0.1051]
+  PASS  the check says so in PCM's own words: samples, not coded frames  [ence or replaced by a tone; outside it no sample changed. From 2.000 to 2.500 s it is silent. From 1.000 to 1.500 s it holds only the tone (1,000 Hz).]
+
+sound it cannot change in place
+  PASS  sound stored otherwise (here AC-3) is refused with a sentence, and nothing is written  [mcdonald: stream 1 is ac3; --mute writes AAC-LC and PCM only
+]
+  PASS  and `sound_refusal` says why beforehand, for the window: AC-3 sound, a Matroska copy; AAC-LC and PCM in MP4 or MOV can be changed  [its sound is stored as ac3, not as AAC-LC or PCM; the sound of a .mkv file cannot be changed where it lies]
+  PASS  a span that is neither T0-T1 nor all is refused  [mcdonald: --tone takes T0-T1 in seconds with T1 > T0, or all, not '5'
+]
+
+what else the file carries
+  PASS  a thumbnail picture is always left out  [[[2, 'a thumbnail picture: a frame of the unredacted video']]]
+  PASS  --drop s leaves the subtitles out, and the check says so
+
+--check on copies that are not redactions
+  PASS  a lossy copy: frame for frame, but pixels changed everywhere  [3330183]
+  PASS  a copy on a 33-ms clock is not frame for frame  [[90, 91] frames, ['30000/1001', '1000/33']]
+  PASS  a copy with its sound resampled: the pictures alike, the sound not comparable sample for sample
+  PASS  a copy whose header misstates its rate: the rate from the frames' own times, the header's kept beside it  [['30', '30.303'], header ['30', '2000/33']]
+  PASS  ... and said so to a person  [  Picture: NOT a frame-for-frame copy (frames 90 -> 91; frame rate 30 -> 30.303 (from the frames' own times; the headers say 30 -> 2000/33)). Its frames were dr]
+  PASS  a copy with the same pixels but another pixel shape: said so  [Shape: the pixels' stored aspect ratio changed, 1:1 -> 2:1, so a player may show the picture at another width.]
+  PASS  --check with --box: a copy made by other software, in another lossless codec, is checked against its boxes  [✓ Redaction successful. Pixels inside the boxes are black, pixels outside are original. | other_software.mov against clip.mp4: |   Frames: all 90 kept, ea]
+  PASS  ... and a box smaller than the one drawn is found out: pixels changed outside it  [Picture: 215,992 pixel values changed outside the boxes, in 90 of 90 frames (largest change 201 levels, over x,y [100, 60, 140, 100]).]
+  PASS  --check with both --box and --record is refused with a sentence  [mcdonald: --check takes its boxes from --record or from --box and --track, not from both]
+  PASS  ... and a box that is not one, too  [mcdonald: --box takes X,Y,W,H or X,Y,W,H,N0-N1 in pixels and frame numbers, not '40,60']
+
+frames not evenly spaced
+  PASS  a missing frame: every frame at its own time, every pixel outside the box kept  [59 frames]
+  PASS  frames 19 and 20 ticks of 1/600 s apart (PowerPoint for Mac's): every frame at its own time, every pixel outside the box kept  [91 frames]
+
+what the MP4 writer would change on its own (three of the field set's files, 2026-12-04)
+  PASS  a picture that starts off a whole millisecond (B-frames, no edit list): every frame of the copy and of the viewing copy at its own time, on a movie clock that holds every stream's start exactly  [first at 6000/90000 s]
+  PASS  ... and so with no box, the picture copied as it was coded
+  PASS  a creation time of 1970-01-01T00:00:00 is carried (written into the copy's header boxes after ffmpeg, which writes it as none)  [1970-01-01T00:00:00.000000Z -> 1970-01-01T00:00:00.000000Z; changed []]
+  PASS  ... and left out when asked, not written back  [exit 0]
+  PASS  a QuickTime file that keeps its tags as keys: every key carried, as keys, and its creation time once (written as a key, it stays one)  [['com.apple.quicktime.title', 'compatible_brands', 'creation_time', 'encoder', 'keywords', 'major_brand', 'minor_version', 'title']; 2026-02-09T21:20:10.000000Z;2026-02-09T21:20:10Z]
+  PASS  ... and one whose creation time is in its header boxes alone keeps it there, not made a key as well (which ffmpeg 9 reads back as two values)  [2026-02-09T21:20:10.000000Z -> 2026-02-09T21:20:10.000000Z; keys ['com.apple.quicktime.title', 'encoder']]
+  PASS  ... while an ordinary MP4's tags stay where players read them, not made keys  [exit 0]
+  PASS  a WMV's copy goes into Matroska, which keeps each frame's time, and is checked like any other; its tags, which Matroska names in capitals, are the same tags  [navy_like_redacted.mkv; changed []]
+  PASS  a picture of odd height in 4:2:0 is copied in FFV1, which takes it, in QuickTime, which keeps its 1/30-s clock and its sound's coded frames: every frame at its time, the span muted in place  [odd_height_redacted.mov]
+
+what it refuses
+  PASS  a grey video with a missing frame is refused (drawbox would convert it; the pipe cannot keep its times)  [exit 4]
+  PASS  a second picture stream is refused unless it is dropped  [exit 2]
+  PASS  and taken when --drop leaves it out  [exit 0: ]
+  PASS  a box that is not X,Y,W,H is a usage error  [exit 2]
+
+a grey picture (an infrared camera's)
+  PASS  black is 0 in grey, nothing else changes, and the pixels keep their shape (filled in the pipe)  [ffv1, pipe]
+
+leaving out what else the file carries; the note; a copy for viewing
+  PASS  the test file has a place, a title, a time and a chapter in it  [['compatible_brands', 'creation_time', 'encoder', 'location', 'location-eng', 'major_brand', 'minor_version', 'title']]
+  PASS  the command ran  [exit 0: act-test-7xldcin2\leave\tagged_redacted_viewing_copy.mp4 (a viewing copy: smaller, not exact)
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\leave\tagged_redaction.json
+wrote C:\Users\RUNNER~1\AppData\Local\Temp\mcdonald-redact-test-7xldcin2\leave\tagged_redaction_note.txt
+]
+  PASS  --drop place, tag:title and chapters leave out the place, the title and the chapter, and keep the rest (the time, the subtitles)  [['compatible_brands', 'creation_time', 'encoder', 'major_brand', 'minor_version']]
+  PASS  the check still finds only the boxes changed, and names the tags left out as asked  [left out ['location', 'location-eng', 'title'], changed []]
+  PASS  ... and says so to a person
+  PASS  the record names the files alone, never the folders they were in  [tagged.mp4, tagged_redacted.mp4]
+  PASS  ... and what the file carried without its values, left out or kept  [left out ['a place in its tags (location-eng, location)', 'the tag title', '1 chapter, with their titles']; kept ['the tag creation_time', 'a subtitle stream (mov_text, stream 2)', "a data stream (bin_data, stream 3): a sensor's KLV metadata travels this way"]]
+  PASS  it says what was left out, what is kept, and what was redacted in the person's words
+  PASS  the note in plain words: what was redacted, each file and its SHA-256, what was left out, the check, and no folder or value  [tagged_redaction_note.txt]
+  PASS  --viewing-copy: a smaller copy in H.264's High profile, which ordinary players play  [High, 201907 < 769663]
+  PASS  every frame of the viewing copy at the redacted copy's time
+  PASS  labelled a viewing copy in its tags, and named with its SHA-256 in the record
+  PASS  --drop tags: no tag of the content is left, in the file or its streams; still only the boxes changed  [['compatible_brands', 'encoder', 'major_brand', 'minor_version']]
+  PASS  a viewing copy from the earlier redaction is removed when none is asked for
+  PASS  a --drop it does not know is refused, and why  [akes a stream (its index, such as 2; its type, a, s, d or t; or a:1), or place, tags, chapters or tag:NAME, not 'colour']
+  PASS  for the window's ticks: a place and a data stream start ticked, a tag does not  [['a data stream', 'a place in its tags', 'the tag comment']]
+  PASS  --drop d leaves the data stream out  [dict_keys(['a place in its tags', 'the tag comment', 'a data stream'])]
+
+stopped on the way (the window's Cancel)
+  PASS  an unset stop changes nothing: the copy is written whole, under its own name  [90]
+  PASS  drawbox: a stop on the way ends it with Cancelled, a Stop with a sentence  [Cancelled('stopped before it was done; nothing was written')]
+  PASS  ... the copy made before is kept as it was, and no part file is left  [clip_redacted.mp4]
+  PASS  the pipe: stopped after a few frames, nothing of the copy is left  [Cancelled('stopped before it was done; nothing was written')]
+  PASS  the check stops too  [Cancelled('the check was stopped before it was done')]
+  PASS  asked to stop while ffmpeg encodes, with a shim in front of it (on Windows one that starts ffmpeg as a child, as Chocolatey's does): it is back within 3 s, and nothing writes a frame afterwards  [Cancelled: stopped at frame 28, back 0.05 s later with 29 written, 29 1.5 s after that]
+  PASS  the check counts the frames it has compared, of all of them  [[(50, 90)] … [(50, 90)]]
+
+ALL PASS
