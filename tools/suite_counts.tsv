@@ -30,6 +30,9 @@
 # test on fb23ae8 (with audio-paper's test_audio 419): arthur job 83293, 36 suites, 5,786 PASS; golden 318, job 83292.
 # test_gui 986 and test_measurement 854 (s062-wg1, 2026-12-04, WG1): the stop of a window's saving held on every
 # platform again, with a check that nothing saves a frame after it (+1), and `_ffmpeg` stopped behind a shim (+1).
+# test_gui 988 on s062-wg1 with rel-0.6.1's 9144a5e merged in (the Start over check): measured, arthur job 84492 on
+# 4a73647, 988 PASS and 1 SKIP, 2026-12-05. 173430d has 986 there (0.6.1's release run 84409: 979 PASS and 7 FAIL), so
+# the record of 985 before it was one low; s062-wg1 alone 987 (arthur job 84417, every suite passing).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -45,7 +48,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	206	1
-test_gui	986	1
+test_gui	988	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	854	0
