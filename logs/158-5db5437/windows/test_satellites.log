@@ -1,0 +1,156 @@
+
+satellites: the vendored sgp4
+  PASS  __init__.py: SHA-256 as vendored (line endings as LF)  8f01018363382658
+  PASS  alpha5.py: SHA-256 as vendored (line endings as LF)  98b6a004d971f25f
+  PASS  api.py: SHA-256 as vendored (line endings as LF)  e61f7a4b1ddd026a
+  PASS  earth_gravity.py: SHA-256 as vendored (line endings as LF)  1e1d04ce341c2d67
+  PASS  ext.py: SHA-256 as vendored (line endings as LF)  31240fe331e03d34
+  PASS  functions.py: SHA-256 as vendored (line endings as LF)  8947e790097ae705
+  PASS  io.py: SHA-256 as vendored (line endings as LF)  136a286481466f07
+  PASS  model.py: SHA-256 as vendored (line endings as LF)  bcac04757d54a9f6
+  PASS  omm.py: SHA-256 as vendored (line endings as LF)  1a8975a97e9fadcd
+  PASS  propagation.py: SHA-256 as vendored (line endings as LF)  743548e39f0ec0cf
+  PASS  SGP4-VER.TLE: SHA-256 as vendored (line endings as LF)  1680b1d2c2eb3235
+  PASS  tcppver.out: SHA-256 as vendored (line endings as LF)  687bf28dbe52df86
+  PASS  LICENSE: SHA-256 as vendored (line endings as LF)  4474ea9eccbb829c
+  PASS  no line imports a top-level sgp4  []
+  PASS  the pure-Python Satrec, no extension  mcdonald._vendor.sgp4.model
+  PASS  no top-level sgp4 module made from the copy
+
+satellites: SGP4 against Vallado et al. (2006)'s verification set
+  PASS  700 lines, as the reference  700 against 700
+  PASS  case 5: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 4632: 5 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 6251: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 8195: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 9880: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 9998: 14 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 11801: 5 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 14128: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 16925: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 20413: 26 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 21897: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 22312: 23 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 22674: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 23177: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 23333: 15 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 23599: 37 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 24208: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 25954: 26 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 26900: 4 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 26975: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28057: 25 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28129: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28350: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28623: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28626: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 28872: 11 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 29141: 22 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 29238: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 88888: 13 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 33333: 5 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 33334: 1 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 33335: 73 lines within 2e-7 km and km/s, the elements as printed
+  PASS  case 20413: 70 lines within 2e-7 km and km/s, the elements as printed
+  PASS  the seven cases that must stop, with the reference's error codes  [1, 1, 6, 6, 4, 3, 6]
+
+satellites: TEME to J2000 against astropy (ERFA)
+  PASS  2026-11-22T13:24:24Z, (7000.0, 0.0, 0.0): within 0.5 arcsecond  0.112"
+  PASS  2026-11-22T13:24:24Z, (0.0, 0.0, 7000.0): within 0.5 arcsecond  0.088"
+  PASS  2026-11-22T13:24:24Z, (42164.0, 0.0, 0.0): within 0.5 arcsecond  0.112"
+  PASS  2000-06-28T00:50:19.733Z, (-3754.25, 7876.35, 4719.22): within 0.5 arcsecond  0.051"
+  PASS  2035-07-01T12:00:00Z, (0.0, 7000.0, 0.0): within 0.5 arcsecond  0.100"
+
+satellites: the ISS against JPL Horizons
+  PASS  South Pacific, 12:54 UTC: within 1 km of Horizons  geocentric 0.286 km; seen 82" (0.256 km at 646 km); bearing and height 0.267 km; range -0.123 km
+  PASS  Atlantic, 13:24 UTC: within 1 km of Horizons  geocentric 0.367 km; seen 116" (0.314 km at 557 km); bearing and height 0.291 km; range +0.221 km
+  PASS  Central Russia, 13:44 UTC: within 1 km of Horizons  geocentric 0.357 km; seen 153" (0.371 km at 499 km); bearing and height 0.363 km; range -0.032 km
+  PASS  New Guinea, 14:14 UTC: within 1 km of Horizons  geocentric 0.343 km; seen 139" (0.319 km at 473 km); bearing and height 0.328 km; range -0.080 km
+
+satellites: reading element sets
+  PASS  TLE: the name from a name line or '0 NAME', the number where there is none  ISS (ZARYA), NORAD 25544
+  PASS  a broken line: refused and counted  1
+  PASS  OMM with numbers or strings: the TLE's orbit, to a millimeter  0.0 mm, 0.0e+00
+  PASS  of three sets of one object, the one nearest the time  2026-11-22 13:24:24 UTC, +0.1458 days
+  PASS  an object whose nearest set is 82 days off: left out, counted
+  PASS  a TLE file and an OMM JSON file
+  PASS  a file with no elements: refused, and says so  bital elements could be read from it (TLE lines or OMM JSON)
+  PASS  the --tle hook: a source of the sky, the ISS 49 degrees up and lit  ('ISS (ZARYA) (25544)', 49.1)
+  PASS  a missing file: no source, and why  nt file cannot be read (No such file or directory)
+
+satellites: how well the time and the place are known, as written
+  PASS  2026-11-22T16:54:22Z: 1 s  1
+  PASS  2026-11-22T16:54Z: 60 s  60
+  PASS  2026-11-22 16:54:22+02:00: 1 s  1
+  PASS  2026-11-22T16:54+02:00: 60 s  60
+  PASS  54.59,17.17: 0.556 km  0.556
+  PASS  54.5912,17.1734,100: 0.01 km  0.01
+  PASS  54,17: 55.6 km  55.6
+  PASS  0.5,17.123: 5.56 km  5.56
+
+satellites: CelesTrak, on recorded answers
+  PASS  two groups asked, as OMM JSON  ['https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=json']
+  PASS  their objects read once each (the ISS in both)  CelesTrak's current element sets (active, visual; fetched now: active, visual): 2 objects
+  PASS  kept by date in the folder, readable by the owner alone  ['active_2026-11-22.json', 'visual_2026-11-22.json']
+  PASS  the same day: nothing fetched  CelesTrak's current element sets (active, visual; kept from today's fetch): 2 objects
+  PASS  the next day, within two hours of the last fetch: nothing fetched
+  PASS  could not reach CelesTrak: refused, nothing kept  could not reach CelesTrak (no route): check the internet connection; or give --elements FI
+  PASS  not a list: refused, nothing kept  CelesTrak's answer for the group 'active' was not a list of element sets
+  PASS  not the element sets: refused, nothing kept  CelesTrak's answer for the group 'active' was not the element sets expected (it began b'<h
+
+satellites: Space-Track, on recorded answers
+  PASS  no login file: refused, saying how to make it  no Space-Track login: make the file C:\Users\RUNNER~1\AppData\Local\Temp\tmpp2sjez9o\none.ini with a heading [
+  SKIP  a login file others can read: this system has no file modes
+  PASS  a login file without its password: refused  the Space-Track login file C:\Users\RUNNER~1\AppData\Local\Temp\tmpp2sjez9o\login.ini lacks its identity or it
+  PASS  nothing was asked of Space-Track for any of them
+  PASS  one login: the identity and password sent as a form
+  PASS  one query: every object's sets with epochs from 2026-11-19 to 2026-11-24, then a logout  edata/query/class/gp_history/EPOCH/2026-11-19--2026-11-24/predicates/NORA
+  PASS  two sets read, kept in the folder for the owner alone  Space-Track's past element sets, epochs from 2026-11-19 to 2026-11-24: 2 sets of 1 objects
+  PASS  a second clip whose window the kept sets cover: nothing asked
+  PASS  a login refused: refused  Space-Track refused the login: check the identity and password in C:\Users\RUNNER~1\AppData\Local\Temp\tmpmppf
+  PASS    a login refused: nothing kept
+  PASS  a login answered 401: refused  Space-Track refused the login (answer 401): check the identity and password in C:\Users\RUNNER~1\AppData\Local
+  PASS    a login answered 401: nothing kept
+  PASS  a rate limit: refused  Space-Track says its rate limit was passed: wait an hour and try again (nothing was saved)
+  PASS    a rate limit: nothing kept
+  PASS  a rate limit at the login (429): refused  Space-Track says its rate limit was passed: wait an hour and try again (nothing was saved)
+  PASS    a rate limit at the login (429): nothing kept
+  PASS  an answer that is not JSON: refused  Space-Track's answer was not the element sets expected (it began b'<html>maintenance</html>'); nothing was sav
+  PASS    an answer that is not JSON: nothing kept
+  PASS  JSON that is not element sets: refused  Space-Track's answer was not a list of element sets with their epochs; nothing was saved
+  PASS    JSON that is not element sets: nothing kept
+  PASS  no message held the password  8 messages
+  PASS  $MCDONALD_SPACETRACK names another login file
+
+satellites: the match, on a drawn pass of the ISS
+  PASS  the drawn field's stars identified, and the mover's path measured on the sky
+  PASS  the measured rate as drawn, within 1 %  0.7786 +- 0.0083 against 0.7786 deg/s
+  PASS  it names the ISS (25544)  MATCH: ISS (ZARYA); 1 candidates
+  PASS  SGP4 itself: place, rate and direction each within three of its errors  0.0001 deg, 0.7786 deg/s, 94.4 deg; misses over errors 0.00, +0.01, -0.05
+  PASS  at the time given, within the second allowed  -0.0005503643618674117
+  PASS  so good a match by chance: under 1 in 1,000 random tracks, and at none of 20 other times  0 of 20,000 (any match 0); other times 0 of 20; 0.9 s
+  PASS  lit by the Sun  414 km up
+  PASS  the report's words name it, with the chance  The object matches the satellite ISS (ZARYA) (catalog number 25544) in its place, its rate and its direction across the sky. At 16:54:23 UTC the satel
+  PASS  the mover's direction turned 90 degrees: the field identified
+  PASS  the mover's direction turned 90 degrees: no match  NO MATCH; a random track matches 0 times in 20,000; nearest at its rate: ISS (ZARYA) 0.063 deg
+  PASS  its rate doubled: the field identified
+  PASS  its rate doubled: no match  NO MATCH; a random track matches 0 times in 20,000; nearest at its rate: None nan deg
+  PASS  the time given 10 seconds late, 2 allowed: no match  NO MATCH; a random track matches 0 times in 20,000; nearest at its rate: None nan deg
+  PASS  the place 1,000 km north: no match  NO MATCH; a random track matches 0 times in 20,000; nearest at its rate: None nan deg
+  PASS  the words for no match: what the search covered, and its false-match rate  No cataloged satellite matches the object's place, rate and direction together. The search covered 3,001 objects, over 1 second either side 
+
+satellites: the null, and the stretch of time searched
+    1 s: 0.0000 of random tracks find a match (0.1 s); 60 s: 0.0006 of random tracks find a match (0.1 s); 600 s: 0.0022 of random tracks find a match (0.3 s)
+  PASS  the false-match rate rises with the stretch  0.0000, 0.0006, 0.0022
+
+satellites: the command
+  PASS  the command names the ISS, exit 0  exit 0; MATCH; cks matched as well (0 matched at all), places above 10 deg, the object's rate and errors, the same stretch of time
+  the object's own path at 20 other times, 126 s apart: 0 matched as well
+  (0.1 s)
+
+  PASS  the time known to the second and the place to its digits (four: 6 m, so the 10-m floor), unless said  1.0 s, 0.01 km
+  PASS  a plate with no solve: NO POWER, exit 5, and why  no satellite can be matched: its stars were not identified (no plate solve), so the object has no path on the sky
+  PASS  no elements: NO POWER, exit 5, and what would give them  no satellite can be matched: no orbital elements were given
+  PASS  --elements spacetrack with no login file: NO POWER, exit 5, saying how to make it  no satellite can be matched: no Space-Track login: make the file C:\Users\RUNNER~1\AppData\Local\Temp\tmpew2xedfq\no-log
+
+all passed
