@@ -5834,6 +5834,12 @@ def drive_record(td):
         check(card.camera.currentData() is capture.TEST_VIDEO and card.microphone.currentData() is capture.TEST_AUDIO
               and card.place.currentData() == "aircraft" and card.go.isEnabled(),
               "Look again lists them again and keeps what is chosen")
+        naps = []                                     # this computer's timers: how long a 3-ms sleep takes (median)
+        for _ in range(40):
+            t = time.monotonic()
+            time.sleep(0.003)
+            naps.append(time.monotonic() - t)
+        nap_ms = 1000 * sorted(naps)[len(naps) // 2]
         t0 = time.time()
         card.go.click()
         QtTest_wait(lambda: (card.page.picture.image is not None or not capture_qt.SHOWS_CAMERA) and card.meter.value() > 0
@@ -5848,14 +5854,19 @@ def drive_record(td):
                   and f"up to {capture.PREVIEW_RATE} times a second" in capture_qt.LIVE,
                   f"and beside the card, what the camera sees, up to {capture.PREVIEW_RATE} times a second",
                   f"{img.width() if img else None} wide")
-            # each new picture shown as it comes (CP8): four a second, each 0.4 s late, until 0.6.1
+            # each new picture shown as it comes (CP8): four a second, each 0.4 s late, until 0.6.1. Where this computer
+            # wakes a 3-ms sleep after more than 6 ms (a Mac runner: 13-23 ms), the test pattern gives its frames in bursts
+            # and the window's own 15-ms look comes late too: 10.0-12.0 a second there (runs 166, 168). There the bound
+            # is twice what 0.6.1's view gave on any computer (method 136, as test_capture's view check)
+            least = 10 if nap_ms <= 6 else 8
             shown_at, show = [], card.page.picture.set_image
             card.page.picture.set_image = lambda image: (shown_at.append(time.monotonic()), show(image))[1]
             QtTest_wait(lambda: len(shown_at) >= 30, 6)
             card.page.picture.set_image = show
             rate = (len(shown_at) - 1) / (shown_at[-1] - shown_at[0]) if len(shown_at) > 2 else 0.0
-            check(rate >= 10, "... a new picture shown at least 10 times a second while the test pattern gives 30",
-                  f"{len(shown_at)} shown, {rate:.1f} a second")
+            check(rate >= least, "... a new picture shown at least 10 times a second while the test pattern gives 30; where "
+                  "this computer wakes a 3-ms sleep after more than 6 ms (a Mac runner), at least 8 (twice 0.6.1's 4)",
+                  f"{len(shown_at)} shown, {rate:.1f} a second; a 3-ms sleep took {nap_ms:.1f} ms, so at least {least}")
         else:
             check(img is None and not page.view.isVisible() and card.plan.preview is None,
                   "on Windows no view of the camera: ffmpeg failing to replace its picture could end the recording")
