@@ -1,0 +1,20 @@
+
+Preferences: sound outputs and graphics cards
+  PASS  outputs are named as SDL names them (the second of two the same is "(2)"), and one is chosen by SDL's variable
+  PASS  the sound is played on the output chosen
+  PASS  one the player will not open (unplugged, or named otherwise) is played around: the sound starts again on the system default  ['Gone', '']
+  PASS  and is not tried again this session
+  PASS  the test tone says whether an output could be played on
+  PASS  and one that plays now is played on again
+  PASS  a play stopped behind a shim ends at once (on Windows one that starts the player as a child, as Chocolatey's ffplay.exe does): the stop is back within 3 s, and nothing plays on  stopped at 5 lines, back 0.06 s later; 8 lines 0.1 s after, 8 a second after that
+  PASS  this computer's own list of outputs answers, in SDL's names  [] in 0.0 s
+  PASS  Linux: the PCI display controllers named as sold from the ID list (not a server's management chip, nor what is not a display controller), each computing where Vulkan lists it as a GPU; a GPU not on PCI by Vulkan's name  [('NVIDIA GeForce RTX 4090', False), ('AMD FirePro 2270', False), ('AMD Radeon RX 7900 XT/7900 XTX', True), ('NVIDIA graphics card 10de:9999', False), ('Mali-G610', True)]
+  PASS  an NVIDIA card on NVIDIA's own driver computes with CUDA's library there, Vulkan or not
+  PASS  with no Vulkan to ask, a card on a driver that computes (amdgpu) is taken at its word, and the old radeon driver's is not
+  PASS  macOS: the cards system_profiler names, computing where Metal runs; Windows: Win32_VideoController's, not a virtual machine's screen nor one on the basic driver, computing where Vulkan lists them or CUDA is there for NVIDIA's -- and a compute card that is no display adapter, by Vulkan's name  [('Apple M2', True), ('AMD Radeon Pro 5500M', True), ('NVIDIA GeForce 320M', False), ('NVIDIA GeForce RTX 3060', True), ('Intel(R) UHD Graphics 630', True), ('AMD Radeon HD 6450', False), ('Tesla T4', True)]
+  PASS  Preferences offers only the cards mcDonald can compute on: NVIDIA's with CUDA's library (a compute card that drives no screen too), not a card that only computes for others, and none where CUDA's library is not there
+  PASS  dedicated cards first, and two the same told apart  None
+  PASS  and this computer's own cards are found, each saying whether it can compute  none
+  PASS  and this computer's Vulkan answers, with its GPUs alone (not llvmpipe, the CPU)  []
+
+ALL PASS
