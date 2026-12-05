@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased (0.6.2)
+## 0.6.2 (2026-12-05)
 
 ### The camera's view keeps up while it records (CP8, 2026-12-05)
 
