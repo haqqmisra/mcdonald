@@ -1,0 +1,90 @@
+# Handoff: widths per beat (branch `beat-distance`, started 2026-12-06)
+
+This page is for a collaborator, and for the coding agent that works with them. It says what the branch holds, what
+has been measured, and what is open. The branch starts from the released 0.6.1.
+
+## The idea
+
+A bird's airspeed, wingbeat frequency, and wingspan are tied together. Across 86 species measured in flight, a bird
+flies about 3.3 of its wingspans in one wingbeat, whatever its size. A video gives the same ratio with no range and
+no field of view:
+
+    widths per beat = rate across the picture / (width in the picture x beat)
+
+The rate is in pixels a second, the width in pixels, and the beat in hertz (Hz). The rate and the width both shrink
+with distance in the same way, so the distance cancels. The flicker of an object says it could be a bird. This ratio
+asks whether it also moves like one. In `IDEAS.md` it is row B19.
+
+## What the branch holds
+
+- **`src/mcdonald/bird_beat_table.csv`**: the 86 species. Airspeeds and wingspans are from Alerstam et al. (2007).
+  Wingbeats are from Bruderer et al. (2010), and from Pennycuick (2001) for four species. The file's first lines give
+  the sources.
+- **`src/mcdonald/perbeat.py`**: `species` and `spans_per_beat` (the table and its ratio), `widths_per_beat` (the
+  ratio in a video), and `read_through_a_camera` and `band` (what a bird would read through a camera).
+- **`tests/test_perbeat.py`**: 31 checks, each against an answer known beforehand. It needs no video.
+
+No stage calls the module yet, and no report prints the ratio. That is on purpose: the reference came first.
+
+## What has been measured
+
+**The species' ratio.** The median is 3.28 wingspans a wingbeat, and species differ by a factor of 1.25. Birds that
+flap without pause read 3.27, and birds that flap in bursts read 3.28. Speed over wingspan alone scatters three times
+as much, so the beat is what ties the three together.
+
+**What a camera reads is wider.** The span lies across the direction of travel, so the viewing angle does not shorten
+the two together. Seen from the side, the span nearly vanishes and the ratio reads high. Seen along its path, the
+speed vanishes and the ratio reads low. `band` draws headings, viewing angles, and wind:
+
+| The camera | 5 % | 50 % | 95 % | 99 % |
+|---|---|---|---|---|
+| Stands still, looking 10° to 50° from level | 1.4 | 4.0 | 9.4 | 12 |
+| Stands still, looking 0° to 15° from level | 0.6 | | | |
+| Stands still, looking 50° to 90° from level | 2.3 | | | |
+| On an aircraft at 40 m/s | 4.7 | 12 | 27 | 37 |
+| On an aircraft at 80 m/s | 10 | 24 | 49 | 65 |
+
+From an aircraft the rate is the bird's motion relative to the aircraft, so a slow bird reads "too fast for its
+size". The band belongs to one camera: its low side moves with the viewing angle, and its high side with the
+aircraft's speed.
+
+**Labeled birds on a still camera** (`IDEAS.md`, row B19). On a public set of labeled thermal videos, birds read a
+median of 3.28 in fitted widths per beat (5 % to 95 %: 1.64 to 5.54). As a way to tell birds from other objects, the
+ratio does no better than widths a second alone. Its use is as a check that a beat fits the motion.
+
+## What limits it
+
+- **The width must be the object's own.** A spot no wider than the video's blur reads too wide, so its ratio is a
+  lower limit. A spot size set for the tracker is a setting, not a width.
+- **The rate must be the object's own.** A camera that follows an object removes motion from the picture, and a
+  camera that sweeps past one adds it. Motion "in the picture, as the camera held it" is not motion against the
+  background.
+- **Both limits push the ratio down** where the camera follows the object. So a reading is a floor, and the test
+  has one side: an object can fail as a bird by covering too many widths per beat. From an aircraft, "too many" is
+  set by the aircraft's speed (the table above).
+- **The beat must be the wingbeat.** A beat taken at twice the wingbeat halves the ratio.
+
+## What is open
+
+1. **A second table.** A collaborator has joined 129 species from Pennycuick (1990, 1996, 2001) and Bruderer &
+   Boldt (2001) with Bruderer et al. (2010). Its rows need a person's check against the printed tables, and so do
+   ours: both were read from the papers by software. Then join the two, and say where they differ.
+2. **Known birds on still cameras.** Hold the band to more flyers filmed by cameras that stand still, with each
+   camera's viewing angle in the band.
+3. **The row in a report.** A row beside the beat, for a still camera and a resolved object only: the widths per
+   beat, and the band it is held to. It says "can't tell" everywhere else.
+4. **The one-sided test from an aircraft.** The band above assumes the aircraft's speed is known and the camera does
+   not follow the object. Hold it to a video where the aircraft's speed is known before any report uses it.
+5. **Wingbeat or its double.** Whether the ratio, over many objects, can tell a wingbeat from twice the wingbeat.
+6. **What the simulation leaves out.** The video's blur, a bird that climbs or dives, a bird that glides between
+   bursts, and an infrared camera that sees the warm body more than the wings.
+
+## Working on the branch
+
+- Every new number comes with a check against a known answer: a made video, a simulation, or a labeled control.
+  A measurement that cannot decide says "can't tell", and that is a result.
+- Anything the package prints for people is written for an educated reader outside the field. The field's terms are
+  defined once, and each caveat gets its own sentence.
+- Run the checks with `python3 tests/test_perbeat.py`. The whole set runs with `sbatch tools/suites.sbatch` on a
+  machine with a queue. `docs/agents.md` shows how an agent drives the package from the command line.
+- Open an issue before a change that alters what a report says, so that where it lands can be agreed first.

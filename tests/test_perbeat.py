@@ -1,0 +1,138 @@
+"""Does `mcdonald.perbeat` hold the species' ratio, and does its geometry give answers that are known beforehand?
+
+The table: 86 species whose airspeed over (wingbeat x wingspan) has a median of 3.28. The geometry: a camera looking
+straight up or down sees the span and the speed in full, so with no wind it must read each species' own ratio; from a
+fast aircraft overhead every reading must lie between the two speeds' difference and their sum; and the band for a
+still camera must be the one the notes of 2026-11-01 found with another script.
+
+    python3 tests/test_perbeat.py        # or: pytest tests/
+
+No video data needed.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from mcdonald import perbeat  # noqa: E402
+
+FAIL = []
+
+
+def check(cond, label, detail=""):
+    print(f"  {'PASS' if cond else 'FAIL'}  {label}{'  ' + detail if detail else ''}")
+    if not cond:
+        FAIL.append(label)
+    return cond
+
+
+def near(got, want, share):
+    return abs(got - want) <= share * abs(want)
+
+
+def test_the_table():
+    print("the species table")
+    rows = perbeat.species()
+    flight = [row["flight"] for row in rows]
+    check(len(rows) == 86 and flight.count("continuous") == 64 and flight.count("bursts") == 22,
+          "86 species: 64 that flap without pause and 22 that flap in bursts", f"{len(rows)}")
+    check(len({row["species"] for row in rows}) == len(rows), "no species twice")
+    check(all(row["airspeed_m_s"] > 0 and row["span_m"] > 0 and 0 < row["beat_sea_level_hz"] <= row["beat_hz"] * 1.001
+              for row in rows), "every row has an airspeed, a span and a beat, the sea-level beat no higher than the observed")
+    a = perbeat.spans_per_beat(rows)
+    scatter = float(np.log10(a).std(ddof=1))
+    check(near(np.median(a), 3.28, 0.005), "the median is 3.28 wingspans a wingbeat", f"{np.median(a):.3f}")
+    check(near(scatter, 0.096, 0.02), "species differ by a factor of 1.25 (0.096 in the logarithm)",
+          f"{scatter:.4f}, a factor of {10 ** scatter:.3f}")
+    check(2.05 < a.min() < 2.15 and 5.45 < a.max() < 5.55, "from 2.1 to 5.5", f"{a.min():.2f} to {a.max():.2f}")
+    kinds = {k: float(np.median(a[[f == k for f in flight]])) for k in ("continuous", "bursts")}
+    check(near(kinds["continuous"], 3.27, 0.005) and near(kinds["bursts"], 3.28, 0.005),
+          "the same for both kinds of flight: 3.27 and 3.28", f"{kinds['continuous']:.3f}, {kinds['bursts']:.3f}")
+    raw = float(np.median(perbeat.spans_per_beat(rows, sea_level=False)))
+    check(near(raw, 3.18, 0.005), "3.18 on the beat as observed", f"{raw:.3f}")
+    alone = float(np.log10([row["airspeed_m_s"] / row["span_m"] for row in rows]).std(ddof=1))
+    check(near(alone, 0.288, 0.02) and alone > 2.9 * scatter,
+          "speed over span alone scatters three times as much, so the beat is what ties them", f"{alone:.4f}")
+
+
+def test_the_ratio_in_a_video():
+    print("the ratio in a video")
+    check(near(perbeat.widths_per_beat(72, 5, 5.93), 2.43, 0.003), "72 px/s over 5 px at 5.93 Hz is 2.43",
+          f"{perbeat.widths_per_beat(72, 5, 5.93):.3f}")
+    check(perbeat.widths_per_beat(0, 3, 6) == 0.0, "an object that holds its place reads zero")
+    for bad in ((10, 0, 5), (10, 3, 0), (-1, 3, 5), (float("nan"), 3, 5)):
+        try:
+            perbeat.widths_per_beat(*bad)
+            check(False, f"refuses {bad}")
+        except ValueError:
+            check(True, f"refuses {bad}")
+
+
+def test_seen_from_straight_below():
+    print("known answer: seen from straight below, with no wind")
+    got = perbeat.read_through_a_camera(elevation=(90, 90), wind=0.0, stroke=(1, 1), body=(0.1, 0.1), fit=1.0, n=20_000)
+    worst = float(np.abs(got["r"] / got["species_ratio"] - 1).max())
+    check(worst < 1e-9, "every bird reads its own species' ratio, whatever its heading", f"worst miss {worst:.1e}")
+    check(near(np.median(got["r"]), 3.28, 0.02), "and the median read is the table's", f"{np.median(got['r']):.3f}")
+
+
+def test_seen_from_an_aircraft_overhead():
+    print("known answer: seen from an aircraft overhead, with no wind")
+    rows, V = perbeat.species(), 80.0
+    got = perbeat.read_through_a_camera(elevation=(90, 90), own_speed=V, wind=0.0, stroke=(1, 1), body=(0.1, 0.1),
+                                        fit=1.0, n=50_000, rows=rows)
+    U, per = got["airspeed"], got["beat"] * got["width"]              # the width is the span here
+    lo, hi = (V - U) / per, (V + U) / per
+    check(bool(np.all(got["r"] >= lo * (1 - 1e-9)) and np.all(got["r"] <= hi * (1 + 1e-9))),
+          "every reading lies between the two speeds' difference and their sum, over span times beat")
+    place = (got["r"] - lo) / (hi - lo)
+    check(place.min() < 0.01 and place.max() > 0.99, "and the readings reach both ends, by the bird's heading",
+          f"{place.min():.4f} to {place.max():.4f} of the way")
+    check(bool(np.all(got["r"] > 2 * got["species_ratio"])),
+          "a slow bird under a fast aircraft reads more than twice its own ratio, every time")
+    still = perbeat.read_through_a_camera(elevation=(90, 90), own_speed=0.0, wind=0.0, stroke=(1, 1), body=(0.1, 0.1),
+                                          fit=1.0, n=50_000, rows=rows)
+    check(float(np.abs(still["r"] / still["species_ratio"] - 1).max()) < 1e-9, "at no speed of its own the camera adds nothing")
+
+
+def test_the_still_camera_band():
+    print("the band for a camera that stands still: the notes' numbers, from the beat as observed")
+    rows = perbeat.species()
+    want = {(10, 50): {1: 0.86, 5: 1.35, 16: 2.09, 50: 3.86, 84: 6.7, 95: 9.0, 99: 11.9}, (0, 15): {5: 0.59}, (50, 90): {5: 2.26}}
+    for elevation, numbers in want.items():
+        got = perbeat.band(elevation=elevation, sea_level=False, rows=rows)
+        check(all(near(got[p], v, 0.04) for p, v in numbers.items()), f"looking {elevation[0]} to {elevation[1]} degrees from level",
+              ", ".join(f"{p} %: {got[p]:.2f} for {v:g}" for p, v in numbers.items()))
+    windy = perbeat.band(wind=1.0, sea_level=False, rows=rows)
+    check(near(windy[5], 1.12, 0.04), "wind up to the bird's own airspeed lowers the 5 % point to 1.12", f"{windy[5]:.2f}")
+    a, b = perbeat.band(rows=rows, n=100_000, seed=3), perbeat.band(rows=rows, n=100_000, seed=3)
+    check(a == b, "the same seed gives the same band")
+    c = perbeat.band(rows=rows, n=400_000, seed=4)
+    d = perbeat.band(rows=rows, n=400_000, seed=5)
+    check(all(near(c[p], d[p], 0.02) for p in (5, 50, 95)), "and another seed moves the 5, 50 and 95 % points by under 2 %",
+          ", ".join(f"{c[p]:.2f}/{d[p]:.2f}" for p in (5, 50, 95)))
+
+
+def test_the_band_from_an_aircraft():
+    print("the band from an aircraft")
+    rows = perbeat.species()
+    tops = [perbeat.band(own_speed=v, rows=rows, n=200_000)[95] for v in (0, 20, 40, 80, 120)]
+    check(all(y > x for x, y in zip(tops, tops[1:])), "the 95 % point rises with the aircraft's speed",
+          ", ".join(f"{t:.1f}" for t in tops))
+    mids = [perbeat.band(own_speed=v, rows=rows, n=200_000)[50] for v in (0, 80)]
+    check(mids[1] > 3 * mids[0], "at 80 m/s the middle of the band is more than three times a still camera's",
+          f"{mids[0]:.2f} and {mids[1]:.2f}")
+    got = perbeat.read_through_a_camera(own_speed=80.0, rows=rows, n=200_000)
+    check(bool(np.all(got["speed"] <= 80.0 + 1.5 * got["airspeed"] + 1e-9)),
+          "no speed across the line of sight is over the aircraft's plus the bird's plus the wind's")
+    check(bool(np.isfinite(got["r"]).all() and (got["r"] >= 0).all()), "every reading is a number, zero or more")
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print(f"\n{'ALL PASS' if not FAIL else f'{len(FAIL)} FAILED: ' + ', '.join(FAIL)}")
+    sys.exit(1 if FAIL else 0)
