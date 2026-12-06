@@ -3,8 +3,8 @@
 ## [Six objects reported at 480 mph in a declassified military infrared video show brightness flicker at bird wingbeat rates](https://arxiv.org/abs/2610.08692)
 Haqq-Misra, J., Kopparapu, R., Cloete, R., Eldadi, O., Shermer, M. & Loeb, A. (2026) *Scientific Reports*, in review. [arXiv:2610.08692](https://arxiv.org/abs/2610.08692).
 
-## [Limits on Kinematic Inference from the PURSUE Airborne Sensor Videos](https://arxiv.org/abs/2608.12445)
-Haqq-Misra, J. & Kopparapu, R. (2026) *Journal of Aerospace Information Systems* (AIAA), Technical Note, in review. [arXiv:2608.12445](https://arxiv.org/abs/2608.12445)
+## [Limits on Kinematic Inference from Redacted Military Airborne Sensor Videos](https://arxiv.org/abs/2608.12445)
+Haqq-Misra, J. & Kopparapu, R. (2026) *Journal of Aerospace Information Systems* (AIAA), Technical Note, in press. [arXiv:2608.12445](https://arxiv.org/abs/2608.12445)
 
 ## Citing mcdonald
 
