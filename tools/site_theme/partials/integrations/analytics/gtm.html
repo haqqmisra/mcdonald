@@ -1,0 +1,29 @@
+{#-
+  Visits counted by Google Analytics, through Google Tag Manager (Jacob, 2026-12-07). mkdocs.yml names this file as
+  the theme's analytics provider (extra.analytics.provider: gtm, set only by the site workflow, so `mkdocs serve`
+  counts nothing) and the container (extra.analytics.property). The theme's own partial,
+  partials/integrations/analytics.html, calls __md_analytics() only when the visitor has accepted the cookie banner
+  (extra.consent): before that, nothing is loaded from Google. The container holds the Google Analytics tag.
+
+  The site's search box is the theme's own and never puts the words in the address bar, where Analytics' own
+  site-search event looks for them. So the words go as the theme's Google provider sends them: an event "search"
+  when the box loses focus.
+-#}
+{% set container = config.extra.analytics.property | d("", true) %}
+<script id="__analytics">
+  function __md_analytics() {
+    window.dataLayer = window.dataLayer || []
+    function gtag() { dataLayer.push(arguments) }
+    dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" })
+    document.addEventListener("DOMContentLoaded", function () {
+      var search = document.forms.search
+      if (search) search.query.addEventListener("blur", function () {
+        if (this.value) gtag("event", "search", { search_term: this.value })
+      })
+    })
+    var script = document.createElement("script")
+    script.async = true
+    script.src = "https://www.googletagmanager.com/gtm.js?id={{ container }}"
+    document.getElementById("__analytics").insertAdjacentElement("afterEnd", script)
+  }
+</script>

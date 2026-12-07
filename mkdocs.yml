@@ -15,7 +15,7 @@ site_name: mcDonald UAP Toolkit
 site_url: https://mcdonald.bluemarblespace.org/
 site_description: A frame-by-frame analysis toolkit for measuring the kinematics of an unknown object in a single-camera video.
 site_author: Jacob Haqq Misra
-copyright: Copyright &copy; 2026 Jacob Haqq Misra &middot; BSD 3-Clause License
+copyright: Copyright &copy; 2026 Jacob Haqq Misra &middot; BSD 3-Clause License &middot; <a href="#__consent">Cookie settings</a>
 repo_url: https://github.com/haqqmisra/mcdonald
 repo_name: haqqmisra/mcdonald
 edit_uri: ""
@@ -53,6 +53,26 @@ theme:
 
 extra:
   donate: https://www.zeffy.com/en-US/donation-form/project-janus-mcdonald-uap-toolkit
+  # Visits counted by Google Analytics through Blue Marble Space's Tag Manager container (Jacob, 2026-12-07); the
+  # container's Google Analytics tag sends to stream G-MTY0FJ6ZSQ. The provider, tools/site_theme's
+  # partials/integrations/analytics/gtm.html, is switched on only by the site workflow (SITE_ANALYTICS=gtm in
+  # .github/workflows/site.yml), so a local `mkdocs serve` or `mkdocs build` loads nothing from Google. Even then it
+  # loads only after a visitor accepts the banner below; the footer's "Cookie settings" opens it again. The theme
+  # also fetches the repository's version and stars from GitHub only for a visitor who allows "GitHub" there.
+  analytics:
+    provider: !ENV [SITE_ANALYTICS, ""]
+    property: GTM-TZ34CF8Q
+  consent:
+    title: Cookies
+    description: >-
+      This site would like to count its visits with Google Analytics, which sets cookies in your browser. Analytics
+      records which pages people read and what they search for here. A second choice lets each page ask GitHub for
+      the toolkit's latest version and its number of stars. Nothing goes to Google or GitHub until you accept. You
+      can change your choice at any time with Cookie settings, at the foot of every page.
+    actions:
+      - accept
+      - reject
+      - manage
 
 extra_css:
   - assets/site.css

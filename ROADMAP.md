@@ -53,7 +53,7 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   and helicopters); the five Galileo Project flyers; and since 2026-11-12 the Galileo Project's triangulated objects
   near Las Vegas, whose range, height and velocity are known: 40,785 objects, 13,697 of them aircraft with ADS-B
   tracks and about 3,000 clouds moving with the wind.
-- **Papers.** The kinematic limits note (AIAA JAIS) and the bird paper (Scientific Reports) are in review. The
+- **Papers.** The kinematic limits note (AIAA JAIS) is in press; the bird paper (Scientific Reports) is in review. The
   wind-drift paper is drafted and cites 0.4.3. N. Long's paper on kinematics from georeferenced imagery was revised
   on 2026-11-01.
 - **Machines.** The workstation and its graphics card are on the desk; Harvard's Cannon runs every suite in minutes.
@@ -253,7 +253,7 @@ by decision 13's rule; JOSS submitted.
 | Wind-borne drift (Royal Society Open Science) | drafted, with the triangulated controls; cites 0.5.9 | nothing here |
 | `mcdonald audio`: what the sound of released sensor video records (Acta Acustica) | drafted | the audio branch's last round, released in 0.6.0 (A3) |
 | SkyBench: a benchmark for finding objects in sky video (DMLR) | drafted; its own repository; each release of mcdonald a row | a row at each release |
-| Kinematic limits (AIAA JAIS Technical Note) | in review | nothing here |
+| Kinematic limits (AIAA JAIS Technical Note) | in press (accepted 2026-12) | nothing here |
 | PR135's birds (Scientific Reports) | in review | the reviews; then the amplitude floor (decision 7) |
 | Kinematics from georeferenced imagery (N. Long and others) | revised 2026-11-01 | nothing here |
 | Known answers from three cameras: what a single camera gets right | not started | 0.6 |
