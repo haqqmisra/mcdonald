@@ -51,6 +51,16 @@ mcDonald is a deterministic and multi-platform open source tool to drive scienti
 
 </div>
 
+## 33 objects that beat
+
+In 13 PURSUE videos, 33 objects have a brightness that beats 2.3 to 11.8 times a second, each at a rate of its own. They were found, and their beats measured, with mcDonald. All 33 are in the music video for "Cygnus" by Dolphin Space Program, Jacob Haqq Misra's band. The song keeps a steady 2.13 beats a second, and the footage is shown as released, at its real speed. A [paper under review](publications.md) tests whether these beats are wingbeats.
+
+<div class="video-embed">
+<iframe src="https://www.youtube-nocookie.com/embed/VI6sTgG8Kps" title="&quot;Cygnus&quot; by Dolphin Space Program: 33 objects in PURSUE videos and their beats" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div>
+
+[Watch it on YouTube](https://www.youtube.com/watch?v=VI6sTgG8Kps), sound on.
+
 ## Install
 
 <!-- README: Install -->
