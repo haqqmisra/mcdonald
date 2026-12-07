@@ -4141,6 +4141,13 @@ def drive_sharing(td):
                   "a long name on a shared file's card wraps, and the card stays inside the column, its apostrophe shown "
                   "as one (2026-12-07: on one line it made the card wider than the column, and its right side was cut off)",
                   f"{wide.width()} wide, needs {wide.minimumSizeHint().width()}, in {view}; {heads}")
+            # the objects a line for each conclusion (Jacob, 2026-12-07, PR052's card), not each object and its conclusion in turn
+            once = share_qt.ShareCard(w2, dict(sc.m, objects={"1": "No physical conclusion", "3": "Beats like a bird",
+                                                              "2": "No physical conclusion"}), None)
+            words = " ".join(lab.text() for lab in once.findChildren(mark_qt.QtWidgets.QLabel))
+            check("Objects 1 and 2: no physical conclusion\nObject 3: beats like a bird" in words,
+                  "the card's objects are a line for each conclusion", words[-120:])
+            once.deleteLater()
     finally:
         mark_qt.complain = keep
         for x in (w, w2):

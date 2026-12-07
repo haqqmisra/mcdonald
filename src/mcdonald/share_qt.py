@@ -40,6 +40,25 @@ def _who(note):
     return str(note.get("by") or "someone") + (" (an AI agent)" if note.get("agent") else "")
 
 
+def _lower(said):
+    """A label's first letter in lower case after a colon, unless its first word is all capitals (an acronym)."""
+    return said[:1].lower() + said[1:] if said[1:2].islower() else said
+
+
+def _objects_said(objs):
+    """The file's objects, a line for each conclusion: "Objects 1, 3 and 4: no physical conclusion". Until 2026-12-07 it
+    was each object and its conclusion in turn ("1 No physical conclusion, 3 No physical conclusion, ..."), the same
+    words up to six times on PR052's card (Jacob)."""
+    groups = {}
+    for k, v in sorted(objs.items(), key=lambda kv: int(kv[0])):
+        groups.setdefault(str(v), []).append(str(k))
+    lines = []
+    for said, ks in groups.items():
+        names = ks[0] if len(ks) == 1 else ", ".join(ks[:-1]) + " and " + ks[-1]
+        lines.append(f"{'Object' if len(ks) == 1 else 'Objects'} {names}: {_lower(said)}")
+    return "\n".join(lines)
+
+
 class ShareCard(QtWidgets.QFrame):
     """The card. `saved` is the last file it wrote, or None."""
 
@@ -99,7 +118,7 @@ class ShareCard(QtWidgets.QFrame):
                 self.looks.append(b)
             objs = manifest.get("objects") or {}
             if objs:
-                lay.addWidget(_small("Objects: " + ", ".join(f"{k} {v}" for k, v in sorted(objs.items(), key=lambda kv: int(kv[0])))))
+                lay.addWidget(_small(_objects_said(objs)))
             self.measured = [p for p in rerun.objects(self.folder) if next(p.glob("*_case.json"), None)] if self.folder else []
             if self.measured:                          # what `mcdonald share rerun` does: each object measured again
                 self.again = QtWidgets.QPushButton("Measure it again")

@@ -12,6 +12,11 @@ The card of a shared file names its sender at the top, on one line. A long name,
 provisional file, seen by Jacob). The name now wraps. The card also shows what a file says as written: the
 apostrophe in that name was shown as `&#x27;`.
 
+### A shared file's card names each conclusion once (2026-12-07)
+
+The card listed each object with its conclusion in turn: "1 No physical conclusion, 3 No physical conclusion, ...". It
+now gives a line for each conclusion: "Objects 1, 3, 4, 6, 8 and 9: no physical conclusion".
+
 ## 0.6.2 (2026-12-07)
 
 ### The camera's view keeps up while it records (CP8, 2026-12-05)
