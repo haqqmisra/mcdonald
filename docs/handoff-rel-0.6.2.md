@@ -5,8 +5,10 @@ in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says
 
 ## The head and its tests of record
 
-- **Head for the tag:** the commit that adds this file (docs only) on branch `rel-0.6.2` (worktree
-  /hugespace/models/mcdonald-rel062). main (dbaf285 = origin/main) fast-forwards to it.
+- **Head for the tag:** the latest commit on branch `rel-0.6.2` (worktree /hugespace/models/mcdonald-rel062), the one
+  that updates this file after d50622d. d50622d merged main (8c3576d = origin/main since 2026-12-07: the JAIS citation
+  and the website's Analytics, docs and site only), so main fast-forwards to it and the site built from the tag keeps
+  the cookie banner and Analytics.
 - **Code:** ac1b672's. After it come only the version (0.6.2), its day (2026-12-06) in __init__, CITATION.cff, the
   CHANGELOG's heading and ROADMAP's line, both READMEs' status lines (deb2a12, 2c7e1e9), and this file.
 - **arthur's release test** on 2c7e1e9 (run 20261206-094428-rel-0.6.2-2c7e1e9a): ALL SUITES PASS, 5,901 PASS and 2 SKIP
@@ -18,6 +20,11 @@ in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says
   their time limits. It is not a result.
 
 ## What changed late, for the record
+
+- **2026-12-07, after the tests of record:** main's four docs/site commits merged in (d50622d; no package code or test
+  changed; test_reduction 819 and test_published 32 PASS on it, as on record, arthur srun 2026-12-07). install_062.sh fixed: a check written `cmd && echo` did not
+  stop the script under `set -e`, so a changed staged file would have been installed; every check now stops it with
+  "nothing installed" (tested on a copy of the data tree, good and with one file changed).
 
 - **CP8 on the Mac runner** (8bc0e6c, tests only): the Mac CI run 166 failed the Record page's view check (12.0
   pictures a second against 15). macOS on the CI machines gathers timers, and the test pattern's frames come out in
