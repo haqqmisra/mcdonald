@@ -33,6 +33,7 @@ jobs:
       - name: build the site, strictly (a broken link or a missing page stops it)
         env:
           NO_MKDOCS_2_WARNING: "1"
+          SITE_ANALYTICS: gtm               # Google Analytics through Tag Manager, after consent (mkdocs.yml, extra)
         run: |
           python -m pip install "mkdocs-material==9.8.0"
           mkdocs build --strict
