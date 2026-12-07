@@ -1,7 +1,7 @@
-# 0.6.2: ready for the tag (handoff, 2026-12-06)
+# 0.6.2: ready for the tag (handoff, 2026-12-07)
 
 Made by the round's coordinator (session mcdonald-e0; round folder /scratch/mcdonald/round-062-2026-12-04). What is
-in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says it in one sentence.
+in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-07)" section; ROADMAP's line says it in one sentence.
 
 ## The head and its tests of record
 
@@ -9,7 +9,7 @@ in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says
   that updates this file after d50622d. d50622d merged main (8c3576d = origin/main since 2026-12-07: the JAIS citation
   and the website's Analytics, docs and site only), so main fast-forwards to it and the site built from the tag keeps
   the cookie banner and Analytics.
-- **Code:** ac1b672's. After it come only the version (0.6.2), its day (2026-12-06) in __init__, CITATION.cff, the
+- **Code:** ac1b672's. After it come only the version (0.6.2), its day (2026-12-07 since the commit after d50622d's handoff; 2026-12-06 before) in __init__, CITATION.cff, the
   CHANGELOG's heading and ROADMAP's line, both READMEs' status lines (deb2a12, 2c7e1e9), and this file.
 - **arthur's release test** on 2c7e1e9 (run 20261206-094428-rel-0.6.2-2c7e1e9a): ALL SUITES PASS, 5,901 PASS and 2 SKIP
   against 5,901 and 2 on record (36 suites); golden 318 PASS; the four exercise pages PASS (4, 5, 5, 16).
@@ -21,6 +21,8 @@ in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says
 
 ## What changed late, for the record
 
+- **2026-12-07, the day moved to 2026-12-07** in __init__, CITATION.cff, the CHANGELOG's heading and ROADMAP's line
+  (Jacob: release today); test_reduction, test_published and test_cli rerun on it.
 - **2026-12-07, after the tests of record:** main's four docs/site commits merged in (d50622d; no package code or test
   changed; test_reduction 819 and test_published 32 PASS on it, as on record, arthur srun 2026-12-07). install_062.sh fixed: a check written `cmd && echo` did not
   stop the script under `set -e`, so a changed staged file would have been installed; every check now stops it with
@@ -53,7 +55,7 @@ in 0.6.2 is the CHANGELOG's "## 0.6.2 (2026-12-06)" section; ROADMAP's line says
        gh release create v0.6.2 --title 0.6.2 --notes-file <(awk '/^## 0.6.2/{f=1} /^## 0.6.1/{f=0} f' CHANGELOG.md)
 
    The tag starts PyPI's publish and the site; the GitHub release starts Zenodo's version DOI, which then goes into
-   CITATION.cff (as dbaf285 did for 0.6.1). If 0.6.2 goes out on a day other than 2026-12-06, move the date in the
+   CITATION.cff (as dbaf285 did for 0.6.1). If 0.6.2 goes out on a day other than 2026-12-07, move the date in the
    four places first (as 2c7e1e9 did).
 
 3. **After the tag**, tell session mcdonald-e0: it merges v0.6.2 into dev-0.7 and adds the version DOI.

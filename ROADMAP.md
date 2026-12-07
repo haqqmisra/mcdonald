@@ -43,7 +43,7 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   and a microphone into a file to measure, with a record of how it was made, and `mcdonald redact` hides part of a
   video for release with only the change a redaction needs, and checks the copy. Also the audio paper's code of
   record (a quiet recording read raised for speech) and `versions` telling a converted frame rate from a relabelled one.
-- **In 0.6.2 (2026-12-06):** rates for a known kind of object in the report's own cell of distance and speed (item 5);
+- **In 0.6.2 (2026-12-07):** rates for a known kind of object in the report's own cell of distance and speed (item 5);
   the headline's speeds from the rate against the background where its check passes; the stars' scale and the
   object's rate on the sky; no angular speed on a hand-held video with nothing to measure it against; `rank` on
   cameras that stood still; an approach's time to contact; Find under a pan that changes speed; and on Windows a
