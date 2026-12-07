@@ -1,6 +1,7 @@
 """Does `mcdonald.perbeat` hold the species' ratio, and does its geometry give answers that are known beforehand?
 
-The table: 86 species whose airspeed over (wingbeat x wingspan) has a median of 3.28. The geometry: a camera looking
+The table: 86 species whose airspeed over (wingbeat x wingspan) has a median of 3.28. The 49 species added to it by
+its rules must give back the ratios their papers print, and keep the table's own rows as they are. The geometry: a camera looking
 straight up or down sees the span and the speed in full, so with no wind it must read each species' own ratio; from a
 fast aircraft overhead every reading must lie between the two speeds' difference and their sum; and the band for a
 still camera must be the one the notes of 2026-11-01 found with another script.
@@ -55,6 +56,43 @@ def test_the_table():
     alone = float(np.log10([row["airspeed_m_s"] / row["span_m"] for row in rows]).std(ddof=1))
     check(near(alone, 0.288, 0.02) and alone > 2.9 * scatter,
           "speed over span alone scatters three times as much, so the beat is what ties them", f"{alone:.4f}")
+
+
+def test_the_added_species():
+    print("the species added to the table (bird_beat_table_added.csv)")
+    table, added, rows = perbeat.species(), perbeat.species(perbeat.ADDED), perbeat.joined()
+    names = [row["species"] for row in rows]
+    check(len(added) == 49 and len(rows) == 135 and len(set(names)) == 135,
+          "49 species added, 135 in all, none twice", f"{len(added)}, {len(rows)}, {len(set(names))}")
+    check(all(row["airspeed_m_s"] > 0 and row["span_m"] > 0 and row["beat_hz"] > 0 and row["beat_sea_level_hz"] > 0
+              and row["flight"] in ("continuous", "bursts") and row["airspeed_source"] in ("BB", "P90", "P96", "A")
+              for row in added), "every added row has a speed, a span, a beat, a kind of flight and a source")
+    check(rows[:86] == [dict(row, airspeed_source="A") for row in table], "the table's own 86 rows come through unchanged")
+    by = {row["species"]: row for row in added}
+
+    def ratio(name):
+        row = by[name]
+        return row["airspeed_m_s"] / (row["beat_sea_level_hz"] * row["span_m"])
+
+    # Pennycuick prints the ratio himself (1990 Table 3, 1996 Table 2), so his rows must give it back
+    printed = {"Pelecanus occidentalis": 1.49, "Fratercula arctica": 3.50, "Tachycineta bicolor": 4.06,
+               "Diomedea exulans": 2.00, "Oceanites oceanicus": 3.43}
+    check(all(abs(ratio(s) - h) <= 0.03 for s, h in printed.items()),
+          "Pennycuick's rows give back the ratio he printed, to 0.03",
+          ", ".join(f"{ratio(s):.2f}" for s in printed))
+    # a beat is the median of a species' Bruderer rows: two rows printed 4.7 and 5.6 (Falco pelegrinoides), 2.7 and 3.2
+    check(by["Falco pelegrinoides"]["beat_sea_level_hz"] == 5.15 and by["Larus cachinnans"]["beat_sea_level_hz"] == 2.95,
+          "a species' beat is the median of its Bruderer rows: 5.15 and 2.95")
+    # where Alerstam lists a species, its airspeed and span are used, as in the table
+    check(by["Rissa tridactyla"]["airspeed_m_s"] == 13.1 and by["Rissa tridactyla"]["span_m"] == 0.96
+          and by["Rissa tridactyla"]["airspeed_source"] == "A",
+          "Alerstam's airspeed and span where it lists the species (kittiwake 13.1 m/s, 0.96 m)")
+    a, b = np.median(perbeat.spans_per_beat(rows)), np.median(perbeat.spans_per_beat(perbeat.joined(pennycuick=False)))
+    check(near(a, 3.21, 0.005) and near(b, 3.30, 0.005),
+          "joined, the median is 3.21; without Pennycuick's 1990 and 1996 birds, 3.30", f"{a:.3f}, {b:.3f}")
+    pen = np.median(perbeat.spans_per_beat([row for row in added if row["beat_source"] in ("P90", "P96")]))
+    check(pen < np.median(perbeat.spans_per_beat(table)) - 0.4, "Pennycuick's birds read lower than the table's",
+          f"{pen:.2f}")
 
 
 def test_the_ratio_in_a_video():

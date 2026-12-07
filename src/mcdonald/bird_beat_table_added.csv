@@ -1,0 +1,67 @@
+# Birds added to bird_beat_table.csv: 49 species that table does not hold, built by its rules. For mcdonald.perbeat.
+# Joined by Celia Blanco (2026-12-08) from the PR169 note's reference set; perbeat.joined() reads both files together.
+# Rules, as in bird_beat_table.csv: one row per species, and a species that table holds keeps its row there.
+#   airspeed_m_s, span_m, mass_kg, wing_area_m2, tracks: Alerstam et al. 2007, PLoS Biol. 5, e197, Protocol S1 where it
+#   lists the species (airspeed_source A; equivalent airspeed at sea level, weighted by tracks). Otherwise:
+#     BB  Bruderer & Boldt 2001, Ibis 143, 178-204: Table 3 (equivalent airspeed; tracks) and Table 1 (span, mass, area).
+#     P90 Pennycuick 1990, J. Exp. Biol. 150, 171-185, Table 3: observed airspeed, not reduced to sea level (air density
+#         1.19-1.23 there, so under 1 % in the ratio); tracks is the number of airspeed observations.
+#     P96 Pennycuick 1996, J. Exp. Biol. 199, 1613-1618, Table 2: airspeed from Pennycuick 1982; no count given.
+#   beat_hz, beat_sea_level_hz: the median of a species' rows in Bruderer et al. 2010, Ibis 152, 272-291 (beat_source B),
+#     or Pennycuick 1990 / 1996 (P90 / P96; observed, standing in both columns as for Pennycuick 2001 in that table).
+#   flight: continuous or bursts in Bruderer's sense (his Tables 1 and 2). Pennycuick's tree swallow (a passerine) and
+#     northern flicker (it bounds) are bursts; his other species are continuous.
+# Pennycuick's birds read lower than the others (median 2.69 for 1990), so report a reference with and without them.
+# Status: Pennycuick and Alerstam values were read from the PDFs' text layer, and the Pennycuick ones twice, separately.
+# The Bruderer values were read from page images by software (Claude); a person has spot-checked some of them against
+# print and found no error, but they need a full check by a person before any one row is relied on.
+species,airspeed_m_s,span_m,mass_kg,wing_area_m2,tracks,beat_hz,beat_sea_level_hz,flight,beat_source,airspeed_source
+Falco concolor,15.20,0.975,0.250,0.1196,5,4.5,4.4,continuous,B,BB
+Falco biarmicus,11.10,1.025,0.700,0.1418,3,4.4,4.2,continuous,B,BB
+Falco pelegrinoides,14.40,0.900,0.510,0.1102,2,5.15,5.15,continuous,B,BB
+Cursorius cursor,15.10,0.540,0.115,0.0407,4,5,5,continuous,B,BB
+Glareola pratincola,12.10,0.625,0.080,0.0503,8,5.2,5.2,continuous,B,BB
+Glareola nordmanni,11.30,0.640,0.100,0.0540,4,5.1,5,continuous,B,BB
+Larus cachinnans,14.00,1.490,1.150,0.2496,239,2.95,2.95,continuous,B,BB
+Pterocles coronatus,16.90,0.565,0.300,0.0432,1,8,8,continuous,B,BB
+Pterocles orientalis,18.30,0.715,0.410,0.0721,2,5.6,5.4,continuous,B,BB
+Columba livia,17.50,0.665,0.350,0.0649,39,4.9,4.8,continuous,B,BB
+Asio flammeus,8.40,1.025,0.350,0.1343,3,3.3,3.2,continuous,B,BB
+Caprimulgus ruficollis,8.90,0.665,0.069,0.0567,1,7.5,7.4,continuous,B,BB
+Upupa epops,10.80,0.440,0.070,0.0422,1,5.2,5,continuous,B,BB
+Corvus ruficollis,14.30,1.160,0.720,0.1944,25,3.9,3.8,continuous,B,BB
+Ptyonoprogne rupestris,9.90,0.333,0.024,0.0113,1,7.2,7.2,bursts,B,BB
+Hirundo daurica,11.60,0.330,0.022,0.0154,3,7.2,7,bursts,B,BB
+Fratercula arctica,17.60,0.549,0.398,0.0369,200,9.18,9.18,continuous,P90,P90
+Uria aalge,19.10,0.707,0.95,0.0544,178,8.69,8.69,continuous,P90,P90
+Alca torda,16.00,0.661,0.62,0.0462,50,9.08,9.08,continuous,P90,P90
+Catharacta skua,14.90,1.37,1.35,0.214,72,3.93,3.93,continuous,P90,P90
+Stercorarius parasiticus,13.80,1.06,0.438,0.1175,7,3.61,3.61,continuous,P90,A
+Rissa tridactyla,13.10,0.96,0.408,0.0953,2,3.18,3.18,continuous,P90,A
+Larus atricilla,9.50,1.03,0.325,0.106,99,2.74,2.74,continuous,P90,P90
+Sterna maxima,10.00,1.15,0.47,0.108,56,3.12,3.12,continuous,P90,P90
+Rynchops niger,9.90,0.99,0.3,0.0888,95,3.36,3.36,continuous,P90,P90
+Fulmarus glacialis,13.00,1.13,0.815,0.124,104,4.58,4.58,continuous,P90,P90
+Sula bassanus,14.90,1.85,3.01,0.262,32,3.53,3.53,continuous,P90,P90
+Phalacrocorax auritus,14.50,1.16,1.41,0.179,189,5.03,5.03,continuous,P90,P90
+Phalacrocorax aristotelis,15.40,1.04,1.81,0.158,103,5.35,5.35,continuous,P90,P90
+Pelecanus occidentalis,10.10,2.26,3.39,0.45,70,3.01,3.01,continuous,P90,P90
+Fregata magnificens,9.30,2.29,1.47,0.408,95,2.24,2.24,continuous,P90,P90
+Ajaia ajaja,11.90,1.25,1.3,0.226,6,3.9,3.9,continuous,P90,P90
+Eudocimus albus,12.90,0.951,0.9,0.16,120,4.65,4.65,continuous,P90,P90
+Ardea occidentalis,11.00,1.91,2.5,0.493,8,2.68,2.68,continuous,P90,P90
+Ardea herodias,9.40,1.76,1.92,0.419,7,2.55,2.55,continuous,P90,P90
+Casmerodius albus,10.60,1.34,0.874,0.222,59,2.79,2.79,continuous,P90,P90
+Egretta caerulea,8.80,0.98,0.34,0.134,15,3.63,3.63,continuous,P90,P90
+Cathartes aura,10.60,1.75,1.55,0.442,25,2.99,2.99,continuous,P90,P90
+Coragyps atratus,10.80,1.38,2.08,0.327,16,4.53,4.53,continuous,P90,P90
+Haliaeetus leucocephalus,11.20,2.24,4.68,0.756,4,2.72,2.72,continuous,P90,P90
+Falco sparverius,9.10,0.502,0.09,0.0344,49,5.7,5.7,continuous,P90,P90
+Colaptes auratus,12.70,0.51,0.132,0.0478,16,9.19,9.19,bursts,P90,P90
+Tachycineta bicolor,11.30,0.32,0.0201,0.0133,129,8.72,8.72,bursts,P90,P90
+Diomedea exulans,15.00,3.01,8.55,0.583,,2.49,2.49,continuous,P96,P96
+Diomedea melanophris,13.30,2.19,3.08,0.354,,2.97,2.97,continuous,P96,P96
+Macronectes giganteus,15.20,1.98,3.24,0.326,,3.14,3.14,continuous,P96,P96
+Daption capensis,12.30,0.875,0.418,0.0773,,5.61,5.61,continuous,P96,P96
+Pachyptila desolata,11.10,0.635,0.155,0.0469,,5.42,5.42,continuous,P96,P96
+Oceanites oceanicus,10.40,0.396,0.035,0.0215,,7.65,7.65,continuous,P96,P96

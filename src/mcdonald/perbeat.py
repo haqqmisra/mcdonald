@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 TABLE = Path(__file__).with_name("bird_beat_table.csv")
+ADDED = Path(__file__).with_name("bird_beat_table_added.csv")
 PERCENTILES = (0.1, 1, 5, 16, 50, 84, 95, 99, 99.9)
 NUMBERS = ("airspeed_m_s", "span_m", "mass_kg", "beat_hz", "beat_sea_level_hz")
 
@@ -38,6 +39,19 @@ def species(path=TABLE):
     for row in rows:
         for key in NUMBERS:
             row[key] = float(row[key])
+    return rows
+
+
+def joined(pennycuick=True):
+    """The table's 86 species and the 49 added to it (bird_beat_table_added.csv), one row per species.
+
+    The added rows follow the table's rules. Each row says where its airspeed came from (`airspeed_source`: A for
+    Alerstam et al. 2007, as in the table, or BB, P90 or P96 where Alerstam does not list the species). Pennycuick's
+    1990 and 1996 birds read lower than the rest, so `pennycuick=False` leaves out the rows whose wingbeat is from them.
+    """
+    rows = [dict(row, airspeed_source="A") for row in species()] + species(ADDED)
+    if not pennycuick:
+        rows = [row for row in rows if row["beat_source"] not in ("P90", "P96")]
     return rows
 
 
