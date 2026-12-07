@@ -4126,6 +4126,21 @@ def drive_sharing(td):
                   and sc.again.isEnabled() and not w2.findChildren(mark_qt.BusyCard),
                   "its button measures the object again behind a wait's card, and says the numbers come back the same",
                   sc.again_said.text()[:120])
+        # a long sender's name (Jacob, 2026-12-07: the catalog route's card for PR052 went past the column's right edge,
+        # its heading on one line, and showed "mcdonald&#x27;s"): the heading wraps, the card stays inside the column
+        if sc is not None:
+            from mcdonald import share_qt
+            by = "mcdonald's catalog route, the computer that measured every video"
+            wide = share_qt.ShareCard(w2, dict(sc.m, made={"by": by, "agent": True}), sc.folder, sc.check)
+            w2.show_share(wide)
+            QtTest_wait(lambda: False, 0.3)           # laid out in the column
+            view = w2.panel_area.viewport().width()
+            heads = [lab.text() for lab in wide.findChildren(mark_qt.QtWidgets.QLabel) if lab.text().startswith("From ")]
+            check(wide.isVisible() and max(wide.width(), wide.minimumSizeHint().width()) <= view
+                  and heads == [f"From {by} (an AI agent)"],
+                  "a long name on a shared file's card wraps, and the card stays inside the column, its apostrophe shown "
+                  "as one (2026-12-07: on one line it made the card wider than the column, and its right side was cut off)",
+                  f"{wide.width()} wide, needs {wide.minimumSizeHint().width()}, in {view}; {heads}")
     finally:
         mark_qt.complain = keep
         for x in (w, w2):

@@ -3,6 +3,15 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
+## Unreleased
+
+### A shared file's card stays inside the window's right column (2026-12-07)
+
+The card of a shared file names its sender at the top, on one line. A long name, such as "mcdonald's catalog route
+(an AI agent)", made the card wider than the right column, and the right side of every line on it was cut off (PR052's
+provisional file, seen by Jacob). The name now wraps. The card also shows what a file says as written: the
+apostrophe in that name was shown as `&#x27;`.
+
 ## 0.6.2 (2026-12-07)
 
 ### The camera's view keeps up while it records (CP8, 2026-12-05)

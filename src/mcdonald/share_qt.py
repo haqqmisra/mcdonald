@@ -28,6 +28,7 @@ GOOD = "#7fc48f"
 
 def _small(text, colour=MUTED):
     lab = QtWidgets.QLabel(text)
+    lab.setTextFormat(Qt.TextFormat.PlainText)        # shown as written: what a file says is never read as HTML
     lab.setWordWrap(True)
     lab.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
     lab.setStyleSheet(f"color: {colour};")
@@ -35,7 +36,8 @@ def _small(text, colour=MUTED):
 
 
 def _who(note):
-    return escape(str(note.get("by") or "someone")) + (" (an AI agent)" if note.get("agent") else "")
+    """Who wrote a note, as plain text: escape it where it goes into rich text."""
+    return str(note.get("by") or "someone") + (" (an AI agent)" if note.get("agent") else "")
 
 
 class ShareCard(QtWidgets.QFrame):
@@ -56,11 +58,15 @@ class ShareCard(QtWidgets.QFrame):
         self.looks = []
         if manifest:
             made = manifest.get("made") or {}
-            lay.addWidget(heading(f"From {_who(made)}", 1.1))
+            title = heading(f"From {_who(made)}", 1.1)    # wrapped: on one line a long name made the card wider than
+            title.setTextFormat(Qt.TextFormat.PlainText)  # the column, and its right side was cut off (Jacob, 2026-12-07)
+            title.setWordWrap(True)
+            title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+            lay.addWidget(title)
             thread = list(manifest.get("thread") or [])
             for i, note in enumerate(reversed(thread)):        # the newest first: what is asked now
                 text = escape(str(note.get("text") or "(no note)")).replace("\n", "<br>")
-                lab = QtWidgets.QLabel(f"<b>{_who(note)}</b> <span style='color:{MUTED}'>· "
+                lab = QtWidgets.QLabel(f"<b>{escape(_who(note))}</b> <span style='color:{MUTED}'>· "
                                        f"{escape(share.local_time(note.get('when')))}</span><br>{text}")
                 lab.setWordWrap(True)
                 lab.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
@@ -84,7 +90,8 @@ class ShareCard(QtWidgets.QFrame):
                 b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 b.clicked.connect(lambda _=False, a=s["first"], z=s["last"]: window.play_stretch(a, z))
                 row.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
-                what = QtWidgets.QLabel(escape(str(s.get("what") or "")))
+                what = QtWidgets.QLabel(str(s.get("what") or ""))
+                what.setTextFormat(Qt.TextFormat.PlainText)
                 what.setWordWrap(True)
                 what.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
                 row.addWidget(what, 1)
@@ -92,7 +99,7 @@ class ShareCard(QtWidgets.QFrame):
                 self.looks.append(b)
             objs = manifest.get("objects") or {}
             if objs:
-                lay.addWidget(_small("Objects: " + ", ".join(f"{k} {escape(str(v))}" for k, v in sorted(objs.items(), key=lambda kv: int(kv[0])))))
+                lay.addWidget(_small("Objects: " + ", ".join(f"{k} {v}" for k, v in sorted(objs.items(), key=lambda kv: int(kv[0])))))
             self.measured = [p for p in rerun.objects(self.folder) if next(p.glob("*_case.json"), None)] if self.folder else []
             if self.measured:                          # what `mcdonald share rerun` does: each object measured again
                 self.again = QtWidgets.QPushButton("Measure it again")
