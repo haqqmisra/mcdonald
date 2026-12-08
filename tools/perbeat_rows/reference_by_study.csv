@@ -1,0 +1,130 @@
+species,source,where_printed,f_Hz,V_ms,span_m,H_printed,H_computed,H_used,flight_type,flap_code_1990
+Puffin,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",9.18,17.6,0.549,3.5,3.492,3.5,,A
+Common guillemot,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",8.69,19.1,0.707,3.11,3.109,3.11,,A
+Razorbill,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",9.08,16.0,0.661,2.66,2.666,2.66,,A
+Great skua,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.93,14.9,1.37,2.77,2.767,2.77,,A
+Arctic skua,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.61,13.3,1.05,3.51,3.509,3.51,,B
+Kittiwake,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.18,13.1,0.965,4.27,4.269,4.27,,A
+Great black-backed gull,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.9,13.0,1.65,2.72,2.717,2.72,,B
+Herring gull,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.05,9.9,1.36,2.39,2.387,2.39,,B
+Laughing gull,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.74,9.5,1.03,3.37,3.366,3.37,,C
+Royal tern,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.12,10.0,1.15,2.79,2.787,2.79,,B
+Black skimmer,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.36,9.9,0.99,2.98,2.976,2.98,,A
+Fulmar,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",4.58,13.0,1.13,2.51,2.512,2.51,,D
+Northern gannet,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.53,14.9,1.85,2.28,2.282,2.28,,E
+Double-crested cormorant,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",5.03,14.5,1.16,2.48,2.485,2.48,,A
+Shag,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",5.35,15.4,1.04,2.77,2.768,2.77,,A
+Brown pelican,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.01,10.1,2.26,1.49,1.485,1.49,,F
+Magnificent frigatebird,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.24,9.3,2.29,1.81,1.813,1.81,,E
+Roseate spoonbill,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.9,11.9,1.25,2.44,2.441,2.44,,C
+White ibis,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",4.65,12.9,0.951,2.92,2.917,2.92,,E
+Great white heron,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.68,11.0,1.91,2.15,2.149,2.15,,A
+Great blue heron,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.55,9.4,1.76,2.1,2.094,2.1,,A
+Great egret,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.79,10.6,1.34,2.84,2.835,2.84,,A
+Little blue heron,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.63,8.8,0.98,2.47,2.474,2.47,,A
+Turkey vulture,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.99,10.6,1.75,2.03,2.026,2.03,,F
+Black vulture,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",4.53,10.8,1.38,1.73,1.728,1.73,,F
+Bald eagle,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",2.72,11.2,2.24,1.84,1.838,1.84,,F
+American kestrel,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",5.7,9.1,0.502,3.19,3.18,3.19,,E
+Osprey,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",3.31,10.6,1.59,2.01,2.014,2.01,,C
+Northern flicker,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",9.19,12.7,0.51,2.71,2.71,2.71,,F
+Tree swallow,Pennycuick 1990,"Table 3, p. 177 (PDF p. 7): f, V, b and H as printed",8.72,11.3,0.32,4.06,4.05,4.06,,C
+Wandering albatross,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",2.49,15.0,3.01,2.0,2.001,2.0,,
+Black-browed albatross,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",2.97,13.3,2.19,2.04,2.045,2.04,,
+Giant petrel,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",3.14,15.2,1.98,2.44,2.445,2.44,,
+Cape pigeon,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",5.61,12.3,0.875,2.51,2.506,2.51,,
+Dove prion,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",5.42,11.1,0.635,3.23,3.225,3.23,,
+Wilson's storm-petrel,Pennycuick 1996,"Table 2, p. 1615 (PDF p. 3): f, V, b and H as printed",7.65,10.4,0.396,3.43,3.433,3.43,,
+Hooded crow,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",3.84,10.5,0.925,,2.956,2.96,,
+Starling,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",10.6,17.3,0.384,,4.25,4.25,,
+Chaffinch,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",18.2,15.3,0.262,,3.209,3.21,,
+Common buzzard,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",3.63,9.31,1.29,,1.988,1.99,,
+Sparrowhawk,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",5.1,8.72,0.611,,2.798,2.8,,
+Red kite,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",2.88,7.9,1.5,,1.829,1.83,,
+Grey heron,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",2.9,11.0,1.6,,2.371,2.37,,
+Mute swan,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",3.38,16.0,2.31,,2.049,2.05,,
+Wigeon,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",6.83,17.1,0.822,,3.046,3.05,,
+Eider,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",6.47,20.2,0.978,,3.192,3.19,,
+Great cormorant,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",4.83,15.0,1.35,,2.3,2.3,,
+Wood pigeon,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",5.61,15.4,0.751,,3.655,3.66,,
+Black-headed gull,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",3.27,10.1,0.963,,3.207,3.21,,
+Common gull,Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",2.98,11.6,1.1,,3.539,3.54,,
+Herring gull (Falsterbo),Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",3.13,11.8,1.35,,2.793,2.79,,
+Great black-backed gull (Falsterbo),Pennycuick 2001,"Table 1, p. 3285 (span) and Table 2, p. 3287 (equivalent airspeed, observed frequency); H computed",2.91,12.8,1.66,,2.65,2.65,,
+Phalacrocorax carbo,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,16.7,1.45,,2.303,2.3,cont,
+Nycticorax nycticorax,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.7,11.2,1.085,,3.823,3.82,cont,
+Ardea cinerea,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.5,11.2,1.85,,2.422,2.42,cont,
+Ardea purpurea,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.0,10.8,1.35,,2.667,2.67,cont,
+Ciconia ciconia,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.3,9.1,1.6,,2.473,2.47,cont,
+Platalea leucorodia,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.7,14.1,1.225,,4.263,4.26,cont,
+Phoenicopterus ruber,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.3,15.2,1.525,,2.318,2.32,cont,
+Anas platyrhynchos,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,6.0,21.4,0.895,,3.985,3.99,cont,
+Anas acuta,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,8.0,13.3,0.875,,1.9,1.9,cont,
+Mergus merganser,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.7,21.2,0.895,,3.076,3.08,cont,
+Pernis apivorus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.2,10.2,1.3,,2.452,2.45,soar,
+Milvus migrans,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.1,11.5,1.7,,2.182,2.18,soar,
+Circus aeruginosus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.2,9.7,1.225,,2.474,2.47,soar,
+Circus macrourus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.2,8.5,1.075,,2.471,2.47,soar,
+Accipiter nisus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,9.8,0.625,,3.136,3.14,soar,
+Accipiter brevipes,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.8,10.8,0.7,,3.214,3.21,soar,
+Buteo buteo buteo,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.4,9.6,1.205,,2.343,2.34,soar,
+Buteo buteo vulpinus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.9,11.1,1.188,,3.222,3.22,soar,
+Pandion haliaetus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.0,11.4,1.575,,2.413,2.41,soar,
+Falco naumanni,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.9,11.3,0.65,,3.548,3.55,flapglide,
+Falco tinnunculus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.9,12.3,0.755,,3.325,3.32,flapglide,
+Falco vespertinus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.1,12.8,0.72,,3.486,3.49,flapglide,
+Falco subbuteo,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,11.3,0.87,,2.598,2.6,flapglide,
+Falco eleonorae,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.1,12.8,1.2,,2.092,2.09,flapglide,
+Falco concolor,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.4,15.2,0.975,,3.543,3.54,flapglide,
+Falco biarmicus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.2,11.1,1.025,,2.578,2.58,flapglide,
+Falco peregrinus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.9,12.1,1.025,,2.409,2.41,flapglide,
+Falco pelegrinoides,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.7,14.4,0.9,,3.404,3.4,flapglide,
+Cursorius cursor,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,15.1,0.54,,5.593,5.59,cont,
+Glareola pratincola,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.2,12.1,0.625,,3.723,3.72,cont,
+Glareola nordmanni,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,11.3,0.64,,3.531,3.53,cont,
+Vanellus vanellus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.9,11.9,0.845,,2.874,2.87,cont,
+Philomachus pugnax,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,6.6,13.6,0.53,,3.888,3.89,cont,
+Gallinago gallinago,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,6.7,15.5,0.455,,5.084,5.08,cont,
+Numenius arquata,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.1,13.2,0.9,,2.876,2.88,cont,
+Larus ridibundus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.3,11.2,1.05,,3.232,3.23,flapglide,
+Larus canus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.7,11.1,1.2,,3.426,3.43,flapglide,
+Larus fuscus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.7,11.9,1.425,,3.093,3.09,flapglide,
+Larus cachinnans,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,2.7,14.0,1.49,,3.48,3.48,flapglide,
+Chlidonias leucopterus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.4,12.0,0.65,,4.196,4.2,flapglide,
+Pterocles coronatus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,6.7,16.9,0.565,,4.464,4.46,cont,
+Pterocles orientalis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.4,18.3,0.715,,4.74,4.74,cont,
+Columba livia,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.8,17.5,0.665,,5.482,5.48,cont,
+Columba palumbus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.8,17.6,0.775,,4.731,4.73,cont,
+Asio flammeus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.2,8.4,1.025,,2.561,2.56,flapglide,
+Caprimulgus ruficollis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.4,8.9,0.665,,1.809,1.81,flapglide,
+Apus melba,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.5,12.6,0.57,,4.019,4.02,flapglide,
+Apus apus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.0,10.6,0.45,,3.365,3.37,flapglide,
+Apus pallidus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.8,10.5,0.44,,3.059,3.06,flapglide,
+Merops apiaster,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,6.2,12.2,0.465,,4.232,4.23,flapglide,
+Upupa epops,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,5.0,10.8,0.44,,4.909,4.91,flapglide,
+Garrulus glandarius,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.0,12.9,0.55,,5.864,5.86,flapglide,
+Corvus monedula,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,4.9,14.7,0.705,,4.255,4.26,flapglide,
+Corvus frugilegus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.8,13.0,0.9,,3.801,3.8,flapglide,
+Corvus corone,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.5,9.9,0.985,,2.872,2.87,flapglide,
+Corvus ruficollis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.8,14.3,1.16,,3.244,3.24,flapglide,
+Corvus corax,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,3.7,14.1,1.35,,2.823,2.82,flapglide,
+Alauda arvensis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,9.9,12.7,0.33,,3.887,3.89,passerine,
+Riparia riparia,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,9.4,11.3,0.278,,4.324,4.32,passerine,
+Ptyonoprogne rupestris,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.2,9.9,0.333,,4.129,4.13,passerine,
+Hirundo rustica,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.1,11.3,0.333,,4.779,4.78,passerine,
+Hirundo daurica,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.0,11.6,0.33,,5.022,5.02,passerine,
+Delichon urbica,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,8.2,11.0,0.275,,4.878,4.88,passerine,
+Anthus trivialis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,14.0,12.0,0.26,,3.297,3.3,passerine,
+Anthus pratensis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,14.7,10.5,0.235,,3.04,3.04,passerine,
+Motacilla flava,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,16.5,12.7,0.25,,3.079,3.08,passerine,
+Motacilla alba,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,15.8,13.0,0.275,,2.992,2.99,passerine,
+Oenanthe oenanthe,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,14.9,12.8,0.29,,2.962,2.96,passerine,
+Turdus pilaris,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.2,12.4,0.405,,4.252,4.25,passerine,
+Turdus philomelos,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,10.5,11.7,0.345,,3.23,3.23,passerine,
+Turdus viscivorus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,7.5,12.4,0.448,,3.69,3.69,passerine,
+Sturnus vulgaris,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,9.7,12.4,0.395,,3.236,3.24,passerine,
+Fringilla coelebs,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,16.6,12.8,0.265,,2.91,2.91,passerine,
+Fringilla montifringilla,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,10.6,11.6,0.255,,4.292,4.29,passerine,
+Carduelis carduelis,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,16.3,12.8,0.233,,3.37,3.37,passerine,
+Carduelis spinus,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,12.4,12.4,0.215,,4.651,4.65,passerine,
+Carduelis cannabina,Bruderer 2010 x Bruderer & Boldt 2001,f_sl from Bruderer et al. 2010 Tables 1-2; EqVa from B&B 2001 Table 3; span from B&B 2001 Table 1; H computed,14.1,15.7,0.233,,4.779,4.78,passerine,

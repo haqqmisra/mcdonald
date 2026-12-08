@@ -1,0 +1,167 @@
+species,source,Ue,sd,Uz,tracks,track_time_s,n_mass,mass_kg,n_span,span_m,n_area,wing_area_m2
+Cygnus olor,Lund,16.2,1.6,0.1,24,8540,115,10.597,21,2.3,9,0.6504
+Cygnus columbianus,Lund,18.5,,0.4,1,440,167,6.637,12,1.98,11,0.4608
+Cygnus cygnus,Lund,17.3,2.0,-0.1,10,3969,25,8.689,19,2.29,18,0.6045
+Anser fabalis,Lund,17.3,2.7,0.0,44,14600,127,3.035,1,1.62,1,0.2675
+Anser albifrons,Lund,16.1,2.0,0.1,5,1255,169,2.582,1,1.41,1,0.1835
+Anser anser,Lund,17.1,2.6,0.0,21,10100,176,3.326,7,1.55,6,0.3079
+Branta canadensis,Lund,16.7,,0.2,1,180,395,3.628,4,1.69,4,0.3717
+Branta leucopsis,Lund,17.0,2.2,0.0,22,10740,620,1.705,1,1.08,1,0.115
+Branta bernicla,Lund,17.7,2.8,0.1,97,45450,792,1.306,3,1.01,3,0.1129
+Tadorna tadorna,Lund,15.4,,0.0,1,120,16,1.193,,,,
+Anas penelope,Lund,20.6,2.1,0.1,36,15300,77,0.783,11,0.82,11,0.0814
+Anas crecca,Lund,19.7,4.0,0.2,9,3050,281,0.348,6,0.59,5,0.0428
+Anas platyrhynchos,Lund,18.5,2.3,0.3,22,7470,5871,1.082,24,0.88,24,0.1062
+Anas acuta,Lund,20.6,2.6,0.4,6,1920,294,1.024,2,0.9,2,0.0879
+Aythya ferina,Lund,23.6,,0.7,1,190,322,0.823,1,0.77,1,0.0615
+Aythya fuligula,Lund,21.1,1.1,0.7,3,670,1044,0.694,1,0.71,1,0.0474
+Aythya marila,Lund,21.3,,1.1,1,150,27,0.931,1,0.82,1,0.0621
+Somateria mollissima,Lund,17.9,2.4,0.0,240,79218,56,2.015,2,0.98,2,0.131
+Somateria spectabilis,Lund,16.0,0.3,-0.2,2,740,183,1.591,1,0.93,1,0.108
+Polysticta stelleri,Lund,21.9,,-0.1,1,310,90,0.805,,,,
+Clangula hyemalis,Lund,22.0,1.4,0.1,3,510,1299,0.874,2,0.71,2,0.0669
+Melanitta nigra,Lund,22.1,4.0,-0.1,14,5220,13,0.99,1,0.85,1,0.0679
+Melanitta fusca,Lund,20.1,4.7,0.0,32,10760,13,1.743,1,0.97,1,0.101
+Bucephala clangula,Lund,20.3,3.8,0.3,10,4560,113,0.901,2,0.7,2,0.0598
+Mergus serrator,Lund,20.0,2.9,0.2,33,13430,37,1.004,2,0.87,2,0.0678
+Mergus merganser,Lund,19.7,1.1,0.1,2,420,26,1.489,2,0.93,2,0.0767
+Phoenicopterus ruber,Bruderer & Boldt 2001,15.2,,,3,,26,3.053,1,1.53,1,0.2715
+Columba oenas,Lund,15.8,2.0,0.1,8,1830,20,0.295,1,0.75,1,0.0532
+Columba palumbus,Lund,16.3,2.3,0.3,87,45920,522,0.49,3,0.75,3,0.0842
+Columba palumbus,Bruderer & Boldt 2001,17.6,,,11,,,,,,,
+Apus apus,Lund,9.7,2.0,0.4,34,18570,230,0.038,14,0.4,13,0.0168
+Apus apus,Bruderer & Boldt 2001,10.6,,,163,,,,,,,
+Apus pallidus,Bruderer & Boldt 2001,10.5,,,33,,661,0.042,1,0.44,1,0.0263
+Apus melba,Bruderer & Boldt 2001,12.6,,,36,,13,0.078,1,0.57,1,0.0304
+Haematopus ostralegus,Lund,13.0,2.5,0.2,19,9930,293,0.523,6,0.82,4,0.081
+Charadrius hiaticula,Lund,19.5,,0.4,1,130,84,0.064,9,0.41,9,0.0179
+Pluvialis dominica,Lund,13.7,,0.2,1,790,60,0.145,,,,
+Pluvialis squatarola,Lund,17.9,3.9,0.1,14,4870,37,0.219,6,0.62,6,0.042
+Vanellus vanellus,Lund,12.8,1.3,0.0,14,3380,79,0.219,4,0.75,2,0.0744
+Vanellus vanellus,Bruderer & Boldt 2001,11.9,,,2,,,,,,,
+Calidris canutus,Lund,20.1,1.9,-0.2,7,2990,42,0.128,20,0.5,19,0.0286
+Calidris alpina,Lund,15.3,1.9,0.5,36,13578,652,0.054,23,0.36,23,0.0156
+Philomachus pugnax,Lund,17.4,1.0,-0.1,3,1120,270,0.114,9,0.55,9,0.0388
+Philomachus pugnax,Bruderer & Boldt 2001,13.6,,,3,,,,,,,
+Gallinago gallinago,Lund,17.1,2.7,0.0,22,5660,37,0.132,7,0.52,6,0.0476
+Limosa lapponica,Lund,18.3,2.1,0.2,15,7710,94,0.318,1,0.73,1,0.052
+Numenius phaeopus,Lund,16.3,0.9,0.2,4,1260,66,0.383,1,1.07,1,0.1365
+Numenius arquata,Lund,16.3,2.3,0.3,16,7040,231,0.794,6,0.97,2,0.1182
+Tringa nebularia,Lund,12.3,3.3,0.1,5,1290,52,0.174,1,0.61,1,0.0406
+Tringa glareola,Lund,9.6,1.7,1.1,3,980,31,0.066,4,0.4,4,0.0203
+Arenaria interpres,Lund,14.9,0.7,0.7,2,630,35,0.111,11,0.47,11,0.0252
+Phalaropus lobatus,Lund,13.1,,0.2,1,230,61,0.033,4,0.34,4,0.0146
+Phalaropus fulicarius,Lund,12.4,2.3,-0.1,6,1000,216,0.054,6,0.42,6,0.0196
+Stercorarius pomarinus,Lund,15.2,2.3,0.2,16,5320,128,0.688,3,1.18,,
+Stercorarius parasiticus,Lund,13.8,2.2,-0.2,7,1500,45,0.438,17,1.06,16,0.1175
+Stercorarius longicaudus,Lund,13.6,1.9,0.6,3,1550,48,0.297,4,1.0,4,0.0891
+Larus minutus,Lund,11.5,0.1,0.2,2,610,87,0.118,,,,
+Larus ridibundus,Lund,11.9,1.6,0.0,19,6190,352,0.283,28,0.97,28,0.0976
+Larus canus,Lund,13.4,2.9,0.1,36,14050,176,0.411,5,1.11,3,0.1246
+Larus fuscus,Lund,13.1,1.9,-0.2,11,3150,130,0.719,14,1.34,14,0.1934
+Larus fuscus,Bruderer & Boldt 2001,11.9,,,11,,,,,,,
+Larus argentatus,Lund,12.8,1.8,0.0,18,7210,374,1.142,11,1.34,11,0.1968
+Larus glaucoides,Lund,15.9,,-0.2,1,140,3,0.819,,,,
+Larus hyperboreus,Lund,13.4,0.8,0.1,3,530,65,1.445,,,,
+Larus marinus,Lund,13.7,1.2,-0.2,4,700,219,1.669,10,1.67,10,0.2881
+Rissa tridactyla,Lund,13.1,0.4,-0.1,2,660,411,0.408,6,0.96,6,0.0953
+Sterna caspia,Lund,12.1,,0.6,1,210,84,0.655,,,,
+Sterna paradisaea,Lund,10.9,0.9,0.4,2,500,262,0.11,1,0.8,1,0.0571
+Chlidonias leucopterus,Bruderer & Boldt 2001,12.0,,,1,,111,0.054,1,0.65,1,0.0545
+Gavia stellata,Lund,18.6,3.9,0.0,7,3660,13,1.505,1,1.04,1,0.089
+Gavia arctica,Lund,19.3,2.1,0.1,13,3710,5,2.543,1,1.2,1,0.1196
+Gavia adamsii,Lund,18.7,0.5,0.4,2,220,7,5.5,,,,
+Phalacrocorax carbo,Lund,15.2,3.0,0.1,35,13410,62,2.227,9,1.4,9,0.224
+Pelecanus onocrotalus,Bruderer & Boldt 2001,15.6,,,1,,7,8.504,5,2.91,4,0.9554
+Botaurus stellaris,Lund,8.8,,1.0,1,340,4,1.133,2,1.26,2,0.2727
+Nycticorax nycticorax,Bruderer & Boldt 2001,11.2,,,4,,8,0.763,3,1.06,2,0.1589
+Ardeola ralloides,Bruderer & Boldt 2001,11.7,,,1,,24,0.287,1,0.86,1,0.1114
+Egretta alba,Bruderer & Boldt 2001,10.2,,,2,,27,0.888,6,1.44,4,0.2443
+Ardea cinerea,Lund,12.5,2.2,0.1,14,4840,34,1.439,3,1.73,3,0.3716
+Ardea cinerea,Bruderer & Boldt 2001,11.2,,,49,,,,,,,
+Ardea purpurea,Bruderer & Boldt 2001,10.8,,,12,,3,0.906,1,1.35,1,0.2488
+Ciconia nigra,Bruderer & Boldt 2001,16.0,,,6,,2,3.0,1,1.5,1,0.2842
+Ciconia ciconia,Bruderer & Boldt 2001,16.0,,,6,,72,3.432,4,1.91,3,0.5326
+Plegadis falcinellus,Bruderer & Boldt 2001,12.6,,,5,,4,0.566,2,0.89,1,0.0986
+Platalea leucorodia,Bruderer & Boldt 2001,14.1,,,7,,9,1.857,2,1.3,2,0.2415
+Porzana porzana,Lund,13.9,,-0.1,1,100,18,0.078,2,0.38,2,0.0236
+Grus grus,Lund,15.0,2.7,-0.2,12,6010,19,5.614,2,2.22,2,0.5855
+Grus grus,Bruderer & Boldt 2001,13.6,,,1,,,,,,,
+Falco naumanni,Bruderer & Boldt 2001,11.3,,,12,,60,0.151,1,0.65,1,0.0611
+Falco tinnunculus,Lund,10.1,,0.2,1,120,105,0.203,7,0.73,5,0.0708
+Falco vespertinus,Bruderer & Boldt 2001,12.8,,,4,,11,0.165,1,0.72,1,0.0728
+Falco subbuteo,Bruderer & Boldt 2001,11.3,,,20,,14,0.238,6,0.74,6,0.0667
+Falco eleonorae,Bruderer & Boldt 2001,12.8,,,2,,22,0.387,2,0.95,2,0.1041
+Falco peregrinus,Bruderer & Boldt 2001,12.1,,,13,,51,0.789,20,1.02,19,0.1257
+Lullula arborea,Bruderer & Boldt 2001,9.8,,,1,,962,0.027,1,0.29,1,0.0164
+Alauda arvensis,Lund,15.1,2.1,-0.4,15,2880,393,0.039,5,0.35,5,0.0207
+Alauda arvensis,Bruderer & Boldt 2001,12.7,,,20,,,,,,,
+Riparia riparia,Lund,14.3,,0.6,1,140,250,0.015,4,0.27,4,0.0096
+Riparia riparia,Bruderer & Boldt 2001,11.3,,,9,,,,,,,
+Hirundo rupestris,Bruderer & Boldt 2001,9.9,,,1,,10,0.019,3,0.32,2,0.0116
+Hirundo rustica,Lund,10.0,2.0,-0.4,2,700,2343,0.016,6,0.32,6,0.0136
+Hirundo rustica,Bruderer & Boldt 2001,11.3,,,108,,,,,,,
+Delichon urbica,Lund,9.7,0.5,-0.1,2,390,256,0.015,3,0.29,3,0.0104
+Delichon urbica,Bruderer & Boldt 2001,11.0,,,76,,,,,,,
+Anthus trivialis,Lund,12.7,2.2,0.2,4,1170,438,0.022,2,0.27,2,0.0126
+Anthus trivialis,Bruderer & Boldt 2001,12.0,,,4,,,,,,,
+Anthus pratensis,Bruderer & Boldt 2001,10.5,,,6,,232,0.018,4,0.26,4,0.0123
+Motacilla flava,Bruderer & Boldt 2001,12.7,,,7,,164,0.018,2,0.26,1,0.0103
+Motacilla alba,Lund,14.1,1.9,-0.3,5,610,101,0.021,8,0.26,8,0.0119
+Motacilla alba,Bruderer & Boldt 2001,13.0,,,13,,,,,,,
+Prunella modularis,Bruderer & Boldt 2001,12.2,,,1,,541,0.02,14,0.21,14,0.009
+Oenanthe oenanthe,Bruderer & Boldt 2001,12.8,,,1,,73,0.023,6,0.28,6,0.0143
+Turdus pilaris,Lund,13.0,2.9,0.2,15,6970,76,0.105,7,0.42,7,0.0299
+Turdus pilaris,Bruderer & Boldt 2001,12.4,,,6,,,,,,,
+Turdus philomelos,Lund,11.0,2.1,0.4,6,2490,290,0.068,21,0.36,21,0.0218
+Turdus philomelos,Bruderer & Boldt 2001,11.7,,,8,,,,,,,
+Turdus iliacus,Lund,13.8,1.8,0.3,6,1450,317,0.061,35,0.36,35,0.0223
+Turdus viscivorus,Lund,11.9,3.3,-0.4,3,600,21,0.114,2,0.44,2,0.0333
+Turdus viscivorus,Bruderer & Boldt 2001,12.4,,,2,,,,,,,
+Parus ater,Lund,10.6,2.3,0.1,2,160,51,0.009,1,0.18,1,0.0073
+Parus major,Bruderer & Boldt 2001,13.6,,,1,,63,0.019,13,0.23,13,0.0109
+Garrulus glandarius,Lund,6.7,1.0,0.2,2,310,60,0.162,5,0.54,5,0.0644
+Garrulus glandarius,Bruderer & Boldt 2001,12.9,,,2,,,,,,,
+Nucifraga caryocatactes,Lund,13.4,2.8,-0.1,2,370,72,0.173,2,0.58,2,0.0584
+Corvus monedula,Lund,12.5,2.6,0.0,13,3260,202,0.245,5,0.65,3,0.0684
+Corvus monedula,Bruderer & Boldt 2001,14.7,,,3,,,,,,,
+Corvus frugilegus,Lund,11.5,1.2,0.1,16,4870,79,0.488,3,0.93,2,0.138
+Corvus frugilegus,Bruderer & Boldt 2001,13.0,,,8,,,,,,,
+Corvus corone,Lund,13.5,2.6,0.0,5,1260,147,0.566,6,0.91,5,0.1378
+Corvus corax,Lund,14.3,0.9,-0.1,5,1325,10,1.149,2,1.21,1,0.2472
+Sturnus vulgaris,Lund,16.2,4.3,-0.5,4,1360,2875,0.083,17,0.38,14,0.0244
+Sturnus vulgaris,Bruderer & Boldt 2001,12.4,,,9,,,,,,,
+Fringilla coelebs,Lund,12.8,1.9,0.2,23,8410,169,0.022,18,0.26,18,0.0132
+Fringilla coelebs,Bruderer & Boldt 2001,12.8,,,52,,,,,,,
+Fringilla montifringilla,Lund,15.0,2.9,-0.9,4,1110,63,0.024,13,0.27,13,0.0126
+Fringilla montifringilla,Bruderer & Boldt 2001,11.6,,,2,,,,,,,
+Carduelis chloris,Bruderer & Boldt 2001,12.2,,,1,,25,0.028,6,0.25,6,0.0123
+Carduelis carduelis,Bruderer & Boldt 2001,12.8,,,3,,53,0.016,3,0.24,3,0.0093
+Carduelis spinus,Lund,14.5,1.6,-0.3,60,20150,59,0.014,9,0.21,9,0.0076
+Carduelis spinus,Bruderer & Boldt 2001,12.4,,,2,,,,,,,
+Carduelis cannabina,Lund,14.8,4.5,-0.2,2,800,53,0.015,2,0.24,2,0.0095
+Pyrrhula pyrrhula,Lund,13.4,,0.9,1,300,39,0.022,5,0.27,5,0.0136
+Pernis apivorus,Lund,12.5,2.3,-0.3,13,1860,28,0.778,10,1.26,10,0.2471
+Pernis apivorus,Bruderer & Boldt 2001,10.1,,,16,,,,,,,
+Milvus migrans,Bruderer & Boldt 2001,11.7,,,7,,33,0.815,2,1.52,1,0.2805
+Milvus milvus,Lund,12.0,0.3,-0.5,2,400,17,1.012,3,1.66,3,0.3248
+Haliaeetus albicilla,Lund,13.6,0.9,-0.2,2,200,34,4.967,4,2.18,4,0.8824
+Neophron percnopterus,Bruderer & Boldt 2001,12.6,,,3,,11,2.062,2,1.65,1,0.3555
+Circus aeruginosus,Lund,11.2,1.6,-0.5,2,200,56,0.653,11,1.16,11,0.204
+Circus aeruginosus,Bruderer & Boldt 2001,10.1,,,22,,,,,,,
+Circus cyaneus,Lund,9.1,0.7,-0.2,2,180,363,0.433,3,1.1,3,0.1568
+Circus macrourus,Bruderer & Boldt 2001,9.6,,,3,,23,0.42,2,1.09,2,0.1483
+Circus pygargus,Bruderer & Boldt 2001,8.4,,,1,,22,0.291,3,1.09,3,0.135
+Accipiter nisus,Lund,11.3,1.9,-0.1,12,3040,361,0.277,46,0.67,43,0.0768
+Accipiter nisus,Bruderer & Boldt 2001,10.0,,,64,,,,,,,
+Accipiter brevipes,Bruderer & Boldt 2001,11.1,,,57,,10,0.195,1,0.7,1,0.0739
+Buteo buteo,Lund,11.6,2.7,-0.1,10,4200,491,0.885,15,1.24,14,0.2689
+Buteo buteo,Bruderer & Boldt 2001,13.3,,,13,,,,,,,
+Buteo lagopus,Lund,10.5,0.0,-0.2,2,1120,279,0.943,8,1.35,7,0.3324
+Aquila pomarina,Bruderer & Boldt 2001,11.7,,,2,,38,1.391,1,1.47,1,0.5153
+Aquila nipalensis,Bruderer & Boldt 2001,7.7,,,1,,1,2.9,1,2.03,1,0.4853
+Aquila chrysaetos,Lund,11.9,,-0.5,1,40,61,4.069,13,2.03,11,0.597
+Hieraaetus pennatus,Bruderer & Boldt 2001,11.3,,,2,,24,0.828,1,1.11,1,0.2004
+Pandion haliaetus,Lund,13.3,2.7,0.0,5,1030,49,1.578,23,1.6,22,0.3201
+Pandion haliaetus,Bruderer & Boldt 2001,11.4,,,10,,,,,,,
+Merops apiaster,Bruderer & Boldt 2001,12.2,,,28,,384,0.057,1,0.47,1,0.0273
