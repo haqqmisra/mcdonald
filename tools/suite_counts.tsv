@@ -55,10 +55,11 @@
 # folder it cannot remove (+3), and its tooltip check (+1); arthur job 85349 on the branch's code, 994 PASS and 1 SKIP.
 # test_gui 995 (main, 2026-12-07): drive_sharing's long sender's name, the shared file's card no wider than the column (+1).
 # test_gui 996 (main, 2026-12-07): the shared file's objects a line for each conclusion (+1).
+# test_batch 98 (rel-0.6.3, 2026-12-08, WS9): +1 with no cap no object is said to be listed, in the run's words or its case file; merlin 90403 98 PASS on the fix, 90411 FAILs that check on main's code (a whole tree: the suite puts its own src first).
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
-test_batch	97	0
+test_batch	98	0
 test_beat	77	0
 test_breaks	23	0
 test_camera	180	0

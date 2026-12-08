@@ -780,6 +780,19 @@ def test_the_rule_of_version_2(td):
           and r.get("followed_frames", 0) >= 60 and wins["join"] is True and len(on) == 1,
           "a spot that turns, which Find sees as two rows of fewer than 40 frames each, is one object of the rule, found in "
           "two pieces and followed through the turn", f"exit {rc}; {[(x.get('object'), x.get('found_pieces'), x.get('followed_frames')) for x in d['rows']]}")
+    # WS9: with no cap (the default, MOST = None) nothing is past the cap. `objs[None:]` once listed every object as well
+    # as measuring it: the run said "the first N are measured, N listed" and the case file "The first None were measured
+    # and N more are listed" (0.6.0 to 0.6.2).
+    import re
+    import zipfile
+    rec = json.loads((two / "turning" / "turning_batch.json").read_text(encoding="utf-8"))
+    shared = two / "turning" / ((rec.get("case_file") or {}).get("file") or "-")
+    words = zipfile.ZipFile(shared).read("share.json").decode("utf-8") if shared.is_file() else ""
+    check(rc == 0 and shared.is_file() and "first None" not in words and "more are listed" not in words
+          and not re.search(r"the first \d+ are measured", out + err),
+          "with no cap every object is measured and none is said to be listed: the run and the case file",
+          f"{shared.name if shared.is_file() else 'no case file'}; {'first None' in words}; "
+          f"{re.findall(r'the first [0-9]+ are measured[^;]*', out + err)}")
     plan = json.loads((two / batch.PLAN).read_text(encoding="utf-8"))
     rc2, out2, err2 = mcdonald("--out", two, "--most", "3", "--status", td=td)
     capped = json.loads((two / batch.PLAN).read_text(encoding="utf-8"))["options"]["most"]

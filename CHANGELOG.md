@@ -3,7 +3,16 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## Unreleased
+## 0.6.3 (2026-12-08)
+
+### A run with no cap no longer says objects are "listed" (WS9, 2026-12-08)
+
+Since 0.6.0, `mcdonald batch` measures every object it finds unless `--most` sets a cap. With no cap, the step that
+picks the objects still measured every object. It also put each one on the list of those past the cap. No number moved,
+but the words were wrong. Each run said "the first N are measured, N listed". Each case file it made said "The first
+None were measured and N more are listed". All 111 case files of the catalog's run of 2026-12-04 carry that
+sentence. Now nothing is listed unless a cap is given. test_batch checks the run's words and the case file (on 0.6.2
+the check fails).
 
 ### A shared file's card stays inside the window's right column (2026-12-07)
 

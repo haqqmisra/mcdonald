@@ -1087,7 +1087,8 @@ def _unit(out, u, opt, folder, state, say, progress, stop):
     rec["find_failed"] = [dict(window=k, error=v["error"]) for k, v in read.items() if v.get("error")]
     kept, refused = long_lived(windows)
     objs = ordered(merged(kept))
-    taken, listed = objs[:opt["most"]], objs[opt["most"]:]
+    most = opt["most"]                                       # None (the default, or --most all): every object measured, none listed
+    taken, listed = (objs, []) if most is None else (objs[:most], objs[most:])
     counts = {k: sum(k in p["why"] for p in refused) for k in ("brief", "edge", "tape")}
     counts["brief_spots"] = sum(p["why"] == ["brief"] for p in refused)     # spots in all but how long they were seen: a short transit is one
     counts["brief_longest"] = max((p["seen"] for p in refused if p["why"] == ["brief"]), default=0)
