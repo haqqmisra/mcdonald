@@ -67,7 +67,8 @@ def test_the_added_species():
     check(all(row["airspeed_m_s"] > 0 and row["span_m"] > 0 and row["beat_hz"] > 0 and row["beat_sea_level_hz"] > 0
               and row["flight"] in ("continuous", "bursts") and row["airspeed_source"] in ("BB", "P90", "P96", "A")
               for row in added), "every added row has a speed, a span, a beat, a kind of flight and a source")
-    check(rows[:86] == [dict(row, airspeed_source="A") for row in table], "the table's own 86 rows come through unchanged")
+    check(rows[:86] == [dict(row, airspeed_source="A", flap_glide="", bb_status="") for row in table],
+          "the table's own 86 rows come through unchanged")
     by = {row["species"]: row for row in added}
 
     def ratio(name):
@@ -87,6 +88,29 @@ def test_the_added_species():
     check(by["Rissa tridactyla"]["airspeed_m_s"] == 13.1 and by["Rissa tridactyla"]["span_m"] == 0.96
           and by["Rissa tridactyla"]["airspeed_source"] == "A",
           "Alerstam's airspeed and span where it lists the species (kittiwake 13.1 m/s, 0.96 m)")
+    # and where it lists them under older names: Egretta alba and Hirundo rupestris
+    egret, martin = by["Casmerodius albus"], by["Ptyonoprogne rupestris"]
+    check((egret["airspeed_m_s"], egret["span_m"], martin["airspeed_m_s"], martin["span_m"]) == (10.2, 1.44, 9.9, 0.32)
+          and egret["airspeed_source"] == martin["airspeed_source"] == "A",
+          "and under its older names (great egret 10.2 m/s and 1.44 m, crag martin 9.9 m/s and 0.32 m)")
+    # the two letters: Pennycuick 1990's flap-gliding A to F on his 1990 rows only, Bruderer & Boldt's M/m/R/? on theirs
+    p90 = [row for row in added if row["beat_source"] == "P90"]
+    bb = [row for row in added if row["beat_source"] == "B"]
+    check(all(row["flap_glide"] in "ABCDEF" and row["flap_glide"] for row in p90)
+          and not any(row["flap_glide"] for row in added if row["beat_source"] != "P90")
+          and by["Pelecanus occidentalis"]["flap_glide"] == "F" and by["Rissa tridactyla"]["flap_glide"] == "A",
+          "Pennycuick's flap-gliding letter on each of his 1990 rows and no other (brown pelican F, kittiwake A)")
+    status = [row["bb_status"] for row in bb]
+    check(all(status) and not any(row["bb_status"] for row in added if row["beat_source"] != "B")
+          and (status.count("M"), status.count("R"), status.count("?")) == (1, 8, 5)
+          and by["Ptyonoprogne rupestris"]["bb_status"] == "M",
+          "Bruderer & Boldt's letter on each of theirs: only the crag martin, the one Alerstam lists, is M; 8 R, 5 ?",
+          f"{status.count('M')} M, {status.count('R')} R, {status.count('?')} ?")
+    ef = perbeat.spans_per_beat([row for row in p90 if row["flap_glide"] in "EF"])
+    ab = perbeat.spans_per_beat([row for row in p90 if row["flap_glide"] in "AB"])
+    check(len(ef) == 9 and near(np.median(ef), 2.03, 0.005) and near(np.median(ab), 2.77, 0.005),
+          "the 9 birds Pennycuick saw flap-gliding most (E, F) read lower: 2.03, against 2.77 for A and B",
+          f"{len(ef)}, {np.median(ef):.3f}, {np.median(ab):.3f}")
     a, b = np.median(perbeat.spans_per_beat(rows)), np.median(perbeat.spans_per_beat(perbeat.joined(pennycuick=False)))
     check(near(a, 3.21, 0.005) and near(b, 3.30, 0.005),
           "joined, the median is 3.21; without Pennycuick's 1990 and 1996 birds, 3.30", f"{a:.3f}, {b:.3f}")

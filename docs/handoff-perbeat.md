@@ -22,7 +22,7 @@ asks whether it also moves like one. In `IDEAS.md` it is row B19.
   the sources.
 - **`src/mcdonald/perbeat.py`**: `species` and `spans_per_beat` (the table and its ratio), `widths_per_beat` (the
   ratio in a video), and `read_through_a_camera` and `band` (what a bird would read through a camera).
-- **`tests/test_perbeat.py`**: 31 checks, each against an answer known beforehand. It needs no video.
+- **`tests/test_perbeat.py`**: 43 checks, each against an answer known beforehand. It needs no video.
 
 No stage calls the module yet, and no report prints the ratio. That is on purpose: the reference came first.
 
@@ -72,9 +72,13 @@ ratio does no better than widths a second alone. Its use is as a check that a be
 
    *Joined (2026-12-08), by the table's own rules.* `src/mcdonald/bird_beat_table_added.csv` holds the 49 species the
    table did not, and `perbeat.joined()` reads both: 135 species. Of the note's species, 62 were already in the table
-   and kept its rows, and 2 were subspecies of one it holds. 16 are Bruderer birds that Alerstam does not list (it
-   holds only birds in continuous flapping flight), so their airspeeds and spans are Bruderer & Boldt's. 33 are
-   Pennycuick's 1990 and 1996 birds, mostly seabirds and herons. Re-read from Protocol S1's text, all 86 of the table's
+   and kept its rows, and 2 were subspecies of one it holds. 16 are Bruderer birds. Alerstam lists one of them, the
+   crag martin, under an older name (*Hirundo rupestris*), and its row takes Alerstam's numbers. Alerstam leaves out
+   the other 15, because it took only Bruderer & Boldt's birds in migratory flight (their letter M). So these 15 rows
+   take their airspeeds and spans from Bruderer & Boldt, and the file's `bb_status` column gives each row's letter.
+   33 are Pennycuick's 1990 and 1996 birds, mostly seabirds and herons. Alerstam lists 3 of them, the great egret under
+   an older name (*Egretta alba*), and those rows take its numbers too. The file's `flap_glide` column gives Pennycuick's
+   letter for how often each 1990 bird flap-glides. Re-read from Protocol S1's text, all 86 of the table's
    airspeeds, spans, masses and track counts agree with Alerstam.
 
    | Reference | Species | Median spans a wingbeat | 5 % to 95 % |
@@ -83,7 +87,9 @@ ratio does no better than widths a second alone. Its use is as a check that a be
    | Joined | 135 | 3.21 | 2.04 to 4.86 |
    | Joined, without Pennycuick 1990 and 1996 | 102 | 3.30 | 2.31 to 4.91 |
 
-   Pennycuick's birds read lower: a median of 2.71 for his 27 added 1990 species and 2.48 for the 6 from 1996. Joined,
+   Pennycuick's birds read lower: a median of 2.67 for his 27 added 1990 species and 2.48 for the 6 from 1996. Much of
+   that is flap-gliding. The 9 birds he saw flap-gliding most (letters E and F) read 2.03, against 2.77 for those he
+   saw flap-gliding least (A and B). Joined,
    birds that flap without pause read 3.11 and birds that flap in bursts 3.48, where the table alone gave 3.27 and
    3.28. The still camera's band hardly moves: its 5th percentile, looking 10° to 50° from level, goes from 1.40 to 1.31
    (1.41 without Pennycuick). Which reference a report uses is open. The Bruderer rows still need a person's check.

@@ -18,7 +18,8 @@ This module measures nothing in a video yet and no stage calls it. It holds the 
 that a row in a report can be built on something tested. docs/handoff-perbeat.md says what is open.
 
 Sources: Alerstam et al. 2007, PLoS Biol. 5, e197 (airspeeds, spans); Bruderer et al. 2010, Ibis 152, 272-291, and
-Pennycuick 2001, J. Exp. Biol. 204, 3283-3294 (wingbeats); Taylor, Nudds & Thomas 2003, Nature 425, 707-711; Nudds,
+Pennycuick 2001, J. Exp. Biol. 204, 3283-3294 (wingbeats); for the added species, also Bruderer & Boldt 2001, Ibis 143,
+178-204, Pennycuick 1990, J. Exp. Biol. 150, 171-185, and Pennycuick 1996, J. Exp. Biol. 199, 1613-1618; Taylor, Nudds & Thomas 2003, Nature 425, 707-711; Nudds,
 Taylor & Thomas 2004, Proc. R. Soc. B 271, 2071-2076.
 """
 import csv
@@ -48,8 +49,11 @@ def joined(pennycuick=True):
     The added rows follow the table's rules. Each row says where its airspeed came from (`airspeed_source`: A for
     Alerstam et al. 2007, as in the table, or BB, P90 or P96 where Alerstam does not list the species). Pennycuick's
     1990 and 1996 birds read lower than the rest, so `pennycuick=False` leaves out the rows whose wingbeat is from them.
+    Two letters come as printed, blank where a source gives none: `flap_glide`, Pennycuick 1990's A to F for how often
+    the bird flap-glides, and `bb_status`, Bruderer & Boldt 2001's M, m, R or ? for a migrant in migratory flight, a
+    migrant not migrating, a resident, or not known.
     """
-    rows = [dict(row, airspeed_source="A") for row in species()] + species(ADDED)
+    rows = [dict(row, airspeed_source="A", flap_glide="", bb_status="") for row in species()] + species(ADDED)
     if not pennycuick:
         rows = [row for row in rows if row["beat_source"] not in ("P90", "P96")]
     return rows
