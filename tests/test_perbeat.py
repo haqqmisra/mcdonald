@@ -42,6 +42,12 @@ def test_the_table():
     check(len({row["species"] for row in rows}) == len(rows), "no species twice")
     check(all(row["airspeed_m_s"] > 0 and row["span_m"] > 0 and 0 < row["beat_sea_level_hz"] <= row["beat_hz"] * 1.001
               for row in rows), "every row has an airspeed, a span and a beat, the sea-level beat no higher than the observed")
+    buzzard = {row["species"]: row for row in rows}["Buteo buteo"]
+    check((buzzard["beat_hz"], buzzard["beat_sea_level_hz"], buzzard["beat_source"]) == (3.5, 3.4, "B")
+          and [row["beat_source"] for row in rows].count("P") == 3,
+          "Bruderer's rows for a subspecies count with the species: the buzzard beats at 3.5 Hz (3.4 at sea level), "
+          "the median of his three rows, and 3 species are left with Pennycuick 2001's beat",
+          f"{buzzard['beat_hz']}, {buzzard['beat_sea_level_hz']}, {buzzard['beat_source']}")
     a = perbeat.spans_per_beat(rows)
     scatter = float(np.log10(a).std(ddof=1))
     check(near(np.median(a), 3.28, 0.005), "the median is 3.28 wingspans a wingbeat", f"{np.median(a):.3f}")

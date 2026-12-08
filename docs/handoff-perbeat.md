@@ -18,11 +18,13 @@ asks whether it also moves like one. In `IDEAS.md` it is row B19.
 ## What the branch holds
 
 - **`src/mcdonald/bird_beat_table.csv`**: the 86 species. Airspeeds and wingspans are from Alerstam et al. (2007).
-  Wingbeats are from Bruderer et al. (2010), and from Pennycuick (2001) for four species. The file's first lines give
-  the sources.
+  Wingbeats are from Bruderer et al. (2010), and from Pennycuick (2001) for three species. The file's first lines give
+  the sources. Bruderer's rows for a subspecies count with their species. So the common buzzard takes the median of
+  his three rows, 3.5 Hz (3.4 at sea level). Until 2026-12-08 its row took Pennycuick's 3.63 Hz, because the join
+  looked for the species' name alone. The buzzard's ratio went from 2.79 to 2.98, and no median or range here moved.
 - **`src/mcdonald/perbeat.py`**: `species` and `spans_per_beat` (the table and its ratio), `widths_per_beat` (the
   ratio in a video), and `read_through_a_camera` and `band` (what a bird would read through a camera).
-- **`tests/test_perbeat.py`**: 43 checks, each against an answer known beforehand. It needs no video.
+- **`tests/test_perbeat.py`**: 44 checks, each against an answer known beforehand. It needs no video.
 
 No stage calls the module yet, and no report prints the ratio. That is on purpose: the reference came first.
 
