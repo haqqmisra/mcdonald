@@ -3,7 +3,9 @@
 The per-beat reference is in `src/mcdonald/bird_beat_table.csv` (86 species) and `bird_beat_table_added.csv` (49
 species added by the same rules). This folder keeps the scripts and transcriptions behind the added species, and the
 PR169 note's 129 rows, one per species and study. `tests/test_perbeat_rows.py` checks that they still give back what
-the package ships. The scripts that built the 86 species are to join them here.
+the package ships. It also guards against the two slips the review of pull request #2 found: a pair of names that may
+be one bird fails until a person records it there as one bird or two, and each number in the added file's header must
+be what its rows give. The scripts that built the 86 species are to join them here.
 
 Celia Blanco built these for the PR169 note (December 2026) and the join of pull request #2, with an AI coding agent
 (Claude Code).
