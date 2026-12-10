@@ -8,25 +8,31 @@
 #     P90 Pennycuick 1990, J. Exp. Biol. 150, 171-185, Table 3: observed airspeed, not reduced to sea level (air density
 #         1.19-1.23 there, so under 1 % in the ratio); tracks is the number of airspeed observations.
 #     P96 Pennycuick 1996, J. Exp. Biol. 199, 1613-1618, Table 2: airspeed from Pennycuick 1982; no count given.
+#         The giant petrel row is printed as "Macronectes giganteus/M. halli", the two species pooled; it is named
+#         here for the first.
 #   beat_hz, beat_sea_level_hz: the median of a species' rows in Bruderer et al. 2010, Ibis 152, 272-291 (beat_source B),
 #     or Pennycuick 1990 / 1996 (P90 / P96; observed, standing in both columns as for Pennycuick 2001 in that table).
 #   flight: continuous or bursts in Bruderer's sense (his Tables 1 and 2). Pennycuick's tree swallow (a passerine) and
 #     northern flicker (it bounds) are bursts; his other species are continuous.
 #   flap_glide: Pennycuick 1990 Table 3's letter, A to F, for how often the bird was seen flap-gliding (A never or
-#     seldom, F most of the time); blank for other sources. Eight of the nine E and F birds are "continuous" here, and
-#     they read low: median ratio 2.03, against 2.77 for his A and B birds. A reference can leave them out by it.
+#     seldom, F most of the time). Blank means no letter was printed, not that the bird does not glide: only the 1990
+#     paper prints one. Eight of the nine E and F birds are "continuous" here, and they read low: median ratio 2.03,
+#     against 2.77 for his A and B birds. A reference can leave them out by it, but it would still hold the 1996
+#     paper's two albatrosses and giant petrel, which have no letter and read as low, 2.00 to 2.44.
 #   bb_status: Bruderer & Boldt 2001 Table 3's letter, as printed: M migrant in migratory flight, m migrant not
 #     migrating, R resident, ? not known. Protocol S1 took only the M rows, which is why it leaves out the other 15.
 # Ardea occidentalis (great white heron) and Ardea herodias (great blue heron) stay two rows, as Pennycuick prints
 # them, with their own spans and wingbeats; current lists mostly treat the first as a white form of the second, and a
-# reference that wants one row for them can merge the two.
+# reference that wants one row for them can merge the two. Two birds that Bruderer names as species stay rows of their
+# own, though some lists count them, or once counted them, as subspecies of birds in bird_beat_table.csv: Falco
+# pelegrinoides (of Falco peregrinus) and Larus cachinnans (of Larus argentatus).
 # Pennycuick's birds read lower than the others (median 2.67 for his 1990 birds in this file, 2.48 for 1996), so
 # report a reference with and without them.
 # Status: Pennycuick and Alerstam values were read from the PDFs' text layer, and the Pennycuick ones twice, separately.
 # The Bruderer values were read from page images by software (Claude); a person has spot-checked some of them against
 # print and found no error, but they need a full check by a person before any one row is relied on. A second reading
 # (also by software, Jacob Haqq-Misra, 2026-12-08) agrees with every Bruderer et al. 2010 wingbeat, every Bruderer &
-# Boldt 2001 row and every Pennycuick 1990 airspeed; the Pennycuick 1996 rows have no second reading yet.
+# Boldt 2001 row and both letters, and every Pennycuick 1990 and 1996 row: all 135 rows agree with print.
 species,airspeed_m_s,span_m,mass_kg,wing_area_m2,tracks,beat_hz,beat_sea_level_hz,flight,beat_source,airspeed_source,flap_glide,bb_status
 Falco concolor,15.20,0.975,0.250,0.1196,5,4.5,4.4,continuous,B,BB,,?
 Falco biarmicus,11.10,1.025,0.700,0.1418,3,4.4,4.2,continuous,B,BB,,R

@@ -24,6 +24,9 @@ asks whether it also moves like one. In `IDEAS.md` it is row B19.
   looked for the species' name alone. The buzzard's ratio went from 2.79 to 2.98, and no median or range here moved.
 - **`src/mcdonald/perbeat.py`**: `species` and `spans_per_beat` (the table and its ratio), `widths_per_beat` (the
   ratio in a video), and `read_through_a_camera` and `band` (what a bird would read through a camera).
+- **`tools/perbeat_rows/`**: how the rows were built. `join_tables.py` builds the 49 added species from the
+  transcribed tables and Protocol S1, and checks them against `bird_beat_table_added.csv`. `data.py` and
+  `reference_by_study.csv` hold the PR169 note's 129 rows, one per species and study. Its README says what each file is.
 - **`tests/test_perbeat.py`**: 44 checks, each against an answer known beforehand. It needs no video.
 
 No stage calls the module yet, and no report prints the ratio. That is on purpose: the reference came first.
@@ -95,6 +98,17 @@ ratio does no better than widths a second alone. Its use is as a check that a be
    birds that flap without pause read 3.11 and birds that flap in bursts 3.48, where the table alone gave 3.27 and
    3.28. The still camera's band hardly moves: its 5th percentile, looking 10° to 50° from level, goes from 1.40 to 1.31
    (1.41 without Pennycuick). Which reference a report uses is open. The Bruderer rows still need a person's check.
+
+   Two questions stand before the joined table can be the default (from the review of pull request #2):
+
+   - **Does the reference depend on size?** The ratio falls with wingspan in the 86 species too: in the logarithm, a
+     slope of -0.16 against the logarithm of the span (p < 0.0001). Pennycuick's birds are larger, but at equal span
+     they still read 12 % to 17 % lower, depending on how the size trend is fitted. Part of that is flap-gliding (the
+     `flap_glide` column). A reference may need to be read at the object's size, which a still camera does not
+     give without a range.
+   - **Do the two kinds of flight differ?** Joined, birds that flap in bursts read 3.48 and birds that flap without
+     pause 3.11. The bursts median moved from 3.28 on four added species. Without Pennycuick's birds a rank test
+     (Mann-Whitney) gives p = 0.054, and on the 86 species alone p = 0.07, so it is not yet a difference to rely on.
 2. **Known birds on still cameras.** Hold the band to more flyers filmed by cameras that stand still, with each
    camera's viewing angle in the band.
 3. **The row in a report.** A row beside the beat, for a still camera and a resolved object only: the widths per
