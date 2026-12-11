@@ -23,11 +23,14 @@ asks whether it also moves like one. In `IDEAS.md` it is row B19.
   his three rows, 3.5 Hz (3.4 at sea level). Until 2026-12-08 its row took Pennycuick's 3.63 Hz, because the join
   looked for the species' name alone. The buzzard's ratio went from 2.79 to 2.98, and no median or range here moved.
 - **`src/mcdonald/perbeat.py`**: `species` and `spans_per_beat` (the table and its ratio), `widths_per_beat` (the
-  ratio in a video), and `read_through_a_camera` and `band` (what a bird would read through a camera).
+  ratio in a video), `read_through_a_camera` and `band` (what a bird would read through a camera), and `limits` (the
+  band's two ends for the one-sided test, issue #4). `SMEAR` and `smeared` hold a bolometer's fading tail.
+- **`tools/perbeat_smear.py`**: measures the `SMEAR` table through `aspect.gauss_fit`, on drawn rods that trail a
+  fading tail, and draws the cross behind the note in `limits`.
 - **`tools/perbeat_rows/`**: how the rows were built. `join_tables.py` builds the 49 added species from the
   transcribed tables and Protocol S1, and checks them against `bird_beat_table_added.csv`. `data.py` and
   `reference_by_study.csv` hold the PR169 note's 129 rows, one per species and study. Its README says what each file is.
-- **`tests/test_perbeat.py`**: 44 checks, each against an answer known beforehand. It needs no video.
+- **`tests/test_perbeat.py`**: 65 checks, each against an answer known beforehand. It needs no video.
 
 No stage calls the module yet, and no report prints the ratio. That is on purpose: the reference came first.
 
@@ -113,11 +116,25 @@ ratio does no better than widths a second alone. Its use is as a check that a be
    camera's viewing angle in the band.
 3. **The row in a report.** A row beside the beat, for a still camera and a resolved object only: the widths per
    beat, and the band it is held to. It says "can't tell" everywhere else.
+
+   *Agreed on issue #4 (2026-12-10), and the band's part done.* Only the top can rule a bird out, so it takes the
+   least a camera may show of a bird, the body, and the bottom keeps the span: `limits`, with `span_shown` from 0 to
+   1 in `read_through_a_camera`. A camera earns one share for both ends only where labelled birds on that kind of
+   camera show what it reads. The wind is the band's to set, like the elevation: with wind up to the bird's own
+   airspeed, 5 % of birds read above the body's 99 % point drawn with half (5.2 % here). The detector's smear is
+   `tau`, a tail that fades behind the object, measured for each camera (the Boson's is about 7.6 ms, `IDEAS.md`
+   F20). It matters most where the top is set, by small fast birds: 7.6 ms lowers the body's 95 % point from 13.9 to
+   10.3, so `tau` must be the camera's own and is 0 unless given. Still for the row: "at least" where the width is no
+   wider than the blur, and both readings or "can't tell" where the beat may be half the wingbeat or twice it. A beat
+   read at half puts 37 % of birds above the body's 99 % point. Open: a drawn cross whose span shows about as long as
+   its body fits rounder than the body alone (0.61 to 0.86 of its width, under a blur of 0.5 to 2 px), so the body
+   is not the least every fit can read; and labelled birds moving two pixels a frame or more, where the top matters.
 4. **The one-sided test from an aircraft.** The band above assumes the aircraft's speed is known and the camera does
    not follow the object. Hold it to a video where the aircraft's speed is known before any report uses it.
 5. **Wingbeat or its double.** Whether the ratio, over many objects, can tell a wingbeat from twice the wingbeat.
 6. **What the simulation leaves out.** The video's blur, a bird that climbs or dives, a bird that glides between
-   bursts, and an infrared camera that sees the warm body more than the wings.
+   bursts, and an infrared camera that sees the warm body more than the wings. (The smear and the body are now
+   `tau` and `span_shown`; the blur stays out of the band and makes a reading "at least".)
 
 ## Working on the branch
 

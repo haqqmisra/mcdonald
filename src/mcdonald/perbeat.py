@@ -31,6 +31,12 @@ TABLE = Path(__file__).with_name("bird_beat_table.csv")
 ADDED = Path(__file__).with_name("bird_beat_table_added.csv")
 PERCENTILES = (0.1, 1, 5, 16, 50, 84, 95, 99, 99.9)
 NUMBERS = ("airspeed_m_s", "span_m", "mass_kg", "beat_hz", "beat_sea_level_hz")
+# What a fitted width reads of a rod that trails a fading tail, over the rod's alone: (tail scale / rod length, G).
+# Measured by tools/perbeat_smear.py through aspect.gauss_fit, the fit the flyer widths come from. Past 2 it goes on
+# along the last step's slope, which is a little under the drawn one, so a long tail reads a little short and the
+# ratio a little high: the side that keeps a bird a bird.
+SMEAR = ((0.0, 1.0), (0.1, 1.0166), (0.2, 1.0659), (0.3, 1.1357), (0.5, 1.3029), (0.75, 1.5584), (1.0, 1.8227),
+         (1.5, 2.3985), (2.0, 3.0226))
 
 
 def species(path=TABLE):
@@ -81,8 +87,23 @@ def widths_per_beat(rate, width, beat):
     return float(rate) / (float(width) * float(beat))
 
 
+def smeared(length, smear):
+    """The length a fitted width reads of a rod of `length` that trails a fading tail of scale `smear` (the speed in
+    the picture times the detector's time constant), in the rod's own fitted lengths times `length`: the SMEAR table.
+
+    A bolometer has no shutter, so its smear is a tail that fades behind the object, not an even blur over a frame.
+    """
+    length, smear = np.asarray(length, float), np.asarray(smear, float)
+    u_, g_ = np.array(SMEAR).T
+    slope = (g_[-1] - g_[-2]) / (u_[-1] - u_[-2])
+    u = smear / np.maximum(length, 1e-12)
+    inside = length * np.interp(np.minimum(u, u_[-1]), u_, g_)
+    beyond = length * g_[-1] + slope * (smear - u_[-1] * length)   # finite as the length goes to zero
+    return np.where(u <= u_[-1], inside, beyond)
+
+
 def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=(0.35, 0.6), stroke=(0.8, 1.0),
-                          fit=0.9, n=400_000, seed=1, sea_level=True, rows=None):
+                          fit=0.9, span_shown=1.0, tau=0.0, n=400_000, seed=1, sea_level=True, rows=None):
     """Draw `n` birds from the table and return what a camera would read for each, as a dict of arrays.
 
     The bird is two crossed rods in level flight: its span across the direction of travel, and its body along it.
@@ -95,6 +116,12 @@ def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=
     body        the body's length as a share of the span, drawn uniformly from this range.
     stroke      the share of the full span that shows, averaged over a wingbeat, drawn uniformly from this range.
     fit         what a fitted width reads of a thin object's true length (0.88 to 1.0, measured on drawn rods).
+    span_shown  the share of the span the camera shows, from 0 (the body alone) to 1 (the span, as the stroke
+                gives it): a number, or a range to draw from uniformly. A camera earns a value below 1 only where
+                labelled birds on that kind of camera show what it reads; `limits` uses both ends.
+    tau         the detector's time constant in seconds, 0 for none. The body then reads `smeared`, with a tail of
+                the speed across the line of sight times tau. The tail is taken to lie along the body, which holds
+                where the wind and the camera's own speed are small beside the bird's.
 
     Returns `r` (widths per beat as read), `species_ratio` (the drawn species' own U / (f b)), and for checks `speed`
     (across the line of sight, m/s), `width` (as read, m), `beat` (Hz) and `airspeed` (the bird's own, m/s).
@@ -123,8 +150,14 @@ def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=
     def shows(direction):                                       # the share of a rod's length that shows
         return np.sqrt(np.maximum(1 - (direction * los).sum(1) ** 2, 0))
 
-    span = b * rng.uniform(stroke[0], stroke[1], n) * shows(across)
+    lo, hi = span_shown if np.ndim(span_shown) else (span_shown, span_shown)
+    if not 0.0 <= lo <= hi <= 1.0:
+        raise ValueError("span_shown is a share from 0 to 1, or a range within it")
+    shown = rng.uniform(lo, hi, n) if hi > lo else np.full(n, float(lo))
+    span = b * rng.uniform(stroke[0], stroke[1], n) * shown * shows(across)
     length = b * rng.uniform(body[0], body[1], n) * shows(along)
+    if tau:
+        length = smeared(length, speed * tau)
     width = fit * np.maximum(span, length)
     return dict(r=speed / (width * f), species_ratio=U / (f * b), speed=speed, width=width, beat=f, airspeed=U)
 
@@ -133,7 +166,28 @@ def band(percentiles=PERCENTILES, **how):
     """The percentiles of the widths per beat a bird would read through a camera: {percentile: value}.
 
     Keywords are `read_through_a_camera`'s. The low side moves with the elevation and the high side with the camera's
-    own speed, so a band belongs to one camera. It does not hold the video's blur, which lowers what is read.
+    own speed, so a band belongs to one camera. It does not hold the video's blur, which lowers what is read; the
+    detector's smear is `tau`. For the two ends a test uses, see `limits`.
     """
     r = read_through_a_camera(**how)["r"]
     return {p: float(v) for p, v in zip(percentiles, np.percentile(r, percentiles))}
+
+
+def limits(low=5.0, high=95.0, **how):
+    """The band's two ends for a test that rules a bird out only by reading too high: {"low": ..., "high": ...}.
+
+    Blur, smear and the wings only widen what is read, so they lower the ratio, and only the top can rule a bird out.
+    The top therefore takes the least a camera may show of a bird, the body (`span_shown=0`), and the bottom keeps the
+    span (`span_shown=1`). Pass `span_shown` to use one value for both ends, for a camera whose labelled birds show
+    what it reads. Keywords are `read_through_a_camera`'s; give the camera's elevation and the day's wind, which
+    raise the top: with wind up to the bird's own airspeed, 5 % of birds read above the top drawn with half.
+
+    What it does not cover: a beat read at half the wingbeat (or the rhythm of flapping bursts) doubles the ratio, so
+    the row must give both readings or say "can't tell" where that may be so. And a drawn cross whose span shows
+    about as long as its body fits rounder than the body alone, by 0.61 to 0.86 of its width under a camera's blur of
+    0.5 to 2 px (tools/perbeat_smear.py), so the body is not the least every fit can read.
+    """
+    if "span_shown" in how:
+        got = band((low, high), **how)
+        return {"low": got[low], "high": got[high]}
+    return {"low": band((low,), span_shown=1.0, **how)[low], "high": band((high,), span_shown=0.0, **how)[high]}
