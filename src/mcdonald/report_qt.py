@@ -28,6 +28,16 @@ object as" a choice of the other objects, Join them, Cancel -- and Join them is 
 `several.join` makes their marks one object's and sets their old folders aside, and the queue follows and measures
 it. No dialog. A group's member, and a group whose members are objects, have no such button (`several.can_join`).
 
+An object's card folds to one line (Jacob, 2026-12-11: "when there are lots of objects found, it gets to be tiring
+scrolling through such a long list ... collapse the full info boxes when many objects are found, so it is easier to
+see how many there are and find the object of interest"). A catalog file can hold 30 objects, and a card in full is
+about 600 pixels tall (PR091's 30: a column of 19,740 pixels; folded, 2,255). The line has the badge, the object's
+number in the colour its track has on the video, the label, how many frames it was followed on, and ⚠ while its track
+has not been checked by eye. The arrow at the right of an open card's caption folds it; a click on a folded card opens
+it and goes to where its track starts, as a click on an open card does. Where a video has FOLD_FROM objects or more,
+their cards come folded; a card the person opened or folded stays as they left it, and the line over the cards counts
+them and folds or unfolds them all (`QtMarker.fold_cards`).
+
 Nothing is measured or decided here. The card reads the case back from its `_case.json`
 (`report.Case.load`), the file `mcdonald run` writes, and shows what `Case.conclusion`,
 `Case.summary` and `Case.bottom_line` say; "I looked at the track sheet" is `stages.confirm_sheet`,
@@ -46,11 +56,11 @@ import re
 import threading
 from pathlib import Path
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import known_qt, stages
 from .kinematics import band_said, path_said
-from .mark_qt import ACCENT, MUTED, PRIMARY, QUIET, folding_button, heading, media_icon, muted
+from .mark_qt import ACCENT, MUTED, OBJECTS, PRIMARY, QUIET, folding_button, heading, media_icon, muted
 from .projective import trend_px
 from .report import ANGLE_NEEDED, BIRD, INDETERMINATE, SUBSONIC, SUPERSONIC, Case, _far
 
@@ -63,6 +73,9 @@ DRAWN = {"bird": "its brightness beats at the rate of a bird's wingbeat",
          "subsonic": "slower than sound, relative to the camera's aircraft",
          "supersonic": "faster than sound relative to the camera's aircraft, as two aircraft meeting head-on can be",
          "angle": "its speed across the picture is known, but not its motion toward the camera"}
+FOLD_FROM = 3               # objects in a video from which their cards come folded, a line each: three in full fill more than a screen
+WARN = "#e8a23a"            # the track not yet checked by eye: the banner's amber, as ⚠ on a folded card's line
+OPEN_MARGINS, FOLDED_MARGINS = (10, 8, 10, 10), (10, 5, 8, 5)     # a card's edges, in full and folded to its line
 # What each row of the card is, in one short sentence, for its tooltip (Jacob, 2026-11-22: a tooltip is one short
 # sentence at most). Until then the tooltip was how the number was found, or how to find it (the summary's `how`, the
 # ledger's "To find it"): sentences of 20 to 60 words, which the full report has in its Summary of variables and its
@@ -252,6 +265,56 @@ class Box(QtWidgets.QFrame):
         e.accept()
 
 
+class Elided(QtWidgets.QLabel):
+    """One line of text, cut short with … where the column is too narrow for all of it; `text` is all of it."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self._all = ""
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(24)
+        self.setText(text)
+
+    def setText(self, text):
+        self._all = text
+        self._cut()
+
+    def text(self):
+        return self._all
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._cut()
+
+    def _cut(self):
+        super().setText(self.fontMetrics().elidedText(self._all, QtCore.Qt.TextElideMode.ElideRight, max(self.width(), 24)))
+
+
+def arrow(kind, tip):
+    """A small arrow that folds or opens a card: it takes its own click, so the video stays where it is."""
+    b = QtWidgets.QToolButton()
+    b.setArrowType(kind)
+    b.setAutoRaise(True)
+    b.setToolTip(tip)
+    b.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+    return b
+
+
+def paint_badge(badge, label, size):
+    """A conclusion's label as a round badge `size` px across: its glyph, or the drawn bird or dial, on its colour."""
+    glyph, colour = LOOK.get(label, ("–", MUTED))
+    if glyph in DRAWN:
+        badge.setText("")
+        icon = size * 8 // 11
+        badge.setPixmap(media_icon(glyph, "#0b1a1c").pixmap(QtCore.QSize(icon, icon), badge.devicePixelRatioF()))
+        badge.setToolTip(DRAWN[glyph])
+    else:
+        badge.setPixmap(QtGui.QPixmap())
+        badge.setText(glyph)
+        badge.setToolTip("")
+    badge.setStyleSheet(f"border-radius: {size // 2}px; font-weight: bold; background: {colour}; color: #0b1a1c;")
+
+
 class ReportCard(QtWidgets.QFrame):
     """The report's card. `refresh` reads the case again when its file has changed; `looked` is the
     button that says the track sheet has been looked at; `full` opens the whole report as a page;
@@ -266,12 +329,58 @@ class ReportCard(QtWidgets.QFrame):
         self.setStyleSheet("QFrame#report { border: 1px solid #34343a; border-radius: 8px; }")
         self.setToolTip("click to go to the frame where its track starts")
         self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        lay = QtWidgets.QVBoxLayout(self)
-        lay.setContentsMargins(10, 8, 10, 10)
+        self.outer = outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(*OPEN_MARGINS)
+        outer.setSpacing(0)
+        self.folded, self.line = False, None
+        if thing is not None:                         # one of several objects: the card folded is this one line
+            self.line = QtWidgets.QWidget()
+            h = QtWidgets.QHBoxLayout(self.line)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(6)
+            self.line_badge = QtWidgets.QLabel()
+            self.line_badge.setFixedSize(18, 18)
+            self.line_badge.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+            self.line_name = QtWidgets.QLabel()
+            font = self.line_name.font()
+            font.setBold(True)
+            self.line_name.setFont(font)
+            self.line_name.setMinimumWidth(QtGui.QFontMetrics(font).horizontalAdvance("Object 00"))   # the labels in a column
+            self.line_name.setToolTip("its number and colour on the video")
+            self.line_said = Elided()                 # the label: cut short with … only where the column is too narrow
+            self.line_said.setStyleSheet(f"color: {MUTED};")
+            self.line_frames = QtWidgets.QLabel()     # how many frames it was followed on: the long tracks stand out
+            self.line_frames.setStyleSheet(f"color: {MUTED};")
+            self.line_frames.setToolTip("how many frames it was followed on")
+            self.line_warn = QtWidgets.QLabel("⚠")
+            self.line_warn.setStyleSheet(f"color: {WARN};")
+            self.line_warn.setToolTip("its track has not been checked by eye yet")
+            self.unfold = arrow(QtCore.Qt.ArrowType.RightArrow, "show this object's report in full")
+            self.unfold.clicked.connect(lambda _=False: self.set_folded(False, by_hand=True))
+            h.addWidget(self.line_badge)
+            h.addWidget(self.line_name)
+            h.addWidget(self.line_said, 1)
+            h.addWidget(self.line_frames)
+            h.addWidget(self.line_warn)
+            h.addWidget(self.unfold)
+            outer.addWidget(self.line)
+            self.line.hide()
+        self.body = QtWidgets.QWidget()               # the card in full
+        outer.addWidget(self.body)
+        lay = QtWidgets.QVBoxLayout(self.body)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         caption = muted("REPORT" if thing is None else f"OBJECT {thing.k}  ·  REPORT")
         caption.setStyleSheet(f"color: {MUTED}; font-size: 10px; letter-spacing: 1px;")
-        lay.addWidget(caption)
+        if thing is None:
+            lay.addWidget(caption)
+        else:                                         # ... and its caption has the arrow that folds it, at the right
+            cap = QtWidgets.QHBoxLayout()
+            cap.addWidget(caption, 1)
+            self.fold = arrow(QtCore.Qt.ArrowType.DownArrow, "fold this report to one line")
+            self.fold.clicked.connect(lambda _=False: self.set_folded(True, by_hand=True))
+            cap.addWidget(self.fold)
+            lay.addLayout(cap)
         top = QtWidgets.QHBoxLayout()
         top.setSpacing(8)
         self.badge = QtWidgets.QLabel()
@@ -505,15 +614,18 @@ class ReportCard(QtWidgets.QFrame):
 
     def _fill(self, case):
         label = case.conclusion()[0]
-        glyph, colour = LOOK.get(label, ("–", MUTED))
-        if glyph in DRAWN:
-            self.badge.setPixmap(media_icon(glyph, "#0b1a1c").pixmap(QtCore.QSize(16, 16), self.devicePixelRatioF()))
-            self.badge.setToolTip(DRAWN[glyph])
-        else:
-            self.badge.setText(glyph)
-            self.badge.setToolTip("")
-        self.badge.setStyleSheet(f"border-radius: 11px; font-weight: bold; background: {colour}; color: #0b1a1c;")
+        paint_badge(self.badge, label, 22)
         self.label.setText(label)
+        if self.line is not None:                     # the folded line: the badge, the number in its track's colour, the label
+            paint_badge(self.line_badge, label, 18)
+            k = self.thing.k
+            self.line_name.setText(f"Object {k}")
+            self.line_name.setStyleSheet(f"color: {OBJECTS[(k - 1) % len(OBJECTS)]};")
+            self.line_said.setText(label)
+            tf = (case.stages.get("track") or {}).get("fields") or {}
+            self.line_frames.setText(f"{tf['frames']} frames" if tf.get("frames") else "")
+            self.line_frames.setVisible(bool(tf.get("frames")))
+            self.line_warn.setVisible(stages.SHEET_PROVISIONAL in case.notes)
         # one short sentence under the label: the whole conclusion is the full report's (Jacob, 2026-11-23)
         self.headline.setText(case.in_short())
         self.older.setText(case.older_said() if case.older() else "")
@@ -661,8 +773,25 @@ class ReportCard(QtWidgets.QFrame):
         tf = (self.case.stages.get("track") or {}).get("fields") or {} if self.case is not None else {}
         return tf.get("first")
 
+    def set_folded(self, folded, by_hand=False):
+        """An object's card as one line, or in full. `by_hand`: the person's own choice, which the window keeps for it
+        (`QtMarker.card_folded`) over the rule that folds many (FOLD_FROM)."""
+        if self.line is None or (folded == self.folded and not by_hand):
+            return
+        self.folded = folded
+        self.line.setVisible(folded)
+        self.body.setVisible(not folded)
+        self.outer.setContentsMargins(*(FOLDED_MARGINS if folded else OPEN_MARGINS))
+        self.setToolTip("click to see its report in full, and go to where its track starts" if folded else
+                        "click to go to the frame where its track starts")
+        if by_hand:
+            self.window_.card_folded(self, folded)
+
     def mousePressEvent(self, e):
-        """A click on the card: the video goes to where its track starts, with the track drawn there."""
+        """A click on the card: the video goes to where its track starts, with the track drawn there; a folded card
+        opens too."""
+        if self.folded:
+            self.set_folded(False, by_hand=True)
         n = self.first_frame()
         if n is not None and self.window_.clip is not None:
             self.window_.show_video()

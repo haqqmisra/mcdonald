@@ -55,6 +55,8 @@
 # folder it cannot remove (+3), and its tooltip check (+1); arthur job 85349 on the branch's code, 994 PASS and 1 SKIP.
 # test_gui 995 (main, 2026-12-07): drive_sharing's long sender's name, the shared file's card no wider than the column (+1).
 # test_gui 996 (main, 2026-12-07): the shared file's objects a line for each conclusion (+1).
+# test_gui 1005 (branch gui-fold from main, 2026-12-11): many objects' report cards fold to a line each (+9); arthur run
+# 20261211-110858 on this tree, 36 suites ALL PASS, 5,912 PASS and 2 SKIP.
 suite	pass	skip
 test_aspect	10	0
 test_audio	419	0
@@ -70,7 +72,7 @@ test_edits	64	0
 test_focus	33	0
 test_golden	318	0
 test_gpu	211	1
-test_gui	996	1
+test_gui	1005	1
 test_haze	9	0
 test_horizon	39	0
 test_measurement	861	0

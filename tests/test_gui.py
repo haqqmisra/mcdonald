@@ -3350,7 +3350,7 @@ def drive_one_button(td):
     on_card = lambda card: [x.text() for x in card.findChildren(QtWidgets.QLabel) if x.text() in CHECKS.values() or x.text() in ANSWERS]
     check(len(rows) >= 3 and not on_card(d) and not hasattr(d, "checks") and not hasattr(d, "checks_grid")
           and {r["answer"] for r in rows if r["test"].startswith("Has a person checked")} == {"Not yet"}
-          and d.layout().indexOf(d.banner) < d.layout().indexOf(d.facts) < d.layout().indexOf(d.more),
+          and -1 < d.body.layout().indexOf(d.banner) < d.body.layout().indexOf(d.facts) < d.body.layout().indexOf(d.more),
           "the card does not show the checks: no test's question and no answer in a word is on it, only the conclusion, the "
           "numbers found and More (Jacob, 2026-11-22: the Yes/No rows on the full report alone)",
           f"{len(rows)} rows in the case; on the card: {on_card(d)[:3]}")
@@ -3690,13 +3690,50 @@ def drive_one_button(td):
           and {b.label for b in w3.object_boxes.values()} == {"1", "2"} and len({b.colour for b in w3.object_boxes.values()}) == 2,
           "and each object's track is drawn on the video, a line in its own colour and a box with its number on its frames "
           "(Jacob, 2026-10-08: the tracks did not show)", f"frames shared: {both[:3]}")
-    c1 = w3.object_cards[1]
+    # many objects: their cards a line each (Jacob, 2026-12-11: "collapse the full info boxes when many objects are
+    # found, so it is easier to see how many there are and find the object of interest")
+    from mcdonald import report_qt
+    c1, c2 = w3.object_cards[1], w3.object_cards[2]
+    full = c1.sizeHint().height()
+    check(report_qt.FOLD_FROM > 2 and not c1.folded and not c2.folded and c1.body.isVisible() and c1.line.isHidden()
+          and w3.cards_head.isVisible() and w3.cards_count.text() == "2 OBJECTS" and w3.cards_fold.text() == "Fold all",
+          "two objects' cards come in full, under a line that counts them and can fold them all",
+          f"{w3.cards_count.text()!r} {w3.cards_fold.text()!r}")
+    w3.cards_fold.click()
+    line = c1.sizeHint().height()
+    check(c1.folded and c2.folded and c1.line.isVisible() and c1.body.isHidden() and w3.cards_fold.text() == "Unfold all"
+          and line < full / 4 and c1.line_name.text() == "Object 1" and c1.line_said.text() == c1.label.text()
+          and c1.line_frames.text() == f"{c1.case.stages['track']['fields']['frames']} frames" and c1.line_warn.isVisible(),
+          "Fold all makes each card one line: the object's number, its label, the frames it was followed on and ⚠ while its "
+          "track is not checked by eye", f"{line} px folded, {full} px in full; {c1.line_said.text()!r} {c1.line_frames.text()!r}")
+    w3.refresh_report_cards()
+    check(c1.folded and c2.folded, "and the cards stay folded when the window reads them again")
     first = c1.first_frame()
     w3.goto(24)
     from PySide6 import QtCore, QtTest
     from PySide6.QtCore import Qt
     QtTest.QTest.mouseClick(c1, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QtCore.QPoint(10, 10))
     check(first is not None and w3.n == first, "a click on an object's card goes to where its track starts", f"{w3.n} for {first}")
+    check(not c1.folded and c2.folded and c1.body.isVisible() and w3.cards_fold.text() == "Unfold all",
+          "and a click on a folded card opens it too, and only it")
+    fold_from = report_qt.FOLD_FROM
+    try:                                              # the rule, with two objects counted as many
+        report_qt.FOLD_FROM = 2
+        w3.refresh_report_cards()
+        check(not c1.folded and c2.folded, "a card the person opened stays open where the rule would fold it, the other folded")
+        w3._cards_open.clear()
+        w3.refresh_report_cards()
+        check(c1.folded and c2.folded and w3.object_cards_box.spacing() == 6,
+              "with as many objects as FOLD_FROM, their cards come folded, closer together")
+        c2.unfold.click()
+        w3.refresh_report_cards()
+        check(c1.folded and not c2.folded, "the arrow on a folded line opens that card, and it stays open")
+        c2.fold.click()
+        check(c2.folded and w3.cards_fold.text() == "Unfold all", "and the arrow on an open card folds it again")
+    finally:
+        report_qt.FOLD_FROM = fold_from
+    w3.cards_fold.click()
+    check(not c1.folded and not c2.folded and w3.cards_fold.text() == "Fold all", "Unfold all shows every card in full again")
     c1.looked.click()
     QtTest_wait(lambda: not c1.banner.isVisible(), 10)
     check(not c1.banner.isVisible() and w3.object_cards[2].banner.isVisible()
