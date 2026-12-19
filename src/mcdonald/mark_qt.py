@@ -2201,6 +2201,23 @@ class QtMarker(QtWidgets.QMainWindow):
         col.addWidget(self.auto_card)
         col.addWidget(self.steps_box)                  # as tall as its steps; the marks' table, when open, takes the room (show_hand)
         col.addWidget(self.report_card)
+        # over the objects' cards: how many there are, and one press that folds them all or opens them all (Jacob,
+        # 2026-12-11: "easier to see how many there are and find the object of interest")
+        self.cards_head = QtWidgets.QWidget()
+        head = QtWidgets.QHBoxLayout(self.cards_head)
+        head.setContentsMargins(0, 4, 0, 0)
+        self.cards_count = muted()
+        self.cards_count.setWordWrap(False)
+        self.cards_count.setStyleSheet(f"color: {MUTED}; font-size: 10px; letter-spacing: 1px;")
+        self.cards_fold = QtWidgets.QToolButton()
+        self.cards_fold.setAutoRaise(True)
+        self.cards_fold.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.cards_fold.clicked.connect(lambda _=False: self.fold_cards())
+        head.addWidget(self.cards_count, 1)
+        head.addWidget(self.cards_fold)
+        self.cards_head.hide()
+        col.addWidget(self.cards_head)
+        self._cards_open = {}                         # an object's folder -> True (open) or False (folded): the person's choice
         self.object_cards, self.object_cards_box = {}, QtWidgets.QVBoxLayout()     # a card for each of several objects' reports
         self.object_cards_box.setContentsMargins(0, 0, 0, 0)
         self.object_cards_box.setSpacing(10)
@@ -2313,7 +2330,7 @@ class QtMarker(QtWidgets.QMainWindow):
         self.case_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.case_label.setStyleSheet(f"color: {MUTED};")
         col.addWidget(self.case_label)
-        area = QtWidgets.QScrollArea()
+        area = self.side_area = QtWidgets.QScrollArea()     # the right column scrolls: an opened card is brought into view
         area.setWidgetResizable(True)
         area.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)     # it scrolls down, never sideways
@@ -3885,6 +3902,39 @@ class QtMarker(QtWidgets.QMainWindow):
             card.thing = t
             card.refresh()
             card.offer_same([(u.k, f"Object {u.k}") for u in joinable if u.k != t.k] if t in joinable else [], free)
+        # many objects: their cards a line each, unless the person opened one (FOLD_FROM); the line over them counts them
+        shown = [c for c in self.object_cards.values() if not c.isHidden()]
+        many = len(shown) >= report_qt.FOLD_FROM
+        for c in shown:
+            c.set_folded(not self._cards_open.get(str(c.thing.folder), not many))
+        self.object_cards_box.setSpacing(6 if many else 10)       # a list of lines, closer together than cards in full
+        n, of = len(shown), len(all_things)
+        self.cards_count.setText((f"{n} OBJECTS" if n == of else f"{n} OF {of} OBJECTS MEASURED") if n else "")
+        self.cards_head.setVisible(n > 1)
+        self._say_cards_fold()
+
+    def card_folded(self, card, folded):
+        """An object's card folded or opened by the person: kept for its object, over the rule that folds many. One
+        opened is brought into view in the right column."""
+        self._cards_open[str(card.thing.folder)] = not folded
+        self._say_cards_fold()
+        if not folded:
+            QtCore.QTimer.singleShot(0, lambda: self.side_area.ensureWidgetVisible(card, 0, 10) if card.isVisible() else None)
+
+    def fold_cards(self):
+        """The line over the objects' cards: every card folded, or, where any is folded, every one unfolded."""
+        shown = [c for c in self.object_cards.values() if not c.isHidden()]
+        open_ = any(c.folded for c in shown)
+        for c in shown:
+            self._cards_open[str(c.thing.folder)] = open_
+            c.set_folded(not open_)
+        self._say_cards_fold()
+
+    def _say_cards_fold(self):
+        shown = [c for c in self.object_cards.values() if not c.isHidden()]
+        folded = any(c.folded for c in shown)
+        self.cards_fold.setText("Unfold all" if folded else "Fold all")
+        self.cards_fold.setToolTip("show every object's report in full" if folded else "fold every object's report to one line")
 
     def join_objects(self, objects):
         """An object's card said that it and another are the same object ("Same object as…", Join them): `several.join`

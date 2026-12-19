@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## 0.6.3 (2026-12-08)
+## 0.6.3 (2026-12-19)
 
 ### A run with no cap no longer says objects are "listed" (WS9, 2026-12-08)
 
@@ -13,6 +13,16 @@ but the words were wrong. Each run said "the first N are measured, N listed". Ea
 None were measured and N more are listed". All 111 case files of the catalog's run of 2026-12-04 carry that
 sentence. Now nothing is listed unless a cap is given. test_batch checks the run's words and the case file (on 0.6.2
 the check fails).
+
+### Many objects' report cards fold to a line each (2026-12-11)
+
+Where a video has three objects or more, the right column now shows each object's report card folded to one line: the
+conclusion's badge, the object's number in the colour its track has on the video, its label, how many frames it was
+followed on, and ⚠ while nobody has checked its track by eye. A line over the cards says how many there are. Click a
+line to open that card and go to where its track starts; the arrow at the top right of an open card folds it again.
+**Unfold all** and **Fold all** do every card at once, and a card someone opened or folded stays that way. With one or
+two objects the cards come in full, as before. The maintainer asked for this: a provisional catalog file with 30
+objects (PR091) made the column 19,740 pixels tall, about 20 screens; folded it is 2,255.
 
 ### A shared file's card stays inside the window's right column (2026-12-07)
 

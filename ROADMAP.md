@@ -48,8 +48,9 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   object's rate on the sky; no angular speed on a hand-held video with nothing to measure it against; `rank` on
   cameras that stood still; an approach's time to contact; Find under a pan that changes speed; and on Windows a
   stop that stops ffmpeg and a window that closes cleanly.
-- **In 0.6.3 (2026-12-08):** a batch run with no cap no longer says its objects are listed as well as measured; a
-  shared file's card stays inside the window's right column and names each conclusion once.
+- **In 0.6.3 (2026-12-19):** a batch run with no cap no longer says its objects are listed as well as measured; where
+  a video has three objects or more, each report card in the window folds to one line; and a shared file's card stays
+  inside the window's right column and names each conclusion once.
 - **Known answers in hand.** The Yemen clip, AARO's Puerto Rico lanterns and the Santa Barbara helicopter (the drift
   paper's three); AARO's fourteen resolved cases; the labelled infrared set (432 tracks of birds, drones, airplanes
   and helicopters); the five Galileo Project flyers; and since 2026-11-12 the Galileo Project's triangulated objects
