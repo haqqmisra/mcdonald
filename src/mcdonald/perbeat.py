@@ -37,6 +37,18 @@ NUMBERS = ("airspeed_m_s", "span_m", "mass_kg", "beat_hz", "beat_sea_level_hz")
 # ratio a little high: the side that keeps a bird a bird.
 SMEAR = ((0.0, 1.0), (0.1, 1.0166), (0.2, 1.0659), (0.3, 1.1357), (0.5, 1.3029), (0.75, 1.5584), (1.0, 1.8227),
          (1.5, 2.3985), (2.0, 3.0226))
+# The least a fit reads of a bird drawn as a cross, over its body's reading alone. A cross is rounder than a rod, so the
+# fitted long axis can be shorter than the body. For each brightness of the wings (the body is 1): the least where the
+# span that shows is 0.25, 0.5 ... of the body that shows, or any smaller share. Measured by
+# `tools/perbeat_smear.py --cross` on bodies of 4 to 16 px under blurs of 0.5 to 2 px. Wings of no brightness leave the
+# body alone, 1. Between the rows it is interpolated, which reads a little low: the side that keeps a bird a bird.
+SPAN_OVER_BODY = (0.0, 0.25, 0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0, 4.0)
+LEAST = {0.0: (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+         0.1: (1.0, 0.983, 0.972, 0.966, 0.963, 0.962, 0.961, 0.960, 0.960, 0.958),
+         0.25: (1.0, 0.959, 0.933, 0.918, 0.912, 0.909, 0.905, 0.902, 0.899, 0.897),
+         0.5: (1.0, 0.919, 0.871, 0.843, 0.832, 0.827, 0.814, 0.801, 0.801, 0.801),
+         0.75: (1.0, 0.881, 0.813, 0.770, 0.749, 0.736, 0.700, 0.700, 0.700, 0.700),
+         1.0: (1.0, 0.844, 0.755, 0.691, 0.643, 0.504, 0.504, 0.504, 0.504, 0.504)}
 
 
 def species(path=TABLE):
@@ -102,8 +114,25 @@ def smeared(length, smear):
     return np.where(u <= u_[-1], inside, beyond)
 
 
+def least_read(ratio, wings=1.0):
+    """The least a fitted width reads of a bird, over its body's reading alone: the LEAST table, from 0.5 to 1.
+
+    ratio   the span that shows over the body that shows (a number or an array). The wings may show any share of that
+            span, so the least over every smaller ratio is taken, and it only falls as the ratio grows.
+    wings   the wings' brightness against their background, over the body's: 1 as bright as the body, 0 not seen.
+    """
+    if not 0.0 <= wings <= 1.0:
+        raise ValueError("wings is a brightness over the body's, from 0 to 1")
+    ratio = np.maximum(np.asarray(ratio, float), 0.0)
+    at = sorted(LEAST)
+    rows = np.array([np.interp(ratio, SPAN_OVER_BODY, LEAST[w]) for w in at])     # past the last column, the last value
+    k = min(max(int(np.searchsorted(at, wings)), 1), len(at) - 1)
+    share = (wings - at[k - 1]) / (at[k] - at[k - 1])
+    return (1 - share) * rows[k - 1] + share * rows[k]
+
+
 def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=(0.35, 0.6), stroke=(0.8, 1.0),
-                          fit=0.9, span_shown=1.0, tau=0.0, n=400_000, seed=1, sea_level=True, rows=None):
+                          fit=0.9, span_shown=1.0, wings=None, tau=0.0, n=400_000, seed=1, sea_level=True, rows=None):
     """Draw `n` birds from the table and return what a camera would read for each, as a dict of arrays.
 
     The bird is two crossed rods in level flight: its span across the direction of travel, and its body along it.
@@ -118,7 +147,11 @@ def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=
     fit         what a fitted width reads of a thin object's true length (0.88 to 1.0, measured on drawn rods).
     span_shown  the share of the span the camera shows, from 0 (the body alone) to 1 (the span, as the stroke
                 gives it): a number, or a range to draw from uniformly. A camera earns a value below 1 only where
-                labelled birds on that kind of camera show what it reads; `limits` uses both ends.
+                labelled birds on that kind of camera show what it reads.
+    wings       None: the width read is the longer of the span that shows and the body. A number from 0 to 1, the
+                wings' brightness over the body's: the width read is the least a fit can read of the two drawn as a
+                cross, with the wings showing any share of the span up to `span_shown` (`least_read`). The reading
+                is then the highest this bird could give, which is what the band's top asks (`limits`).
     tau         the detector's time constant in seconds, 0 for none. The body then reads `smeared`, with a tail of
                 the speed across the line of sight times tau. The tail is taken to lie along the body, which holds
                 where the wind and the camera's own speed are small beside the bird's.
@@ -158,7 +191,10 @@ def read_through_a_camera(elevation=(10.0, 50.0), own_speed=0.0, wind=0.5, body=
     length = b * rng.uniform(body[0], body[1], n) * shows(along)
     if tau:
         length = smeared(length, speed * tau)
-    width = fit * np.maximum(span, length)
+    if wings is None:
+        width = fit * np.maximum(span, length)
+    else:
+        width = fit * length * least_read(span / np.maximum(length, 1e-12), wings)
     return dict(r=speed / (width * f), species_ratio=U / (f * b), speed=speed, width=width, beat=f, airspeed=U)
 
 
@@ -173,21 +209,28 @@ def band(percentiles=PERCENTILES, **how):
     return {p: float(v) for p, v in zip(percentiles, np.percentile(r, percentiles))}
 
 
-def limits(low=5.0, high=95.0, **how):
+def limits(low=5.0, high=95.0, wings=1.0, **how):
     """The band's two ends for a test that rules a bird out only by reading too high: {"low": ..., "high": ...}.
 
-    Blur, smear and the wings only widen what is read, so they lower the ratio, and only the top can rule a bird out.
-    The top therefore takes the least a camera may show of a bird, the body (`span_shown=0`), and the bottom keeps the
-    span (`span_shown=1`). Pass `span_shown` to use one value for both ends, for a camera whose labelled birds show
-    what it reads. Keywords are `read_through_a_camera`'s; give the camera's elevation and the day's wind, which
-    raise the top: with wind up to the bird's own airspeed, 5 % of birds read above the top drawn with half.
+    Blur and smear only widen what is read, so they lower the ratio, and only the top can rule a bird out. The top
+    therefore takes the least a fit can read of a bird, and the bottom the span (`span_shown=1`).
+
+    wings   the wings' brightness over the body's. The least a fit reads is not the body: wings and body make a cross,
+            and a cross fits rounder than a rod, so the long axis can come out shorter than the body alone. Fainter
+            wings shorten it less (`least_read`). The default, 1, is as bright as the body and gives the highest top.
+            A camera earns a lower value only where labelled birds on that kind of camera show it. With 0 the top is
+            the body's alone. For a still camera looking 10° to 50° from level the 95 % point is 13.8 at 0, 17.2 at
+            0.5 and 27.3 at 1.
+
+    Pass `span_shown` to use one share of the span for both ends, for a camera whose labelled birds show what it
+    reads; `wings` is then not used. Other keywords are `read_through_a_camera`'s. Give the camera's elevation and the
+    day's wind, which raise the top: with wind up to the bird's own airspeed, 5 % of birds read above the body's 99 %
+    point drawn with half.
 
     What it does not cover: a beat read at half the wingbeat (or the rhythm of flapping bursts) doubles the ratio, so
-    the row must give both readings or say "can't tell" where that may be so. And a drawn cross whose span shows
-    about as long as its body fits rounder than the body alone, by 0.61 to 0.86 of its width under a camera's blur of
-    0.5 to 2 px (tools/perbeat_smear.py), so the body is not the least every fit can read.
+    the row must give both readings or say "can't tell" where that may be so.
     """
     if "span_shown" in how:
         got = band((low, high), **how)
         return {"low": got[low], "high": got[high]}
-    return {"low": band((low,), span_shown=1.0, **how)[low], "high": band((high,), span_shown=0.0, **how)[high]}
+    return {"low": band((low,), **how)[low], "high": band((high,), wings=wings, **how)[high]}

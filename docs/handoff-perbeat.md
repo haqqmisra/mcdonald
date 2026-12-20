@@ -126,9 +126,27 @@ ratio does no better than widths a second alone. Its use is as a check that a be
    F20). It matters most where the top is set, by small fast birds: 7.6 ms lowers the body's 95 % point from 13.9 to
    10.3, so `tau` must be the camera's own and is 0 unless given. Still for the row: "at least" where the width is no
    wider than the blur, and both readings or "can't tell" where the beat may be half the wingbeat or twice it. A beat
-   read at half puts 37 % of birds above the body's 99 % point. Open: a drawn cross whose span shows about as long as
-   its body fits rounder than the body alone (0.61 to 0.86 of its width, under a blur of 0.5 to 2 px), so the body
-   is not the least every fit can read; and labelled birds moving two pixels a frame or more, where the top matters.
+   read at half puts 37 % of birds above the body's 99 % point. Open: labelled birds moving two pixels a frame or more,
+   where the top matters.
+
+   *The least a fit reads (2026-12-20).* The body is not the least. The wings and the body make a cross, a cross is
+   rounder than a rod, and its fitted long axis can be shorter than the body alone. How much shorter depends on how much
+   of the span shows and on how bright the wings are beside the body. `perbeat.LEAST` holds the least, measured on
+   crosses drawn 4 to 16 px long under blurs of 0.5 to 2 px (`tools/perbeat_smear.py --cross`). `limits` takes the top
+   from it, with the wings' brightness as the setting `wings`, from 0 (not seen) to 1 (as bright as the body, the
+   default). A tail behind the cross only raises what is read, so the table without one is the least.
+
+   The body's 95 % point, for a still camera looking 10° to 50° from level:
+
+   | Wings' brightness over the body's | 0 | 0.1 | 0.25 | 0.5 | 0.75 | 1 |
+   |---|---|---|---|---|---|---|
+   | No detector smear | 13.8 | 14.4 | 15.4 | 17.2 | 19.7 | 27.3 |
+   | `tau` 7.6 ms | 10.3 | 10.7 | 11.4 | 12.7 | 14.5 | 20.1 |
+
+   So the safe default doubles the top, and the test then rules out only what is very fast for its width. Most of the
+   rise is in the last step: two thin rods of the same length and brightness fit as a round spot, half as long as either.
+   A camera that shows warm bodies and fainter wings would earn a lower value, and with it a test that can rule out more.
+   What has to be measured is the wings' brightness over the body's, on labelled birds large enough to show both.
 4. **The one-sided test from an aircraft.** The band above assumes the aircraft's speed is known and the camera does
    not follow the object. Hold it to a video where the aircraft's speed is known before any report uses it.
 5. **Wingbeat or its double.** Whether the ratio, over many objects, can tell a wingbeat from twice the wingbeat.
