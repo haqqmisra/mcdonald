@@ -14,9 +14,9 @@ migrating, R resident, ? not known). Protocol S1 took only the M rows of Brudere
 Where Alerstam does not list a species: Bruderer & Boldt 2001 (Tables 1 and 3) for the Bruderer species, and the
 Pennycuick paper's own values for the Pennycuick species.
 
-Compares the rows it builds with src/mcdonald/bird_beat_table_added.csv and exits 1 if they differ; with --write it
-puts them in that file, keeping the file's comment header. Writes join_report.csv here: every candidate species and
-what happened to it.
+Compares the rows it builds with src/mcdonald/bird_beat_table_added.csv, and its report (every candidate species and
+what happened to it) with join_report.csv here, and exits 1 if either differs. It writes nothing unless given --write,
+which puts the rows in that file, keeping the file's comment header, and the report in join_report.csv.
 Run:  python3 tools/perbeat_rows/join_tables.py [--write]      (standard library only)
 """
 import csv, os, re, statistics as st, sys
@@ -160,19 +160,25 @@ def main():
         lines = fh.read().splitlines(keepends=True)
     header = "".join(l for l in lines if l.startswith("#"))
     same = "".join(l for l in lines if not l.startswith("#")) == buf.getvalue()
+    rep = io.StringIO()
+    w = csv.DictWriter(rep, fieldnames=["species", "from_study", "outcome"], lineterminator="\n")
+    w.writeheader(); w.writerows(report)
+    report_path = os.path.join(HERE, "join_report.csv")
+    with open(report_path, encoding="utf-8", newline="") as fh:
+        same_report = fh.read() == rep.getvalue()
     if "--write" in sys.argv[1:]:
         with open(ADDED, "w", encoding="utf-8", newline="") as fh:
             fh.write(header + buf.getvalue())
-    with open(os.path.join(HERE, "join_report.csv"), "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["species", "from_study", "outcome"], lineterminator="\n")
-        w.writeheader(); w.writerows(report)
+        with open(report_path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(rep.getvalue())
     from collections import Counter
     print(f"{len(added)} species added:", dict(Counter((r["beat_source"], r["airspeed_source"]) for r in added)))
     print("outcomes:", dict(Counter(r["outcome"].split(" (")[0].split(":")[0] for r in report)))
     if "--write" in sys.argv[1:]:
         print("wrote", os.path.relpath(ADDED)); return 0
+    print("the report agrees with" if same_report else "the report DIFFERS from", os.path.relpath(report_path))
     print("the rows agree with" if same else "the rows DIFFER from", os.path.relpath(ADDED))
-    return 0 if same else 1
+    return 0 if same and same_report else 1
 
 
 if __name__ == "__main__":

@@ -198,6 +198,74 @@ def test_the_band_from_an_aircraft():
     check(bool(np.isfinite(got["r"]).all() and (got["r"] >= 0).all()), "every reading is a number, zero or more")
 
 
+def test_the_smear():
+    print("known answer: the smear table, drawn again through the fit the flyer widths come from")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import perbeat_smear
+    table = dict(perbeat.SMEAR)
+    for u in (0.3, 1.0, 2.0):
+        got = perbeat_smear.growth(u)
+        check(near(got, table[u], 0.02), f"a tail {u:g} times the rod's length makes it read {table[u]:.3f} of itself",
+              f"drawn {got:.3f}")
+    check(near(float(perbeat.smeared(1.0, 0.0)), 1.0, 1e-12) and float(perbeat.smeared(2.0, 1.0)) == 2 * table[0.5],
+          "no tail adds nothing, and the table scales with the rod")
+    tiny = perbeat.smeared(np.array([1e-9, 0.0]), np.array([0.5, 0.5]))
+    check(bool(np.isfinite(tiny).all() and abs(tiny[0] - tiny[1]) < 1e-6), "a rod of no length still reads its tail",
+          f"{tiny[0]:.3f} and {tiny[1]:.3f}")
+    rows = perbeat.species()
+    a = perbeat.read_through_a_camera(rows=rows, n=100_000)
+    b = perbeat.read_through_a_camera(rows=rows, n=100_000, tau=0.0)
+    c = perbeat.read_through_a_camera(rows=rows, n=100_000, tau=0.0076)
+    check(bool(np.array_equal(a["r"], b["r"])), "with no time constant the reading is as before, bird for bird")
+    check(bool(np.all(c["r"] <= a["r"] + 1e-12)), "a time constant only lowers the reading, bird for bird")
+    body = dict(rows=rows, n=100_000, span_shown=0.0)
+    top = [perbeat.band((95,), tau=t, **body)[95] for t in (0.0, 0.0076, 0.0167)]
+    check(top[0] > top[1] > top[2], "and it lowers the body's top more as it grows (none, 7.6 ms, one frame at 60 fps)",
+          ", ".join(f"{t:.2f}" for t in top))
+
+
+def test_the_share_of_the_span():
+    print("the share of the span a camera shows, and the band's two ends")
+    rows = perbeat.species()
+    a = perbeat.read_through_a_camera(rows=rows, n=100_000, span_shown=0.0)
+    b = perbeat.read_through_a_camera(rows=rows, n=100_000, stroke=(0, 0))
+    check(bool(np.array_equal(a["r"], b["r"])), "a share of 0 is the body alone, as stroke=(0, 0) gave it")
+    c = perbeat.read_through_a_camera(rows=rows, n=100_000, span_shown=1.0)
+    d = perbeat.read_through_a_camera(rows=rows, n=100_000)
+    check(bool(np.array_equal(c["r"], d["r"])), "and a share of 1 is the band as before")
+    e = perbeat.read_through_a_camera(rows=rows, n=100_000, span_shown=0.5)
+    check(bool(np.all(c["r"] <= e["r"] + 1e-12) and np.all(e["r"] <= a["r"] + 1e-12)),
+          "a share between them reads between them, bird for bird")
+    for bad in (-0.1, 1.5, (0.6, 0.4)):
+        try:
+            perbeat.read_through_a_camera(rows=rows, n=10, span_shown=bad)
+            check(False, f"refuses a share of {bad}")
+        except ValueError:
+            check(True, f"refuses a share of {bad}")
+    ends = perbeat.limits(rows=rows, n=200_000)
+    span, body = perbeat.band((5, 95), rows=rows, n=200_000), perbeat.band((5, 95), rows=rows, n=200_000, span_shown=0.0)
+    check(ends["low"] == span[5] and ends["high"] == body[95], "the bottom is the span's 5 % point and the top the body's 95 %",
+          f"{ends['low']:.2f} and {ends['high']:.2f}")
+    one = perbeat.limits(rows=rows, n=200_000, span_shown=1.0)
+    check(one["low"] == span[5] and one["high"] == span[95], "and a camera that earned one share uses it at both ends")
+    tops = [perbeat.limits(rows=rows, n=200_000, wind=w)["high"] for w in (0.0, 0.5, 1.0)]
+    check(tops[0] < tops[1] < tops[2], "the top rises with the wind", ", ".join(f"{t:.1f}" for t in tops))
+
+
+def test_the_flanks_the_top_must_cover():
+    print("the two flanks of the body's top: the numbers in the reply on issue #4, from the 86")
+    rows = perbeat.species()
+    drawn = dict(rows=rows, n=400_000, span_shown=0.0)
+    top = float(np.percentile(perbeat.read_through_a_camera(**drawn)["r"], 99))
+    windy = perbeat.read_through_a_camera(wind=1.0, seed=2, **drawn)["r"]
+    half = 2 * perbeat.read_through_a_camera(seed=3, **drawn)["r"]
+    half_span = 2 * perbeat.read_through_a_camera(rows=rows, n=400_000, seed=4)["r"]
+    for got, want, what in (((windy > top).mean(), 0.05, "wind up to the bird's airspeed puts 5 %"),
+                            ((half > top).mean(), 0.37, "a beat read at half the wingbeat puts 37 %"),
+                            ((half_span > top).mean(), 0.07, "and 7 % with the span as the width")):
+        check(near(100 * got, 100 * want, 0.1), f"{what} above the body's 99 % point", f"{100 * got:.1f} %")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

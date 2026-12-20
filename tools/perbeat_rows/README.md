@@ -14,7 +14,7 @@ Celia Blanco built these for the PR169 note (December 2026) and the join of pull
 
 | File | What it is |
 | --- | --- |
-| `join_tables.py` | Builds the 49 added species by the table's rules: Alerstam's airspeed, span, mass and area where Protocol S1 lists the species (under its own name or an older one, `ALERSTAM_NAME`); otherwise Bruderer & Boldt 2001 or Pennycuick's own. The wingbeat is the median of a species' Bruderer et al. 2010 rows, or Pennycuick's. Compares its rows with `bird_beat_table_added.csv` and exits 1 if they differ; `--write` puts them in that file, keeping its comment header. Writes `join_report.csv`. |
+| `join_tables.py` | Builds the 49 added species by the table's rules: Alerstam's airspeed, span, mass and area where Protocol S1 lists the species (under its own name or an older one, `ALERSTAM_NAME`); otherwise Bruderer & Boldt 2001 or Pennycuick's own. The wingbeat is the median of a species' Bruderer et al. 2010 rows, or Pennycuick's. Compares its rows with `bird_beat_table_added.csv` and its report with `join_report.csv`, and exits 1 if either differs. It writes nothing unless given `--write`, which puts the rows in that file, keeping its comment header, and writes `join_report.csv`. |
 | `join_report.csv` | Every species in the note's set and what the join did with it: added, kept as the table has it, or left out (two subspecies of *Buteo buteo*). |
 | `alerstam_s1.py` | Reads Alerstam et al. 2007, Protocol S1, from the PDF's text layer (needs `pdftotext`). Writes the two CSVs below. Takes the PDF's path as its argument. The PDF is not kept here. |
 | `alerstam_2007_S1.csv` | Protocol S1 as printed: 166 rows (Lund radar rows, and Bruderer & Boldt 2001 rows). |
