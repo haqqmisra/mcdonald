@@ -28,13 +28,23 @@ gained the folding cards since: release the fix with the fold. What is in 0.6.3 
   test: that check FAILs (merlin 90411).
 - **The release tests of 2026-12-08** ran on f547209b, before the fold: every suite as recorded once the day agreed in
   its places. They do not cover this head.
-- **The release tests of this head:** TESTS_2026_12_19
+- **The release tests of this head's code** (arthur, run 20261219-184604-rel-0.6.3-1318b351; what comes after it is
+  this file only): 36 suites ALL PASS, 5,913 PASS and 2 SKIP, every suite as recorded; test_golden 318 PASS; the four
+  exercise pages PASS (4, 5, 5, 16).
+  `~/.claude/skills/harvard/scripts/mcdonald-test --show 20261219-184604-rel-0.6.3-1318b351`.
+- **Mac and Windows: not run yet.** The folding cards are new window code that neither has tried.
 
 ## Jacob's steps
 
 The tag, main and PyPI (yours), with no window open on main's checkout:
 
+First, the folding cards on a Mac and on Windows (about 25 minutes; the logs come back on the branch ci-logs):
+
     cd /hugespace/models/mcdonald
+    git push -f origin rel-0.6.3:macos-ci && git push -f origin rel-0.6.3:windows-ci
+
+Then the release:
+
     git merge --ff-only rel-0.6.3 && git push origin main
     git tag -a v0.6.3 -m "mcdonald 0.6.3" && git push origin v0.6.3
     gh release create v0.6.3 --title 0.6.3 --notes-file <(awk '/^## 0.6.3/{f=1} /^## 0.6.2/{f=0} f' CHANGELOG.md)
