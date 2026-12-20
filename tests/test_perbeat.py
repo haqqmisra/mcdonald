@@ -242,14 +242,52 @@ def test_the_share_of_the_span():
             check(False, f"refuses a share of {bad}")
         except ValueError:
             check(True, f"refuses a share of {bad}")
-    ends = perbeat.limits(rows=rows, n=200_000)
+    ends = perbeat.limits(rows=rows, n=200_000, wings=0.0)
     span, body = perbeat.band((5, 95), rows=rows, n=200_000), perbeat.band((5, 95), rows=rows, n=200_000, span_shown=0.0)
-    check(ends["low"] == span[5] and ends["high"] == body[95], "the bottom is the span's 5 % point and the top the body's 95 %",
+    check(ends["low"] == span[5] and near(ends["high"], body[95], 1e-9),
+          "with wings that do not show, the bottom is the span's 5 % point and the top the body's 95 %",
           f"{ends['low']:.2f} and {ends['high']:.2f}")
     one = perbeat.limits(rows=rows, n=200_000, span_shown=1.0)
     check(one["low"] == span[5] and one["high"] == span[95], "and a camera that earned one share uses it at both ends")
     tops = [perbeat.limits(rows=rows, n=200_000, wind=w)["high"] for w in (0.0, 0.5, 1.0)]
     check(tops[0] < tops[1] < tops[2], "the top rises with the wind", ", ".join(f"{t:.1f}" for t in tops))
+
+
+def test_the_least_a_fit_reads_of_a_cross():
+    print("wings and body drawn as a cross: the least the fit reads, and the band's top")
+    at = np.array([0.0, 0.1, 0.4, 0.95, 3.0, 50.0])
+    for w in (0.0, 0.3, 1.0):
+        got = perbeat.least_read(at, w)
+        check(bool(got[0] == 1 and np.all(np.diff(got) <= 1e-12) and got[-1] >= 0.5),
+              f"wings {w:g} as bright as the body: no span leaves the body, and more span can only read less", f"{got.round(3)}")
+    check(bool(np.all(np.diff([float(perbeat.least_read(1.0, w)) for w in np.linspace(0, 1, 21)]) <= 1e-12)),
+          "and brighter wings can only read less")
+    for bad in (-0.1, 1.1):
+        try:
+            perbeat.least_read(1.0, bad)
+            check(False, f"refuses a brightness of {bad}")
+        except ValueError:
+            check(True, f"refuses a brightness of {bad}")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import perbeat_smear
+    # crosses the table was not made from: no fit reads under it
+    rng = np.random.default_rng(20261220)
+    worst = np.inf
+    for _ in range(16):
+        L, q, w, blur = rng.uniform(4, 14), rng.uniform(0.05, 1.6), rng.uniform(0.05, 1.0), rng.uniform(0.5, 2.0)
+        smear = rng.choice([0.0, rng.uniform(0, 1)]) * L
+        worst = min(worst, perbeat_smear.crossed(L, q, w, blur, smear, n=81) / float(perbeat.least_read(q, w)))
+    check(worst > 0.99, "16 crosses drawn at random, half with a tail, read no less than the table says", f"the lowest {worst:.3f} of it")
+    got, want = perbeat_smear.crossed(16, 1.0, 1.0, 0.5), float(perbeat.least_read(1.0, 1.0))
+    check(near(got, want, 0.01), "and the cross of two equal thin rods reads it", f"{got:.3f} against {want:.3f}")
+    rows = perbeat.species()
+    body = perbeat.read_through_a_camera(rows=rows, n=100_000, span_shown=0.0)["r"]
+    tops = [perbeat.limits(rows=rows, n=200_000, wings=w)["high"] for w in (0.0, 0.25, 0.5, 1.0)]
+    check(tops[0] < tops[1] < tops[2] < tops[3] and perbeat.limits(rows=rows, n=200_000)["high"] == tops[3],
+          "the top rises with the wings' brightness, and the default is the highest", ", ".join(f"{t:.1f}" for t in tops))
+    for w in (0.25, 1.0):
+        r = perbeat.read_through_a_camera(rows=rows, n=100_000, wings=w)["r"]
+        check(bool(np.all(r >= body - 1e-9)), f"wings {w:g}: no bird reads lower than its body alone, bird for bird")
 
 
 def test_the_flanks_the_top_must_cover():
