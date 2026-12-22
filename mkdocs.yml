@@ -2,7 +2,9 @@
 # Built from the Markdown already in the repository: the pages of docs/ named below, and CONTRIBUTING.md made a
 # page by tools/site_hooks.py. The long pages -- the methods, the technical README, the agent's guide,
 # the changelog -- stay on GitHub, and links to them go there (CONTRIBUTING.md's to the changelog, for one). The
-# roadmap is not mentioned on the site at all (Jacob, 2026-10-24).
+# roadmap is not mentioned on the site at all (Jacob, 2026-10-24). One exception (Jacob, 2026-12-22): the home page
+# embeds the promotional video "The road to version 1.0", which ends with the steps to 1.0, and says so in a
+# sentence. It still has no link to ROADMAP.md.
 #
 # The cases page (tools/site_cases.py, from the reference case files) stays private until 1.0 (Jacob,
 # 2026-10-24): then `- Cases: cases/index.md` goes back in the nav and cases/ comes out of exclude_docs.
