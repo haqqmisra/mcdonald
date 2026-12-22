@@ -15,6 +15,9 @@ gained the folding cards since: release the fix with the fold. What is in 0.6.3 
 - **Main's two commits since 0.6.2:** the shared file's card stays inside the window's right column, and it names each
   conclusion once (1b8256a3, 2ffc6f28); and the website's home page item on the "Cygnus" music video (2c81861d, already
   on origin/main).
+- **The promotional video on the home page** (ad90cc9b, published alone on origin/main on 2026-12-22 at the
+  maintainer's word, the site rebuilt from main then; merged here as 3c55bce1 so the tag's site build keeps it). The
+  card fold and the commits before it are still not on origin/main: the push below adds them.
 - **Main's card fold (c9a2d6a2, 2026-12-11):** where a video has three objects or more, each object's report card in
   the window is one line, under a line that counts them.
 
