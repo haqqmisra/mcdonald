@@ -51,6 +51,16 @@ mcDonald is a deterministic and multi-platform open source tool to drive scienti
 
 </div>
 
+## What it does, in 82 seconds
+
+This short video shows what mcDonald does today, in version 0.6. With one button it finds a moving object, follows it, and measures it. It steps through a video frame by frame, uses a ship in the picture as a ruler, and listens to the sound track. It hides what must be hidden in a video and changes nothing else. Each release is tested on videos whose answer is already known. The video ends with what is left to build before version 1.0. It has music and no narration.
+
+<div class="video-embed">
+<iframe src="https://www.youtube-nocookie.com/embed/6siqmOQ549s" title="Measuring UAP Videos Frame by Frame: mcDonald's Road to Version 1.0" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div>
+
+[Watch it on YouTube](https://www.youtube.com/watch?v=6siqmOQ549s).
+
 ## 33 objects that beat
 
 In 13 PURSUE videos, 33 objects have a brightness that beats 2.3 to 11.8 times a second, each at a rate of its own. They were found, and their beats measured, with mcDonald. All 33 are in the music video for "Cygnus" by Dolphin Space Program, Jacob Haqq Misra's band. The song keeps a steady 2.13 beats a second, and the footage is shown as released, at its real speed. A [paper under review](publications.md) tests whether these beats are wingbeats.
