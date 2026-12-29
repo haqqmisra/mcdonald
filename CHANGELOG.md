@@ -5,6 +5,21 @@ Every version that went out, newest first. The version is written in one place,
 
 ## 0.6.3 (2026-12-22)
 
+### Follow works when the first or last mark is at the picture's edge (EM1, EM2, 2026-12-29)
+
+A user marked an object that crossed the whole picture, and Follow linked nothing. No spot can be found within 15 pixels
+of the picture's edge, and the size of the spot to look for was chosen at the first and last mark alone. Now, where
+nothing else follows the object, an end mark that close to the edge is passed over and the next one inward is used.
+At least half the marks must stay. The summary, the track file and `--json` name the marks passed over, and no frame at
+them or past them is said to be followed. Marks that were followed before give the same track.
+
+In a test on 112 objects in 84 videos, 8.2 % of the links made this way left their object (5.5 to 11.7 % at 95 %).
+Ordinary links did so in 10.1 % of cases in the same test. An end mark farther from the edge is never passed over, because
+those links left their object about twice as often.
+
+Where nothing can be linked, the message now judges each end mark by itself. It names a mark too close to the edge and
+says what to do. Method section 196.
+
 ### A run with no cap no longer says objects are "listed" (WS9, 2026-12-08)
 
 Since 0.6.0, `mcdonald batch` measures every object it finds unless `--most` sets a cap. With no cap, the step that

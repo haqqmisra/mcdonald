@@ -76,7 +76,8 @@ test_gpu	211	1
 test_gui	1005	1
 test_haze	9	0
 test_horizon	39	0
-test_measurement	861	0
+# test_measurement 873 (2026-12-29): an end mark at the picture's edge passed over (EM1, EM2; method section 196), +12.
+test_measurement	873	0
 test_noise	43	0
 test_phone	62	0
 test_plant	83	0

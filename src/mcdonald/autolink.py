@@ -147,6 +147,8 @@ class Link:
     track: dict = field(default_factory=dict)    # {frame: (x, y)}
     source: dict = field(default_factory=dict)   # {frame: both | forward | backward | disputed}
     marks: dict = field(default_factory=dict)    # the hand marks it was made from
+    passed: dict = field(default_factory=dict)   # {frame: (x, y)}: end marks too close to the picture's edge for a spot to be
+                                                 # found there, passed over (`pick_inward`); the link was not made from them
     size: float = None
     dark: bool = None
     n_lo: int = None                             # how far back and
@@ -206,6 +208,8 @@ class Link:
         if self.disputed():
             out.append(f"the forward and backward links disagree on frames {', '.join(map(str, self.disputed()))}")
             out += self.crossings()
+        if self.passed:
+            out.append(passed_said(self))
         gaps = [n for n in range(min(self.track), max(self.track) + 1) if n not in self.track]
         if gaps and self.follow == "template":
             out.append(f"{len(gaps)} frames between {min(self.track)} and {max(self.track)} have no link. There the template "
@@ -266,6 +270,7 @@ class Link:
         return {"frames_linked": len(self.track), "first": min(self.track, default=None), "last": max(self.track, default=None),
                 "detector": how,
                 "marks": {str(n): list(xy) for n, xy in sorted(self.marks.items())},
+                **({"marks_passed_over": {str(n): list(xy) for n, xy in sorted(self.passed.items())}} if self.passed else {}),
                 "px_from_each_mark": {str(n): d for n, d in self.residuals.items()},
                 "px_at_which_the_link_from_the_mark_before_arrives": {str(n): d for n, d in self.arrivals.items()},
                 "disputed_frames": self.disputed(), "lost_after": self.lost_at, "lost_going_back_from": self.lost_before,
@@ -407,6 +412,121 @@ def pick_detector(workers, marks, sizes=SIZES, tol=6.0, gain=0.5, cache=None):
     return (best[1], best[2], sweep) if best else (None, None, sweep)
 
 
+# ---- an end mark at the picture's edge (method section 196; IDEAS EM1, EM2) -----------------
+# The spot finder measures a spot on the EDGE_SPOTS spot sizes about it, and leaves out a band that wide at the picture's
+# edge before it looks (`forensics.source_candidates`). A mark in the band of the smallest size has no spot under it at any
+# size, whatever the object looks like there, and `pick_detector` judges the first mark and the last alone: a thing marked
+# where it enters the picture was not followed at all, however many good marks lay further in.
+EDGE_SPOTS = 3      # source_candidates' own band, in spot sizes
+INWARD_KEPT = 0.5   # the share of the marks that must stay when end marks are passed over: the batch's own bound for the end
+                    # marks it leaves out (batch.ENDS_KEPT, section 182), held against section 196's null
+
+
+def edge_band(sizes=SIZES):
+    """How wide the band at the picture's edge is where no spot of any of `sizes` is looked for, px (0 with no sizes: none
+    is looked for anywhere)."""
+    return EDGE_SPOTS * int(min(sizes, default=0))
+
+
+def at_edge(clip, xy, sizes=SIZES):
+    """Does a mark lie in the band at the picture's edge where no spot of any size is looked for (`edge_band`)?"""
+    band, W, H = edge_band(sizes), getattr(clip, "W", None), getattr(clip, "H", None)
+    if not W or not H:                               # a replay's clip (tools/find_rank.py) has no picture to have an edge
+        return False
+    return not (band <= xy[0] <= W - 1 - band and band <= xy[1] <= H - 1 - band)
+
+
+def ends_of(marks):
+    """The marks the spot size is judged on: the first and the last, or the only one."""
+    ns = sorted(marks)
+    return ns[:1] if len(ns) == 1 else [ns[0], ns[-1]]
+
+
+def stands_alone(workers, marks, n, sizes=SIZES, tol=6.0, cache=None):
+    """Does the mark on frame n find a spot size with no other mark asked? `pick_detector` counts a weak spot only where
+    every end mark has one right under it (TIGHT), so one bad mark makes the other look bad too."""
+    picking = pick_detector(workers, {n: marks[n]}, sizes, tol, cache=cache)
+    while True:
+        try:
+            next(picking)
+        except StopIteration as found:
+            return found.value[0] is not None
+
+
+def pick_inward(workers, clip, marks, sizes=SIZES, tol=6.0, cache=None):
+    """`pick_detector` for marks that found no size, its end marks at the picture's edge passed over: (size, dark, sweep,
+    the marks kept, {the marks passed over}). A generator like it; `marks` have been asked already, so with `cache` that
+    costs nothing again.
+
+    An end mark in the band where no spot is looked for (`at_edge`) says nothing of the object, so the choice is made
+    on the next mark inward, again and again. Of two ends in the band the one that finds no size by itself goes first.
+    An end mark anywhere else is never passed over: that it has no spot near it may mean that it is not on the object,
+    or that the others are not. Two marks at least stay, for a velocity, and INWARD_KEPT of them all. size is None where
+    that finds none either."""
+    cache = {} if cache is None else cache
+    kept, passed = dict(marks), {}
+    while True:
+        size, dark, sweep = yield from pick_detector(workers, kept, sizes, tol, cache=cache)
+        ends = ends_of(kept)
+        out = [n for n in ends if at_edge(clip, kept[n], sizes)]
+        if size is not None or not out or not all(stands_alone(workers, kept, n, sizes, tol, cache) for n in ends if n not in out):
+            break
+        if len(out) == 2:
+            bad = [n for n in out if not stands_alone(workers, kept, n, sizes, tol, cache)]
+            out = bad or out
+        if len(kept) - len(out) < max(2, INWARD_KEPT * len(marks)):
+            break
+        for n in out:
+            passed[n] = kept.pop(n)
+    return size, dark, sweep, kept, passed
+
+
+def _frames(ns):
+    """'frame 3', 'frames 3 and 9', 'frames 3, 5 and 9'."""
+    ns = [str(n) for n in sorted(ns)]
+    return f"frame {ns[0]}" if len(ns) == 1 else f"frames {', '.join(ns[:-1])} and {ns[-1]}"
+
+
+def passed_said(link):
+    """The end marks a link passed over (`pick_inward`), in a sentence: for the summary, the concerns and the track
+    file's header."""
+    many = len(link.passed) > 1
+    return (f"the mark{'s' if many else ''} on {_frames(link.passed)} {'were' if many else 'was'} not used, because no spot "
+            "can be found that close to the edge of the picture, and the object was not looked for there or past "
+            f"{'them' if many else 'it'}")
+
+
+def ends_said(workers, clip, marks, sweep, sizes=SIZES, tol=6.0, cache=None):
+    """Which end mark kept the link from a spot size, and what to do, in sentences: each end judged by itself. PR055: a last
+    mark where the disc had gone into a dark gap between clouds, 44 px from anything."""
+    ends = ends_of(marks)
+    edge = [n for n in ends if at_edge(clip, marks[n], sizes)]
+    # no spot near it at any size, as the sweep saw it; where that is so of both, a weak spot right under one of them, which
+    # the sweep counts only where both have one, clears it
+    far = [n for i, n in enumerate(ends) if all(r[2][i] > mark_gate(r[1], tol) for r in sweep)]
+    if len(far) == 2:
+        far = [n for n in far if not stands_alone(workers, marks, n, sizes, tol, cache)] or far
+    out = []
+    if edge:
+        many = len(edge) > 1
+        out.append(f"The mark{'s' if many else ''} on {_frames(edge)} {'are' if many else 'is'} too close to the edge of the "
+                   "picture, where no spot can be found: "
+                   + (f"delete {'them' if many else 'it'}, and follow again." if len(marks) > len(edge) else
+                      f"mark the object farther in, delete {'these marks' if many else 'this mark'}, and follow again."))
+    rest = [n for n in far if n not in edge]
+    if len(rest) == 2:
+        out.append("Neither the first mark nor the last has a spot near it: go to each of those frames, and if the object "
+                   "cannot be seen there, delete that mark and link again.")
+    elif rest and len(ends) == 2:
+        out.append(f"The mark on frame {rest[0]} is the one with no spot near it: go to that frame, and if the object "
+                   "cannot be seen there, delete that mark and link again." if not edge else
+                   f"The mark on frame {rest[0]} has no spot near it: go to that frame, and if the object cannot be seen "
+                   "there, delete that mark too.")
+    elif not edge and len(ends) == 2:
+        out.append("Each of the two has a spot near it, but not at the same spot size: are they on the same object?")
+    return " ".join(out)
+
+
 # ---- a thing drawn out along its path: follow it by its motion ----------------------------
 # PR43 (Jacob, 2026-09-27): a small bright thing crossing about 20 px a frame, smeared into a dash by the
 # exposure. Find sees it by its motion and itself calls it "more like an edge or a line than a spot"; the
@@ -526,22 +646,28 @@ class _Motion:
         return (cx, cy, a / noise, float(np.sqrt(blob.sum())), float(np.hypot(cx - xy[0], cy - xy[1])))
 
 
-def follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep=()):
+def follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep=(), first=()):
     """The link's second way: the marks' motion followed frame by frame, for a thing no spot size holds.
     A generator of `Link`s like `link_from_marks`, whose last has `.done`. It yields nothing at all, and
     the caller says what the spot sweep said, unless every mark has motion within a click of it (a mark
     beside a moving thing has nothing under it, as the sweep found), there are two marks or more (a
     velocity), and the thing clears its own width each frame -- a slow wide disc's motion is its rim,
-    a radius from the thing, and the spot link from centre marks is the way to follow that."""
+    a radius from the thing, and the spot link from centre marks is the way to follow that. The marks on the frames
+    `first` are asked before the others: where one has no motion of either polarity this way declines whatever the
+    others have, and reading a frame's motion takes seconds."""
     ns = sorted(marks)
     if len(ns) < 2:
         return "one mark is too few to follow by motion"
     motion = _Motion(clip, masks, rows, lo_end, hi_end)
+    none = lambda p: p is None or p[2] < MOTION_MIN or p[4] > MOTION_REACH
+    for n in first:
+        if all(none(motion.peak_near(n, marks[n], MOTION_REACH, dark)) for dark in (False, True)):
+            return f"the mark on frame {n} has no motion within {MOTION_REACH:g} pixels"
     # the polarity, and each mark re-centred on the motion near it
     best, without = None, {}
     for dark in (False, True):
         at = {n: motion.peak_near(n, marks[n], MOTION_REACH, dark) for n in ns}
-        missing = [n for n, p in at.items() if p is None or p[2] < MOTION_MIN or p[4] > MOTION_REACH]
+        missing = [n for n, p in at.items() if none(p)]
         without[dark] = missing
         if not missing:
             score = sum(p[2] for p in at.values())
@@ -1315,6 +1441,8 @@ def _summary(link, kind, max_gap):
     if d:
         parts.append(f"on {len(d)} frame{'s' if len(d) != 1 else ''} ({d[0]}–{d[-1]}) following forward and following "
                      "backward do not agree: look at those")
+    if link.passed:
+        parts.append(passed_said(link))
     parts.append(f"going back, the object was lost before frame {link.lost_before}" if link.lost_before is not None else
                  f"looked back as far as frame {link.n_lo}")
     parts.append(f"going on, it was lost after frame {link.lost_at}" if link.lost_at is not None else
@@ -1322,6 +1450,19 @@ def _summary(link, kind, max_gap):
     if link.stopped:
         parts.append("stopped before it had finished")
     return "; ".join(parts)
+
+
+def _said(picking, base, stop):
+    """`pick_inward`'s choice as the `Link`s a caller is shown; its value returned. Asked to stop, it keeps no marks."""
+    sweep = []
+    while True:
+        try:
+            say, sweep = next(picking)
+        except StopIteration as found:
+            return found.value
+        yield Link("scale", say, sweep=list(sweep), **base)
+        if stop():
+            return None, None, sweep, {}, {}
 
 
 def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, size=None, dark=None,
@@ -1380,7 +1521,8 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
             except StopIteration as found:
                 size, dark, sweep = found.value
             if size is None:
-                why_not = yield from follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep)
+                why_not = yield from follow_by_motion(clip, marks, masks, rows, lo_end, hi_end, stop, base, sweep,
+                                                        first=[n for n in ends_of(marks) if at_edge(clip, marks[n], sizes)])
                 if why_not is None:
                     return
                 why_tpl = None
@@ -1388,24 +1530,32 @@ def link_from_marks(clip, marks, masks=None, rows=None, n_lo=None, n_hi=None, si
                     why_tpl = yield from follow_by_template(clip, marks, lo_end, hi_end, stop, base, max_gap, dark)
                     if why_tpl is None:
                         return
-                d, s, dist = min(sweep, key=lambda r: max(r[2]))
-                # Which mark? The spot size is chosen at the first mark and the last, and one of them with nothing under
-                # it is enough to link nothing (PR055: a last mark where the disc had gone into a dark gap between clouds,
-                # 44 px from anything). Say which, so that whoever is looking can go to that frame and take the mark away.
-                ends = [ns[0]] if len(ns) == 1 else [ns[0], ns[-1]]
-                far = [n for i, n in enumerate(ends) if all(r[2][i] > mark_gate(r[1], tol) for r in sweep)]   # no spot near it at any size
-                where = ("" if len(ends) == 1 else
-                         f" The mark on frame {far[0]} is the one with no spot near it: go to that frame, and if the object "
-                         "cannot be seen there, delete that mark and link again." if len(far) == 1 else
-                         " Neither the first mark nor the last has a spot near it." if far else
-                         " Each of the two has a spot near it, but not at the same spot size: are they on the same object?")
-                yield Link("done", f"No spot size from {sizes[0]} to {sizes[-1]} pixels puts a spot within {tol:g} pixels of "
-                           f"the marks, or a fifth of the size for the large sizes ({mark_gate(sizes[-1], tol):g} at {sizes[-1]}) "
-                           f"(the closest was {max(dist):.0f} pixels away, at {s} pixels, {'dark' if d else 'bright'})."
-                           + where + f" Nor could its motion be followed: {why_not}."
-                           + (f" Nor could it be followed by its own picture. {why_tpl[:1].upper() + why_tpl[1:]}." if why_tpl else "")
-                           + " Nothing was linked.", sweep=sweep, done=True, **base)
-                return
+                # Last, and only where nothing above follows it: the end marks at the picture's edge, where no spot can be
+                # found, passed over (`pick_inward`). What was linked before is linked as it was
+                size, dark, sweep, used, passed = yield from _said(pick_inward(workers, clip, marks, sizes, tol, cache), base, stop)
+                if not used:                            # asked to stop
+                    yield Link("done", "stopped while choosing the spot size", sweep=list(sweep), stopped=True, done=True, **base)
+                    return
+                if size is None:
+                    d, s, dist = min(sweep, key=lambda r: max(r[2]))
+                    many = len(passed) > 1
+                    said = [f"No spot size from {sizes[0]} to {sizes[-1]} pixels puts a spot within {tol:g} pixels of the marks, "
+                            f"or a fifth of the size for the large sizes ({mark_gate(sizes[-1], tol):g} at {sizes[-1]}) (the "
+                            f"closest was {max(dist):.0f} pixels away, at {s} pixels, {'dark' if d else 'bright'}).",
+                            f"The mark{'s' if many else ''} on {_frames(passed)} {'were' if many else 'was'} passed over: too close "
+                            "to the edge of the picture." if passed else "",
+                            ends_said(workers, clip, used, sweep, sizes, tol, cache),
+                            f"Nor could its motion be followed: {why_not}.",
+                            f"Nor could it be followed by its own picture. {why_tpl[:1].upper() + why_tpl[1:]}." if why_tpl else "",
+                            "Nothing was linked."]
+                    yield Link("done", " ".join(w for w in said if w), sweep=sweep, done=True, **base)
+                    return
+                # From here the marks are the ones kept, so that no pass starts from one passed over or is held to it, and
+                # the search ends before the nearest of those: past it, nothing says that what is found is the object
+                marks, ns = used, sorted(used)
+                lo_end = max([lo_end] + [n + 1 for n in passed if n < ns[0]])
+                hi_end = min([hi_end] + [n - 1 for n in passed if n > ns[-1]])
+                base.update(marks=dict(used), passed=passed)
         size, dark = float(size), bool(dark)
         at_marks = {n: c for n, _, _, c in workers.imap([(n, size, dark) for n in ns if lo_end <= n <= hi_end], cache)}
         resp, floor = object_response(at_marks, marks, mark_gate(size, tol))
@@ -1622,7 +1772,8 @@ def template_of(track_csv):
 
 def detector_at_marks(clip, marks_json, masks, rows=None, cls="object", procs=None):
     """(size, dark): the spot size and polarity the marks choose (`pick_detector`), as a link from them would, with no link
-    made: for a track given beside them that does not say its own. None where no spot sits at the marks."""
+    made: for a track given beside them that does not say its own. None where no spot sits at the marks. (An end mark at the
+    picture's edge is not passed over here, as `link_from_marks` passes it over: IDEAS EM9.)"""
     from .mark import MarkSet
     ms = MarkSet(Path(marks_json).stem, getattr(clip, "video", "the clip"), clip.fps).load(marks_json)
     marks = {n: xy for n, xy in ms.marks.get(cls, {}).items() if clip.n0 <= n <= clip.n1}
@@ -1718,6 +1869,8 @@ def write_track_csv(path, link, video, fps, how=None):
             f.write(f"# the forward link from the mark before arrives at -- {arr}\n")
         f.write(f"# disputed frames, where the forward and backward links disagree: "
                 f"{', '.join(map(str, d)) if d else 'none'}\n")
+        if link.passed:
+            f.write(f"# {passed_said(link)}\n")
         ends = [f"lost going back from frame {link.lost_before}" if link.lost_before is not None else
                 f"searched back to frame {link.n_lo}",
                 f"lost after frame {link.lost_at}" if link.lost_at is not None else f"searched on to frame {link.n_hi}"]

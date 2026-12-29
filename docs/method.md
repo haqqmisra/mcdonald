@@ -19632,3 +19632,91 @@ pan and `_carried`'s of each frame moved, is still the median; whether its round
 not measured (FV6). V_BIRD_047 and V_HELICOPTER_057 are FV5, V_HELICOPTER_018 FV7. The held-out third's rise is not
 known to be the pan's: it is read once, at 0.6.2's release, and its visible reading stated there (the maintainer's
 choice, 2026-12-04).
+
+## 196. An end mark at the picture's edge is passed over when the spot size is chosen (`autolink.pick_inward`, `at_edge`, `edge_band`, `EDGE_SPOTS`, `INWARD_KEPT`, `stands_alone`, `ends_said`, `passed_said`, `Link.passed`, `follow_by_motion`'s `first`; IDEAS.md EM1, EM2, EM9; added 2026-12-29)
+
+*(Numbered as on the 0.7 line, where it was measured. The sections and the parts of `batch` it names between this
+one and the last above come with 0.7.)*
+
+**The defect.** A user marked an object by hand where it crossed the whole picture, and Follow linked nothing. The
+link chooses its spot size at the first mark and the last alone (`pick_detector`). The spot finder measures a spot on
+the three spot sizes around it, so it leaves out a band that wide at the picture's edge
+(`forensics.source_candidates`). At the smallest size, 5 pixels, the band is 15 pixels wide. An end mark in it has no
+spot under it at any size, and one such end is enough for the link to choose no size, however many good marks lie
+between. A thing that crosses the picture is marked at both edges as a matter of course.
+
+**The rule.** Where the marks find no size, and neither the object's motion nor (where asked for) its own picture can
+be followed, the choice is made again (`pick_inward`). An end mark in the 15-pixel band is passed over, and the next
+mark inward is judged in its place, again and again until a size is found.
+
+- *Only marks in the band.* An end mark anywhere else with no spot near it may not be on the object, or the others may
+  not be. The link still declines there, and so it does where the other end is at fault too.
+- *Two marks must stay, and half of all the marks* (INWARD_KEPT, the share the batch keeps by section 182).
+- *Of two ends in the band,* the one that finds no size by itself goes first.
+- *A mark passed over is no anchor.* No pass starts from it or is held to it, and it is not among the link's marks.
+- *Nothing is claimed at it or past it.* Beyond the last mark kept, the link looks as far as the frame before the
+  nearest mark passed over, and stops. The spot finder is blind there, so what a link finds later is something else.
+- *It says so.* The summary, the concerns, `--json` (`marks_passed_over`) and the track file's header name the marks.
+
+It comes last, so a set of marks that was followed before is followed as before, by the same way. That matters: on a
+drawn dot at 13 pixels a frame, marked 2 pixels from the edge, the way by motion already followed the object. That way
+declines where any mark has no motion under it, so the end marks in the band are asked first (`first`). Where one has
+none, the answer is the same and comes sooner.
+
+**On drawn clips.** A dark dot crosses a 480 by 240 picture at 2 to 4 pixels a frame. With its first mark 2 pixels from
+the edge the link followed 0 frames before, and now 107, all within 0.5 pixels of the dot: the same track as without
+that mark. With two marks at each edge it passes over all four. In a 1920 by 1080 scene with 34 marks, the first of
+them at the edge, it followed 0 frames before and 96 now, in 64 seconds on one CPU.
+
+**The null.** Does a link made this way stay on its object? 112 objects in 84 videos of the catalog's run were
+linked again in a picture cut so that an end mark, or both, lay 2, 8 or 13 pixels from the new edge. The track was held
+against the link in the uncut picture, on the same frames. A link is called off where 3 frames in 10 or more lie farther
+from it than the link's own tolerance at a mark (6 pixels, or a fifth of a large spot). The cut was made on the spot
+finder's list, not on the picture, and the way by motion was switched off, so that this rule alone was asked. Ordinary
+links are the control: the same objects cut 18 to 35 pixels from an end mark, where the choice works as it always has.
+
+| the links | number | off | share (95 % interval) |
+|---|---|---|---|
+| ordinary, in the same test | 426 | 43 | 10.1 % (7.4 to 13.4) |
+| **the rule** | 330 | 27 | **8.2 % (5.5 to 11.7)** |
+| fewer than half the marks kept (not allowed) | 39 | 7 | 17.9 % (7.5 to 33.5) |
+| the rule's marks, looked for past the marks passed over | 369 | 52 | 14.1 % (10.7 to 18.1) |
+| any end mark under 45 pixels from the edge passed over (not built) | 124 | 24 | 19.4 % (12.8 to 27.4) |
+
+So a link by the rule leaves its object no more often than an ordinary one. The fourth row, which counts every number
+of marks kept, is what a person gets who deletes the marks and follows again; with the search stopped, the same 369 are
+off 34 times (9.2 %). The last row is why the band is not made wider. Many of these links are on another part of
+the same body: counted as off only beyond the object's own size, the rule's are 4.5 % and ordinary ones 8.0 %. The
+intervals take the links as independent, but one object gives up to six. Counted by objects, 17 of 98 have a link
+off by the rule, and 16 of 93 an ordinary one. The uncut link stands for the truth here; no person labelled it. The
+bound of half the marks was taken from section 182 after a first pass over 50 of the 112 objects had shown the same
+difference.
+
+**The catalog.** Read only, on the run of rules 7 and 8. Of its 196 objects that were not followed, none has an end mark in the
+band: 14 have one under 21 pixels from the edge, and the nearest is at 15.0. The 22 with an end under 45 pixels were
+linked again from their marks with the code before and after. None was followed before and none is now. With
+every end under 45 pixels passed over, 8 of the 22 would be. By eye, on their strips, seven are patches of the
+ground or of a structure (one track steps between two of them), and the eighth holds nothing at all. Thirty objects that were followed, in 22 videos, link to the same
+tracks, sizes and sentences before and after (3,169 frames). For 18 of them that is also the catalog's own track; the
+other 12 are members of groups, whose tracks in the catalog were not made by a link.
+
+**The batch.** `batch.ends_left_out` asks `pick_detector`, which is unchanged, so its choice is too: one end mark at
+most (section 182). `batch.RULE` stays. But the batch follows by the same link, so in a run to come an object whose
+end marks lie in the band can be followed where it was not, also with more than one of them passed over: 19 of 203 such
+links were off in the null (9.4 %), before the bound of half the marks. The join of two pieces by a link
+(`propose.marks_reach`) starts from two marks, so nothing is ever passed over there.
+
+**The message (EM2).** Where nothing is linked, each end mark is judged by itself. A mark in the band is named, with why
+and what to do: "The mark on frame 10 is too close to the edge of the picture, where no spot can be found: delete it, and
+follow again." The choice of a size counts a weak spot right under a mark only where both ends have one (TIGHT), so one
+bad mark made the other look bad too; a mark that finds a size with no other mark asked is no longer blamed. Where
+neither end is good, the message now says what to do.
+
+**How it is held.** test_measurement's `test_an_end_mark_at_the_pictures_edge_is_passed_over`, 12 checks; its first
+fails on the code before.
+
+**What it does not do.** A size given by hand skips the choice, and with it this rule. A larger spot's band is wider
+(27 pixels at 9, 45 at 15), and an end mark between 15 pixels and that is not passed over, by the null above. The edge is
+the picture's own, not that of a black border inside it. A track given beside marks at the edge still gets no polarity
+from them (`detector_at_marks`): passing them over there could change a measured row (EM9). The way by motion is still
+asked first and can take minutes (EM4).

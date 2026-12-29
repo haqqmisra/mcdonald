@@ -4297,6 +4297,120 @@ def test_a_link_that_cannot_find_the_object_says_so():
     check(list(autolink.link_from_marks(clip, {}, procs=0))[-1].done, "and no marks is not an error")
 
 
+class CrossingClip:
+    """A small dark dot that crosses the whole picture on a curve, 2 to 4 px a frame, in at the top edge on frame 9 and out at the
+    bottom: too slow for its width to be followed by its motion. Marked at both edges, as a person marks a crossing."""
+    W, H, n0, n1, fps = 480, 240, 1, 140, 30.0
+
+    def __init__(self):
+        from scipy import ndimage
+        self._sky = ndimage.gaussian_filter(np.random.default_rng(11).normal(0, 1, (self.H, self.W)), 5.0) * 102 + 150
+        self._yx = np.mgrid[0:self.H, 0:self.W]
+
+    def truth(self, n):
+        u = n - 10
+        return 60 + 1.0 * u + 0.01 * u * u, 2 + 2.0 * u
+
+    def grey(self, n):
+        yy, xx = self._yx
+        x, y = self.truth(n)
+        g = self._sky - (60 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.8 ** 2)) if n >= 9 else 0)
+        return np.clip(g + np.random.default_rng(n).normal(0, 1.5, g.shape), 0, 255).astype(np.float32)
+
+    def rgb(self, n):
+        return np.repeat(self.grey(n)[..., None], 3, axis=2)
+
+
+def test_an_end_mark_at_the_pictures_edge_is_passed_over():
+    """A user's report of 2026-12-29 (IDEAS EM1, EM2; method section 196): an object marked where it enters the picture was
+    not followed at all, because the spot size is judged on the first mark and the last, and no spot is looked for within
+    three spot sizes of the edge."""
+    print("\nautolink: an end mark at the picture's edge is passed over")
+    import tempfile
+    from mcdonald import autolink, propose
+    clip = CrossingClip()
+    none = np.zeros((clip.H, clip.W), bool)
+    masks = dict(blocks=none, graphics=none, colour=True)
+
+    def link(marks, **kw):
+        return list(autolink.link_from_marks(clip, marks, masks=masks, procs=0, **kw))[-1]
+
+    def at(*ns):
+        return {n: clip.truth(n) for n in ns}
+
+    def off(L):
+        return max((float(np.hypot(L.track[n][0] - clip.truth(n)[0], L.track[n][1] - clip.truth(n)[1])) for n in L.track), default=None)
+    cache = {}
+    inner = link(at(18, 40, 70, 95, 115), cache=cache)
+    one = link(at(10, 18, 40, 70, 95, 115), cache=cache)
+    check(one.track and one.track == inner.track and off(one) < 1.5 and (one.size, one.dark) == (inner.size, inner.dark),
+          "a first mark 2 px from the edge no longer stops the link: the same track as without that mark, on the object",
+          f"{len(one.track)} frames, {off(one)} px at most")
+    check(sorted(one.passed) == [10] and sorted(one.marks) == [18, 40, 70, 95, 115] and set(one.residuals) == set(one.marks)
+          and one.n_lo > 10 and min(one.track) > 10,
+          "the mark is no anchor and no frame at it or before it is looked at or said to be followed", str((one.passed, one.n_lo)))
+    check("the mark on frame 10 was not used" in one.say and any("the mark on frame 10 was not used" in c for c in one.concerns())
+          and list(one.to_dict()["marks_passed_over"]) == ["10"], "the summary, the concerns and --json name it", one.say[-260:])
+    both = link(at(10, 12, 18, 40, 70, 95, 115, 125, 127), cache=cache)
+    check(both.track and sorted(both.passed) == [10, 12, 125, 127] and off(both) < 1.5 and both.n_lo > 12 and both.n_hi < 125
+          and "the marks on frames 10, 12, 125 and 127 were not used" in both.say,
+          "two marks at each edge: the choice goes inward until it finds a size, and says all four", both.say[-260:])
+    check(inner.passed == {} and "not used" not in inner.say and "marks_passed_over" not in inner.to_dict(),
+          "marks that find a size have none passed over, and nothing new is said")
+    with tempfile.TemporaryDirectory() as td:
+        path = autolink.write_track_csv(f"{td}/t_autotrack.csv", both, "/nowhere/drawn.mp4", clip.fps)
+        text = open(path, encoding="utf-8").read()
+        check("# the marks on frames 10, 12, 125 and 127 were not used" in text and len(vf.read_track(path)) == len(both.track)
+              and autolink.detector_of(path) == (both.size, both.dark), "the track file's header says it, and reads back")
+    # only the band where no spot is looked for: an end mark anywhere else is never passed over
+    x, y = clip.truth(65)
+    wrong = {**at(10, 20, 50), 65: (x + 60, y - 50)}
+    L = link(wrong, cache=cache)
+    check(not L.track and "The mark on frame 10 is too close to the edge of the picture" in L.say and "delete it, and follow again" in L.say
+          and "The mark on frame 65 has no spot near it" in L.say and "Neither" not in L.say,
+          "a last mark beside the object still links nothing, and the message says of each end what is wrong with it", L.say[150:520])
+    L = link({65: clip.truth(65), 80: (clip.truth(80)[0] - 60, 120.0)}, cache=cache)
+    check(not L.track and not L.passed and "The mark on frame 80 is the one" in L.say and "edge" not in L.say,
+          "nor is one in the open, where the message names it as before", L.say[150:400])
+    L = link(at(10), cache=cache)
+    check(not L.track and "mark the object farther in" in L.say, "a mark at the edge alone: mark it farther in", L.say[150:400])
+    # with two marks only, none is passed over, so what joins two pieces by a link (`propose.marks_reach`) is asked as before
+    keep = autolink.follow_by_motion
+
+    def still(*a, **k):
+        return "not tried"
+        yield
+    autolink.follow_by_motion = still
+    try:
+        L = link(at(10, 18), cache=cache)
+        most = link(at(10, 12, 14, 40, 70), cache=cache)
+        got = propose.marks_reach(clip, masks, at(10, 18), at(40, 50), procs=0, cache=cache)
+    finally:
+        autolink.follow_by_motion = keep
+    check(not L.track and not got["joined"], "two marks must stay: a link from two, one at the edge, is not made", L.say[150:330])
+    check(not most.track and not most.passed and "The marks on frames 10 and 12 were passed over" in most.say
+          and "The mark on frame 14 is too close to the edge" in most.say,
+          "and half the marks must stay: with three of five at the edge nothing is linked, and all three are named", most.say[150:460])
+    # a weak spot right under a mark counts only where both ends have one: the other end's fault is not said of it
+    found = {(1, s, d): [] for s in map(float, autolink.SIZES) for d in (False, True)}
+    found.update({(9, s, d): [(5.0 + 40 * i, 200.0, 50.0) for i in range(vf.N_STRONG)] + ([(200.5, 100.0, 9.0)] if s == 5 and d else [])
+                  for s in map(float, autolink.SIZES) for d in (False, True)})
+
+    class Given:
+        def imap(self, jobs, cache=None):
+            return ((*j, found[j]) for j in jobs)
+    marks = {1: (200.0, 100.0), 9: (200.0, 100.0)}
+    picking = autolink.pick_detector(Given(), marks)
+    try:
+        while True:
+            next(picking)
+    except StopIteration as e:
+        size, _, sweep = e.value
+    said = autolink.ends_said(Given(), clip, marks, sweep)
+    check(size is None and "The mark on frame 1 is the one with no spot near it" in said and "Neither" not in said,
+          "a last mark with a weak spot right under it is not blamed for the first", said)
+
+
 def test_a_track_given_with_marks_keeps_their_polarity():
     """`run --marks M --track T` made no link, and polarity and size are the link's choice, so a dark object was measured
     as bright, silently (agent aot, 2026-10-31: galtau's recipe gave both). They are now read from T's own header where T is
