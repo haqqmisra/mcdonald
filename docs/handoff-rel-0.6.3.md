@@ -1,5 +1,9 @@
 # 0.6.3: ready for the tag (handoff, 2026-12-08; made again 2026-12-19)
 
+**ON HOLD since 2026-12-29 (the maintainer's word): 0.6.3 waits for the fix of Follow's edge-mark defect (IDEAS EM1 and
+EM2, branch `s07-edgemark`, made on dev-0.7). Do not run the steps below yet. Before the tag: the fix ported here, its
+CHANGELOG line, the release tests again, and the day moved in its four places.**
+
 Made by the coordinator of the catalog remake round (session "mcDonald development"; round folder
 /scratch/mcdonald/round-remake-2026-12-07). Jacob's word, 2026-12-08: "Release 0.6.3"; and on 2026-12-19, as main had
 gained the folding cards since: release the fix with the fold. What is in 0.6.3 is the CHANGELOG's
