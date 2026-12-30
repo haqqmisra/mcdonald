@@ -40,18 +40,14 @@ gained the folding cards since: release the fix with the fold. What is in 0.6.3 
   a50c7abc is the day and this kind of text only): 36 suites ALL PASS, 5,925 PASS and 2 SKIP, every suite as recorded;
   test_golden 318 PASS; the four exercise pages PASS (4, 5, 5, 16).
   `~/.claude/skills/harvard/scripts/mcdonald-test --show 20261229-180712-s063-edgemark-a50c7abc`.
-- **Mac and Windows: not run yet.** The folding cards are new window code that neither has tried.
+- **Mac and Windows pass** (2026-12-30, on f68d362e; ci-logs 174 and 175): 30 suites each, no FAIL, nothing skipped that
+  ran for 0.6.2. After f68d362e come only pages of the website and this file.
 
 ## Jacob's steps
 
 The tag, main and PyPI (yours), with no window open on main's checkout:
 
-First, the folding cards on a Mac and on Windows (about 25 minutes; the logs come back on the branch ci-logs):
-
-    cd /hugespace/models/mcdonald
-    git push -f origin rel-0.6.3:macos-ci && git push -f origin rel-0.6.3:windows-ci
-
-Then the release:
+The release:
 
     git merge --ff-only rel-0.6.3 && git push origin main
     git tag -a v0.6.3 -m "mcdonald 0.6.3" && git push origin v0.6.3
