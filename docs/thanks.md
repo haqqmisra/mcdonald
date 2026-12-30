@@ -40,5 +40,6 @@ videos, and each one gives the answer you should get, so you can check your own 
 ## Follow along
 
 We post each new release, and what it can do, on X at [@haqqmisra](https://x.com/haqqmisra).
+For news by email, [join the mailing list](index.md#mailing-list).
 
 [Follow @haqqmisra on X](https://x.com/haqqmisra){ .md-button }

@@ -12,6 +12,8 @@ you.
 
 Gifts go through Blue Marble Space, a 501(c)(3) nonprofit, and are tax-deductible as allowed by law.
 
+If you would rather follow along for now, [join the mailing list](index.md#mailing-list).
+
 ## How your name is listed
 
 Every gift helps. A gift of $25 or more, or $5 or more a month, puts your name on this page, and so does any gift
