@@ -94,7 +94,9 @@ jobs:
     runs-on: ubuntu-latest
     # 90 since 2026-11-19: the suites had grown to the old limit of 45 (run 71 took 43.6 min; runs 72 and 74 were cut
     # off in test_measurement with every finished suite passing, 34 min into the twenty suites before it)
-    timeout-minutes: 90
+    # 180 since 2026-12-30: a run takes 61 to 73 min, a slow runner's outran 90 (two that day cut off in test_measurement,
+    # every finished suite passing)
+    timeout-minutes: 180
     env:
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
