@@ -36,8 +36,12 @@ We only accept submissions that include values for all items marked **required**
 <input type="email" name="email" autocomplete="email" required></label>
 </div>
 <label class="sf-check"><input type="checkbox" name="permission" required>
-I give the developer permission to analyze this video and to contact me.
+I give the developer permission to analyze this video and to contact me about it.
 <span class="sf-req">required</span></label>
+<p class="sf-q">May we contact you about mcDonald?</p>
+<label class="sf-check"><input type="checkbox" name="news"> Yes, send me occasional news about the toolkit,
+such as new releases and ways to support it. This is optional, and it makes no difference to how we study your
+video.</label>
 </fieldset>
 
 <fieldset data-criterion="1">

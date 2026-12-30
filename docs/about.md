@@ -20,6 +20,8 @@ James McDonald (1920-1971) was a professor of meteorology at the University of A
 
 The site counts its visits with Google Analytics, but only if you accept its cookies. Until then, nothing is sent to Google. Analytics records which pages people read, what they search for here, the country they visit from and the page that sent them here. The answers on the [Submit](submit.md) page never go to Analytics. They leave your computer only in the email you choose to send. You can change your choice at any time with Cookie settings, at the foot of every page.
 
+Sending us a video does not sign you up for anything else. We send you news about mcDonald only if you tick the box on the Submit page that asks for it.
+
 ## License
 
 <!-- README: License -->

@@ -121,7 +121,8 @@
       var moving = value("platform") === "moving";
       var sections = [
         ["Submitted by", [["Name", value("name")], ["Email", value("email")],
-          ["Permission to analyze and contact", value("permission")]]],
+          ["Permission to analyze and contact about the video", value("permission")],
+          ["May we contact you about mcDonald", value("news") || "no"]]],
         ["1. The video", [["File name", value("filename")],
           ["Sent by", value("delivery") === "link" ? "download link" : "attached to this email"],
           ["Link", value("delivery") === "link" ? value("link") : ""],
