@@ -74,3 +74,9 @@ In 13 PURSUE videos, 33 objects have a brightness that beats 2.3 to 11.8 times a
 ## Install
 
 <!-- README: Install -->
+
+## Mailing list
+
+Get occasional news about mcDonald by email: new releases, new papers, and ways to support the toolkit. The form opens on Zeffy, which also handles our donations. You can unsubscribe at any time.
+
+[Join the mailing list](https://www.zeffy.com/en-US/newsletter-form/mcdonald-uap-toolkit-mailing-list){ .md-button }

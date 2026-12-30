@@ -22,6 +22,8 @@ The site counts its visits with Google Analytics, but only if you accept its coo
 
 Sending us a video does not sign you up for anything else. We send you news about mcDonald only if you tick the box on the Submit page that asks for it.
 
+The [mailing list](index.md#mailing-list) is kept on Zeffy, which also handles our donations. We use it only for news about mcDonald, and you can unsubscribe at any time.
+
 ## License
 
 <!-- README: License -->
