@@ -3,7 +3,7 @@
 Every version that went out, newest first. The version is written in one place,
 `src/mcdonald/__init__.py`; each release from 0.2.4 on is a git tag and is on PyPI.
 
-## 0.6.3 (2026-12-22)
+## 0.6.3 (2026-12-30)
 
 ### Follow works when the first or last mark is at the picture's edge (EM1, EM2, 2026-12-29)
 

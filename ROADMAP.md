@@ -48,7 +48,7 @@ goes to the Journal of Open Source Software (JOSS), which accepts the repository
   object's rate on the sky; no angular speed on a hand-held video with nothing to measure it against; `rank` on
   cameras that stood still; an approach's time to contact; Find under a pan that changes speed; and on Windows a
   stop that stops ffmpeg and a window that closes cleanly.
-- **In 0.6.3 (2026-12-22):** a batch run with no cap no longer says its objects are listed as well as measured; where
+- **In 0.6.3 (2026-12-30):** Follow works when the first or last mark is at the picture's edge; a batch run with no cap no longer says its objects are listed as well as measured; where
   a video has three objects or more, each report card in the window folds to one line; and a shared file's card stays
   inside the window's right column and names each conclusion once.
 - **Known answers in hand.** The Yemen clip, AARO's Puerto Rico lanterns and the Santa Barbara helicopter (the drift
