@@ -1,0 +1,517 @@
+a four-bladed propeller in flight, with its second tone
+  PASS  one series, on the blade-pass  67.749
+  PASS  it is the four-bladed T56 airframe in flight  [('C-130 ', True)]
+  PASS  and its second tone is found at 8.13x  {'what': 'a steady tone at 8.13 x the blade-pass (553 Hz at 68 Hz)', 'expected_hz': 550.73, 'found_hz': 550.74, 'ratio_heard': 8.1291, 'share': 1.0, 'spread_hz': 0.017, 'noise_share': 0.071, 'chance': 4.417388627435043e-11, 'by_chance': False, 'stretch': None, 'measured': '8.127-8.130 in flight on DVIDS 387408/387446 (41 windows each)'}
+  PASS  the C-130J on the ground is named as the case a phase of flight must exclude
+  PASS  every blade count the series allows is listed
+a six-bladed propeller heard as a single line
+  PASS  with its second tone at 5.39x it is read as the C-130J  ['C-130J']
+  PASS  without it, the same line is only near: no reading
+  PASS  a lone line 1.2% off is not read as the airframe even with a tone at the ratio
+the codec's frames are the codec
+  PASS  one family, at the file's own rate  AAC frames at 48 kHz
+  PASS  and no series or propeller is made of its lines
+  PASS  a family at another rate is an earlier encode
+a supply is a clock
+  PASS  the mains, at its frequency  60.011
+  PASS  and the clip's speed range holds it
+  PASS  the aircraft's 400-Hz power, at its frequency  399.7
+what wanders is neither a supply nor a propeller
+  PASS  not mains
+  PASS  and no propeller reading  [(99.986, False)]
+noise gives nothing
+  PASS  no steady tone in records of noise (1 % of them stated)  0 tones in 0 of 20 records  [0 of 20 at a stated 1 %: green (green to 0, yellow to 2; P(X <= 0) = 0.8179)]
+a short record is read coarsely
+  PASS  three half-length windows  3 of 1.40 s
+  PASS  and the tone is found  [67.775]
+the heard rhythms folded through the frame rate
+  PASS  7.75 Hz at 30 frames a second  [7.75]
+  PASS  7.81 Hz at 29.97  [7.81]
+what looks like an airframe, a clock or a machine, and is not
+  PASS  the mains' sidebands are labelled, and no airframe is read from them  [(60.144, 7.52)]; single 0
+  PASS  with only the hum's fundamental heard, its sidebands are still no airframe (the planted-tone study's case)  sidebands [(60.064, 7.5, 'line')]
+  PASS  a wandering hum near 60 Hz is hum through a transport, not a clock  {'nominal_hz': 60.0, 'hz': 60.164, 'hz_sd': 0.235, 'members': [60.164, 180.87]}
+  PASS  odd harmonics only: an electrical waveform, no propeller (held as a crystal holds it: an electronic clock)  series [], clocks [(243.77868, 'electronic', ['odd_only'])]
+  PASS  an earlier 44.1-kHz encode's products mixed with the 48-kHz frames are named, and nothing is left over  ['AAC frames at 44.1 kHz, an earlier encode, mixed with AAC frames at 48 kHz']; unexplained []
+  PASS  a steady series 3 % below 60 Hz is offered as mains retimed (0.968 of real speed)  {'nominal_hz': 60.0, 'speed': 0.9678}
+  PASS  2x and 6x 29.97 Hz without 29.97 are not the video's frame rate
+a blade-pass alone identifies nothing; a rotor with its tail rotor does
+  PASS  the T56's blade-pass with a 9.00x tone matches but is not identified  [('C-130 ', False)]
+  PASS  an H-60's main rotor with its tail rotor at 4.61x is identified  [('H-60 h', True)]
+the field rate is not the mains
+  PASS  the video's frame comb at 29.97 under a tag of 30, with its field rate  (29.97, 59.94, 21)
+  PASS  and no mains  None
+  PASS  mains beside it: the whole record gives each its own frequency  (60.007, 60.011)
+  PASS  with no video to say, 59.94 is offered as mains or the field rate  (59.9399, True)
+two supplies, and the pull-down
+  PASS  two supplies, each at its own frequency  [399.6004, 399.8179]
+  PASS  the one at 400/1.001 is offered as a pull-down  0
+  PASS  a bus at 400.000: one supply, no pull-down  400.0, 1000
+a bus on the field comb is only possible
+  PASS  no bus, a possible one: its x3, x6, x9 are the field comb's  its harmonics at x3, x6, x9 are also the video's frame comb's, and those left do not make a supply
+a pass gives speed and range
+  PASS  the rest tone held: speed and closest range  (110.0, 400.0)
+  PASS  the rest tone free, over a whole pass: all three  (67.999, 110.0, 400.0)
+  PASS  the approach alone, wandering: the profile shows f0 and v trading, the truth among them  [(68.76, 108.0), (71.26, 99.3), (73.77, 90.6), (76.27, 81.8), (78.78, 73.0), (81.29, 64.1), (83.79, 55.1), (86.3, 46.1), (88.8, 36.8)]
+what the window says, plainly
+  PASS  a T56 with its second tone: the aircraft, named first  The sound names the aircraft: a C-130 with four-bladed propellers, in flight.
+  PASS  the same hum with an MQ-9's second tone: something turning, and no aircraft named  Something turning at a steady speed is heard: a propeller, a rotor, a fan, a pump or an engine.
+  PASS  an aircraft's power: recorded on an aircraft, at its true speed give or take  The sound was recorded on an aircraft: it holds the hum of an aircraft's electrical power.
+  PASS  the same hum with no platform given: both readings, and no clock  The sound holds a 400-cycle power hum: an aircraft's electrical power, or an inverter or generator on a boat or in a vehicle.
+  PASS  an aircraft's power under mains power: recorded aboard, copied on the ground  The sound was recorded on an aircraft, then copied on the ground.
+  PASS  and with no platform given, both readings under the mains  The sound holds a 400-cycle power hum (an aircraft's electrical power, or an inverter or generator on a boat or in a vehicle) under mains hum: copied on the ground, or both were near.
+  PASS  noise: no steady tone  There is sound, but no steady tone in it.
+  PASS  silence  This video's sound is silent: there is nothing to hear.
+  PASS  no sound track  This video has no sound track.
+  PASS  in words without the trade's
+the recording platform: a boat's engine is not a propeller, and its supply not an aircraft's
+  PASS  a four-stroke fires at cylinders x rpm / 120, a two-stroke at twice that  [{'cylinders': 3, 'rpm': 1350.4}, {'cylinders': 4, 'rpm': 1012.8}, {'cylinders': 6, 'rpm': 675.2}, {'cylinders': 8, 'rpm': 506.4}]
+  PASS  on a boat: its own engine, by cylinders and rpm; a supply that is no clock; no aircraft anywhere  7 steady tones. A 400-Hz supply (on a boat: an inverter's or a generator's; an aircraft's bus runs at 400 Hz too), at 399.701 Hz. Only an aircraft's bus is held to 393-40
+  PASS  no platform given: both readings named, the engine's speeds beside the propeller's  The sound holds a 400-cycle power hum: an aircraft's electrical power, or an inverter or generator on a boat or in a vehicle.
+  PASS  an aircraft: as before  The sound was recorded on an aircraft: it holds the hum of an aircraft's electrical power.
+  PASS  a T56's second tone on a 'boat': the aircraft is named all the same  The sound names the aircraft: a C-130 with four-bladed propellers, in flight.
+  PASS  and the boat's page is in words without the trade's
+the command, end to end
+  PASS  it runs and prints the envelope  exit 0
+  PASS  the drawn propeller is found and matched  [68.0]
+  PASS  its fold at 30 frames a second (8 Hz) is a look-alike
+  PASS  with what it said, and its figure
+  PASS  silence is NO POWER, exit 5  exit 5, [['audio', 'the sound track is digital silence']]
+the clip's own sound among flicker's look-alikes
+  PASS  a propeller's 68 Hz in the clip's sound is a look-alike at 8 Hz, and a beat there is marked with it  heard [5.999, 7.999]; the beat 8.00 Hz at ['68.00 Hz (sound)']
+  PASS  a silent clip, and a measurement with no video, have none: the table is what it was
+  PASS  a mark, not a verdict: the beat and whether it stands are the same with the sound and without
+an electronic clock is not something turning
+  PASS  a long comb held to its high harmonics (1000/51 Hz): an electronic clock, not a propeller  clocks [(19.607811, 'electronic', ['long'])]; turning []
+  PASS  and named against the round clocks as 1000/51  {'fraction': '1000/51', 'pulled_down': False, 'hz': 19.607843, 'period_ms': 51.0, 'chance': 0.872}
+  PASS  a comb heard only from its 5th harmonic up (10000/39 Hz): an electronic clock  [(256.410299, 'electronic', ['no_low'])]
+  PASS  a synchrophased propeller, as steady as a crystal over 30 s, is still the T56 airframe, not a clock  held [True], clocks []
+  PASS  a propeller wandering 0.06 % is never held, and never a clock  clocks [], held [False]
+  PASS  twelve steady tones at random frequencies make no clock family  0 families in 20 draws
+  PASS  noise alone makes no clock family
+the band edge records an earlier encode
+  PASS  a wall near 12 kHz under the release encoder's 15 kHz: an earlier, narrower encode  {'sample_rate': 48000, 'edge_hz': 12052, 'kind': 'brick wall', 'drop_db': 74.7, 'level_db': 0.1, 'encoder': "AWS Elemental's AAC encoder (the PURSUE and AARO files')", 'expected_hz': (14800.0, 15100.0), 'reading': 'earlier', 'rates': [], 'source': "measured on the PURSUE release's own tracks: nine brick walls at 14.8-15.1 kHz, AAC-LC 48 kHz stereo 96 kb/s (the acoustics survey, 2026-10-16)", 'ffmpeg_hz': 15800.0}
+  PASS  the release's settings alone: its own wall  (15109, 'final')
+  PASS  a sound that runs out gradually: no wall, and no earlier encode can be seen  (7235, 'gradual', 4.2)
+  PASS  the window says an earlier saving only where there is one
+a background's wall that the loud passages pass
+  PASS  apart: PR111 (a 63-dB wall, 1.9 kHz under the loud edge); not Gimbal's or D010's steep edges, not loud passages that end under the wall, not two walls 0.4 kHz apart
+  PASS  loud bursts added after the background's 64-kb/s encode run past its wall: read apart, and said  (15251, 'brick wall'), {'edge_hz': 12056, 'kind': 'brick wall', 'drop_db': 74.0, 'reading': 'earlier', 'expected_hz': (14800.0, 15100.0), 'encoder': "AWS Elemental's AAC encoder (the PURSUE and AARO files')", 'rates': []}
+  PASS  the same mix all through that encode: one wall, nothing apart  (12867, 'brick wall', None)
+  PASS  Ac15: the loud passages' spectrum rises over the background's just past its wall: two stages  {'bg_edge_hz': 12056, 'loud_edge_hz': 15251, 'bg_kind': 'brick wall', 'below_db': -0.1, 'rise_db': 70.4, 'verdict': 'two stages'}
+one filter at two loudnesses (Ac15)
+  PASS  one filter: the quieter seconds' edge lower by 200 Hz or more, not said apart, and said to be one filter  (13972, 'steep'), {'bg_edge_hz': 13661, 'loud_edge_hz': 13972, 'bg_kind': 'steep', 'below_db': 6.7, 'rise_db': 0.6, 'verdict': 'one filter'}
+two supplies in one short piece (Ac13)
+  PASS  in 4.5 s (bins 0.22 Hz) the full-resolution step finds one supply, blending x3 of the other in  399.612
+  PASS  the two supplies read apart, each within 0.03 Hz  blend 399.612, parted [399.6001, 399.8199]
+  PASS  one supply alone is not parted  399.82
+a clock's phase finds the joins
+  PASS  0.74 ms lost every 20 s: five joins, on lines of both clocks, each read to 0.1 ms  [(20.0014, 0.7536, ['the 400-Hz power', 'the mains']), (40.0015, 0.7229, ['the 400-Hz power', 'the mains']), (60.0051, 0.758, ['the 400-Hz power', 'the mains']), (79.9965, 0.7084, ['the 400-Hz power', 'the mains']), (100.0046, 0.738, ['the 400-Hz power', 'the mains'])]
+  PASS  and on a period of 20 s, no mark missed  {'p_s': 20.00014, 'offset_s': 0.0014, 'steps_on': 5, 'marks': 5, 'missing': 0, 'dt_ms_median': 0.738, 'p_err_s': 0.00125, 'offset_err_s': 0.0041, 'rms_ms': 3.06, 'placed': 5, 'tol_s': 0.0158, 'chance': 1.47e-07, 'piece': {'s': 20.000878, 'err_s': 0.00125, 'whole_s': 20.0, 'lost_ms': 0.738, 'periods_added': 0, 'chance': 0.025}}
+  PASS  none lost: no step, and the floor it could have seen is said  ([], np.float64(0.0847))
+  PASS  the mains' phase jumping alone is that source's own, not timing  [(61.2993, 3.3541, ['the mains'], ['the 400-Hz power'])]
+  PASS  the window says so in plain words  The sound was cut into pieces 20.0 seconds long and joined again: at every join each steady tone skips forward by the same small time, about 0.74 thousandths of a second, as when a little of the sound is lost at each join.
+  PASS  five mutes of 50-300 ms and no time lost: no step, and each gap said  ([], [{'t_s': 13.3, 'ms': 50.0}, {'t_s': 31.7, 'ms': 300.0}, {'t_s': 47.2, 'ms': 150.0}, {'t_s': 76.9, 'ms': 220.0}, {'t_s': 103.4, 'ms': 300.0}])
+  PASS  in words  Timing, from the phase of 6 steady lines (the 400-Hz power, the mains): clear over 94 % of the record; no timing step of 0.082 ms or more where they are clear. The sound falls silent at 13.3 s (50 ms), 31.7 s (300 ms), 47.2 s (150 ms), 76.9 s (220 ms), 103.4 s (300 ms), and the lines run on across each unbroken: muted there, with no time lost.
+  PASS  the joins among the mutes: the same five, each read within 0.02 ms of the record without them  [(20.01, 0.7466), (39.9971, 0.742), (60.0008, 0.7435), (79.9991, 0.7269), (99.9974, 0.7375)] / [(20.01, 0.7466), (39.9971, 0.742), (60.0008, 0.7435), (79.9991, 0.7269), (99.9974, 0.7375)]
+a step's instant placed on the clock lines (Ac12)
+  PASS  6 joins, each placed within 10 ms of where it was drawn (the scan alone: +-0.2 s)  [(20.11, 20.0042), (40.05, 39.9957), (59.95, 59.9956), (80.0, 80.0052), (99.95, 100.0003), (120.0, 120.005)]
+  PASS  the period from the placed instants within a millisecond of 20 s, its marks from the record's start  {'p_s': 20.000915, 'offset_s': -0.0019, 'steps_on': 6, 'marks': 6, 'missing': 0, 'dt_ms_median': 0.7367, 'p_err_s': 0.001179, 'offset_err_s': 0.0044, 'rms_ms': 3.91, 'placed': 6, 'tol_s': 0.0188, 'chance': 8.89e-10, 'piece': {'s': 20.001652, 'err_s': 0.001179, 'whole_s': 20.0, 'lost_ms': 0.737, 'periods_added': 0, 'chance': 0.0236}}
+  PASS  said with its error  tep +0.737 ms; so many on one period by accident: 9e-10): the sound was processed in pieces that long and joined. Period and step together fit pieces of 20 s that each lost +0.737 ms (20.0017 +- 0.0012 s; a fit this close to a whole second by accident: 0.024).
+chunk marks found blind (Ac11)
+  PASS  the quiet channel: 6 of 6 marks on 19.99929 s (20 s less 34 samples), found blind, a small chance  {'channel': 'left', 'p_s': 19.9992917, 'p_err_s': 7.2e-06, 'hits': 6, 'marks': 6, 'chance': 2.47e-17, 'rms_ms': 0.01}
+  PASS  each mark placed within 3 samples of its join  [959965, 1919932, 2879898, 3839864, 4799830, 5759795] vs [959966, 1919932, 2879898, 3839864, 4799830, 5759796]
+  PASS  the busy channel is not read (its own drops many a second)  {'channel': 'right', 'drops': 826, 'rate_per_s': 6.354, 'read': False, 'why': '6.4 drops a second (speech or loud sound): marks cannot be told from them'}
+  PASS  said, and in plain words  Chunk marks: on the left channel the level falls 12-20 dB within a quarter of a millisecond and comes back, at 6 of 6 marks of one period: 19.999292 s +- 7 us, 
+  PASS  the quiet channel unprocessed: no period  None
+  PASS  twelve such notches at random instants: no period  [('left', 12, None), ('right', 826, None)]
+  PASS  the same at 8 kHz (six samples lost a piece): found  {'p_s': 19.9992357, 'hits': 6, 'marks': 6, 'chance': 2.47e-17}
+rotorcraft combs are not mains
+  PASS  a comb heard from x2 on 11.25 Hz, with its tone at 61.44x: a CH-47  ['CH-47 '], series [11.25], mains None, sidebands 0
+  PASS  a comb on 16.6 Hz with its x3 at 49.8 Hz: no hum, no sidebands, an MV-22 in airplane mode  mains None, sidebands 0, ['MV-22/CV-22 Osprey in airplane']
+  PASS  a 102-Hz comb from x2 with a tone at 5.39x: no C-130J (its fundamental is not heard)  []
+impulses: cut edges and bursts
+  PASS  two bursts 0.3 s apart on an aircraft: 200 a minute, within the GAU-23/A's rate  [(200.0, 10, True), (200.0, 8, True)], ['GAU-23/A 30-mm cannon (AC-130W and AC-130J)'], {'start': True, 'end': True, 'start_s': np.float64(0.0), 'end_s': np.float64(0.0)}
+  PASS  the same bursts on the ground: regular, and no gun's rate set against them  []
+  PASS  a record that starts mid-sound: cut at its start, no bursts  {'start': True, 'end': True, 'start_s': np.float64(0.0), 'end_s': np.float64(0.0)}
+  PASS  noise alone: no impulses  0
+  PASS  a half-second fade in and out: not cut  {'start': False, 'end': False, 'start_s': np.float64(0.17), 'end_s': np.float64(0.17)}
+a targeted search finds a weak airframe
+  PASS  a T56 under the line threshold: found by the search, with its second tone  lines 0; [('C-130 with T', np.float64(6.7), 14.1), ('C-130J with ', np.float64(1.6), 1.9), ('H-60 helicop', np.float64(2.5), -5.0)]
+  PASS  noise: no T56 or C-130J by the search  []
+  PASS  a 41-Hz comb: no T56 or C-130J by the search  []
+  PASS  a CH-47's comb: no T56 or C-130J by the search  []
+a rotor heard through a phone is no T56
+  PASS  the CH-47's x6 with a tone at 8.13x names no C-130  []; near [('C-130 ', {'g': 11.2477, 'm': 6, 'places': 4, 'null95': 1.0}), ('C-2A G', None)]
+  PASS  a T56's lone blade-pass with its tone is still named  ['C-130']
+a tone beside its window is not the tone
+  PASS  a strong line 1.3 Hz off is not the T56's tone (10 draws)  0 named
+  PASS  the tone where the ratio puts it: found by the search  ['search:C-130']
+a comb at a ratio of another is that comb's
+  PASS  no CH-47 from the MV-22's comb  [(11.081, np.float64(10.4), 16.622, False)]
+two agreeing lines are the mains
+  PASS  two lines at x6 and x10 of 59.985 Hz: the mains  59.985
+  PASS  two lines 0.03 Hz apart on the fundamental: no mains  None
+a tone family is not a possible bus
+  PASS  no bus and no possible bus  None
+  PASS  a steady family on 998.97 Hz  [998.969]
+a clock heard through the frame rate
+  PASS  the products are claimed as the clock through the frame rate  [('the family on 170.667 Hz', 20)]; unexplained 0
+the flyover's own checks
+  PASS  r0 900 m at 80 m/s: measured is True  (900.0, 80.0, [])
+  PASS  r0 40 m at 80 m/s: measured is False  (42.0, 80.0, ['the tone turns over in 0.53 s, faster than the window resolves'])
+the T56 family's other tone names nothing alone
+  PASS  with 8.13x: the C-130  ['C-130']
+  PASS  with 23.38x alone: nothing named  []
+an NP2000 C-130H is not named
+  PASS  136 Hz with a tone at 4.0645x names nothing  []
+a mains track follows the grid, not a strong steady line
+  PASS  the track follows the wandering hum, not the 200-Hz line  ([2, 6], 'the mean of x2 and x6, which wander toge', 0.0037)
+a second tone followed in step with a wandering comb
+  PASS  followed, the tone stands higher than plain, and a steady line would have lost as much  followed 10.2 dB, plain 5.2 dB, a steady line's loss -10.2 dB
+  PASS  the finding says which evidence named it  nd tone followed through the whole record in step with the blade-pass (11.25 Hz, from 7 of its harmonics): at 61.440 times the blade-pass (691.2 Hz) it stands 10 dB over the orders beside it in 16-s blocks, 5 dB higher than read without following; a tone that did not keep step would have lost 10 dB.
+  PASS  a steady line at the tone's place loses by the following: it does not keep step  followed 3.9 dB, plain 10.6 dB
+  PASS  a wandering comb's locked tone, too spread for the windows, is named by following it (3 draws)  3 of 3
+  PASS  a steady line at the ratio, or no tone, is not a tone in step  steady 0, none 0 of 3
+  PASS  a steady comb claims nothing new, however the tone stands  the comb does not wander enough for the lock to tell: a steady line would keep step too; followed 14.9 dB, z 49.3
+  PASS  a record under 12 s is not read
+an airframe's geared tones read together
+  PASS  the finding says which evidence named it  .34 Hz, 115.13 Hz, 250.93 Hz, 1504.68 Hz. CH-47 Chinook helicopter, by 5 of 7 of its geared tones standing together at one rotor speed (blade-pass 11.25 Hz): 115.2, 204.4, 251.1, 1396.2, 1505.6 Hz; its comb summed there stands 25 times the record's own spread.
+  PASS  five sources with the comb, and no 61.44x tone: named by its tones together (3 draws)  3 of 3
+  PASS  four sources with the comb are not enough  []
+  PASS  a shaft's line with its 2nd and 3rd multiples is one source (with three more: four)  standing 4, named False
+  PASS  all seven sources name it without the comb  [{'f0_hz': 11.25, 'standing': 7, 'of': 7, 'tones': [{'ratio': 10.24, 'hz': np.float64(115.2)}, {'ratio': 18.167, 'hz': np.float64(204.38)}, {'ratio': 22.319, 'hz': np.float64(251.09)}, {'ratio': 124.107, 'hz': np.float64(1396.2)}, {'ratio': 133.832, 'hz': np.float64(1505.61)}, {'ratio': 158.719, 'hz': np.float64(1785.59)}, {'ratio': 131.4, 'hz': np.float64(1478.25)}], 'comb_z': -1.2, 'found': True}]
+  PASS  six sources without the comb do not  []
+  PASS  an entry with no geared tones listed is not read this way
+an airframe's geared tones summed
+  PASS  the finding says which evidence named it  e windows, at 61.440 x). CH-47 Chinook helicopter, by its geared tones added up at its comb's rotor speed (blade-pass 11.24 Hz): of 11 looked for, 5 stand higher than every place beside them, and the ranks of all 11 together are as unlikely by chance as 1e-08.
+  PASS  and the window says it in plain words  The sound names the aircraft: a CH-47 Chinook helicopter, in flight. | The rotor's hum is heard at 11.24 Hz and its multiples. Tones that this aircraft's shafts and gears make are heard with it, each at the pitch that rotor speed gives. Most are too faint to stand out al
+  PASS  every source too faint to stand, with the comb: named by its tones summed (3 draws)  3 of 3
+  PASS  the same tones 3 % off their orders are another machine's: not named  []; chance 0.256
+  PASS  three strong tones alone do not name it: one line counts for one rank  []; {'f0_hz': 11.242, 'p': 0.0031, 'x2': 44.5, 'sources': 11, 'clear': 3, 'tones': [{'ratio': 10.24, 'hz': 115.12, 'height': 1.68, 'as_high': 181, 'places': 202}, {'ratio': 18.167, 'hz': 204.23, 'height': 2.01, 'as_high': 46, 'places': 202}, {'ratio': 22.319, 'hz': 250.91, 'height': 1.47, 'as_high':
+  PASS  without the comb the tones are not read  []
+  PASS  an entry with no geared tones listed is not read this way
+the search reads F where its harmonics peak, not at the flat stretch's end
+  PASS  F within 0.05 % of 11.243 Hz  (11.243, 0.0032)
+  PASS  named a CH-47 by the search  (np.float64(26.1), 690.78, 129.3)
+  PASS  a flat stretch of the grid is one place, at its middle  [8, 2, 5]
+the comb's fit is not dragged by a neighbour's line
+  PASS  from 67.83 Hz: F within 0.03 % of 68.03, the neighbours' lines left out  (68.0293, 0.0058, [1, 2, 3, 4])
+  PASS  from 68.0 Hz: F within 0.03 % of 68.03, the neighbours' lines left out  (68.0293, 0.0058, [1, 2, 3, 4])
+  PASS  from 68.2 Hz: F within 0.03 % of 68.03, the neighbours' lines left out  (68.0293, 0.0058, [1, 2, 3, 4])
+a wandering rotor: F from the humps' centres, with an uncertainty that knows the wander
+  PASS  the wandering comb's F within 0.15 %  (17.2402, 0.0079)
+  PASS  the steady comb's F within 0.03 %  (17.2403, 0.0032)
+  PASS  the wandering comb's sigma is the larger  0.0079 against 0.0032
+  PASS  both within 3 sigma of the truth
+a comb whose fitted F leaves the airframe's range names nothing
+  PASS  no MV-22 from a comb on 16.98 Hz  [(16.98, False, np.float64(19.8), 153.2, False)]
+an Osprey at its third setting
+  PASS  a comb on 20.5 Hz with its tone at 55.49x: an Osprey at 410 rpm  ['MV-22/CV-22 Osprey with its proprotors at 410 rpm '], series [20.5]
+  PASS  a CH-53E's rotor on 20.75 Hz, with a tone at 55.49x: no Osprey at 410 rpm  []
+  PASS  a comb between the settings, on 20.25 Hz, with a tone at 55.49x: no Osprey at 410 rpm  []
+  PASS  the same too weak for lines: found by the search, on 20.5 Hz  [(20.498, np.float64(27.3), 48.3, None, True)]
+  PASS  an entry's own window is read where MATCH was; an entry without one keeps MATCH and SINGLE_MATCH
+  PASS  a series on 20.74 or 20.25 Hz does not match the 410-rpm entry; one on 20.60 Hz does
+a comb on multiples is the multiples' comb
+  PASS  a C-130J's 102.06 Hz with a tone at 55.49 x 20.41: the comb is 102 Hz's (x5), no Osprey  [(20.412, np.float64(5.8), 50.0, 102.06, False)]
+  PASS  an NP2000's 136, 272, 408 Hz with the T56's tone: the comb is 136 Hz's (x2), no T56 C-130  [(68.0, np.float64(15.6), 58.0, 135.999, False)]
+  PASS  a CH-47's comb heard from x2 (x2-x6 standing) is its own: still named  [(11.251, np.float64(27.7), 40.3, None, True)], lines []
+  PASS  a CH-47 heard at a low level, only x2, x4, and x6 standing: no comb on 22.5 Hz is read into it, but three of five without the long comb no longer name it  [(11.25, np.float64(19.4), 0.6, 51.1, None, False, True)]
+  PASS  a P-3's 34 and 68 Hz as a CH-47's x3 and x6, with a tone at 61.44x: the comb is 34 Hz's, no CH-47  [(11.33, np.float64(12.8), 0.4, 37.1, 33.99, False)]
+a Chinook's tone is a family
+  PASS  the family's 1st and 3rd members, no tone at 61.44x: a CH-47  ['CH-47 '], by the family True
+  PASS  the 3rd member alone: no CH-47  [], by the family False
+  PASS  the 1st member alone: no CH-47  [], by the family False
+  PASS  the tone at 61.44x, as before: a CH-47  ['CH-47 '], by the family False
+  PASS  too weak for lines, the 1st and 3rd members: a CH-47 by the search  [(11.249, np.float64(28.5), 0.9, [{'ratio': 10.24, 'hz': 115.19, 'z': 58.4, 'peak': 16.55, 'on_other': None}, {'ratio': 30.72, 'hz': 345.56, 'z': 39.7, 'peak': 13.56, 'on_other': None}], True)]
+  PASS  too weak for lines, the 3rd member alone: no CH-47 by the search  [(11.249, np.float64(28.5), 0.9, [{'ratio': 10.24, 'hz': 115.19, 'z': 0.5, 'peak': 1.54, 'on_other': None}, {'ratio': 30.72, 'hz': 345.58, 'z': 36.1, 'peak': 11.78, 'on_other': None}], False)]
+a long comb stands member by member
+  PASS  a comb of 19 members stands  p 2.5e-13, off 1.8e-08
+  PASS  noise does not  p 0.20
+  PASS  a comb on 2 F is not F's: its odd members do not stand  p 1.1e-06, off every 2nd 0.61
+  PASS  nor a comb on 3 F  off every 3rd 0.45
+  PASS  a C-130J's blade-pass, x5 and x10 of 20.41 Hz, is no proprotor's comb  p 0.20, off every 5th 0.81
+  PASS  an MV-22 heard from x2 (its fundamental under the microphone's cut) is named by its long comb  fundamental z -4.0, long comb p 1.1e-09, tone z 47.7
+  PASS  the comb on 2 F with the same tone is not  harmonics present 0.5, long comb False, z 15.0
+  PASS  a long comb with one of its first six harmonics standing names nothing  the long comb stands at 16.649999999999977 Hz; named False
+a propeller's shaft orders are no rotor's comb
+  PASS  17-Hz shaft orders from x2 with the blade-pass on x4: a propeller's, no MV-22  shaft of C-130, long comb True (p 1.2e-12), fundamental z 1.7, tone z 41.1
+  PASS  an MV-22's own comb is still an MV-22's  ['MV-22/CV-22 Osprey in airplane mode, thr']
+  PASS  an H-60's comb with its fundamental, its x4 the highest by 9 dB: an H-60 still  z 21.6, fundamental z 43.3, shaft of None, tone z 126.9, named True
+a guard spares the rotor's own
+  PASS  shaft orders 16 dB under a CH-47's comb are its own: the search names the CH-47  denser None, other comb None, tone z 53.6, evidence None
+  PASS  a comb on a third of its blade-pass as strong as its own is a denser comb still  denser 3.75, other comb 3.75
+  PASS  a CH-47's comb as strong as its every sixth member is still no T56  []
+  PASS  an MV-22's comb read as a series on half its blade-pass: still its own  series [9.9], on another comb 0.0, evidence None
+on a short record the search's second tone must stand unrivalled beside it
+  PASS  10 s, the tone alone beside its place: named (3 draws)  [(4, True, 19.6, 0), (4, True, 27.5, 0), (4, True, 23.0, 0)]
+  PASS  10 s, a higher peak 3 % beside the tone's place: not named (3 draws)  [(4, False, 19.5, 1), (4, False, 27.7, 1), (4, False, 23.9, 1)]
+  PASS  60 s, the same rival: named, as before (3 draws)  [(29, True, 57.6, None), (29, True, 52.6, None), (29, True, 47.3, None)]
+  PASS  the places beside the tone leave the rotor's own shaft orders out  33 places read of 82
+a tone in fewer windows than the share, too many for chance
+  PASS  16 of 59 windows with the tone and none beside it: heard, by the chance  share 0.27, chance 1.1e-34
+  PASS  ... and said so
+  PASS  20 of 59 windows: heard by the share, as before  share 0.34
+  PASS  4 of 59 windows: not heard  share 0.07, chance 4.4e-07
+  PASS  11 of 59 windows in a band the record fills itself: not heard  share 0.19, the record's own rate 0.037, chance 9.6e-06
+  PASS  a family's members in 16 of 59 windows: not heard by the chance; in 20 of 59, by the share, as before
+a tone and a comb heard at different times
+    apart: the comb in 0.20 of the 25 windows that hold the tone, 1.00 of the 4 others; comb z 21, tone z 308
+    together: the comb in 1.00 of the 25 windows that hold the tone, 1.00 of the 4 others; comb z 16, tone z 216
+  PASS  a comb and a tone that pass every test of the summed record, heard at different times: not named (3 draws)  3 of 3
+  PASS  comb and tone rising and falling together: named (3 draws)  3 of 3
+  PASS  a comb under 8 dB in every window, its tone held in some: not apart  the comb in 0.09 of 23 windows with the tone, 0.17 of 6 without
+a second tone held through one passage of the record
+  PASS  8 windows in a row of 39 with the tone and the comb: heard, through the passage  {'from_window': 2, 'windows': 8, 'held': 8, 'chance': 8.701187438132912e-12, 'comb_share': 1.0, 'hz': 550.0495, 'spread_hz': 0.02598076211350953}
+  PASS  ... and said so
+  PASS  the same passage with the comb missing from it: not heard
+  PASS  the same 8 windows scattered through the record: not heard  chance 5.4e-07
+  PASS  4 windows in a row: not heard
+a second tone on another comb of the record
+  PASS  a lone line at a C-2A's blade-pass, its 'tone' the 21st harmonic of the record's own series: not named  {'f0_hz': 26.317, 'k': 21, 'off_hz': 0.203, 'kind': 'series'}
+  PASS  ... and said so
+  PASS  the same line and tone with no other comb: a C-2A, as before  [(147.467, 552.86)]
+  PASS  ... and with a comb the tone is not on (27.9 Hz): a C-2A  [(147.467, 552.86)]
+  PASS  a series with the tone on its 21st: another's
+  PASS  the propeller's own shaft orders (F / 8, F / 4; the tone is their 30th and 15th): not another's
+  PASS  a comb so dense that it claims one place in nine (5.3 Hz): claims nothing
+  PASS  a comb read too poorly to place its 21st multiple: claims nothing
+  PASS  a comb read to its 4th does not reach its 21st: claims nothing
+  PASS  a series on the tone itself: the tone's own harmonics
+  PASS  a CH-47's tone on the 6th of its own 115-Hz series: the airframe's own
+the window says an airframe the search named
+  PASS  a T56 too faint for the lines: the headline names it  The sound names the aircraft: a C-130 with four-bladed propellers, in flight.
+  PASS  its sentences say the comb added up and the second tone, and nothing says no aircraft is named  The propellers' hum is too faint for any one tone to stand out. Added up over the whole recording it is there, at 67.91 Hz and its multiples. So is a second tone, at 8.13 times that (552 Hz). Either alone would not be enough. So whatever recorded the sound was aboard such an aircraft, or close to one (T56 engines: the older C-130s, and the AC-130H, U and W gunships).
+  PASS  a rotor's tone followed in step: named in the headline, said in plain words  The sound names the aircraft: a CH-47 Chinook helicopter, in flight. | The rotor's hum is heard at 11.25 Hz and its multiples, and its pitch wanders a little. A second tone wanders with it, staying at 61.44 times the hum (691 Hz). A tone from another source would not keep step. So whatever recorded the sound was aboard such an aircraft, or close to one (the tandem-roto
+a propeller's comb of two members (round 3)
+  PASS  68.1 and 136.2 Hz with a tone at 8.129 x, too weak for lines: a C-130 by its comb of two members  (68.104, 11.4, 0.33, 43.1, True, {'in_flight': True, 'first_highest': True, 'second_z': 27.5, 'second': True, 'tone_off': -7e-05, 'tone_beside': 0.003, 'sideband': None, 'tone_taken': None, 'found': True}); lines []
+  PASS  the same at 68.75 Hz, where no T56 was read in flight: not named  (68.739, 11.3, 0.33, 32.1, False, {'in_flight': False, 'first_highest': True, 'second_z': 29.5, 'second': True, 'tone_off': 0.00016, 'tone_beside': -0.006, 'sideband': None, 'tone_taken': None, 'found': False})
+  PASS  the tone 0.13 % over its place (inside the window of a full comb's tone): not named  (68.11, 10.4, 0.33, 60.6, False, {'in_flight': True, 'first_highest': True, 'second_z': 29.3, 'second': True, 'tone_off': 0.00116, 'tone_beside': -0.003, 'sideband': None, 'tone_taken': None, 'found': False})
+  PASS  a line that wanders by 1.5 Hz where the tone belongs is no tone: not named  (68.102, 18.1, 0.33, 30.6, False, {'in_flight': True, 'first_highest': True, 'second_z': 54.4, 'second': True, 'tone_off': 2e-05, 'tone_beside': 1.003, 'sideband': None, 'tone_taken': None, 'found': False})
+  PASS  one line with a tone at the ratio names nothing  (68.105, 6.0, 0.17, 35.6, False, {'in_flight': True, 'first_highest': True, 'second_z': 2.1, 'second': False, 'tone_off': -8e-05, 'tone_beside': 0.006, 'sideband': None, 'tone_taken': None, 'found': False})
+  PASS  nor a comb whose double is the higher (a propeller is loudest at its blade-pass)  (68.103, 9.5, 0.33, 45.0, False, None)
+  PASS  a tone the lines gave to a C-130J is not a T56's as well  lines ['C-130J']; (67.683, 10.2, 0.33, 5417.5, False, {'in_flight': True, 'first_highest': True, 'second_z': 27.6, 'second': True, 'tone_off': -0.00027, 'tone_beside': -0.0, 'sideband': None, 'tone_taken': 550.05, 'found': False})
+  PASS  nor is a hum's sideband a blade-pass  (67.684, 10.1, 0.33, 46.6, False, {'in_flight': True, 'first_highest': True, 'second_z': 20.8, 'second': True, 'tone_off': -5e-05, 'tone_beside': 0.009, 'sideband': 67.68, 'tone_taken': None, 'found': False})
+  PASS  (the same sound with no sideband read: named, so the check above has power)  (67.684, 10.1, 0.33, 46.6, True, {'in_flight': True, 'first_highest': True, 'second_z': 20.8, 'second': True, 'tone_off': -5e-05, 'tone_beside': 0.009, 'sideband': None, 'tone_taken': None, 'found': True})
+a searched tone on another searched comb (round 3)
+  PASS  a comb on 68.05 Hz whose tone is the 8th member of a stronger comb on 69.15 Hz: not named (draw 1)  {'f0_hz': 68.051, 'z': np.float64(30.7), 'tone_at_hz': 553.25, 'tone_z': 52.1, 'identified': False, 'tone_on_other': None, 'tone_on_candidate': 69.147}
+  PASS  a comb on 68.05 Hz whose tone is the 8th member of a stronger comb on 69.15 Hz: not named (draw 2)  {'f0_hz': 68.052, 'z': np.float64(31.8), 'tone_at_hz': 553.25, 'tone_z': 64.4, 'identified': False, 'tone_on_other': None, 'tone_on_candidate': 69.148}
+  PASS  the same comb with a tone of its own and no other comb: a C-130  {'f0_hz': 68.051, 'z': np.float64(35.7), 'tone_at_hz': 553.25, 'tone_z': 56.7, 'identified': True, 'tone_on_candidate': None}
+a comb names an airframe only where the airframe flies (round 4)
+  PASS  the rule: a C-130J's comb on 102.06 Hz, not on 101.52 or 102.50; a CH-47's on 11.21 or 11.32 Hz, not on 11.19 or 11.37
+  PASS  every entry's measured range lies in the window its comb is looked for in, and passes the rule
+  PASS  a lone line at 101.37 Hz with a line at 5.386 x it: no C-130J, though the tone's test passes  [], [(101.37, True, 546.0)]
+  PASS  and the finding says why  2 steady tones. A steady line at 101.37 Hz is -0.6% from the blade-pass in flight of C-130J (102 Hz), and a line stands where that airframe's second tone would be, but that airframe's blade-pass in flight was measured at 102.04-102.08 Hz, and this lies outside it. No reading. Unexplained: 101.37 Hz,
+  PASS  the same line at 102.06 Hz with its tone: a C-130J  ['C-130J']
+  PASS  a series on 19.70 Hz (where a UH-1Y's rotor beats) with a line at 55.49 x it: no Osprey, and the finding says why  [], [(True, 1093.15)]
+  PASS  the same series on 19.81 Hz: an Osprey at 397 rpm  ['MV-22/CV-22 Osprey with its proprotors at 397 rpm (helicopter and low-speed flight)']
+  PASS  a weak comb on 11.37 Hz with a line at 61.44 x it: the comb and the tone pass, no CH-47  [(11.371, True, False, 44.6, False, None)], lines []
+  PASS  the same comb on 11.26 Hz: a CH-47  [(11.261, True, True, 40.8, True, None)]
+  PASS  five of a CH-47's geared tones and its comb at 11.38 Hz: not read together there, no CH-47  [], standing 0 at 11.25 Hz, lines []
+  PASS  the same at 11.26 Hz: a CH-47 by its tones together  [('together', 11.253)], standing 5 at 11.2534 Hz
+  PASS  a tone in step with a wandering comb on 11.38 Hz: every test of the following passes, no CH-47  the comb as followed lies outside the range the airframe's blade-pass was measured at in flight; z 17.3, gain 4.9 dB, loss -10.4 dB; named []
+a blade-pass on a slower machine's comb (round 4)
+  PASS  a lone line on the 6th member of a rotor's comb too faint for the lines, with a T56's tone: not named (draw 1)  by the lines alone ['C-130']; then {'f0_hz': 11.268, 'k': 6, 'p': 5.1e-17, 'stand': '23/23'}
+  PASS  a lone line on the 6th member of a rotor's comb too faint for the lines, with a T56's tone: not named (draw 3)  by the lines alone ['C-130']; then {'f0_hz': 11.267, 'k': 6, 'p': 4.6e-17, 'stand': '23/23'}
+  PASS  the same line and tone with no comb under them: a C-130 (so the check above has power)  ['C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)']
+  PASS  a T56's blade-pass over its own shaft orders is still a C-130 (draw 1)  ['C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)']
+  PASS  a T56's blade-pass over its own shaft orders is still a C-130 (draw 2)  ['C-130 with T56 engines and four-bladed 54H60 propellers (C-130B/E/H, AC-130H/U/W, MC/HC/EC-130)']
+  PASS  a searched comb on the 9th member of a rotor's comb, with a C-130J's tone: not named (draw 1)  {'f0_hz': 102.06, 'z': np.float64(22.8), 'present': 0.67, 'tone_z': 99.6, 'identified': False, 'on_slower_comb': {'f0_hz': 11.34, 'k': 9, 'p': 9e-16, 'stand': '19/23'}}
+  PASS  a searched comb on the 9th member of a rotor's comb, with a C-130J's tone: not named (draw 2)  {'f0_hz': 102.061, 'z': np.float64(20.9), 'present': 0.67, 'tone_z': 100.6, 'identified': False, 'on_slower_comb': {'f0_hz': 11.34, 'k': 9, 'p': 2.1e-16, 'stand': '19/23'}}
+  PASS  the same comb and tone with no rotor under them: a C-130J  ['C-130J with AE2100 engines and six-bladed Dowty R391 propellers (C-130J, AC-130J, MC/HC/KC-130J)']
+a comb with no fundamental in the band shows more of itself (round 4)
+  PASS  three of a CH-47's five members (a T56's 22.7, 34, and 68 Hz) with a line at 61.44 x: not named (draw 1)  {'f0_hz': 11.331, 'z': np.float64(28.0), 'present': 0.6, 'long_comb': False, 'tone_z': 108.1, 'comb_ok': False, 'identified': False, 'few_under_band': True}
+  PASS  three of a CH-47's five members (a T56's 22.7, 34, and 68 Hz) with a line at 61.44 x: not named (draw 2)  {'f0_hz': 11.331, 'z': np.float64(26.9), 'present': 0.6, 'long_comb': False, 'tone_z': 87.9, 'comb_ok': False, 'identified': False, 'few_under_band': True}
+  PASS  four of five: a CH-47  {'f0_hz': 11.249, 'z': np.float64(35.7), 'present': 0.8, 'long_comb': False, 'tone_z': 130.8, 'comb_ok': True, 'identified': True, 'few_under_band': False}
+  PASS  three of five on a comb that stands to its 24th member: a CH-47  {'f0_hz': 11.25, 'z': np.float64(19.1), 'present': 0.6, 'long_comb': True, 'tone_z': 116.5, 'comb_ok': True, 'identified': True, 'few_under_band': False}
+one comb is one aircraft's: a UH-1Y, an Osprey at 397 rpm, and a comb with both second tones
+  PASS  a comb on 19.70 Hz with tones at 34.50x and 139.5x: a UH-1Y  ['UH-1Y Venom helicopter with a four-blade']
+  PASS  the same with the tone at 34.50x alone: heard, and named nothing (the lines, then the search)  [], [{'what': 'a steady tone at 34.50 x the blade-pass, 138 to a turn of the rotor (681 Hz at 19.73 Hz)', 'expected_hz': 679.62, 'found_hz': None, 'ratio_heard': 34.503, 'share': 1.0, 'spread_hz': 0.225, 'noise_share': 0.058, 'chance': 5.421319970582557e-18, 'by_chance': False, 'stretch': None, 'measured': '34.483-34.517 followed in step with the comb on 12 spans of 10 DVIDS UH-1Y cabin clips, 2012-2025 (median 34.496); 9-31 dB over its floor in 4-s windows on all 12', 'partner': {'ratio': 139.5, 'what': 'a steady tone at 139.5 x the blade-pass, 558 to a turn of the rotor (2,753 Hz at 19.73 Hz)', 'expected_hz': 2748.02, 'found_hz': None, 'ratio_heard': 139.5133, 'share': 0.43, 'chance': 0.21621737443660227}, 'heard_alone_hz': 679.68}]
+  PASS  and the finding says so  15 steady tones. A harmonic series on 19.70 Hz (x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14): something turning steadily (a propeller, rotor, fan or pump); as a propeller, 3 blades at 394 rpm, 4 blades at 296 rpm, 6 blades at 197 rpm or others -- the series alone cannot say which. It
+  PASS  a comb on 19.80 Hz with a tone at 55.49x: an Osprey at 397 rpm, as before  ['MV-22/CV-22 Osprey with its proprotors a']
+  PASS  a comb on 19.75 Hz with a UH-1Y's two tones and the Osprey's: named by neither (the lines, then the search)  [], [('MV-22/CV-22 ', 1095.85, 1), ('UH-1Y Venom ', 681.41, 1)]
+  PASS  a comb on 19.75 Hz with a UH-1Y's 34.50x alone and the Osprey's: named by neither (the lines, then the search)  [], [('MV-22/CV-22 ', 1095.94, 1), ('UH-1Y Venom ', None, 1)]
+  PASS  and the finding says why  16 steady tones. A harmonic series on 19.75 Hz (x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14): something turning steadily (a propeller, rotor, fan or pump); as a propeller, 3 blades at 395 rpm, 4 blades at 296 rpm, 6 blades at 198 rpm or others -- the series alone cannot say which. It
+  PASS  the UH-1Y too weak for lines: found by the search, on 19.70 Hz, and no Osprey  [('MV-22/CV-22 333', 16.414, np.float64(4.2), 1.5, False, None, ''), ('MV-22/CV-22 397', 19.7, np.float64(29.0), 2.8, False, None, ''), ('MV-22/CV-22 410', 20.613, np.float64(0.3), 1.5, False, None, ''), ('UH-1Y', 19.7, np.float64(29.0), 49.6, True, 40.0, ''), ('UH-1N', 10.854, np.float64(-0.3), -4.7, False, None, '')]
+  PASS  the same without its partner tone: not named  [('MV-22/CV-22 333', 16.418, np.float64(4.5), 0.9, False, None, ''), ('MV-22/CV-22 397', 19.7, np.float64(31.4), 0.6, False, None, ''), ('MV-22/CV-22 410', 20.49, np.float64(-1.3), 3.0, False, None, ''), ('UH-1Y', 19.7, np.float64(31.4), 36.2, False, 2.1, ''), ('UH-1N', 10.93, np.float64(-0.4), -4.4, False, None, '')]
+  PASS  an Osprey at 397 rpm too weak for lines: found, as before  [('MV-22/CV-22 333', 16.498, np.float64(4.5), 3.3, False, None, ''), ('MV-22/CV-22 397', 19.799, np.float64(30.9), 50.5, True, None, ''), ('MV-22/CV-22 410', 20.377, np.float64(-0.4), 2.9, False, None, ''), ('UH-1Y', 19.799, np.float64(30.9), 2.5, False, None, ''), ('UH-1N', 10.719, np.float64(-0.5), 0.2, False, None, '')]
+  PASS  all three tones on one comb: the search names neither, the Osprey contended by the UH-1Y's tone  [('MV-22/CV-22 333', 16.458, np.float64(4.5), 2.6, False, None, ''), ('MV-22/CV-22 397', 19.749, np.float64(29.1), 47.4, False, None, 'UH-1Y Venom '), ('MV-22/CV-22 410', 20.551, np.float64(-0.7), 1.9, False, None, ''), ('UH-1Y', 19.749, np.float64(29.1), 41.7, False, 33.5, 'MV-22/CV-22 '), ('UH-1N', 10.94, np.float64(-0.5), -4.2, False, None, '')]
+  PASS  a UH-1Y's 34.50x alone and the Osprey's on one comb: the search names neither, the Osprey contended by the UH-1Y's tone  [('MV-22/CV-22 333', 16.457, np.float64(5.0), 2.4, False, None, ''), ('MV-22/CV-22 397', 19.749, np.float64(29.0), 40.0, False, None, 'UH-1Y Venom '), ('MV-22/CV-22 410', 20.49, np.float64(-0.4), 0.9, False, None, ''), ('UH-1Y', 19.749, np.float64(29.0), 38.7, False, 2.2, ''), ('UH-1N', 10.67, np.float64(-0.1), -4.5, False, None, '')]
+  PASS  contenders: the UH-1Y and the Osprey at 397 rpm where their windows overlap; no other pair of the table  ['MV-22/CV-22 '], ['UH-1Y Venom '], [], []
+  PASS  the UH-1Y's own window: 19.56 and 19.91 Hz in; a third of the field rate and of the mains (19.98, 20.00) and 19.47 Hz out
+  PASS  a comb on 19.99 Hz with both tones (34.50 x it is 690 Hz, by a CH-47's tone): no UH-1Y  []
+a pass found without a band
+  PASS  a jet's fan tones broken by the closest point: one pass, its speed, range, and time  [(88.0, 185.0, 4.5, [])]
+  PASS  ... a jet's: tones only, all over 400 Hz  jet
+  PASS  the approach's tones and an aft tone of its own after the fade: one pass, the far side joined  [(88.0, 185.0, None)]
+  PASS  the approach alone: no speed or range measured (the closest point is not heard)  [(79.0, 166.0, ['closest point outside the stretch heard', 'other rest tones fit as well'])]
+  PASS  a propeller's comb passing: its speed and range  [(110.2, 406.0)]
+  PASS  ... a propeller's, by its comb in its own frame  ('propeller', 67.73)
+  PASS  ... and said so  An aircraft passed: 4 tones fall in pitch as one straight pass makes them (at re
+  PASS  the same pass played backwards (every tone rises): none
+  PASS  a road vehicle's pass (20 m/s, 12 m): no aircraft
+  PASS  falling tones in bursts at one level (speech-like): none
+  PASS  a cabin's steady, wandering comb: none
+  PASS  noise: none
+measure reads a pass on the ground only
+  PASS  on the ground: the pass read and said  None
+  PASS  recorded on an aircraft: not read
+a shot's echo is counted with it
+  PASS  ten shots, each with an echo 0.3 s later and 12 dB down: 20 onsets, 10 events on the ground  onsets 20, events 10, echoes 10, masked 0
+  PASS  the same inside an aircraft's cabin: no echo comes 0.3 s late there, so 20 events  events 20, echoes 0
+  PASS  a weaker second shot 0.3 s later that holds as a shot does: not an echo (20 events)  events 20, echoes 0
+  PASS  a sound that swells (a syllable) leaves no echo of its own: the weaker click after it stands (20 events)  events 20, echoes 0, masked 0
+  PASS  small clicks 40 dB under a shot within 2 s of it are not counted; alone they are  alone 49 of 49; with the shot 39, masked 9 (11 within 2 s)
+  PASS  an event's time is its blast's peak (within 0.2 ms), not its block's start  [(7.0023, 7.0)] for 7.0023 s
+syllables are not shots
+  PASS  two regular runs of voiced syllables at 188 a minute: syllables, set against no gun  [(187.5, 0.954, []), (187.5, 0.95, [])], []
+  PASS  noise-like shots at the same rhythm: within the GAU-23/A's rate  [(187.5, 0.097, ['GAU-23/A 30-mm cannon (AC-130W and AC-130J)']), (187.5, 0.106, ['GAU-23/A 30-mm cannon (AC-130W and AC-130J)'])], ['GAU-23/A 30-mm cannon (AC-130W and AC-130J)']
+  PASS  one regular burst within the GAU-23/A's rate and one too fast: half is not most, no gun's rate  [(187.5, ['GAU-23/A 30-mm cannon (AC-130W and AC-130J)']), (300.0, [])], []
+speech is optional and said plainly
+  PASS  without faster-whisper: nothing read, and the window says how to install it  {'available': False, 'note': 'no speech recognizer installed: pip install "mcdonald[speech]" (faster-whisper)'}
+  PASS  the radio prompt holds the NATO alphabet and niner  missing []
+  PASS  the voice-activity gate on by default (without it, words on noise), beam 5  vad True, beam 5
+  PASS  a reading without the gate says that words on noise are possible
+  PASS  a reading is said with its times, as a guide to what was said  Speech (m, prompt radio; a guide to what was said, not a record of it): [1.0-2.5 s] Roger.
+  PASS  an empty reading says none was heard
+  PASS  ungated, a segment is kept where the speech band stands out of the record's quiet, not over the quiet itself  38.7 and 1.8 dB
+  SKIP  speech on silence and noise: ModuleNotFoundError (small.en not on this computer)
+a quiet record is raised for the gate
+  PASS  a quiet record's speech band is raised so that its quiet stands at SPEECH_QUIET_DB  quiet -95.6 -> -50.3 dBFS, gain 45.6 dB
+  PASS  the gain is held back around the burst, under SPEECH_LIMIT_DB, and full away from it  peak 0.891, burst 0.891, away 45.6 dB
+  PASS  a record already loud enough, and digital silence, are read as they are
+  PASS  only what the as-recorded gate did not hear is added, in spans long enough to read
+  PASS  words heard only when raised are marked, with the gain and their caveat  Speech (m, also read raised 45 dB for the gate; a guide to what was said, not a record of it; [raised]: heard only when raised, where birds too can be taken for words): [1.0-2.0 s] Roger. [5.0-6.0 s, raised] Hello.
+  PASS  the raised reading is on by default (off: `--speech-raise off`)
+a small multirotor: two wandering combs a few percent apart
+  PASS  a drawn quadrotor (rotors 5 % apart, each wandering 2 %) is heard as a multirotor  4 of 5
+  PASS  and its comb lies within 3 % of a rotor's mean shaft rate or twice it (each wanders 2 %)  4 of 4
+  PASS  the same rotors held at fixed speeds (governed machines) are not  0 of 5
+  PASS  one wandering comb (one rotor, an engine, an insect): no multirotor  0 of 5
+  PASS  one held comb (a propeller, a supply): no multirotor  0 of 5
+  PASS  a comb that comes and goes as speech does: no multirotor  0 of 5
+  PASS  white noise: no multirotor  0 of 5
+  PASS  two combs locked in one ratio while they wander (a geared engine and propeller) are not  0 of 3
+  PASS  a slower shaft's orders (an engine's dense comb, 8th and 9th loudest) are not two rotors  0 of 3
+  PASS  its sub-orders stand (a slower shaft); a two-bladed quadrotor's do not  engine (3.74, 8), quadrotor (0.37, 6)
+  PASS  a multirotor 25 dB under the noise is not claimed
+  PASS  a record shorter than a frame: no reading
+a comb on a known family is that family's
+  PASS  120 Hz on 60-Hz mains: the mains'
+  PASS  400/3 Hz on a 400-Hz bus: the bus'
+  PASS  93.3 Hz: no family's
+the window says a multirotor
+  PASS  the headline says a small multirotor drone  The sound holds a small multirotor drone: two or more rotors turning at slightly different speeds that keep changing.
+  PASS  and says how fast its rotors turn, and why they wander  Two or more rotors are heard turning at slightly different speeds that keep changing, as a small multirotor drone's do under its flight controller: one hums at 
+  PASS  in words without the trade's  []
+  PASS  the finding says it too
+  PASS  and so do both where no tone holds still for a 4-s window
+a multirotor that is a passing aircraft
+  PASS  a pass at 93 m/s whose six tones lie on the comb takes the piece  [{'t0_s': 270.0, 't1_s': 276.25, 'f0_hz': 74.83, 'second_hz': 66.19, 'z': 12.7, 'z2': 6.4, 'halves_db': -0.4, 'comb': 1, 'aircraft': {'v_ms': 93.4, 'r0_m': 2980.0, 'cpa_s': 299.35, 'factor': 1.226, 'tones_on': 6, 'tones': 6, 'called': True}}]
+  PASS  a pass at 15 m/s (a drone's own flyby speed) does not
+  PASS  nor a pass heard minutes away from the piece
+  PASS  nor a pass whose tones fall between the comb's members
+a CH-53E by its tail rotor
+  PASS  the tail rotor's comb with the main rotor's blade-pass at 0.448 x: a CH-53E, and nothing else  ['CH-53E']
+  PASS  the tail rotor's comb alone: nothing  [] []
+  PASS  with the line 3 % off the ratio: no CH-53E  [] []
+  PASS  a CH-53K's tail rotor at 48.05 Hz with the same ratio: outside the CH-53E's range, not named  [] []
+  PASS  its seven geared sources without the comb: named by its tones together  [{'f0_hz': 46.6, 'standing': 7, 'of': 7, 'tones': [{'ratio': 0.4479, 'hz': np.float64(20.87)}, {'ratio': 1.5272, 'hz': np.float64(71.17)}, {'ratio': 2.262, 'hz': np.float64(105.41)}, {'ratio': 5.1082, 'hz': np.float64(238.04)}, {'ratio': 14.135, 'hz': np.float64(658.69)}, {'ratio': 39.635, 'hz': np.float64(1846.99)}, {'ratio': 61.06, 'hz': np.float64(2845.4)}], 'comb_z': -0.9, 'found': True}]
+  PASS  six of them without the comb: not  []
+a comb on the codec's frame rate
+  PASS  a comb at 46.875 Hz with a line at 0.448 x it: no CH-53E  []
+  PASS  the frame rate within 0.003 Hz only
+  PASS  the same comb 0.1 Hz lower: a CH-53E  ['CH-53E']
+a codec's comb read off its rate on a short record
+  PASS  46.879 Hz with sd 0.0066 and the family read: the codec's; without the family, or 0.02 Hz off: not
+  PASS  a 6-s record of the frame family with a line at 0.448 x it: no CH-53E  []; codec [46.875]
+a lone line on the codec's frame rate
+  PASS  46.878 Hz, spread 0.01 Hz over 9 windows: the frame line's (as a lone line); 46.80 Hz: not
+  PASS  a lone line at 46.878 Hz with a line at 0.448 x it: no CH-53E  []; near [('CH-53E', True)]
+  PASS  a lone line at 46.775 Hz with a line at 0.448 x it: a CH-53E  ['CH-53E']; near []
+a naming tone under the record's own low cut
+  PASS  high-passed at 120 Hz (cut read over 60 Hz): no CH-53E  cut 100.0, []
+  PASS  unfiltered: a CH-53E  ['CH-53E']
+a UH-1N by its two tones
+  PASS  a comb on 10.75 Hz with its tail rotor at 5.13 x and a tone at 71.35 x: a UH-1N  ['UH-1N']
+  PASS  with the tail rotor alone: no UH-1N  []
+  PASS  with the tail line 3 % off its ratio: no UH-1N  []
+a rotor heard from above its low cut
+  PASS  a CH-47 heard from x3, its even members a series on 2 F, is named  series [22.5]; named True, long comb True (p 2.7e-17), on other 0.0
+  PASS  a comb on 2 F alone, with the same tone, is not  named False, long comb False, on other 1.0
+a rotor under the record's own cut
+  PASS  an H-60 heard from x3 over a 60-Hz cut is named  cut 36.0 Hz; named ['H-60 helicopter']; series [17.24]
+  PASS  a comb on 2 F with the same tone is not  named []
+  PASS  a record with its low end kept has no cut  cut 12.0
+a rotor read over the record's own cut
+  PASS  an Osprey heard from x4 over a 90-Hz cut is named  cut 72.0 Hz; named True, present 1.0, long comb True (p 2e-13)
+  PASS  a comb on 2 F with the same tone is not  named []
+  PASS  a record with its low end kept has no cut  cut 12.0
+one Osprey, one setting at a time
+  PASS  both combs at once: only the 397-rpm setting is named  named ['397']; 333 yields to MV-22/CV-22 Osprey with its proprotors at 397 rpm, under the cut True
+  PASS  one after the other: both settings are named  named ['333', '397']; 333 yields to None
+a propeller in the window of a comb read over the cut
+  PASS  a C-130J's shaft orders in the window: the comb over the cut is not an H-60's  named False (shaft of C-130J, under the cut True); without the guard True
+  PASS  the same comb whole, no propeller: named  named True, under the cut True, shaft of None
+the low cut is said
+  PASS  no cut: nothing said
+  PASS  a 42-Hz cut, in plain words: no pitch moved; the rotors' lowest tones under it  The lowest pitches are missing, under about 42 Hz. The microphone, the phone's or camera's own processing, or a later copy took them out. That moves no pitch, so a tone that is heard is as exact as in any recording. The rotors of some helicopters, and the Osprey's, make their lowest tone under that, at 11 to 20 Hz. That tone is the rate at which the blades pass. Here it cannot be heard, and that it is not heard says nothing. The tool reads such a rotor from its higher tones.
+  PASS  a 150-Hz cut: a call's or an app's copy
+  PASS  the rotors named are those whose blade-pass lies under the cut  Under 25 Hz the record's floor lies 20 dB or more under its floor at 200-500 Hz: a low cut (a microphone's, a phone's, or an earlier copy's), which moves no frequency. The blade-pass of H-60, CH-47 Chinook, MV-22/CV-22 Osprey, UH-1Y Venom, and UH-1N Twin Huey (10.8-20.5 Hz) lies under it: their combs are read from their members over the cut, and a fundamental not heard there is no evidence either way.
+  PASS  the finding and the plain words say it  There is sound, but no steady tone in it. ['What is heard, such as voices, wind or noise, does not name a machine or a power supply.', "The lowest pitches are missing, under about 42 Hz. The microphone, the phone's or camera's own processing, or a later copy took them out. That moves no pitch, so a tone that is heard is as exact as in any recording. The rotors of some helicopters, and the Osprey's, make their lowest tone under that, at 11 to 20 Hz. That tone is the rate at which the blades pass. Here it cannot be heard, and that it is not heard says nothing. The tool reads such a rotor from its higher tones."]
+  PASS  measure reads the cut  cut 50.0, flat 12.0
+a comb and its tones read window by window and summed: intermittent and wandering tones found, nothing else
+  PASS  a T56 comb with its tone in a quarter of the windows: found at its F  [(67.974, {'comb': 21.2, 'tone': 36.1, 'geared': None, 'comb_read': True, 'by': 'tone', 'Fk_sd': None, 'scan': 67.9739, 'tone_sum': 255.87906318874005}), (67.989, {'comb': 21.2, 'tone': 36.1, 'geared': None, 'comb_read': True, 'by': 'tone', 'Fk_sd': None, 'scan': 67.9893, 'tone_sum': 255.87906318874005})]
+  PASS  and the method names it a T56 C-130  None, None
+  PASS  the same comb with its tone at 8.42 x: no place passes  []
+  PASS  a steady 552-Hz line with no comb under it: no place passes  []
+  PASS  a CH-47 wandering 0.3 %, its tone followed window by window: found  [(11.26, {'comb': 21.7, 'tone': 100.3, 'geared': 3.7, 'comb_read': True, 'by': 'tone', 'Fk_sd': 0.00212, 'scan': 11.2667, 'tone_sum': 580.0}), (11.258, {'comb': 21.7, 'tone': 86.3, 'geared': 4.1, 'comb_read': True, 'by': 'tone', 'Fk_sd': 0.00195, 'scan': 11.2442, 'tone_sum': 580.0})]; the mean spectrum's tone z 52.2
+  PASS  noise alone (6 records of 30 s, six entries each): no place passes  0
+a T-6 Texan II by its power turbine
+  PASS  a comb on 133.44 Hz with a tone at 3.7476 x it: a T-6  ['T-6 Texan II with a PT6A-68 engine and a']
+  PASS  the same comb without the tone: nothing named (the lines, then the search)
+  PASS  a comb on 33.36 Hz to its 39th member (x4 and x15 where a T-6's blade-pass and tone would be): no T-6  []
+  PASS  a comb 0.3 % under the range measured in flight (132.74 Hz) with the tone: no T-6  []
+  PASS  lone lines at 133.42 and 500.34 Hz (3.750 x, the 15th shaft order): no T-6  []
+  PASS  the same lone line with its tone at 3.7476 x: a T-6  ['T-6 Texan II with a PT6A-68 engine and a']
+  PASS  a King Air 200's four-bladed propeller at 2,000 rpm with its PT6A-42's tone (3.771 x): no T-6  []
+  PASS  a T-6 too weak for lines: found by the search  [(133.442, np.float64(12.0), 9.8)] []
+  PASS  and nothing else  ['T-6']
+a C-2A's tone beside its propeller's 30th shaft order
+  PASS  a comb on 147.45 Hz with its tone at 3.749 x: a C-2A  ['C-2A Greyhou']
+  PASS  lone lines at 8 and 30 times 18.43 Hz: no C-2A  []
+  PASS  a comb of members 8, 16, 24 and 30 of 18.43 Hz: no C-2A  []
+  PASS  a C-2A's comb with a tone at 3.750 x: no C-2A  []
+a propeller's members are no 400-Hz supply
+  PASS  a comb on 133.44 Hz to its 8th member: its x3 and x6 are no supply  None, {'f0_hz': 400.353, 'members': [{'k': 1, 'hz': 400.332}, {'k': 2, 'hz': 800.721}], 'comb': {'g': 133.451, 'm': 3, 'lines': 8, 'under': 2, 'chance': 4.93e-10}}
+  PASS  a supply (x1-x5) beside a propeller on 68 Hz: the supply  {'f0_hz': 399.6, 'members': [{'k': 1, 'hz': 399.602}, {'k': 2, 'hz': 799.198}, {'k': 3, 'hz': 1198.804}, {'k': 4, 'hz': 1598.398}, {'k': 5, 'hz': 1997.999}], 'speed': 0.999, 'speed_range': (0.9818, 1.0168)}, None
+  PASS  a supply with its steady half-frequency family: the supply  {'f0_hz': 399.6, 'members': [{'k': 1, 'hz': 399.602}, {'k': 2, 'hz': 799.195}, {'k': 3, 'hz': 1198.803}, {'k': 4, 'hz': 1598.396}, {'k': 5, 'hz': 1998.0}], 'speed': 0.999, 'speed_range': (0.9818, 1.0168)}, None
+two microphones in a diffuse field (Ac30)
+  PASS  8 cm apart: two microphones of a phone's size, the spacing within a quarter  two microphones, 7.0 cm None, phone, dip 0.993
+  PASS  15 cm apart: two microphones of a phone's size, the spacing within a quarter  two microphones, 13.2 cm None, phone, dip 0.993
+  PASS  4 cm apart (a camera's pair): two microphones  two microphones, 3.2 cm, camera, dip 0.49
+  PASS  the window says two microphones, their size, and that the sound was not copied from a line  this sound. They hear low pitches alike and high pitches differently, as two microphones in a room do. They are about 13 centimeters apart, the size of a phone or a tablet. So the sound was picked up in the air where the video was made. It was not copied from a camera's or a sensor's own sound line.
+one signal, two signals, a silent channel, a mix (Ac30)
+  PASS  one signal in both channels: copied  copied -327.7
+  PASS  2 s of one signal in both channels: copied all the same  copied
+  PASS  a signal per channel: separate  separate most 0.018
+  PASS  the right channel silent: one silent  one silent right
+  PASS  a shared signal under two own ones: related, not two microphones  related low 0.411 dip 0.01
+  PASS  3 s of two microphones: too short to read  too short
+  PASS  a one-channel file: nothing to say of its channels  one channel
+a phone's processing, and a stretch of one signal (Ac30)
+  PASS  the channels agree again over 1.8 kHz: two microphones, the recovery found, no size said  two microphones, back at 2016, size None, 12.5 cm
+  PASS  8 s of one signal at 10-18 s is found there to a second, and nowhere else  two microphones, [{'t0_s': 10.0, 't1_s': 17.0, 'coh': 1.0, 'sm_db': -60.0}]
+  PASS  the burst inside it is on a wire, the record's own in the air  [{'t0_s': 12.0, 't1_s': 15.0, 'coh': 1.0, 'sm_db': -182.4, 'kind': 'wire'}, {'t0_s': 23.0, 't1_s': 26.0, 'coh': 0.053, 'sm_db': 0.7, 'kind': 'air'}]
+  PASS  the finding says where the one signal lies  ne. From 10 to 17 s the channels carry one signal (coherence 1.000 at 300-2000 Hz): a sound mixed in on a wire, or copied from one channel. 1 voiced burst heard through the air (coherence 0.05-0.05 at 1-3.4 kHz). 1 voiced burst mixed in on a wire: 12.0-15.0 s.
+a tone in the air and one in the recorder (Ac30)
+  PASS  700 Hz from 40 degrees off the axis: in the air, its phase 73 degrees within 10  {'hz': 700.0, 'coh': 1.0, 'phase_deg': 72.9, 'phase_sd_deg': 0.3, 'level_db': np.float64(0.0), 'reach_deg': 73.5, 'kind': 'air', 'line_is': None}
+  PASS  1100 Hz added to both channels: the same in both  {'hz': 1100.0, 'coh': 1.0, 'phase_deg': 0.0, 'phase_sd_deg': 0.0, 'level_db': np.float64(0.0), 'reach_deg': 115.5, 'kind': 'same', 'line_is': None}
+  PASS  20 Hz: too low to tell at 13 cm  {'hz': 20.0, 'coh': 1.0, 'phase_deg': -0.0, 'phase_sd_deg': 0.0, 'level_db': np.float64(0.0), 'reach_deg': 2.1, 'kind': 'too low', 'line_is': None}
+  PASS  the finding says which tone came through the air  sound was recorded in the air where the video was made, not copied from a camera's or a sensor's own line. Heard in the air, with a steady phase between the channels: 700.0 Hz (+73 deg, +0.0 dB). The same in both channels: 1100.0 Hz (made in the recorder or mixed in, or a sound from straight ahead).
+measure reads the two channels (Ac30)
+  PASS  measure: two microphones, in the finding and on the window's page  two microphones
+  PASS  light: the channels are not read
+
+OK: 0 failing check(s)
