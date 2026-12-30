@@ -1,5 +1,7 @@
 # 0.6.3: ready for the tag (handoff, 2026-12-08; made again 2026-12-19)
 
+**RELEASED 2026-12-30** (tag v0.6.3 = 820bbe8e; PyPI; Zenodo 10.5281/zenodo.25809490).
+
 **The hold of 2026-12-29 is lifted:** the maintainer had 0.6.3 wait for the fix of Follow's edge-mark defect (IDEAS EM1 and
 EM2). It is in, and the release tests passed again with it.
 
