@@ -41,18 +41,20 @@ from our first 20 donors. Larger gifts also put your name in our journal article
 Donors have no role in what mcDonald measures, which videos we study, or what our results say. A gift supports the
 toolkit; it never buys an answer.
 
-## Patrons
+## Our donors
+
+Founding Supporters are marked ★. Names are listed in alphabetical order.
+
+### Patrons
 
 No names yet.
 
-## Acknowledged
+### Acknowledged
 
 - Jordan Flowers ★
 - Probed ★
 
-## Supporters
-
-Founding Supporters are marked ★. Names are listed in alphabetical order.
+### Supporters
 
 - Erik Thurnher ★
 - UFO@home ★
