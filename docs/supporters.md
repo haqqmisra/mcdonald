@@ -48,6 +48,7 @@ No names yet.
 ## Acknowledged
 
 - Jordan Flowers ★
+- Probed ★
 
 ## Supporters
 
@@ -61,4 +62,4 @@ Founding Supporters are marked ★. Names are listed in alphabetical order.
 Development of mcDonald is supported by a grant from
 [Emergent Ventures](https://www.mercatus.org/emergent-ventures) at the Mercatus Center.
 
-*This page was last updated on December 31, 2026.*
+*This page was last updated on January 1, 2027.*
